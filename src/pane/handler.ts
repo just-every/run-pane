@@ -53,6 +53,10 @@ import { planMoveIn, applyMoveIn, undoMoveIn, readMoveInReport } from './imports
 import { replyToInquiry } from './inquiry-replies'
 import { updateInquiry } from './followups'
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'cache-control':'no-store'}})
+async function backupPage(body:string,status=200){
+ const page=await document('Backup status',`<main id="main" class="screen screen-sites"><section class="card"><h1>Backup status</h1>${body}<a href="/app/sites">Back to Sites</a></section></main>`)
+ return new Response(page.body,{headers:page.headers,status})
+}
 export async function paneResponse(request:Request,original:Bindings):Promise<Response|null> {
  const url=new URL(request.url),path=url.pathname,api=path==='/api/pane'||path.startsWith('/api/pane/'),preview=path.startsWith('/preview/')
  if(path!=='/app'&&!path.startsWith('/app/')&&!api&&!preview)return null
@@ -79,21 +83,27 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
   }
   if(request.method==='GET'&&['/app/backup','/api/pane/backup/status'].includes(path)){
    if(!owner||scopes)return json({error:'Native owner only.'},403)
-   const persisted=await env.DB.prepare('SELECT live FROM pane_state WHERE id=1').all<{live:string|null}>().catch(()=>null)
-   if(!persisted)return json({error:'Database publication status is unavailable. Check again before taking an archive.'},503)
+   const unavailable=(part:string)=>{
+    const error=`${part} status is unavailable. Check again before taking an archive.`
+    return api?json({error},503):backupPage(`<p>${error}</p>`,503)
+   }
+   const persisted=await env.DB.prepare('SELECT s.live,r.id AS revision FROM pane_state s LEFT JOIN pane_revisions r ON r.id=s.live WHERE s.id=1').all<{live:string|null;revision:string|null}>().catch(()=>null)
+   const selection=persisted?.results[0]
+   if(!persisted||selection?.live!==selection?.revision)return unavailable('Database publication')
    let durable:{pending:boolean;liveRevision:string|null}|null=null
    if(env.PANE_LIVE){
-    const response=await liveStore(env).fetch('https://pane.internal/backup-status').catch(()=>null)
-    if(!response?.ok)return json({error:'Durable intake status is unavailable. Check again before taking an archive.'},503)
-    durable=await response.json()
+    try{
+     const response=await liveStore(env).fetch('https://pane.internal/backup-status')
+     if(response.ok)durable=await response.json()
+    }catch{}
+    if(!durable)return unavailable('Durable intake')
    }
-   const live=persisted.results[0]?.live??null
+   const live=selection?.live??null
    const status={pendingInquiries:durable?.pending??false,d1LiveRevision:live,durableLiveRevision:durable?.liveRevision??null,durableIntake:Boolean(durable)}
    if(api)return json(status)
-   const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id),caps,actor)
-   const queue=status.pendingInquiries?'Inquiries are waiting in durable intake. Leave the source running until the scheduled drain moves them to the inbox, then refresh.':'No inquiries are waiting in durable intake.'
+   const queue=!status.durableIntake?'Durable intake is disabled in this installation.':status.pendingInquiries?'Inquiries are waiting in durable intake. Leave the source running until the scheduled drain moves them to the inbox, then refresh.':'No inquiries are waiting in durable intake.'
    const publication=durable?.liveRevision&&durable.liveRevision!==live?'Durable publication differs from the database. Resolve the difference before relying on an archive.':live?'The database contains the live selection used by an installation archive.':'The database has no published revision.'
-   return document('Backup status',shell(data,'sites',`<section class="card"><h1>Backup status</h1><p>${queue}</p><p>${publication}</p><p>Pause incoming submissions before the final check. Use <code>rer export</code> for a local installation archive.</p><a href="/app/sites">Back to Sites</a></section>`))
+   return backupPage(`<p>${queue}</p><p>${publication}</p><p>Pause incoming submissions before the final check. Use <code>rer export</code> for a local installation archive.</p>`)
   }
   if(['/app/library','/api/pane/library'].includes(path)){
    if(!owner||scopes)return json({error:'Native owner only.'},403)
@@ -338,8 +348,10 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    if(!row)throw Error('Prepare a site first.')
    result=await prepare(env.DB,actor.id,policyStarters(revision(row).site,env,!!await env.DB.prepare('SELECT 1 FROM pane_comment_settings WHERE enabled=1').first()),String(input.base??''));notice='Policy starters prepared. Review and edit before publishing.';back='/app?page=privacy-policy'
   }else if(action==='roles/invite') {
-   result=await inviteRoles(env,request,actor.id,input)
-   notice='Invitation recorded. Check the member’s status below.';back='/app/team'
+   const invitation=await inviteRoles(env,request,actor.id,input)
+   result=invitation
+   notice=invitation.delivery==='suppressed'?'Invitation recorded. No email was sent in this environment.':'Invitation accepted by the mail provider. Check the member’s status below.'
+   back='/app/team'
   } else if(action==='roles/set') {
    result=await assignRoles(env.DB,actor.id,input)
    notice='Member roles saved.';back='/app/team'

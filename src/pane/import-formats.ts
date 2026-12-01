@@ -84,6 +84,17 @@ function staticJson(raw:any):ImportDocument{
  const known=new Set(['schemaVersion','migration',...Object.keys(site)])
  for(const key of Object.keys(raw))if(!known.has(key))items.push({id:'field-'+key,kind:'unsupported',title:key,reason:'No site-field mapping for '+key+'.'})
  for(const [index,page] of raw.pages.entries())for(const key of Object.keys(page))if(key!=='oldUrl'&&!(key in site.pages[index]))items.push({id:'page-'+index+'-'+key,kind:'unsupported',title:page.title+' / '+key,reason:'No active page-field mapping for '+key+'.'})
+ const reportUnmapped=(source:Record<string,unknown>,normalized:object,path:string)=>{
+  for(const key of Object.keys(source))if(!Object.hasOwn(normalized,key)){
+   const field=path+'.'+key
+   items.push({id:field,kind:'unsupported',title:field,reason:'No form-field mapping for '+field+'.'})
+  }
+ }
+ for(const [index,form] of (site.forms??[]).entries()){
+  const source=raw.forms[index],path=`forms[${index}]`
+  reportUnmapped(source,form,path)
+  for(const [fieldIndex,field] of form.fields.entries())reportUnmapped(source.fields[fieldIndex],field,`${path}.fields[${fieldIndex}]`)
+ }
  return {site,items,format:'static-site-json-v1',...(origin?{origin}:{})}
 }
 /** Exported HTML/sitemap/RSS captures are data, never authority to crawl a host. */

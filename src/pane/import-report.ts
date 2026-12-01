@@ -105,7 +105,7 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
  if(phase==='applied'&&JSON.stringify(expected)!==JSON.stringify(actual))failures.push({id:'site',check:'snapshot',reason:'Imported snapshot differs from the reviewed site.'})
  return {phase,format:input.format,counts,inventory,failures,history:[
   'Traffic and sales analytics history stays with the old platform; no historical metrics are imported.',
-  'Source forms and notification destinations are reported only. No recipient, subscriber or marketing permission is activated.',
+  input.format==='static-site-json-v1'?'Supported native form definitions are carried into the draft. No submission history, recipient, subscriber or marketing permission is activated.':'Source forms and notification destinations are reported only. No recipient, subscriber or marketing permission is activated.',
   input.crawl?'The published source was explicitly crawled after DNS control proof. Applying this retained capture makes no further source request or cutover.':'Unsupported content and the original export stay in the import history. The old host is unchanged; no cutover or outbound fetch occurs.',
   'Old URLs are a reviewed map only. Redirects on the old domain need a separate verified cutover; this import does not change DNS.'
  ],...(input.crawl?{crawl:input.crawl}:{}),ok:phase==='applied'&&failures.length===0,...(revision?{revision}:{})}

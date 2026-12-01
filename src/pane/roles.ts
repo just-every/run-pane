@@ -73,15 +73,18 @@ export async function inviteRoles(env:Bindings,request:Request,actorId:string,in
  if(!sender)throw Error('Configure invitation mail first.')
  const email=input.email.trim().toLowerCase()
  let result:{operatorId:string;roles:unknown[]}|undefined
+ let suppressed=false
  const native=operatorAuth(env,{send:async message=>{
   const person=await env.DB.prepare('SELECT id FROM oa_operators WHERE email=?').bind(email).first<{id:string}>()
   if(!person)throw Error('Invitation was not prepared.')
   result=await assignRoles(env.DB,actorId,{operatorId:person.id,roles:input.roles})
   // Returning the real result preserves native failed-send link revocation.
-  return sender.send(message)
+  const delivery=await sender.send(message)
+  suppressed=delivery.status==='development'
+  return delivery
  }})
  const returnTo=input.roles.includes('comment-moderator')?'/app/comments':input.roles.includes('editor')?'/app':input.roles.includes('inbox')?'/app/inquiries':input.roles.includes('reporting')?'/app/sites':input.roles.includes('author')?'/app/posts':'/app'
  await native.invite(request,{email,displayName:input.displayName,role:'member',returnTo})
  if(!result)throw Error('Invitation was not prepared.')
- return {...result,invited:true}
+ return {...result,invited:true,delivery:suppressed?'suppressed':'accepted'}
 }

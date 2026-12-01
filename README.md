@@ -47,8 +47,8 @@ later? One line does both:
 npx -y @runeditrun/rer dev just-every/run-pane
 ```
 
-To start it again later, run `cd run-pane && rer dev`. Pane pins Node
-**22.20.0** and pnpm **10.12.4**; rer selects them.
+For an existing Git checkout, switch to the branch you want and run `rer dev`
+from its root. Pane pins Node **22.20.0** and pnpm **10.12.4**. Rer selects them.
 
 `rer dev` installs the pinned dependencies, sets up a fresh local installation and
 prints progress. Allow ten minutes on a fresh computer. A repeated invocation
@@ -78,15 +78,15 @@ in place of the one line and enter it at the prompt, then `cd run-pane && rer de
    prepare and preview; members may read the workspace. Only owners publish,
    roll back or erase inbox messages. Use **Account and team → Team access**
    to invite a teammate with specific Pane roles.
-3. Send a message from the live Contact page. Return to the inbox at `/app`.
-   Messages stay in D1; there is no email forwarding. The visit totals count
+3. Send a message from the live Contact page. Open **Inquiries** at
+   `/app/inquiries` to see the stored message. The visit totals count
    page views without cookies or visitor IDs, respect DNT/GPC, and are approximate
    (reloads count; bots can count). No IP address, user agent or referrer is stored.
 4. Prepare a changed draft and preview it. Publish it, then choose **Restore live**
    on the earlier revision. Publishing and rollback records show the approving
    operator's ID, exact revision and time.
-5. Use **Imports** → **Paste an export** → **Check import** to review a whole static-site JSON export,
-   and approve its fingerprint. It creates an unpublished draft. Undo it before
+5. Open **Moves**, paste the whole static-site JSON export into **Source JSON**
+   and choose **Check import**. **Approve import** creates an unpublished draft. Undo it before
    publishing. See [MOVE-IN.md](docs/MOVE-IN.md) for validation and conflict rules.
 
 The first release is described in [ACCEPTANCE.md](ACCEPTANCE.md).

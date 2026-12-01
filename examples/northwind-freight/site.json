@@ -4,6 +4,7 @@
   "description": "Regional truckload and dedicated freight from Columbus, Ohio.",
   "styles": { "primary": "#15575A", "text": "#233432" },
   "responseDays": 2,
+  "automations": { "timeZone": "America/New_York", "banners": [] },
   "forms": [
     {
       "id": "freight-quote",

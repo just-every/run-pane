@@ -140,7 +140,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "982ad4cda28d27d8d158f55dbf1835bbb1de231066499fce0c77a58e18a67859",
+      "sha256": "057e159985cb993b797464376347f82bb0a3081d806aa7f463798d79b4e8efc3",
       "executable": false
     },
     "base-copies.json": {
@@ -232,7 +232,7 @@
       "executable": false
     },
     "docs/MOVE-IN.md": {
-      "sha256": "33a73467b81563208b828e3202d673fb0b2a498c17539f446f7fd6fc024770fe",
+      "sha256": "da335c9bc3f984ec13be1aeae67f4bfef07490f3550751f3633487101ef82993",
       "executable": false
     },
     "docs/PROVENANCE.md": {
@@ -248,7 +248,7 @@
       "executable": false
     },
     "docs/UPGRADING.md": {
-      "sha256": "a7787375c377e846100f007c252952178c621db091b8ee88c629b37dba7674df",
+      "sha256": "d1a108968598147e82517faee5ebf7c9ea5989290609a3da15d409d2088f217a",
       "executable": false
     },
     "docs/verify.md": {
@@ -264,7 +264,7 @@
       "executable": false
     },
     "examples/northwind-freight/site.json": {
-      "sha256": "3f99408ad406309dfa014ed7602c37efcb911e63f050e02ee719436bbec8f8fb",
+      "sha256": "2e70981364c4289d22117d3e5aa0257cb5ba88d54a1b2b43203ab061c5dd9d52",
       "executable": false
     },
     "fixtures/images/apollo17.jpg": {
@@ -1116,7 +1116,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "cec8d88f71f347034e27928dff7d26cc11d0986597b9bfa41ae1c6958b431e8d",
+      "sha256": "3dc1f5aceee54c0b08c0939b7a0424de40caefe29728b3d665e9eca80f8e2edc",
       "executable": false
     },
     "RELEASE.json": {
@@ -1164,7 +1164,7 @@
       "executable": false
     },
     "scripts/archive-transport-journey.mjs": {
-      "sha256": "1dd8f056708fb793e473c384018e9e6aef443a5a4b163e1b7cb9e6845761ce90",
+      "sha256": "ed8ec3dfd90d65fa36e94c7d1f9ea8237c40b10f1fbdcd4723b048ca8092d0a0",
       "executable": false
     },
     "scripts/browser-journey.mjs": {
@@ -3532,7 +3532,7 @@
       "executable": false
     },
     "src/pane/handler.ts": {
-      "sha256": "cc3ad5b8cba4e1244199416caf620f5f8dfaa1ffaaef6066cc4e7f120db0500d",
+      "sha256": "66b2d0db0b419b23ffbd3eb52b57a2735c7b8d3edecc388ce13df4a01467b353",
       "executable": false
     },
     "src/pane/image-response.ts": {
@@ -3556,7 +3556,7 @@
       "executable": false
     },
     "src/pane/import-formats.ts": {
-      "sha256": "90d91cf2912f9810bf76c972c437c36613017f2df036de6d4eef849700bfe8e3",
+      "sha256": "6530e57d509361c6b5b55aa7dec5a40f97f1b2be9ee7605cbb3e0320e2f579fd",
       "executable": false
     },
     "src/pane/import-html.ts": {
@@ -3564,7 +3564,7 @@
       "executable": false
     },
     "src/pane/import-report.ts": {
-      "sha256": "174dfe16a4754806ac1edb11bd205b83988eb1bd8abd0c6a0780055e9cb27513",
+      "sha256": "17dde6440151aba0ae8d43c4f83d041fc889656fcf071ecdf08be02b0508a4e2",
       "executable": false
     },
     "src/pane/import-source.ts": {
@@ -3728,7 +3728,7 @@
       "executable": false
     },
     "src/pane/roles.ts": {
-      "sha256": "b8288f070f436b8affeb61e830ea729ab6655a442155147e157dfb44211468b0",
+      "sha256": "fd00caac2465c1b880114a8e3b2e0777ef29844964ca0212b504e3eee9f70522",
       "executable": false
     },
     "src/pane/schedule-time.ts": {
@@ -4148,7 +4148,7 @@
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "c2b41da59b44bd7667cb6c6999a4153266ada048658656aec1b52e669d5c8891",
+      "sha256": "8d1b6a4bac7f3ca7553d1e27ef517fa2fe38b57e52459ee8b531b75a23b0ddc7",
       "executable": false
     },
     "tests/post-fixture.mjs": {

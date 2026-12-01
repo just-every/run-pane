@@ -49,6 +49,13 @@ body at most 20,000. Names, titles and bodies must contain text. The whole sourc
 is limited to 512,000 UTF-8 bytes. Bodies are plain text; HTML-looking text is
 retained as text and must be rendered through ordinary escaped text nodes.
 
+A native snapshot can carry site styles, reusable form definitions, a page's
+`formId` placement, `responseDays` and `automations.timeZone`. The
+[Northwind Freight snapshot](../examples/northwind-freight/site.json) shows
+these settings together. Review the import report for unsupported settings
+on a form or one of its fields. Use an installation archive to transfer
+stored submissions and their attachments.
+
 ## Review, apply and undo
 
 1. `planMoveIn(db, actor, source)` performs a SELECT-only Base dry run. It returns

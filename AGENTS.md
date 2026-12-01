@@ -103,8 +103,10 @@ flags, private state, deployment inputs and remote limitations.
 ## Work on this foundation
 
 Choose and verify the edition UX before adding product functionality. This
-source includes minimal real owner/operator auth, D1 and silent development
-mail suppression. It has no product domain or background jobs.
+edition already includes site editing and publication, contact forms, an
+inquiry inbox, scheduled follow-up, and installation archives. Start with the
+[Northwind Freight example](examples/northwind-freight/README.md) for a small
+business adaptation. Development mail is suppressed.
 
 When adding private HTTP routes or Start functions, reuse native sessions and
 enforce authorization in every server function handler, including direct

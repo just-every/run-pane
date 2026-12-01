@@ -638,7 +638,7 @@ test('enquiries carry an owner, status and follow-up time; unanswered ones are r
    assert.ok(message.follow_up_at - Date.now() > 20 * 3_600_000 && message.follow_up_at - Date.now() < 4 * 86_400_000, 'One business day ahead')
    assert.ok(!['Sat', 'Sun'].includes(new Date(message.follow_up_at).toLocaleDateString('en-US', {timeZone: 'America/Denver', weekday: 'short'})), 'Follow-ups fall on weekdays')
   }
-  // Roles: owners and admins manage enquiries and assign them to each other, never to a member.
+  // An unassigned native member has read-only access.
   assert.equal((await call('/api/pane/messages/update', {id: alpha.id, status: 'closed'}, '')).status, 401)
   assert.equal((await call('/api/pane/messages/update', {id: alpha.id, status: 'closed'}, 'member')).status, 403)
   assert.equal((await call('/api/pane/messages/update', {id: alpha.id, assignee: await memberId()})).status, 400)
@@ -691,9 +691,25 @@ test('enquiries carry an owner, status and follow-up time; unanswered ones are r
   await call('/api/pane/publish', {revision: longer.id})
   assert.equal((await state()).replyWindow.days, 3)
   await submit('Queue Delta')
-  assert.ok((await find('Queue Delta')).follow_up_at - Date.now() > 2.9 * 86_400_000)
+  const delta=await find('Queue Delta')
+  assert.ok(delta.follow_up_at - Date.now() > 2.9 * 86_400_000)
   assert.equal((await call('/api/pane/messages/erase', {id: alpha.id})).status, 200)
   assert.equal(await find('Queue Alpha'), undefined)
+  const dispatcher=await memberId()
+  assert.equal((await call('/api/pane/roles/set',{operatorId:dispatcher,roles:['inbox']})).status,200)
+  assert.equal((await call('/api/pane/messages/update',{id:delta.id,assignee:dispatcher},'member')).status,200)
+  assert.match(await (await app.request(hosted+'/app/inquiries',{headers:{Cookie:cookies.owner}})).text(),/Owner Follow-up member/)
+  await tick(delta.follow_up_at+60_000)
+  assert.equal((await find('Queue Delta')).reminder_to,dispatcher)
+  assert.ok(recipients().includes('member@example.test'))
+  await submit('Queue Echo')
+  const echo=await find('Queue Echo')
+  assert.equal((await call('/api/pane/messages/update',{id:echo.id,assignee:dispatcher})).status,200)
+  assert.equal((await call('/api/pane/roles/set',{operatorId:dispatcher,roles:[]})).status,200)
+  const dispatchDeliveries=recipients().filter(email=>email==='member@example.test').length
+  await tick(echo.follow_up_at+60_000)
+  assert.equal((await find('Queue Echo')).reminder_to,people.owner)
+  assert.equal(recipients().filter(email=>email==='member@example.test').length,dispatchDeliveries)
  } finally { await app.mf.dispose() }
 })
 
@@ -1074,7 +1090,7 @@ test('composable Pane roles are invited natively and enforced across workspace, 
     assert.match(await (await get('/app/team')).text(),/Invite a teammate/)
     const invitation=await app.request(hosted+'/app/roles/invite',{method:'POST',headers:{Cookie:ownerCookie,Origin:hosted,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({email,displayName,roles:'inbox'})})
     assert.equal(invitation.status,303,await invitation.clone().text())
-    assert.match(invitation.headers.get('location'),/^\/app\/team\?notice=/)
+    assert.match(decodeURIComponent(invitation.headers.get('location')), /^\/app\/team\?notice=Invitation accepted by the mail provider/)
     const entry=(await (await get('/api/pane/roles')).json()).find(person=>person.display_name===displayName)
     person={operatorId:entry.id}
    }else{
@@ -1092,6 +1108,7 @@ test('composable Pane roles are invited natively and enforced across workspace, 
     ['/preview/'+prepared.id+'/home',row.edit?200:403],['/api/pane',200],['/api/pane/pages',row.pages?200:403],['/api/pane/collections',row.edit?200:403],['/app/collections',row.edit?200:403],
     ['/api/pane/submissions/export?form=native%3Acontact',row.inbox?200:403],['/app/submissions/export?form=native%3Acontact',row.inbox?200:403],['/app/comments',row.comments?200:403],['/api/pane/comments',row.comments?200:403],['/app/posts',row.posts?200:403],['/api/pane/posts',row.posts?200:403],['/api/pane/activity',403],['/api/pane/activity/export',403],['/api/pane/roles',403],['/api/pane/tokens',403],
    ])
+   for(const path of ['/app/team','/app/backup','/api/pane/backup/status'])expected.set(path,403)
    for(const [path,status] of expected)assert.equal((await get(path,cookie)).status,status,row.roles+': '+path)
    if(!row.pages&&(row.posts||row.inbox||row.reports))assert.equal((await get('/app',cookie)).headers.get('location'),row.posts?'/app/posts':row.inbox?'/app/inquiries':'/app/sites')
    const status=await (await get('/api/pane',cookie)).json()
@@ -1368,14 +1385,19 @@ test('published snapshot and queued forms survive missing workspace tables and d
   const id=crypto.randomUUID(),send=()=>app.request('/site/contact',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({idempotency:id,name:'Synthetic visitor',email:'synthetic-pane@example.test',message:'Queued through the outage','cf-turnstile-response':'synthetic-pane-3'})})
   assert.equal((await send()).status,303);assert.equal((await send()).status,303)
   assert.equal((await app.db.prepare('SELECT * FROM synthetic_pane_unavailable_messages').all()).results.length,0)
-  await app.db.prepare('ALTER TABLE synthetic_pane_unavailable_revisions RENAME TO pane_revisions').run()
-  await app.db.prepare('ALTER TABLE synthetic_pane_unavailable_messages RENAME TO pane_messages').run()
   const backupStatus=()=>app.request('/api/pane/backup/status',{headers:{Cookie:cookie}})
+  const openBackup=()=>app.request('/app/backup',{headers:{Cookie:cookie}})
   assert.equal((await app.request('/api/pane/backup/status')).status,401)
+  assert.equal((await backupStatus()).status,503)
+  const unavailable=await openBackup()
+  assert.equal(unavailable.status,503)
+  assert.match(await unavailable.text(),/Database publication status is unavailable/)
+  await app.db.prepare('ALTER TABLE synthetic_pane_unavailable_revisions RENAME TO pane_revisions').run()
   assert.deepEqual(await (await backupStatus()).json(),{pendingInquiries:true,d1LiveRevision:prepared.id,durableLiveRevision:prepared.id,durableIntake:true})
-  const backupPage=await app.request('/app/backup',{headers:{Cookie:cookie}})
+  const backupPage=await openBackup()
   assert.equal(backupPage.status,200)
   assert.match(await backupPage.text(),/Inquiries are waiting in durable intake/)
+  await app.db.prepare('ALTER TABLE synthetic_pane_unavailable_messages RENAME TO pane_messages').run()
   for(let index=0;index<2;index++){
    const event=await(await app.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'* * * * *'});assert.equal(event.outcome,'ok')
    const rows=(await app.db.prepare('SELECT * FROM pane_messages').all()).results

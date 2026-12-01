@@ -10,12 +10,13 @@ keep it under a business-owned directory such as
 ## Merge and check the source
 
 From the adapted checkout, set `installed` to the exact deployed commit and
-`release` to the new Pane tag. Fetch tags from the Pane remote. A fork can
-name that remote `upstream`; in a direct clone it is usually `origin`.
+`release` to the new Pane tag. Set `pane_remote` to the remote pointing at the
+upstream Pane repository. In a direct clone it is usually `origin`. In a fork
+it is often `upstream`.
 Read the target tag's release notes and `RELEASE.json` first.
 
 ```sh
-git fetch upstream --tags
+git fetch "$pane_remote" --tags
 git switch -c pane-upgrade "$installed"
 git merge --no-commit --no-ff "$release"
 ```
@@ -35,8 +36,22 @@ temporary input and regenerate. Stage the resolved source and generated
 contract views before rebuilding the source lock. These commands also apply
 when Git has merged the lock without a conflict.
 
+After resolving and staging the merge, check the existing migrations.
+
 ```sh
 git diff --cached --exit-code --diff-filter=DMRT "$installed" -- migrations/core
+```
+
+Any output or
+nonzero exit means the merge changed, removed or renamed an existing
+migration. Preserve its original path and bytes and put corrective SQL in
+a new migration after the applied history. A clean result proves the paths
+and bytes match Git. The actual migration run still has to pass against
+restored data.
+
+Once the migration check passes, regenerate the contract views and lock.
+
+```sh
 node src/base/contract-docs.mjs write
 git add -u
 # Stage any new files chosen during conflict resolution here, too.
@@ -45,13 +60,6 @@ git add sources.lock.json
 node src/base/contract-docs.mjs check
 node scripts/edition-authoring/cli.mjs check
 ```
-
-Run the first command after resolving and staging the merge. Any output or
-nonzero exit means the merge changed, removed or renamed an existing
-migration. Preserve its original path and bytes and put corrective SQL in
-a new migration after the applied history. A clean result proves the paths
-and bytes match Git. The actual migration run still has to pass against
-restored data.
 
 ## Rehearse with data before switching versions
 
