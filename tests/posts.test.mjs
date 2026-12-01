@@ -8,6 +8,84 @@ import {runtime,settings} from './runtime.mjs'
 import {createOperatorAuth} from '../src/modules/operator-auth/index.mjs'
 import {postBody} from './post-fixture.mjs'
 
+test('a named blog admin reviews author submissions and loses publishing rights on revocation',async()=>{
+ for(const isolatedLive of [false,true]){
+  const origin='https://pane.example.test',mail=[]
+  const f=await runtime({isolatedLive,bindings:{AUTH_ORIGIN:origin,AUTH_LOCAL:'false',MAIL_PROVIDER:'sendgrid',MAIL_API_KEY:'synthetic-pane-delegation'},outboundService:async request=>{
+   assert.equal(new URL(request.url).hostname,'api.sendgrid.com');mail.push(await request.json());return new Response(null,{status:202})
+  }})
+  const get=(path,cookie='')=>f.request(origin+path,{headers:{Cookie:cookie}})
+  const post=(path,input,cookie='',form=false)=>f.request(origin+path,{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':form?'application/x-www-form-urlencoded':'application/json'},body:form?new URLSearchParams(input).toString():JSON.stringify(input)})
+  const ok=async response=>{assert.equal(response.status,200,await response.clone().text());return response.json()}
+  const signIn=async request=>{const response=await request;assert.equal(response.status,303);return response.headers.get('set-cookie').split(';')[0]}
+  const confirm=()=>{
+   const text=mail.at(-1).content.find(part=>part.type==='text/plain').value
+   return signIn(post('/auth/confirm',{token:new URL(text.match(/https:\/\/[^\s]+/)[0]).searchParams.get('token')}))
+  }
+  try{
+   const owner=await signIn(post('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Workshop owner'}))
+   assert.equal((await post('/setup',{confirm:'yes'},owner,true)).status,303)
+   const site=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
+   site.blogs=[{id:'news',prefix:'news',title:'News'},{id:'recipes',prefix:'recipes',title:'Recipes'}]
+   const initial=await ok(await post('/api/pane/prepare',{site},owner))
+   await ok(await post('/api/pane/publish',{revision:initial.id},owner))
+   await ok(await post('/api/pane/roles/invite',{email:'synthetic-pane-delegation-author@example.test',displayName:'Workshop author',roles:['author']},owner))
+   const author=await confirm()
+   assert.equal((await post('/auth/invite',{email:'synthetic-pane-delegation-admin@example.test',displayName:'Workshop admin',role:'admin'},owner)).status,202)
+   const admin=await confirm()
+   const people=await ok(await get('/api/pane/roles',owner))
+   const operatorId=people.find(person=>person.display_name==='Workshop admin').id
+   const view=()=>get('/api/pane/posts',author).then(ok)
+   const write=async (blog,slug,title)=>{
+    const saved=await ok(await post('/api/pane/posts/save',{base:(await view()).base,blog,byline:'Workshop team',content:{slug,title,body:'Stories from our workshop.'}},author))
+    return saved.posts.at(-1).id
+   }
+   const submit=async id=>{
+    const saved=await ok(await post('/api/pane/posts/submit',{base:(await view()).base,id},author))
+    return {id,base:saved.base,review:saved.posts.find(post=>post.id===id).review}
+   }
+   const queue=async cookie=>(await (await get('/app/posts',cookie)).text()).match(/<section aria-labelledby="post-review-queue">([\s\S]*?)<\/section>/)?.[1]
+   const grant={operatorId,blogId:'news',operation:'grant'}
+   const ownerPosts=await (await get('/app/posts',owner)).text()
+   assert.match(ownerPosts,/Blog publishing rights/)
+   assert.match(ownerPosts,/Workshop admin/)
+   assert.equal((await post('/app/blogs/publisher',grant,admin,true)).status,403)
+   assert.equal((await post('/app/blogs/publisher',grant,owner,true)).status,303)
+   assert.match(await queue(admin),/No posts awaiting review/)
+   const news=await write('news','opening','Reviewed workshop opening')
+   const recipes=await write('recipes','pastry','Other blog submission')
+   await write('news','private','Unsubmitted workshop news')
+   await submit(recipes)
+   const reviewed=await submit(news)
+   const other={id:recipes,base:reviewed.base,review:(await view()).posts.find(post=>post.id===recipes).review}
+   assert.equal(await queue(author),undefined)
+   assert.match(await queue(admin),/Reviewed workshop opening/)
+   assert.doesNotMatch(await queue(admin),/Other blog submission|Unsubmitted workshop news/)
+   assert.match(await (await get('/app/posts?id='+news,admin)).text(),/Approve and publish post/)
+   assert.doesNotMatch(await (await get('/app/posts?id='+recipes,admin)).text(),/Approve and publish post/)
+   assert.equal((await get('/site/news/opening')).status,404)
+   assert.equal((await post('/api/pane/posts/publish',reviewed,author)).status,403)
+   assert.equal((await post('/api/pane/posts/publish',other,admin)).status,403)
+   assert.equal((await post('/app/posts/publish',reviewed,admin,true)).status,303)
+   assert.equal((await get('/site/news/opening')).status,200)
+   assert.equal((await get('/site/recipes/pastry')).status,404)
+   const published=await ok(await get('/api/pane',owner))
+   assert.equal(published.live.actor,operatorId)
+   assert.equal(published.approvals.find(approval=>approval.revision===published.live.id).actor,operatorId)
+   assert.match(await queue(admin),/No posts awaiting review/)
+   const next=await submit(await write('news','follow-up','Second workshop review'))
+   assert.match(await queue(admin),/Second workshop review/)
+   assert.equal((await post('/app/blogs/publisher',{...grant,operation:'revoke'},owner,true)).status,303)
+   assert.equal(await queue(admin),undefined)
+   assert.equal((await post('/app/posts/publish',next,admin,true)).status,403)
+   assert.equal((await get('/site/news/follow-up')).status,404)
+   const after=await ok(await get('/api/pane',owner))
+   assert.equal(after.live.id,published.live.id)
+   assert.deepEqual(after.approvals,published.approvals)
+  }finally{await f.mf.dispose()}
+ }
+})
+
 test('authors submit two isolated blogs for exact owner approval and public semantic delivery',async()=>{
  const origin='https://pane.example.test',outbounds=[],mail=[],f=await runtime({isolatedLive:true,now:Date.parse('2026-10-15T16:00:00Z'),bindings:{AUTH_ORIGIN:origin,AUTH_LOCAL:'false',MAIL_PROVIDER:'sendgrid',MAIL_API_KEY:'synthetic-pane-7'},outboundService:async request=>{outbounds.push(request.url);assert.equal(new URL(request.url).origin,'https://api.sendgrid.com');mail.push(await request.json());return new Response(null,{status:202})}})
  let owner,author,other,person,admin,ownerId;const publications=[]

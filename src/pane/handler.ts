@@ -33,7 +33,7 @@ import { findPersonData,erasePersonData,personEmail } from './privacy'
 import { policyStarters } from './policies'
 import { transferOwnership,revokeContributor } from './ownership'
 import { liveCall } from './outage'
-import { capabilities, permittedDashboard, visibleRevision, routeCapability, assignRoles, inviteRoles } from './roles'
+import { capabilities, permittedDashboard, visibleRevision, routeCapability, assignRoles, inviteRoles, blogPublishers, changeBlogPublisher } from './roles'
 import { apiIdentity, createToken } from './api-tokens'
 import { activity, erasePerson } from './audit'
 import { markReviewed } from './schedules'
@@ -106,8 +106,9 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
     data.draft={...current,site:owner||actor.role==='admin'?current.site:{name:current.site.name,description:current.site.description,pages:[],blogs:current.site.blogs,blogPosts:current.site.blogPosts,posts:own.posts}}
    }
    const targetRow=await env.DB.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()
-   if(data.draft&&!owner&&actor.role!=='admin'&&targetRow){const approved=revision(targetRow).site;data.draft.site.brand=approved.brand;data.draft.site.libraryFiles=publicLibraryFiles(approved)}
-   const destinationSite=owner?current?.site:targetRow?revision(targetRow).site:null
+   const liveSite=targetRow?revision(targetRow).site:null
+   if(data.draft&&!owner&&actor.role!=='admin'&&liveSite){data.draft.site.brand=liveSite.brand;data.draft.site.libraryFiles=publicLibraryFiles(liveSite)}
+   const destinationSite=owner?current?.site:liveSite
    data.postDestinations=destinationSite?.pages.filter(page=>!page.deleted&&(owner||!page.hidden&&!isProtected(destinationSite,page))).map(page=>({id:page.id??page.slug,slug:page.slug,title:page.title}))??[]
    if(!owner&&actor.role!=='admin'){data.team=[{name:actor.displayName,role:'author'}];data.people={}}
    if(path.endsWith('/canvas')){
@@ -119,7 +120,8 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    const selected=url.searchParams.get('id')??''
    const settings=owner&&current?await commentSettingsMarkup(env.DB,current.site)+transferForm(current.site):''
    const replies=current&&selected?await authorCommentMarkup(env.DB,current.site,selected,actor.id,owner):''
-   return document('Posts',shell(data,'posts',postsEditor(data,selected).replace('<details><summary>PDF library',settings+'<details><summary>PDF library')+replies))
+   const publishers=owner||actor.role==='admin'?await blogPublishers(env.DB,owner?undefined:actor.id):[]
+   return document('Posts',shell(data,'posts',postsEditor(data,selected,publishers,liveSite?.blogPosts??[]).replace('<details><summary>PDF library',settings+'<details><summary>PDF library')+replies))
   }
   if(request.method==='GET'&&['/app/comments/export','/api/pane/comments/export'].includes(path)){
    if(!owner||scopes)return json({error:'Native owner only.'},403)
@@ -235,6 +237,10 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    const selected={base:String(input.base),id:String(input.id),review:String(input.review)}
    result=env.PANE_LIVE?await liveCall(env,'/post-publish',{actor:{id:actor.id,role:actor.role},...selected}):await publishPost(env.DB,actor,selected)
    notice='Post published. Other private drafts are unchanged.';back='/app/posts?id='+encodeURIComponent(String(input.id))
+  }else if(action==='blogs/publisher'){
+   if(!owner||scopes)return json({error:'Native owner only.'},403)
+   const publisher=await changeBlogPublisher(env.DB,actor.id,input)
+   result=publisher;notice=publisher.granted?'Blog publishing rights granted.':'Blog publishing rights revoked.';back='/app/posts'
   }else if(['/api/pane/blogs/save','/app/blogs/save'].includes(path)){
    if(!owner||scopes)return json({error:'Native owner only.'},403)
    const current=await latestContent(env.DB);if(!current)throw Error('Prepare the site first.')

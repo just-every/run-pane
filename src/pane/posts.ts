@@ -5,6 +5,7 @@ import {DraftConflict,prepare,revision,normalizeSite,contentHash,revisionStateme
 import {authorSlug,type PublishedPost} from './blogs'
 import {requireImageDescriptions} from './accessibility'
 import {postFiles} from './library-files'
+import {postPublisherExists} from './roles'
 import type {ImageContent} from './images'
 import type {Page,Revision,Site} from './model'
 export type Post={deleted?:boolean;id:string;author:string;blog:string;state:'draft'|'review';content:Page;excerpt?:string;categories?:string[];tags?:string[];byline?:string;authorSlug?:string;featuredImage?:ImageContent;media?:import('./gallery').MediaImage[];review?:string}
@@ -50,15 +51,22 @@ export async function savePost(db:D1Database,actor:string,input:Record<string,an
  return prepare(db,actor,normalized,base.id)
 }
 
-/** Explicit native-owner approval copies only the selected reviewed post into
+/** Explicit approval copies only the selected reviewed post into
  * the live snapshot. A newer retained draft keeps every author's private work. */
 export async function publishPost(db:D1Database,actor:{id:string;role:string},input:{base:string;id:string;review:string},execution?:{source?:Revision;preview?:boolean;schedule?:{id:string;now:number}}):Promise<Revision>{
- if(actor.role!=='owner'||!await db.prepare("SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active'").bind(actor.id).first())throw new PostDenied('Only the native owner can publish a reviewed post.')
+ const owner=actor.role==='owner'
+ const denied=()=>new PostDenied('Only the owner or an admin with publishing rights for this blog can publish a reviewed post.')
+ if(!owner&&(actor.role!=='admin'||execution))throw denied()
  const [draft,liveRow]=await Promise.all([latestContent(db),db.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()])
- if(!draft||draft.id!==input.base)throw new DraftConflict(draft)
- if(!liveRow)throw Error('Publish the initial site before approving individual posts.')
+ if(!draft||owner&&draft.id!==input.base)throw new DraftConflict(draft)
  const source=execution?.source??draft
- const post=ownPost(source.site,input.id,actor.id,true),live=revision(liveRow)
+ const post=ownPost(source.site,input.id,actor.id,true)
+ const authority=[actor.id,actor.role,post.blog]
+ const canPublish=()=>db.prepare(`SELECT 1 WHERE ${postPublisherExists}`).bind(...authority).first()
+ if(!await canPublish())throw denied()
+ if(draft.id!==input.base)throw new DraftConflict(draft)
+ if(!liveRow)throw Error('Publish the initial site before approving individual posts.')
+ const live=revision(liveRow)
  if(post.state!=='review'||!post.review||post.review!==input.review||post.review!==await reviewToken(post))throw Error('Submit this current post for review before publishing.')
  if(!post.byline?.trim()||!post.authorSlug)throw Error('Review an explicit public byline and author slug before publishing.')
  const blog=source.site.blogs?.find(blog=>blog.id===post.blog)
@@ -66,6 +74,7 @@ export async function publishPost(db:D1Database,actor:{id:string;role:string},in
  const liveBlog=live.site.blogs?.find(candidate=>candidate.id===blog.id)
  if(liveBlog&&liveBlog.prefix!==blog.prefix)throw Error('Publish blog URL changes separately before approving an individual post.')
  const previous=live.site.blogPosts?.find(candidate=>candidate.id===post.id)
+ if(!owner&&previous&&previous.blog!==post.blog)throw denied()
  const at=Math.max(execution?.schedule?.now??Date.now(),Date.parse(draft.created_at)+1),created_at=new Date(at).toISOString()
  const approved:PublishedPost={id:post.id,blog:post.blog,sourceReview:post.review,excerpt:post.excerpt??'',categories:post.categories??[],tags:post.tags??[],byline:post.byline,authorSlug:post.authorSlug,...(post.featuredImage?{featuredImage:post.featuredImage}:{}),content:{...structuredClone(post.content),hidden:false},publishedAt:previous?.publishedAt??created_at,updatedAt:created_at}
  const {posts:privatePosts,...publicSite}=live.site
@@ -76,7 +85,8 @@ export async function publishPost(db:D1Database,actor:{id:string;role:string},in
  const copies=(post.media??[]).filter(asset=>used.has(asset.id)).map(asset=>({source:asset.id,asset:{...structuredClone(asset),id:crypto.randomUUID()}}))
  for(const section of approved.content.sections??[])for(const block of section.blocks)for(const item of block.gallery?.items??[])item.asset=copies.find(copy=>copy.source===item.asset)?.asset.id??item.asset
  const media=[...(live.site.media??[]),...copies.map(copy=>copy.asset)]
- const site=normalizeSite({...publicSite,...(media.length?{media}:{}),...(libraryFiles.length?{libraryFiles}:{}),blogs:[...(live.site.blogs??[]).filter(candidate=>candidate.id!==blog.id),blog],blogPosts:[...(live.site.blogPosts??[]).filter(candidate=>candidate.id!==post.id),approved]})
+ const publishedBlog=owner?blog:liveBlog??blog
+ const site=normalizeSite({...publicSite,...(media.length?{media}:{}),...(libraryFiles.length?{libraryFiles}:{}),blogs:[...(live.site.blogs??[]).filter(candidate=>candidate.id!==blog.id),publishedBlog],blogPosts:[...(live.site.blogPosts??[]).filter(candidate=>candidate.id!==post.id),approved]})
  const missing=missingBodyLinks(site,approved.content);if(missing.length)throw Error('Review deleted or unpublished link targets before publishing: '+missing.join(', '))
  // Reuse the same image-description gate as page publication for the post body.
  requireImageDescriptions({...site,pages:[{...approved.content,hidden:false}]})
@@ -92,13 +102,15 @@ export async function publishPost(db:D1Database,actor:{id:string;role:string},in
    db.prepare(`INSERT INTO pane_revisions(id,site,hash,actor,created_at) SELECT ?,?,?,?,?
     WHERE (SELECT id FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1)=?
     AND (SELECT live FROM pane_state WHERE id=1)=?
-    AND (? IS NULL OR EXISTS(SELECT 1 FROM pane_post_schedules WHERE id=? AND approved_by=? AND executed_at IS NULL AND cancelled_at IS NULL))`).bind(published.id,JSON.stringify(site),published.hash,actor.id,published.created_at,input.base,live.id,execution?.schedule?.id??null,execution?.schedule?.id??null,actor.id),
+    AND ${postPublisherExists}
+    AND (? IS NULL OR EXISTS(SELECT 1 FROM pane_post_schedules WHERE id=? AND approved_by=? AND executed_at IS NULL AND cancelled_at IS NULL))`).bind(published.id,JSON.stringify(site),published.hash,actor.id,published.created_at,input.base,live.id,...authority,execution?.schedule?.id??null,execution?.schedule?.id??null,actor.id),
    ...approvalStatements(db,{id:crypto.randomUUID(),action:'publish',revision:published.id,actor:actor.id,created_at}),
    revisionStatement(db,retained),
    ...(!execution?.schedule?[db.prepare('UPDATE pane_post_schedules SET cancelled_at=? WHERE post_id=? AND expired_at IS NULL AND cancelled_at IS NULL').bind(at,post.id)]:[]),
    ...(execution?.schedule?[db.prepare('UPDATE pane_post_schedules SET executed_at=?,result_revision=? WHERE id=?').bind(execution.schedule.now,published.id,execution.schedule.id)]:[]),
   ])
  }catch(error){
+  if(!await canPublish())throw denied()
   const current=await latestContent(db)
   if(current?.id!==input.base)throw new DraftConflict(current)
   throw error
