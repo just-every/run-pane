@@ -91,10 +91,10 @@ export function guidedTemplateSite(input: Record<string, unknown>): Site {
    search: {title: searchTitle.length <= 120 ? searchTitle : title, ...(summary ? {description: summary} : {})}}
  }
  const home = page('home', name, [
-  section('intro', [...(description ? [paragraph('description', description)] : []), photo]),
+  section('intro', [photo]),
   section('services', [paragraph('services-heading', 'Services', 'h2'),
    ...services.map((service, index) => link('service-link-' + index, service.label, service.slug))]),
- ], description)
+ ])
  const hoursPage = page('hours', 'Hours and service area', [section('opening-hours', [
   ...(area ? [paragraph('service-area-heading', 'Service area', 'h2'), paragraph('service-area', area)] : []),
   link('hours-home', 'Back to home', 'home'),

@@ -664,7 +664,7 @@
       "executable": false
     },
     "public/pane-canvas.mjs": {
-      "sha256": "43c7d5957efe4fab000fa0fac5ed43da30c01aa3a73bf2850cc034e410b25dba",
+      "sha256": "432adaf7196d2c74588d25d471ad61e59a7b1c02f380ea2ebbac647bb36d238b",
       "executable": false
     },
     "public/pane-collection-template.mjs": {
@@ -3400,7 +3400,7 @@
       "executable": false
     },
     "src/pane/brand.ts": {
-      "sha256": "86d8922f8e4a9d4f6b44e2aba6e9273c5627c255d65bf2d7caac7dab24560e5c",
+      "sha256": "782c6098881822993c84ea587ba93ca1efce8b7c44aa1d0b4eb14e08ba138c73",
       "executable": false
     },
     "src/pane/collection-handlers.ts": {
@@ -3612,7 +3612,7 @@
       "executable": false
     },
     "src/pane/locale.ts": {
-      "sha256": "c23ed8efed07efa1c646bebb0a7839ff637ce59b3c632bc7a745a7b389d161f0",
+      "sha256": "6a4e5a9df22e4c0fbc151a8ad926204f80785c9c7b8ce242665dd6de409160aa",
       "executable": false
     },
     "src/pane/marketing-consent.ts": {
@@ -3776,7 +3776,7 @@
       "executable": false
     },
     "src/pane/templates.ts": {
-      "sha256": "cb6fbc30033339a2346c94640689c3095997022efe58835af4c6f35ea987f7d5",
+      "sha256": "830c68f85f7b026b31ee16a29a4c6a4f8550f9fbd66a06e60ba77db91faab7ac",
       "executable": false
     },
     "src/pane/ui/access-settings.ts": {
@@ -3836,7 +3836,7 @@
       "executable": false
     },
     "src/pane/ui/editor.ts": {
-      "sha256": "5458fec2c95e6b00e8de81c28b8709f6b28777821aea287508418cacf26de808",
+      "sha256": "c5d59795c66f6736d1620dfe89f5ca18221463f2c3bca3f753b10330d17e624c",
       "executable": false
     },
     "src/pane/ui/form-settings.ts": {
@@ -3868,7 +3868,7 @@
       "executable": false
     },
     "src/pane/ui/locale-settings.ts": {
-      "sha256": "fd97cc097a11f8bdbdb9079d7bc8eb0ddb40cb9cb9e2fbfb771d0c80f9176b89",
+      "sha256": "9685cd573ef1e13815ad4e74224e41c2851be6fa159e142f173df483d3f95ef5",
       "executable": false
     },
     "src/pane/ui/marketing-consent.ts": {
@@ -4136,7 +4136,7 @@
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "074933521476c20ad389717c1397df45253ba93af147b9fcc3f21e38b50237c3",
+      "sha256": "a2e4114cc8daa5a126c59dd4e5890a93c6fbd272bb5ab15d7fd365afb9132e3a",
       "executable": false
     },
     "tests/post-fixture.mjs": {

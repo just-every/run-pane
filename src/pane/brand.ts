@@ -65,9 +65,12 @@ export function brandHead(site: BrandSite, origin: string, pageTitle: string, de
  const offers = page?.business?.prices.map(({label, cents}) => ({
   '@type': 'Offer', name: label, price: (cents / 100).toFixed(2), priceCurrency: site.locale?.currency ?? usDefaults.currency, url: canonical,
  }))
+ const serviceDescription = page?.kind === 'service' && (page.sections
+  ? page.sections.flatMap(section => section.blocks).find(block => block.kind === 'text')?.text
+  : page.body)
  const data = page?.kind === 'service'
   ? {'@type': 'Service', name: page.title, url: canonical, provider: business,
-   ...(page.search?.description ? {description: page.search.description} : {}), ...(offers?.length ? {offers} : {})}
+   ...(serviceDescription ? {description: serviceDescription} : {}), ...(offers?.length ? {offers} : {})}
   : business
  const json = JSON.stringify({'@context': context, ...data}).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')
  return (brand.favicon ? `<link rel="icon" type="image/png" href="${escape(asset('favicon'))}"><link rel="apple-touch-icon" href="${escape(asset('favicon'))}">` : '')

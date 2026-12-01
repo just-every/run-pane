@@ -4,6 +4,7 @@ import { localAt } from './schedule-time'
 export type LocaleSettings={locale:string;currency:string;phoneFormat:'US'|'international';addressFormat:'US'|'international';weekStart:0|1}
 export type BusinessContent={hours:string[];showHours?:boolean;prices:{label:string;cents:number}[];phone:string;street:string;city:string;region:string;postal:string;country:string}
 export const businessWeekdays=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'] as const
+const businessContactFields=['phone','street','city','region','postal','country'] as const
 export const usDefaults:LocaleSettings={locale:'en-US',currency:'USD',phoneFormat:'US',addressFormat:'US',weekStart:0}
 export function normalizeLocale(value:unknown):LocaleSettings {
  if(value===undefined)return {...usDefaults}
@@ -27,15 +28,21 @@ export function localeFromForm(input:Record<string,unknown>,site:Site):Partial<S
  return locale?{locale}:{}
 }
 export function businessFromForm(input:Record<string,unknown>,page:Page):BusinessContent|undefined {
- const prefix=`page.${page.slug}.business.`, get=(name:string)=>String(input[prefix+name]??'').trim()
- if(input[prefix+'prices']===undefined)return page.business
- const prices=get('prices').split(/\r?\n/).filter(Boolean).map(line=>{
+ const prefix=`page.${page.slug}.business.`, current=page.business
+ const hourFields=businessWeekdays.map((_,day)=>'hours.'+day)
+ const has=(name:string)=>input[prefix+name]!==undefined
+ const get=(name:string,fallback='')=>has(name)?String(input[prefix+name]??'').trim():fallback
+ if(!['prices','showHours',...hourFields,...businessContactFields].some(has))return current
+ const prices=has('prices')?get('prices').split(/\r?\n/).filter(Boolean).map(line=>{
   const [label,amount,...extra]=line.split('|').map(value=>value.trim())
   if(extra.length||!/^\d{1,7}(?:\.\d{1,2})?$/.test(amount??''))throw Error('Each price needs a label, a vertical bar and a decimal amount.')
   return {label,cents:Math.round(Number(amount)*100)}
- })
- const hours=Array.from({length:7},(_,day)=>get('hours.'+day)),fields=Object.fromEntries(['phone','street','city','region','postal','country'].map(key=>[key,get(key)]))
- const showHours=page.business?.showHours
+ }):current?.prices??[]
+ const hours=hourFields.map((key,day)=>get(key,current?.hours[day]))
+ const fields=Object.fromEntries(businessContactFields.map(key=>[key,get(key,current?.[key])]))
+ const visibility=get('showHours',current?.showHours?'yes':'no')
+ if(visibility!=='yes'&&visibility!=='no')throw Error('Choose whether to show an all-closed schedule.')
+ const showHours=visibility==='yes'
  if(!showHours&&!prices.length&&!hours.some(Boolean)&&!Object.values(fields).some(Boolean))return undefined
  return normalizeBusiness({...fields,hours,showHours,prices})
 }

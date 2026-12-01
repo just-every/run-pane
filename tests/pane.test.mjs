@@ -1347,15 +1347,31 @@ test('AI-001: guided business facts stay private until the owner approves an edi
    assert.ok(previews.get(homePage.slug).includes(`href="./${page.slug}">${label}</a>`))
   }
   assert.equal((await get('/sitemap.xml')).status, 404)
+  assert.equal(previews.get(homePage.slug).split(`>${answers.description}</p>`).length - 1, 1)
 
   const editedCopy = 'Plumbing for homes in Fern Harbor and Wren Point.'
-  assert.match(await (await get('/app/canvas?page=home', adminCookie)).text(), /data-image-upload/)
-  const sections = structuredClone(homePage.sections)
-  sections[0].blocks.find(block => block.id === 'description').text = editedCopy
-  const edit = await post('/app/autosave', {base: draft.id, slug: 'home', pageId: 'home', sections: JSON.stringify(sections)}, adminCookie)
-  assert.equal(edit.status, 200, await edit.clone().text())
-  const edited = await edit.json()
-  assert.ok(edited.site.pages[0].body.includes(editedCopy))
+  const homeEditor = await (await get('/app?page=home', adminCookie)).text()
+  assert.ok(homeEditor.includes(`name="description" rows="2" maxlength="500">${answers.description}</textarea>`))
+  const homeEdit = await post('/app/autosave', {base: draft.id, slug: 'home', description: editedCopy}, adminCookie)
+  assert.equal(homeEdit.status, 200, await homeEdit.clone().text())
+  const editedHome = await homeEdit.json()
+  const service = servicePages[0], editedSummary = 'Clear blocked drains in kitchens and bathrooms.'
+  const canvas = await (await get(`/app/canvas?page=${service.slug}`, adminCookie)).text()
+  assert.match(canvas, /data-image-upload/)
+  assert.ok(canvas.includes(currency.format(services[0][2])))
+  const sections = structuredClone(service.sections)
+  sections[0].blocks.find(block => block.id === 'description').text = editedSummary
+  const photo = sections[0].blocks.find(block => block.kind === 'image')
+  const png = await readFile('public/brand/icon-192.png')
+  photo.text = 'Fictional business photo'
+  photo.image = {...photo.image, src: 'data:image/png;base64,' + png.toString('base64'),
+   width: png.readUInt32BE(16), height: png.readUInt32BE(20), alt: photo.text}
+  const serviceEdit = await post('/app/autosave', {base: editedHome.id, slug: service.slug, pageId: service.id, sections: JSON.stringify(sections)}, adminCookie)
+  assert.equal(serviceEdit.status, 200, await serviceEdit.clone().text())
+  const edited = await serviceEdit.json()
+  const editedPreview = await (await get(`/preview/${edited.id}/${service.slug}`, adminCookie)).text()
+  assert.match(editedPreview, /alt="Fictional business photo"/)
+  assertService(editedPreview, service, [service.title, editedSummary, services[0][2]])
   assert.doesNotMatch(await (await get('/site')).text(), /Fern Harbor/)
   assert.equal((await post('/app/publish', {revision: edited.id}, adminCookie)).status, 403)
   assert.equal((await status()).live, null)
@@ -1366,9 +1382,11 @@ test('AI-001: guided business facts stay private until the owner approves an edi
   assert.deepEqual(published.approvals.map(({revision, action}) => ({revision, action})), [{revision: edited.id, action: 'publish'}])
 
   const liveHome = await (await get('/site')).text()
-  assert.ok(liveHome.includes(editedCopy))
+  assert.ok(liveHome.includes(`<p class="public-description">${editedCopy}</p>`))
+  assert.ok(!liveHome.includes(answers.description))
   assert.match(liveHome, /alt="Photo placeholder"/)
   assert.equal((await get('/site?pane-image=photo-placeholder&width=0')).headers.get('content-type'), 'image/png')
+  assert.deepEqual(Buffer.from(await (await get(publicPath(service) + '?pane-image=photo-placeholder&width=0')).arrayBuffer()), png)
   assertHours(await (await get('/site/hours')).text())
   for (const [index, page] of servicePages.entries()) {
    assert.ok(liveHome.includes(`href="${publicPath(page)}">${page.title}</a>`))
@@ -1377,12 +1395,18 @@ test('AI-001: guided business facts stay private until the owner approves an edi
    const html = await response.text()
    assert.ok(html.includes(`<title>${page.title} | ${name}</title>`))
    assert.ok(html.includes(`<dt>${page.title}</dt><dd>${currency.format(services[index][2])}</dd>`))
-   assertService(html, page, services[index])
+   assertService(html, page, index === 0 ? [page.title, editedSummary, services[index][2]] : services[index])
   }
   assert.equal((await post(guided, {...answers, name: 'Unrelated Company'}, ownerCookie)).status, 409)
   assert.equal((await status()).draft.id, edited.id)
 
-  const close = await post('/app/autosave', {base: edited.id, slug: 'hours', 'page.hours.business.prices': ''}, ownerCookie)
+  const priceEdit = await post('/app/autosave', {base: edited.id, slug: 'hours', 'page.hours.business.prices': ''}, ownerCookie)
+  assert.equal(priceEdit.status, 200, await priceEdit.clone().text())
+  const afterPriceEdit = await priceEdit.json()
+  assertHours(await (await get(`/preview/${afterPriceEdit.id}/hours`, ownerCookie)).text())
+
+  const blankHours = Object.fromEntries(hours.map((_, index) => [`page.hours.business.hours.${index}`, '']))
+  const close = await post('/app/autosave', {base: afterPriceEdit.id, slug: 'hours', ...blankHours}, ownerCookie)
   assert.equal(close.status, 200, await close.clone().text())
   const closed = await close.json()
   const closedPreview = await (await get(`/preview/${closed.id}/hours`, ownerCookie)).text()
@@ -1390,14 +1414,29 @@ test('AI-001: guided business facts stay private until the owner approves an edi
   assert.deepEqual(readStructuredData(closedPreview).openingHoursSpecification, [])
   assertHours(await (await get('/site/hours')).text())
 
-  const service = servicePages[0]
   const removePrice = await post('/app/autosave', {base: closed.id, slug: service.slug, [`page.${service.slug}.business.prices`]: ''}, ownerCookie)
   assert.equal(removePrice.status, 200, await removePrice.clone().text())
   const unpriced = await removePrice.json()
   const unpricedPreview = await (await get(`/preview/${unpriced.id}/${service.slug}`, ownerCookie)).text()
   assert.equal(readStructuredData(unpricedPreview)['@type'], 'Service')
   assert.equal(readStructuredData(unpricedPreview).offers, undefined)
-  assertService(await (await get(publicPath(service))).text(), service, services[0])
+  assertService(await (await get(publicPath(service))).text(), service, [service.title, editedSummary, services[0][2]])
+
+  const destination = await runtime({bindings: {SESSION_SECRET: 'separate-test-installation-'.repeat(4)}})
+  try {
+   const foreignPreview = await destination.request(`/preview/${unpriced.id}/hours`, {headers: {Cookie: ownerCookie}})
+   assert.equal(foreignPreview.status, 303)
+   assert.doesNotMatch(await (await destination.request('/site')).text(), /Fern Harbor/)
+   assert.equal((await restore(destination.db, await exportData(app.db))).phase, 'complete')
+   const snapshots = await destination.db.prepare('SELECT id, site, hash FROM pane_revisions WHERE id IN (?, ?)').bind(edited.id, unpriced.id).all()
+   for (const expected of [edited, unpriced]) {
+    const restored = snapshots.results.find(row => row.id === expected.id)
+    assert.equal(restored.hash, expected.hash)
+    assert.deepEqual(JSON.parse(restored.site), expected.site)
+   }
+   assertHours(await (await destination.request('/site/hours')).text())
+   assertService(await (await destination.request(publicPath(service))).text(), service, [service.title, editedSummary, services[0][2]])
+  } finally { await destination.mf.dispose() }
  } finally { await app.mf.dispose() }
 })
 
