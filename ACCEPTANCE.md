@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 45 | 44 | 132 |
+| Core | 44 | 44 | 44 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 45 | 48 | 136 |
+| Full target | 44 | 44 | 48 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -876,15 +876,15 @@ Core · target · **done**
 
 #### SEO-003 — Automatic sitemap and robots.txt
 
-Core · target · **partial**
+Core · target · **done**
 
 **Requirement.** Pane generates `sitemap.xml` (pages, posts, items, last-modified dates; excluding hidden, protected and noindex pages) and an editable `robots.txt`, updated on every publication.
 
 **Acceptance.**
 1. Publish a site with hidden, protected and noindex pages, validate the sitemap, and see only public indexable URLs listed; edit `robots.txt` and see it served.
 
-**Evidence.** `src/pane/search.ts`; `src/pane/search-settings.ts`; `src/pane/search-view.ts`; `tests/search.test.mjs`; `scripts/search-journey.mjs`
-**Gap.** Published revisions generate sitemap.xml with last-modified dates and noindex exclusions, and editable robots.txt; drafts never change either and rollback restores them. Hidden/protected pages and post/item URLs await PAGE-001, PAGE-011 and CMS-001 to CMS-004.
+**Evidence.** `tests/search.test.mjs` — “SEO-003: the sitemap lists live posts and collection items through publication and rollback” (valid XML, canonical URLs, last-modified dates and draft, hidden, protected and noindex exclusions), “SEO-001 SEO-003 SEO-004: search drafts, index output, page editing and rollback use the published revision” (editable robots rules and sitemap HEAD); `scripts/search-journey.mjs` — “Search journey”
+**Gap.** None.
 
 #### SEO-004 — Canonical URLs and indexing controls
 

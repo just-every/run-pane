@@ -3,6 +3,8 @@ import { isProtected } from './access'
 import { liveSnapshot } from './outage'
 import { capabilities } from './roles'
 import { activePages, homeSlug, pagePath } from './pages'
+import { blogPostPath } from './post-links'
+import { collectionItemPath } from './collection-page'
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
 import { prepare, revision } from './content'
 import type { Revision } from './model'
@@ -17,6 +19,31 @@ async function liveRevision(env: Bindings): Promise<Revision | null> {
 }
 const text = (body: string, type: string, status = 200) => new Response(body, {status, headers: {'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'}})
 
+function sitemap(live: Revision, origin: string): string {
+ const site = live.site
+ const urls: string[] = []
+ const entry = (path: string, lastmod = live.created_at) =>
+  `<url><loc>${escape(origin + path)}</loc><lastmod>${escape(lastmod)}</lastmod></url>`
+ if (!isProtected(site)) {
+  for (const page of activePages(site)) {
+   if (!page.hidden && page.slug !== site.notFound && !page.search?.noindex && !isProtected(site, page)) {
+    urls.push(entry(pagePath(site, page.slug)))
+   }
+  }
+  const redirects = new Set(site.redirects?.map(redirect => redirect.from))
+  for (const post of site.blogPosts ?? []) {
+   const {content} = post
+   if (content.hidden || content.deleted || content.search?.noindex || isProtected(site, content)) continue
+   const path = blogPostPath(site, post)
+   if (!redirects.has(path)) urls.push(entry(path, post.updatedAt))
+  }
+  for (const collection of site.collections ?? []) {
+   for (const item of collection.items) urls.push(entry(collectionItemPath(collection, item)))
+  }
+ }
+ return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`
+}
+
 export async function searchResponse(request: Request, original: Bindings): Promise<Response | null> {
  const url = new URL(request.url), path = url.pathname
  if (!['/sitemap.xml', '/robots.txt', '/app/search'].includes(path)) return null
@@ -25,7 +52,7 @@ export async function searchResponse(request: Request, original: Bindings): Prom
   if (!['GET', 'HEAD'].includes(request.method)) return text('Method not allowed.', 'text/plain', 405)
   const live = await liveRevision(env)
   if (!live) return text('Website not published.', 'text/plain', 404)
-  const body = path === '/robots.txt' ? (live.site.robots ?? 'User-agent: *\nAllow: /site\n') + `\nSitemap: ${origin}/sitemap.xml\n` : `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${activePages(live.site).filter(page => !isProtected(live.site,page) && !page.hidden && page.slug!==live.site.notFound && !page.search?.noindex).map(page => `<url><loc>${escape(origin + pagePath(live.site,page.slug))}</loc><lastmod>${escape(live.created_at)}</lastmod></url>`).join('')}</urlset>`
+  const body = path === '/robots.txt' ? (live.site.robots ?? 'User-agent: *\nAllow: /site\n') + `\nSitemap: ${origin}/sitemap.xml\n` : sitemap(live, origin)
   return text(request.method === 'HEAD' ? '' : body, path === '/robots.txt' ? 'text/plain; charset=utf-8' : 'application/xml; charset=utf-8')
  }
  if (request.method === 'POST' && (url.origin !== origin || request.headers.get('Origin') !== origin)) return text('Same-origin request required.', 'text/plain', 403)

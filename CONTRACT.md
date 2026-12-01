@@ -1578,8 +1578,8 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 11 | 5 | 0 | 16 |
-| Target and push further | 32 | 40 | 48 | 120 |
-| All | 43 | 45 | 48 | 136 |
+| Target and push further | 33 | 39 | 48 | 120 |
+| All | 44 | 44 | 48 | 136 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -1650,7 +1650,7 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | `HOST-005` | Install from the browser with no terminal | target | missing |  | Installation runs through `rer deploy` or the `npx @runeditrun/rer` command line only; no browser install path. |
 | `SEO-001` | Page titles and meta descriptions | target | partial | `src/pane/search.ts`; `src/pane/search-settings.ts`; `src/pane/search-view.ts`; `tests/search.test.mjs`; `scripts/search-journey.mjs` | Current pages have editable search titles and descriptions, defaults and a saved search preview. Posts and collection items still depend on CMS-001, CMS-002 and CMS-004. |
 | `SEO-002` | Redirect manager and slug-change redirects | target | done | `scripts/redirects-journey.mjs` — “Redirect manager journey”; `tests/search.test.mjs` — “published URL changes offer explicit redirects and each revision owns its exact status and target map” |  |
-| `SEO-003` | Automatic sitemap and robots.txt | target | partial | `src/pane/search.ts`; `src/pane/search-settings.ts`; `src/pane/search-view.ts`; `tests/search.test.mjs`; `scripts/search-journey.mjs` | Published revisions generate sitemap.xml with last-modified dates and noindex exclusions, and editable robots.txt; drafts never change either and rollback restores them. Hidden/protected pages and post/item URLs await PAGE-001, PAGE-011 and CMS-001 to CMS-004. |
+| `SEO-003` | Automatic sitemap and robots.txt | target | done | `tests/search.test.mjs` — “SEO-003: the sitemap lists live posts and collection items through publication and rollback” (valid XML, canonical URLs, last-modified dates and draft, hidden, protected and noindex exclusions), “SEO-001 SEO-003 SEO-004: search drafts, index output, page editing and rollback use the published revision” (editable robots rules and sitemap HEAD); `scripts/search-journey.mjs` — “Search journey” |  |
 | `SEO-004` | Canonical URLs and indexing controls | target | partial | `src/pane/search.ts`; `src/pane/search-settings.ts`; `src/pane/search-view.ts`; `tests/search.test.mjs`; `scripts/search-journey.mjs` | Current pages have canonical URLs, custom canonical overrides and noindex controls; draft previews and development-origin pages send noindex. Primary custom-domain routing and www/apex acceptance await DOMAIN-001. |
 | `SEO-005` | Structured data for local businesses | target | missing |  | No structured data. |
 | `SEO-006` | Social preview cards | target | missing |  | No social metadata. |

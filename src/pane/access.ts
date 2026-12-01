@@ -29,7 +29,7 @@ export function normalizeAccess(value:SiteAccess|undefined):SiteAccess|undefined
  return {mode:value.mode,title:value.title.trim(),message:value.message,password,folders:Object.fromEntries(Object.entries(value.folders).map(([name,rule])=>[name,normalizeRule(rule)!])),members:[...new Set(value.members)]}
 }
 export function pageRules(site:Site,page?:Page):AccessRule[]{return [page?.folder?site.access?.folders[page.folder]:undefined,page?.access].filter((rule):rule is AccessRule=>!!rule)}
-export function isProtected(site:Site,page:Page){return site.access?.mode&&site.access.mode!=='open'||pageRules(site,page).length>0}
+export function isProtected(site:Site,page?:Page){return site.access?.mode&&site.access.mode!=='open'||pageRules(site,page).length>0}
 async function proof(rule:AccessRule,env:Bindings,expires:number){
  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.SESSION_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign'])
  return hex(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode('pane-access:'+JSON.stringify(rule)+':'+expires)))
