@@ -6,6 +6,7 @@ const fixture=await import('../tests/browser-runtime.mjs')
 const {origin}=fixture
 const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox']})
 const provider='https://calendly.com/riverbend/consultation'
+const secondProvider='https://calendly.com/riverbend/follow-up'
 const campaign='Spring open house', unapproved='synthetic-private-campaign'
 const path='/site/services'
 const eventUri='https://api.calendly.com/scheduled_events/00000000-0000-4000-8000-000000000001'
@@ -58,17 +59,23 @@ try {
  await canvas.getByRole('button',{name:'Add booking',exact:true}).click()
  await expect(canvas.locator('[data-save-status]')).toHaveText('Draft saved. Not published.')
  await expect(canvas.locator('[data-booking-block]')).toContainText('Book an appointment')
+ await expect(canvas.locator('[data-layout-selection]')).toContainText('Booking block selected.')
+ await canvas.getByRole('button',{name:'Duplicate selection'}).click()
+ await link.fill(secondProvider)
+ await canvas.getByRole('button',{name:'Update selected booking'}).click()
+ await expect(canvas.locator('[data-save-status]')).toHaveText('Draft saved. Not published.')
  const draft=(await state()).draft
- const findBooking=site=>site.pages.find(page=>page.slug==='services').sections.flatMap(section=>section.blocks).find(block=>block.kind==='booking')
- const block=findBooking(draft.site)
- assert.equal(block.booking,provider)
+ const findBookings=site=>site.pages.find(page=>page.slug==='services').sections.flatMap(section=>section.blocks).filter(block=>block.kind==='booking')
+ const [block]=findBookings(draft.site)
+ assert.deepEqual(findBookings(draft.site).map(block=>block.booking),[provider,secondProvider])
  const invalid=structuredClone(draft.site)
- findBooking(invalid).booking='https://calendly.com.example.test/riverbend/consultation'
+ findBookings(invalid)[0].booking='https://calendly.com.example.test/riverbend/consultation'
  const rejected=await write('/api/pane/prepare',{site:invalid,base:draft.id})
  assert.equal(rejected.status(),400)
  assert.match(await rejected.text(),/Enter a public Calendly link/)
  await canvas.goto(origin+'/preview/'+draft.id+'/services')
- await expect(canvas.locator('[data-booking-block]')).toContainText('disabled')
+ await expect(canvas.locator('[data-booking-block]')).toHaveCount(2)
+ for(const url of [provider,secondProvider])await expect(canvas.getByText('External content from '+url+' is disabled', {exact:false})).toBeVisible()
  await expect(canvas.locator('iframe')).toHaveCount(0)
  assert.equal((await editor.request.get(origin+path)).ok(),true)
  assert.ok(!(await (await editor.request.get(origin+path)).text()).includes('data-booking='))
@@ -93,10 +100,10 @@ try {
   const url=origin+path+'?utm_campaign='+encodeURIComponent(approved?campaign.toUpperCase():unapproved)+'&email=discard-this'
   const live=await tab.goto(url)
   assert.match(live.headers()['content-security-policy'],/frame-src https:\/\/calendly\.com(?:;|$)/)
-  const booking=tab.locator('[data-booking]')
+  const bookings=tab.locator('[data-booking]'),booking=bookings.first()
   const allow=booking.getByRole('button',{name:'Allow external content'})
   await expect(allow).toBeEnabled()
-  await expect(booking.locator('iframe')).toHaveCount(0)
+  await expect(bookings.locator('iframe')).toHaveCount(0)
   assert.equal(frameLoads,loadsBefore)
   await booking.getByRole('button',{name:'Keep external content off'}).click()
   assert.equal(frameLoads,loadsBefore)
@@ -104,7 +111,8 @@ try {
   const iframe=booking.locator('iframe')
   const stub=booking.frameLocator('iframe')
   await expect(stub.getByRole('button',{name:'Complete booking'})).toBeVisible()
-  assert.equal(frameLoads,loadsBefore+1)
+  await expect(bookings.last().frameLocator('iframe').getByRole('button',{name:'Complete booking'})).toBeVisible()
+  assert.equal(frameLoads,loadsBefore+2)
   assert.deepEqual(Object.fromEntries(new URL(await iframe.getAttribute('src')).searchParams),{
    embed_domain:new URL(origin).host,embed_type:'Inline',utm_content:path,...(approved?{utm_campaign:campaign}:{}),
   })
@@ -136,9 +144,18 @@ try {
    tab.on('response',response=>{if(bookingResponse(response))responses.push(response.status())})
    await stub.getByRole('button',{name:'Complete booking'}).click()
    await expect.poll(()=>responses).toEqual([204,204])
+   const otherTab=await visitor.newPage()
+   await otherTab.goto(url)
+   await expect(otherTab.locator('[data-booking] iframe')).toHaveCount(2)
+   await otherTab.locator('[data-booking]').last().getByRole('button',{name:'Keep external content off'}).click()
+   await expect(otherTab.locator('[data-booking] iframe')).toHaveCount(0)
+   await expect(bookings.locator('iframe')).toHaveCount(0)
+   await otherTab.close()
+   await allow.click()
+   await expect(bookings.locator('iframe')).toHaveCount(2)
   }
   await booking.getByRole('button',{name:'Keep external content off'}).click()
-  await expect(iframe).toHaveCount(0)
+  await expect(bookings.locator('iframe')).toHaveCount(0)
   await visitor.close()
  }
 
@@ -151,7 +168,8 @@ try {
  })
  const privateTab=await privateVisitor.newPage()
  await privateTab.goto(origin+path)
- await expect(privateTab.getByRole('button',{name:'Allow external content'})).toBeDisabled()
+ await expect(privateTab.getByRole('button',{name:'Allow external content'}).first()).toBeDisabled()
+ await expect(privateTab.getByRole('button',{name:'Allow external content'}).last()).toBeDisabled()
  await expect(privateTab.locator('[data-booking] iframe')).toHaveCount(0)
  assert.equal(frameLoads,loadsBefore,'GPC overrides saved consent')
 

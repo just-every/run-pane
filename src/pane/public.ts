@@ -27,6 +27,7 @@ import { slugs, revision } from './content'
 import { document } from './views'
 import { publicPage } from './public-view'
 import { siteSearch } from './site-search'
+import { readBoundedBody } from './request-body'
 const json = (v:unknown,status=200) => Response.json(v,{status,headers:{'cache-control':'no-store'}})
 const notFound = () => document('Not found','<div class="public-site"><div class="public-shell"><main class="public-main" id="main"><h1>Page not found</h1><p><a href="/site">Back to the home page</a></p></main></div></div>','site').then(r=>new Response(r.body,{status:404,headers:r.headers}))
 const optedOut=(request:Request)=>request.headers.get('DNT')==='1'||request.headers.get('Sec-GPC')==='1'
@@ -50,11 +51,13 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  if(gate)return gate
  if(request.method==='POST'&&url.searchParams.has('unlock'))return new Response(null,{status:303,headers:{location:path,'cache-control':'private, no-store'}})
  if(request.method==='POST'&&url.searchParams.has('pane-booking')) {
-  if(optedOut(request))return new Response(null,{status:204})
+  if(optedOut(request))return new Response(null,{status:204,headers:{'cache-control':'no-store'}})
   const blocks=selectedPage&&path===pagePath(site,slug)?bookingBlocks(selectedPage):[]
   if(!blocks.length)return json({error:'Unknown booking completion.'},400)
-  if(Number(request.headers.get('content-length')??0)>4096)return json({error:'Booking completion too large.'},413)
-  const body=await request.json().catch(()=>null) as Record<string,unknown>|null
+  let bytes: Uint8Array
+  try { bytes=await readBoundedBody(request,4096) } catch { return json({error:'Booking completion too large.'},413) }
+  let body: Record<string,unknown>|null
+  try { body=JSON.parse(new TextDecoder().decode(bytes)) } catch { return json({error:'Unknown booking completion.'},400) }
   if(typeof body?.digest!=='string'||!/^[a-f0-9]{64}$/.test(body.digest)||!blocks.some(block=>block.id===body.block))return json({error:'Unknown booking completion.'},400)
   if(await limited(env.DB,'bookings',300))return new Response(null,{status:429})
   const counted=await recordBooking(env.DB,body.digest,slug,visitDimensions(request,body,site.analyticsCampaigns))
@@ -97,7 +100,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   if(optedOut(request))return new Response(null,{status:204})
   const body=await request.json().catch(()=>null) as Record<string,unknown>
   const goal=body&&typeof body==='object'&&!Array.isArray(body)?site.goals?.find(goal=>goal.id===body.goal):undefined
-  if(!goal||(goal.type==='form'||goal.type==='booking')||typeof body.path!=='string'||(goal.page&&goal.page!==body.path)||!activePages(site).some(page=>page.slug===body.path))return json({error:'Unknown goal.'},400)
+  if(!goal||goal.type==='form'||goal.type==='booking'||typeof body.path!=='string'||(goal.page&&goal.page!==body.path)||!activePages(site).some(page=>page.slug===body.path))return json({error:'Unknown goal.'},400)
   if(await limited(env.DB,'goals',300))return new Response(null,{status:429})
   await recordGoal(env.DB,goal.id,body.path,visitDimensions(request,body,site.analyticsCampaigns))
   return new Response(null,{status:204})

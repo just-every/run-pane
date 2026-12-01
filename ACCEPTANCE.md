@@ -1083,8 +1083,8 @@ Core · target · **partial**
 1. On one service page, embed Dial, Calendly and Acuity Scheduling (a test Acuity account with one appointment type); complete a test booking in each from a UTM-tagged visit, and see each booking counted as a conversion for that page and campaign, with the Acuity booking confirmed by its webhook and carrying the page as its source; cancel the Acuity booking and see the conversion marked canceled.
 2. On a restaurant page, add OpenTable and Tock reservation widgets and Toast and ChowNow ordering buttons from test restaurant IDs; see each widget render on the live site after consent where `PRIV-001` requires it, and each click counted as an outbound goal for that page.
 
-**Evidence.** `scripts/booking-journey.mjs` — editor places a public Calendly link on a page, owner approves, and the inline scheduler stub loads only with consent at 1440 and 390. Completed invitees count once across repeated messages and reloads, by page and approved campaign.
-**Gap.** Remaining acceptance includes live-provider proof, Dial and Acuity, pop-ups, booking webhooks and cancellations, restaurant reservations and ordering.
+**Evidence.** `scripts/booking-journey.mjs` — editor places a public Calendly link on a page, owner approves, and the inline scheduler stub loads only with consent at 1440 and 390. Completed invitees count once across repeated messages and reloads, by page and approved campaign. Consent withdrawal unloads all Calendly frames in open tabs. The archive transport journey verifies the URL and booking receipt survive restore.
+**Gap.** Browser-reported events support site pages. Remaining acceptance includes live-provider proof, Dial and Acuity, pop-ups, provider-verified webhooks and cancellations, restaurant reservations and ordering.
 
 #### LINK-002 — Checkout through Stall, Stripe Payment Links or PayPal
 

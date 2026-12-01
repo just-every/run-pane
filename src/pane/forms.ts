@@ -1,6 +1,7 @@
 import type { Site } from './model'
 import { escape,key } from './ui/kit'
 import {marketingField,consentLabel,consentSchema} from './marketing-consent'
+import {readBoundedBody} from './request-body'
 export const fieldTypes=['text','email','phone','address','choice','date','file','consent','email-consent','sms-consent'] as const
 export type FormField={key:string;type:typeof fieldTypes[number];label:string;help:string;placeholder:string;required:boolean;error?:string;options?:string[];business?:string;frequency?:string}
 export type SiteForm={id:string;name:string;submit:string;confirmation:string;redirect?:string;fields:FormField[]}
@@ -74,10 +75,7 @@ export async function validateForm(form:SiteForm,fields:FormData,id:string){
  return {state,uploads,message,name:state.values.name||'Website visitor',email:form.fields.filter(field=>field.type==='email').map(field=>state.values[field.key]).find(Boolean)??''}
 }
 export async function boundedForm(request:Request){
- const reader=request.body?.getReader(),chunks:Uint8Array[]=[],limit=6*1024*1024;let size=0
- if(Number(request.headers.get('content-length')??0)>limit)throw Error('Submission exceeds 6 MB.')
- if(reader)while(true){const next=await reader.read();if(next.done)break;size+=next.value.length;if(size>limit){await reader.cancel();throw Error('Submission exceeds 6 MB.')}chunks.push(next.value)}
- const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
+ const bytes=await readBoundedBody(request,6*1024*1024)
  return new Request(request.url,{method:'POST',headers:request.headers,body:bytes}).formData()
 }
 export function uploadStatements(db:D1Database,id:string,message:string,uploads:Upload[]){

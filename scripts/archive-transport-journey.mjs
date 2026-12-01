@@ -33,7 +33,7 @@ async function tables(db,predicate){
  const names=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all()).results.map(row=>row.name).filter(predicate)
  return Object.fromEntries(await Promise.all(names.map(async name=>[name,sorted((await db.prepare('SELECT * FROM "'+name.replaceAll('"','""')+'"').all()).results)])))
 }
-const historyTable=name=>['pane_revisions','pane_state','pane_approvals'].includes(name)||name.startsWith('ik_')&&name!=='ik_d1_assertions'
+const historyTable=name=>['pane_revisions','pane_state','pane_approvals','pane_goals','pane_booking_receipts'].includes(name)||name.startsWith('ik_')&&name!=='ik_d1_assertions'
 const productTable=name=>name.startsWith('pane_')||name.startsWith('ik_')||name.startsWith('oa_')||name.startsWith('oc_')
 function native(app){
  let cookie=''
@@ -101,12 +101,28 @@ export async function archiveTransportJourney({browser=false,folder}={}){
   app=await runtime({installation:source})
   const owner=await bootstrap(app),site=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
   site.name='synthetic-pane-live'
+  const service=site.pages.find(page=>page.slug==='services')
+  const booking={id:'studio-booking',kind:'booking',text:'Book an appointment',booking:'https://calendly.com/riverbend/consultation'}
+  service.sections=[{id:'services-section',kind:'text',blocks:[
+   {id:'service-overview',kind:'text',text:service.body,row:1},
+   {...booking,row:2},
+  ]}]
+  service.body+='\n\n'+booking.text
   const first=await owner.call('/api/pane/prepare',{site});await owner.call('/api/pane/publish',{revision:first.id})
+  const bookingPath='/site/services?pane-booking',completion={block:booking.id,digest:'a'.repeat(64)}
+  const oversized=await app.request(bookingPath,{
+   method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+   stream:{head:'{"ignored":"',chunk:'x'.repeat(1024),count:32,tail:'"}'},
+  })
+  assert.equal(oversized.status,413,'The booking door bounds streaming requests without Content-Length')
+  assert.ok(Number(oversized.headers.get('x-test-body-read'))<8*1024,'An oversized request stops reading early')
+  assert.equal((await owner.post(bookingPath,completion)).status,201)
   const second=await owner.call('/api/pane/prepare',{site:{...site,name:'synthetic-pane-second'}});await owner.call('/api/pane/publish',{revision:second.id});await owner.call('/api/pane/rollback',{revision:first.id})
   const jobs=[]
   for(const [index,undo] of [[1,true],[2,false]]){
    const source=JSON.stringify({...site,name:'synthetic-pane-import-'+index}),plan=await owner.call('/api/pane/import/dry-run',{source})
    const job=await owner.call('/api/pane/import/apply',{source,fingerprint:plan.fingerprint});jobs.push(await owner.call('/api/pane/import/dry-run',{job:job.id}))
+   assert.deepEqual((await owner.data()).draft.site.pages.find(page=>page.slug==='services').sections,first.site.pages.find(page=>page.slug==='services').sections,'Native JSON import retains the complete booking block')
    if(undo){await owner.call('/api/pane/import/undo',{job:job.id});jobs[index-1]=await owner.call('/api/pane/import/dry-run',{job:job.id})}
   }
   await owner.call('/api/pane/prepare',{site:{...site,name:'synthetic-pane-draft'}})
@@ -133,6 +149,9 @@ export async function archiveTransportJourney({browser=false,folder}={}){
   for(const job of jobs)assert.deepEqual(await restored.call('/api/pane/import/dry-run',{job:job.id}),job,'Retained import report reopens from its exact original bytes')
   assert.equal((await app.request('/app',{headers:{Cookie:restored.cookie}})).status,200)
   assert.match(await (await app.request('/site')).text(),/synthetic-pane-live/)
+  assert.match(await (await app.request('/site/services')).text(),/data-url="https:\/\/calendly\.com\/riverbend\/consultation"/)
+  assert.equal((await restored.post(bookingPath,completion)).status,204,'A restored receipt still deduplicates the booking')
+  assert.equal((await restored.data()).goals.find(goal=>goal.type==='booking').conversions,1)
   assert.deepEqual(await tables(app.db,historyTable),before,'Reopening never mutates source history')
   if(browser)await screens(app,restored,folder??resolve('./test-results/archive'))
   await app.mf.dispose();app=undefined
@@ -140,6 +159,7 @@ export async function archiveTransportJourney({browser=false,folder}={}){
   await execute('pnpm',['exec','wrangler','d1','migrations','apply','foundation','--local','--persist-to','.wrangler/state','--config','wrangler.jsonc'],{cwd:occupied,timeout:120000,maxBuffer:2000000,env:installationEnvironment()})
   app=await runtime({installation:occupied});const existing=await bootstrap(app)
   const saved=await existing.call('/api/pane/prepare',{site:{...site,name:'synthetic-pane-occupied'}});await existing.call('/api/pane/publish',{revision:saved.id})
+  assert.equal((await existing.post(bookingPath,completion)).status,201,'Another installation has independent booking receipts')
   const records=await tables(app.db,productTable)
   await app.mf.dispose();app=undefined
   await assert.rejects(command(occupied,['import','--input',archive,'--yes']),error=>error.code===4&&/target_not_empty|empty installation/.test(error.message),'Occupied destination refuses the documented import')
