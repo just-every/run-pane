@@ -191,7 +191,7 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
   let result:unknown,notice='Saved.',back='/app'
   const lifecycleAction=['/api/pane/content/delete','/app/content/delete','/api/pane/content/restore','/app/content/restore'].includes(path)
   if(!lifecycleAction&&(!routeCapability(path,'POST')||!caps.includes(routeCapability(path,'POST')!)))return json({error:'Your role cannot perform this action.'},403)
-  if(['import/dry-run','import/apply'].includes(action)&&input.source){
+  if((action==='import/apply'||action==='import/dry-run'&&!input.job)&&input.source){
    const imported=parseImportDocument(typeof input.source==='string'?input.source:JSON.stringify(input.source)).site
    if(!owner||scopes){
     const currentStyles=await env.DB.prepare('SELECT site FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first<{site:string}>()

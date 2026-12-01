@@ -3520,7 +3520,7 @@
       "executable": false
     },
     "src/pane/handler.ts": {
-      "sha256": "c02dbe742aed84c3a2e1b39156cadbc8e093619f5b07acab7b5c46dc7b982944",
+      "sha256": "83f593e18f84962bae2314577d230c39f5c6c694fc407584f63ec4cfd319497e",
       "executable": false
     },
     "src/pane/image-response.ts": {
