@@ -122,7 +122,7 @@ test('SEO-010: editors pair Spanish drafts and published pages have reciprocal l
  }
  const html = async (path, cookie, status) => (await ok(await get(path,cookie),status)).text()
  const latest = async () => (await (await ok(await get('/api/pane',owner))).json()).draft
- const savePairs = (base, links) => submit('/app/search',new URLSearchParams({base,...links}),editor)
+ const savePairs = (base, links, cookie = editor) => submit('/app/search',new URLSearchParams({base,translations:'yes',...links}),cookie)
  const missing = async () => (await html('/app/search',editor)).match(/<ul aria-label="Missing Spanish translations">([\s\S]*?)<\/ul>/)?.[1]
  const publish = async revision => ok(await submit('/api/pane/publish',{revision}))
  const variants = [
@@ -148,17 +148,29 @@ test('SEO-010: editors pair Spanish drafts and published pages have reciprocal l
   await ok(await submit('/api/pane/roles/set',{operatorId: operator.id,roles:['editor']}))
 
   const siteLocale = {locale:'es-US',currency:'USD',phoneFormat:'US',addressFormat:'US',weekStart:0}
-  const initial = await (await ok(await submit('/api/pane/prepare',{site:{...fixture,locale:siteLocale}}))).json()
+  const originalSite = structuredClone(fixture)
+  originalSite.pages.find(page => page.slug === 'hours').search = {title:'Workshop opening hours'}
+  originalSite.robots = 'User-agent: *\nDisallow: /site/private\n'
+  const initial = await (await ok(await submit('/api/pane/prepare',{site:{...originalSite,locale:siteLocale}}))).json()
   await publish(initial.id)
   assert.equal((await missing()).match(/<li>/g).length,5)
-  const site = {...initial.site,pages:[...initial.site.pages,...variants.map(({id,slug,title,body}) => ({id,slug,title,body}))]}
-  const prepared = await (await ok(await submit('/api/pane/prepare',{site,base:initial.id},editor))).json()
-  assert.match(await html('/app/search',editor), /<select name="services\.spanish">.*<option value="spanish-services">Reparaciones \(\/site\/es\/servicios\/reparaciones\)<\/option>/)
+  const structure = {home:'home',folders:[],pages:[...initial.site.pages.map(page => ({...page,id:page.slug})), ...variants]}
+  await ok(await submit('/app/prepare',new URLSearchParams({base:initial.id,slug:'home',structure:JSON.stringify(structure)}),editor),303)
+  let prepared = await latest()
+  for (const {slug,body} of variants) {
+   await ok(await submit('/app/prepare',new URLSearchParams({base:prepared.id,slug,[`page.${slug}.body`]:body}),editor),303)
+   prepared = await latest()
+  }
+  const searchPage = await html('/app/search',editor)
+  assert.match(searchPage, /<select name="services\.spanish">.*<option value="spanish-services">Reparaciones \(\/site\/es\/servicios\/reparaciones\)<\/option>/)
+  assert.match(searchPage, /<button type="submit">Save translation links<\/button>/)
   await ok(await savePairs(prepared.id,{'services.spanish':'other-company-page'}),400)
   await ok(await savePairs(prepared.id,{'services.spanish':'spanish-home','home.spanish':'spanish-home'}),400)
   assert.equal((await latest()).id,prepared.id)
   await ok(await savePairs(prepared.id,Object.fromEntries(variants.map(({english,id}) => [english+'.spanish',id]))),303)
   let translationDraft = await latest()
+  assert.deepEqual(translationDraft.site.pages,prepared.site.pages,'Pairing preserves all page content and search settings')
+  assert.equal(translationDraft.site.robots,originalSite.robots)
   const missingPages = await missing()
   assert.equal(missingPages.match(/<li>/g).length,2)
   assert.match(missingPages,/href="\/app\?page=hours"/)
@@ -169,18 +181,29 @@ test('SEO-010: editors pair Spanish drafts and published pages have reciprocal l
   assert.doesNotMatch(await html('/sitemap.xml'),/\/site\/es\/|hreflang=/)
   assert.doesNotMatch(await html('/site/services'),/hreflang=/)
   assert.doesNotMatch(await html('/preview/'+translationDraft.id+'/services',editor),/hreflang=/)
+  const spanishPreview = `/preview/${translationDraft.id}/${variants[1].slug}`
+  assert.ok((await html(spanishPreview,editor)).includes(variants[1].body))
+  assert.doesNotMatch(await html(spanishPreview,'',303),/Restauramos/)
 
   assert.match(await html('/app?page=es%2Fservicios%2Freparaciones',editor), /href="\/app\/search#translation-settings">Spanish translations/)
   const spanish = 'spanish-services'
   const requestReview = async base => (await ok(await submit('/api/pane/page-request-review',{base,page:spanish},editor))).json()
   const approvePage = (base,request) => submit('/api/pane/page-publish',{base,page:spanish,request})
   const firstReview = await requestReview(translationDraft.id)
+  const spanishEditor = '/app?page=es%2Fservicios%2Freparaciones'
+  let reviewScreen = await html(spanishEditor,owner)
+  assert.match(reviewScreen,/Spanish translation of .* <code>\/site\/services<\/code>/)
+  assert.match(reviewScreen,/Page publication schedule/)
   await ok(await savePairs(translationDraft.id,{'services.spanish':'','hours.spanish':spanish}),303)
   const relinked = await latest()
+  reviewScreen = await html(spanishEditor,owner)
+  assert.match(reviewScreen,/Spanish translation of .* <code>\/site\/hours<\/code>/)
+  assert.doesNotMatch(reviewScreen,/Approve this page|Page publication schedule/)
   assert.match(await (await ok(await approvePage(relinked.id,firstReview.id),400)).text(),/Request review again/)
   await html('/site/es/servicios/reparaciones','',404)
-  await ok(await savePairs(relinked.id,{'services.spanish':spanish,'hours.spanish':''}),303)
+  await ok(await savePairs(relinked.id,{'services.spanish':spanish,'hours.spanish':''},owner),303)
   const ready = await latest()
+  assert.equal(ready.site.robots,originalSite.robots,'The owner’s pairing form does not overwrite robots rules')
   const review = await requestReview(ready.id)
   await ok(await approvePage(ready.id,review.id))
   assert.deepEqual((await html('/site/services')).match(switcher)?.slice(1),['/site/es/servicios/reparaciones','es'])

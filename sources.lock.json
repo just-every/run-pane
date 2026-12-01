@@ -136,7 +136,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "c6419808e79b3efa28e686fda1416c44ad4890384fe987ac513b74cdcef0055e",
+      "sha256": "440ebfb718d55f8fb898a38a08b54f143d48a6723b16c0169513a9d8912788b3",
       "executable": false
     },
     "AGENTS.md": {
@@ -160,7 +160,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "0541b39a5d7c04a34f086f54cfa8b6e4cb4d1db134ce3efc3b6f148d9d9b3ae1",
+      "sha256": "96f76755ffb555ced847d5534750e561cfc35831cffaf920b42c0ab506755889",
       "executable": false
     },
     "deploy-demo.json": {
@@ -1152,7 +1152,7 @@
       "executable": false
     },
     "scripts/archive-transport-journey.mjs": {
-      "sha256": "2ad52996c737dc5e778380f888a621b20c956e1cdc37e8a157041d9a3af3b71e",
+      "sha256": "1ba159d0b8ff39af6d84d0299309d1d96d8f1d9d7866011f23380288f094ed04",
       "executable": false
     },
     "scripts/browser-journey.mjs": {
@@ -3656,7 +3656,7 @@
       "executable": false
     },
     "src/pane/page-review.ts": {
-      "sha256": "a6de22e7c22b1eb3f0b4085cb881fd1b8cf615092af4f73f5de7e889005a5b88",
+      "sha256": "437f653ab59e90197fbc8d08919faa6c0fd546a6f785539dffbdfe9a6364a728",
       "executable": false
     },
     "src/pane/page-schedules.ts": {
@@ -3744,11 +3744,11 @@
       "executable": false
     },
     "src/pane/search-view.ts": {
-      "sha256": "ec3703baedf736cbfc4f828d8a289426dfa25caad5cbb8e9a48d445da87a4d5d",
+      "sha256": "8764edc1d659cdd96a566084ec7ebf6ac9d1502f0d1d898e69384414ba4b9d68",
       "executable": false
     },
     "src/pane/search.ts": {
-      "sha256": "5d893bf702a4135df3855f6fab8e83a147c875bb35ca8f3f3a8bab006ec345b8",
+      "sha256": "b72b08465e0dd2a2a5ca413122cdf9918cbf76c303ef0537f9a73d08b94e7334",
       "executable": false
     },
     "src/pane/sections.ts": {
@@ -3836,7 +3836,7 @@
       "executable": false
     },
     "src/pane/ui/editor.ts": {
-      "sha256": "a1a0860b7072eb6eea56079e8cf7970f635338696a27d28948e25ff3b65c84a3",
+      "sha256": "8a21e1f2e70ca8662ae4c1b4baf5715c816f1c818b49be76609058e03e2dbc6e",
       "executable": false
     },
     "src/pane/ui/form-settings.ts": {
@@ -4156,7 +4156,7 @@
       "executable": false
     },
     "tests/search.test.mjs": {
-      "sha256": "3bca46e79f961dbd1a9c00b0c470aa24e84292d3eaf78ca56eec36bcef90cd1f",
+      "sha256": "9cb548307c2bb37b5d00488df6046574910c339560e7449d26b6e80691b03298",
       "executable": false
     },
     "tsconfig.json": {

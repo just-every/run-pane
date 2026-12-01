@@ -101,12 +101,15 @@ export async function archiveTransportJourney({browser=false,folder}={}){
   app=await runtime({installation:source})
   const owner=await bootstrap(app),site=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
   site.name='synthetic-pane-live'
+  site.pages.push({slug:'es/servicios',title:'Servicios',body:'Restauramos muebles.'})
+  site.pageTranslations=[{english:'services',spanish:'es/servicios'}]
   const first=await owner.call('/api/pane/prepare',{site});await owner.call('/api/pane/publish',{revision:first.id})
   const second=await owner.call('/api/pane/prepare',{site:{...site,name:'synthetic-pane-second'}});await owner.call('/api/pane/publish',{revision:second.id});await owner.call('/api/pane/rollback',{revision:first.id})
   const jobs=[]
   for(const [index,undo] of [[1,true],[2,false]]){
    const source=JSON.stringify({...site,name:'synthetic-pane-import-'+index}),plan=await owner.call('/api/pane/import/dry-run',{source})
    const job=await owner.call('/api/pane/import/apply',{source,fingerprint:plan.fingerprint});jobs.push(await owner.call('/api/pane/import/dry-run',{job:job.id}))
+   assert.deepEqual((await owner.data()).draft.site.pageTranslations,site.pageTranslations,'Reviewed move-in preserves native translation links')
    if(undo){await owner.call('/api/pane/import/undo',{job:job.id});jobs[index-1]=await owner.call('/api/pane/import/dry-run',{job:job.id})}
   }
   await owner.call('/api/pane/prepare',{site:{...site,name:'synthetic-pane-draft'}})
@@ -133,19 +136,22 @@ export async function archiveTransportJourney({browser=false,folder}={}){
   for(const job of jobs)assert.deepEqual(await restored.call('/api/pane/import/dry-run',{job:job.id}),job,'Retained import report reopens from its exact original bytes')
   assert.equal((await app.request('/app',{headers:{Cookie:restored.cookie}})).status,200)
   assert.match(await (await app.request('/site')).text(),/synthetic-pane-live/)
+  assert.match(await (await app.request('/site/services')).text(),/href="\/site\/es\/servicios" hreflang="es"/)
+  assert.match(await (await app.request('/site/es/servicios')).text(),/href="\/site\/services" hreflang="en"/)
   assert.deepEqual(await tables(app.db,historyTable),before,'Reopening never mutates source history')
   if(browser)await screens(app,restored,folder??resolve('./test-results/archive'))
   await app.mf.dispose();app=undefined
   // A different installation with its own records must survive an attempted overwrite.
   await execute('pnpm',['exec','wrangler','d1','migrations','apply','foundation','--local','--persist-to','.wrangler/state','--config','wrangler.jsonc'],{cwd:occupied,timeout:120000,maxBuffer:2000000,env:installationEnvironment()})
   app=await runtime({installation:occupied});const existing=await bootstrap(app)
-  const saved=await existing.call('/api/pane/prepare',{site:{...site,name:'synthetic-pane-occupied'}});await existing.call('/api/pane/publish',{revision:saved.id})
+  const saved=await existing.call('/api/pane/prepare',{site:{...site,name:'synthetic-pane-occupied',pages:site.pages.filter(page=>page.slug!=='es/servicios'),pageTranslations:[]}});await existing.call('/api/pane/publish',{revision:saved.id})
   const records=await tables(app.db,productTable)
   await app.mf.dispose();app=undefined
   await assert.rejects(command(occupied,['import','--input',archive,'--yes']),error=>error.code===4&&/target_not_empty|empty installation/.test(error.message),'Occupied destination refuses the documented import')
   app=await runtime({installation:occupied})
   assert.deepEqual(await tables(app.db,productTable),records,'Refused import changes no existing product, owner or import record')
   assert.match(await (await app.request('/site')).text(),/synthetic-pane-occupied/)
+  assert.equal((await app.request('/site/es/servicios')).status,404,'Another installation does not expose the source translation')
   await app.mf.dispose();app=await runtime({installation:source})
   assert.deepEqual(await tables(app.db,historyTable),before,'Export and every restore attempt leave the source immutable records exact')
   console.log('PROBE BACKUP-001 transport: rer export and rer import -> live revision, every immutable snapshot and hash and actor and timestamp, approvals, completed and undone import custody reconcile; fresh native owner sign-in and retained reports reopen.')

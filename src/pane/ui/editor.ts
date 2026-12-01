@@ -5,7 +5,8 @@ import { componentSettings, componentCreation } from './component-settings'
 import { placementSettings } from './form-settings'
 import { promotionSettings } from './promotion-settings'
 import { localeSettings, businessFields } from './locale-settings'
-import { pageStatus, pageVersionMatches } from '../page-review'
+import { matchingPageRequest, pageStatus } from '../page-review'
+import { translationSource } from '../page-translations'
 import { can } from '../roles'
 import { scheduleSettings,timeZoneOptions } from './schedule-settings'
 import { activePages, homeSlug, pageId, pagePath } from '../pages'
@@ -69,11 +70,13 @@ function alertCard(data: Dashboard, page: Page, change: PageChange, canPreview: 
   if (!change.changed) return `<section class="card alert-card"><h2>Published</h2><p>Save your changes, then send this page for review.</p>${canPreview?form('/app/page-request-review',hidden('base',draft.id)+hidden('page',pageId(page))+hidden('slug',page.slug),'Send page for review','secondary'):''}</section>`
   const published = data.approvals.find(approval => approval.revision === data.live!.id)?.created_at ?? data.live.created_at
   const id=pageId(page), status=pageStatus(data,id)
-  const request=data.pageRequests?.find(request=>request.page_id===id&&pageVersionMatches(site,data.revisions.find(row=>row.id===request.revision)?.site,id))
+  const request=matchingPageRequest(data,id)
+  const english=activePages(site).find(candidate=>pageId(candidate)===translationSource(site,id))
+  const translation=english ? `<p>Spanish translation of ${escape(english.title)} <code>${escape(pagePath(site,english.slug))}</code></p>` : translationSource(data.live.site,id) ? '<p>This draft removes the link to its English page.</p>' : ''
   const fields=hidden('base',draft.id)+hidden('page',id)+hidden('slug',page.slug)
   const review=canPreview?form('/app/page-request-review',fields,'Send page for review','secondary'):''
   const approve=can(data,'publish')&&request?form('/app/page-publish',fields+hidden('request',request.id),'Approve this page','primary'):''
-  return `<section class="card alert-card" aria-labelledby="alert-title"><span class="alert-icon" aria-hidden="true">!</span><p class="pill">${status}</p><h2 id="alert-title">Not live yet <span>· ${sitePath(page.slug,site)}</span></h2><p>The live site still shows this page as published ${when(published, 'day',data.timeZone,data.locale)}. This draft changes ${changeSummary(change)}.</p><div class="alert-actions">${preview}<a class="button secondary" href="${sitePath(page.slug,site)}">Open live page</a>${review}${approve}</div></section>`
+  return `<section class="card alert-card" aria-labelledby="alert-title"><span class="alert-icon" aria-hidden="true">!</span><p class="pill">${status}</p><h2 id="alert-title">Not live yet <span>· ${sitePath(page.slug,site)}</span></h2><p>The live site still shows this page as published ${when(published, 'day',data.timeZone,data.locale)}. This draft changes ${changeSummary(change)}.</p>${translation}<div class="alert-actions">${preview}<a class="button secondary" href="${sitePath(page.slug,site)}">Open live page</a>${review}${approve}</div></section>`
 }
 
 function pageBar(data: Dashboard, slug: string, changed: number, owner: boolean, canPreview: boolean): string {
@@ -116,7 +119,7 @@ export function editor(data: Dashboard, requested: string): string {
 }
 
 function pageSchedule(data:Dashboard,page:Page):string{
- const draft=data.draft!,request=data.pageRequests?.find(request=>request.page_id===pageId(page)&&data.revisions.find(row=>row.id===request.revision)?.site.pages.some(candidate=>pageId(candidate)===pageId(page)&&JSON.stringify(candidate)===JSON.stringify(page)))
+ const draft=data.draft!,request=matchingPageRequest(data,pageId(page))
  if(!data.live||!request)return ''
  return `<details><summary>Page publication schedule</summary><p>Approve this reviewed page version for its local publication time. Newer work stays private.</p><form class="edit-form content-schedule" method="post" action="/app/page-schedule">${key()}${hidden('base',draft.id)}${hidden('page',pageId(page))}${hidden('slug',page.slug)}${hidden('request',request.id)}<label>Page publication time zone<select name="timeZone" aria-label="Page publication time zone">${timeZoneOptions(draft.site.automations?.timeZone??'America/Chicago')}</select></label><label>Publish page at<input type="datetime-local" name="start" required></label><label>Unpublish page at (optional)<input type="datetime-local" name="end"></label><button class="secondary">Save unapproved page schedule</button><button class="secondary" formaction="/app/page-schedule-approve">Approve page schedule</button></form></details>`
 }

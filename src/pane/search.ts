@@ -5,7 +5,7 @@ import { capabilities } from './roles'
 import { activePages, homeSlug, pageId, pagePath } from './pages'
 import { publishedTranslation, translationPages } from './page-translations'
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
-import { prepare, revision } from './content'
+import { DraftConflict, prepare, revision } from './content'
 import type { Page, Revision, Site } from './model'
 import { document } from './views'
 import { escape } from './ui/kit'
@@ -67,18 +67,27 @@ export async function searchResponse(request: Request, original: Bindings): Prom
   if (Number(request.headers.get('content-length') ?? 0) > 40000) return text('Search settings too large.', 'text/plain', 413)
   try {
    const form = await request.formData(), base = String(form.get('base') ?? '')
-   const latest = await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC LIMIT 1').first()
+   const latest = await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
    if (!latest || latest.id !== base) return text('A newer draft exists. Reload search settings before saving.', 'text/plain', 409)
    const draft = revision(latest)
    if(!caps.includes('settings:write')&&form.has('robots')&&String(form.get('robots'))!==(draft.site.robots??''))return text('Only owners and admins can change robots rules.','text/plain',403)
-   const site = {...draft.site, pageTranslations:translationSettings(draft.site,form), ...(caps.includes('settings:write')?{robots:String(form.get('robots')??'')}:{}), pages: draft.site.pages.map(page => page.deleted ? page : ({...page, search: {title: String(form.get(`${page.slug}.title`) ?? ''), description: String(form.get(`${page.slug}.description`) ?? ''), canonical: String(form.get(`${page.slug}.canonical`) ?? ''), noindex: form.has(`${page.slug}.noindex`)}}))}
+   if (form.get('translations') === 'yes') {
+    await prepare(env.DB, session.operator.id, {...draft.site, pageTranslations:translationSettings(draft.site,form)},base)
+    return new Response(null, {status:303, headers:{location:'/app/search?saved=translations#translation-settings'}})
+   }
+   const site = {...draft.site, ...(caps.includes('settings:write')?{robots:String(form.get('robots')??'')}:{}), pages: draft.site.pages.map(page => page.deleted ? page : ({...page, search: {title: String(form.get(`${page.slug}.title`) ?? ''), description: String(form.get(`${page.slug}.description`) ?? ''), canonical: String(form.get(`${page.slug}.canonical`) ?? ''), noindex: form.has(`${page.slug}.noindex`)}}))}
    await prepare(env.DB, session.operator.id, site,base)
    return new Response(null, {status: 303, headers: {location: '/app/search?saved=1'}})
-  } catch (error) { return text(error instanceof Error ? error.message : 'Invalid search settings.', 'text/plain', 400) }
+  } catch (error) {
+   if (error instanceof DraftConflict) return text('A newer draft exists. Reload search settings before saving.', 'text/plain', 409)
+   return text(error instanceof Error ? error.message : 'Invalid search settings.', 'text/plain', 400)
+  }
  }
- const row = await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC LIMIT 1').first()
+ const row = await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
  if (!row) return document('Search settings', '<main id="main" class="public-shell"><h1>Search settings</h1><p><a href="/app">Prepare your first site</a> before editing search settings.</p></main>')
- return document('Search settings', searchView(revision(row), origin, url.searchParams.has('saved') ? 'Search draft prepared. Review and publish it from Sites.' : '',caps.includes('settings:write')))
+ const saved = url.searchParams.get('saved')
+ const notice = saved === 'translations' ? 'Translation links saved in the draft.' : saved ? 'Search draft prepared. Review and publish it from Sites.' : ''
+ return document('Search settings', searchView(revision(row), origin, notice,caps.includes('settings:write')))
 }
 
 /** Live metadata uses the very same revision as the rendered page. */

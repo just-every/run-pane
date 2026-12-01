@@ -17,8 +17,10 @@ export async function requestPageReview(db:D1Database,actor:string,base:string,i
 }
 export function pageStatus(data:Dashboard,id:string):'Published'|'Needs review'|'Draft' {
  if(pageVersionMatches(data.draft?.site,data.live?.site,id))return 'Published'
- const requested=data.pageRequests?.some(request=>request.page_id===id&&pageVersionMatches(data.draft?.site,data.revisions.find(revision=>revision.id===request.revision)?.site,id))
- return requested?'Needs review':'Draft'
+ return matchingPageRequest(data,id)?'Needs review':'Draft'
+}
+export function matchingPageRequest(data: Dashboard, id: string): PageRequest | undefined {
+ return data.pageRequests?.find(request=>request.page_id===id&&pageVersionMatches(data.draft?.site,data.revisions.find(row=>row.id===request.revision)?.site,id))
 }
 export function pageVersionMatches(site:Site|undefined,previous:Site|undefined,id:string):boolean {
  const page=site?.pages.find(candidate=>pageId(candidate)===id)
@@ -50,6 +52,7 @@ export async function publishPage(db:D1Database,actor:string,base:string,id:stri
  if (english && !translationPages(selected).english.some(candidate=>pageId(candidate)===english)) throw Error('Publish the English page before approving its Spanish translation.')
  if (english || translationSource(live.site,id)) {
   selected.pageTranslations = (selected.pageTranslations ?? []).filter(pair=>pair.spanish!==id)
+  if (english && selected.pageTranslations.some(pair=>pair.english===english)) throw Error('That English page already has a live Spanish translation. Publish the reviewed site to replace its translation link.')
   if (english) selected.pageTranslations.push({english,spanish:id})
  }
  restorePublishedMenu(draft.site,selected,id,pagePath(draft.site,page.slug))
