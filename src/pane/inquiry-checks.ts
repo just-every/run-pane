@@ -67,16 +67,19 @@ async function exerciseStorage(env:Bindings,run:Run,site:Site,page:Page,answers:
   (SELECT COUNT(*) FROM pane_file_chunks c JOIN pane_files f ON c.file_id=f.id WHERE f.message_id=m.id) AS chunks
   FROM pane_messages m WHERE id=? AND name=? AND email=? AND message=? AND acknowledgment_status=?`)
   .bind(id,name,email,message,page.acknowledgment?'pending':'not_requested')
- const cleanup=db.prepare('DELETE FROM pane_messages WHERE id=? AND email=? AND message=?').bind(id,email,message)
+ const cleanup=db.prepare('DELETE FROM pane_messages WHERE id=?').bind(id)
  const result=await db.batch<{submission:string;files:number;chunks:number}>([insert,...writeFiles,read,cleanup])
  const stored=result.at(-2)?.results[0]
  return !!result[0].meta.changes&&!!result.at(-1)?.meta.changes&&stored?.submission===JSON.stringify(submission)
   &&stored.files===uploads.length&&stored.chunks===uploads.reduce((total,file)=>total+file.chunks.length,0)
 }
 
-async function execute(env:Bindings,run:Run,site:Site|undefined) {
- const page=placements(site).find(target=>target.page_id===run.page_id&&target.form_id===run.form_id)?.page
+async function execute(env:Bindings,run:Run,site?:Site) {
  const failedValidation=(detail:string)=>finish(env.DB,run.id,{validation:'failed',storage:null,notification:null,detail})
+ if(!site){
+  try { site=await publishedSite(env) } catch { return failedValidation('The published site could not be loaded.') }
+ }
+ const page=placements(site).find(target=>target.page_id===run.page_id&&target.form_id===run.form_id)?.page
  if(!site||!page)return failedValidation('This form placement is no longer published.')
  const form=typedForm(site,page.slug)
  const name='Inquiry check',email='inquiry-check@example.invalid',message='Synthetic form submission'
@@ -115,7 +118,7 @@ export async function changeInquiryCheck(env:Bindings,action:string,input:Record
    SELECT ?,page_id,form_id,path,label,id,? FROM pane_inquiry_check_runs WHERE id=? AND finished_at IS NOT NULL
    AND (detail IS NOT NULL OR notification IN ('failed','uncertain')) RETURNING *`)
    .bind(crypto.randomUUID(),now,String(input.id??'')).first<Run>()
-  if(row)await execute(env,row,await publishedSite(env))
+  if(row)await execute(env,row)
   return
  }
  const label=typeof input.label==='string'?input.label.trim():'', id=String(input.idempotency??'')
@@ -156,7 +159,7 @@ export async function runInquiryChecks(env:Bindings,scheduledTime:number) {
     AND EXISTS(SELECT 1 FROM pane_inquiry_check_runs WHERE id=?)`).bind(next,schedule.id,schedule.due_at,id),
   ])
   const run=claim.results[0] as Run|undefined
-  if(run)await execute(env,run,await publishedSite(env))
+  if(run)await execute(env,run)
  }))
  for(const result of results)if(result.status==='rejected')throw result.reason
 }

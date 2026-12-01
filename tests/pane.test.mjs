@@ -92,6 +92,7 @@ test('AGENT-003: scheduled inquiry checks isolate customer leads and retain a pa
   assert.equal((await check('run',daily)).status,400,'A draft form cannot be tested')
   assert.equal((await post('/api/pane/publish',{revision:prepared.id})).status,200)
   const inbox=await (await get()).text()
+  assert.match(inbox,/href="#inquiry-checks"/)
   assert.match(inbox,/Quote request · \/site\/contact/)
   assert.match(inbox,/Call back · \/site\/callback/)
   assert.doesNotMatch(await (await get('/app/inquiries',administrator)).text(),/id="inquiry-checks"/)
@@ -99,10 +100,14 @@ test('AGENT-003: scheduled inquiry checks isolate customer leads and retain a pa
   for(const command of ['run','retry','cancel','schedule'])assert.equal((await check(command,daily,administrator)).status,403)
   assert.equal((await post('/app/inquiry-checks/run',daily,cookie,'https://foreign.example')).status,403)
   assert.equal((await check('schedule',{...daily,at:'2000-01-01T00:00'})).status,400)
-  for(let count=0;count<2;count++)assert.equal((await check('schedule',daily)).status,303)
+  for(let count=0;count<2;count++){
+   const scheduled=await check('schedule',daily)
+   assert.equal(scheduled.status,303)
+   assert.ok(scheduled.headers.get('location')?.endsWith('#inquiry-checks'))
+  }
   const upcoming=await (await get()).text()
   assert.match(upcoming,/Upcoming checks[\s\S]*Daily &lt;quote&gt; check/)
-  assert.match(upcoming,new RegExp(new Date(due).toISOString().replace('.','\\.')))
+  assert.ok(upcoming.includes(new Date(due).toISOString()))
   await tick(due-60_000)
   assert.equal(deliveries.length,0)
   now=due
@@ -113,7 +118,7 @@ test('AGENT-003: scheduled inquiry checks isolate customer leads and retain a pa
   assert.equal(deliveries[0].subject,'[Inquiry test] Daily <quote> check — Quote received')
   const failed=await (await get()).text()
   steps(failed,'Passed','Passed','Failed')
-  assert.match(failed,new RegExp(new Date(due+86_400_000).toISOString().replace('.','\\.')))
+  assert.ok(failed.includes(new Date(due+86_400_000).toISOString()))
   const retryId=failed.match(/action="\/app\/inquiry-checks\/retry"[^>]*>.*?name="id" value="([^"]+)"/)?.[1]
   assert.ok(retryId)
   providerStatus=202

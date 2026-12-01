@@ -60,6 +60,7 @@
 .pane .submission-export select { width: 100%; }
 .pane .inquiries-body { display: grid; grid-template-columns: minmax(0, 760px) 260px; gap: 28px; align-items: start; }
 .pane .inquiry-checks { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
+.pane .inquiry-checks h2 { scroll-margin-top: 85px; }
 .pane .inquiry-checks :is(label, input, select) { min-width: 0; max-width: 100%; }
 .pane .check-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .pane .check-list li { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--pn-line); border-radius: 12px; }

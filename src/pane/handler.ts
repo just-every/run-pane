@@ -395,8 +395,8 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    if(!owner)return json({error:'Native owner only.'},403)
    const command=action.slice('inquiry-checks/'.length)
    await changeInquiryCheck(env,command,input)
-   notice=command==='schedule'?'Inquiry check scheduled.':command==='cancel'?'Inquiry check schedule canceled.':'Check the recorded steps below.'
-   back='/app/inquiries'
+   const message=command==='schedule'?'Inquiry check scheduled.':command==='cancel'?'Inquiry check schedule canceled.':'Check the recorded steps below.'
+   return new Response(null,{status:303,headers:{location:'/app/inquiries?notice='+encodeURIComponent(message)+'#inquiry-checks'}})
   } else if(action==='messages/reply') {
    result=await replyToInquiry(env,actor.id,input);notice='Reply recorded. Check its delivery status below.';back='/app/inquiries'
   } else if(action==='messages/update') {

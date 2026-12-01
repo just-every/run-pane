@@ -62,7 +62,7 @@ function inquiryCheckPanel(data:NonNullable<Dashboard['inquiryChecks']>,locale?:
    ${retry?form('/app/inquiry-checks/retry',hidden('id',run.id),'Retry check','secondary small'):''}</li>`
  }).join('')
  return `<section class="card inquiry-checks edit-form" aria-labelledby="inquiry-checks"><h2 id="inquiry-checks">Inquiry checks</h2>
-  <p class="help">Check a published form with sample answers. Configured acknowledgment emails go to the current owner with the test label. Test submissions are excluded from the inbox and lead totals.</p>
+  <p class="help">Check form validation, database storage and acknowledgment provider acceptance with sample answers. Configured emails go to the current owner with the test label. Test submissions are excluded from the inbox and lead totals.</p>
   ${controls}${schedules?`<h3>Upcoming checks</h3><ul class="check-list">${schedules}</ul>`:''}
   ${runs?`<h3>Recent check results</h3><ol class="check-list">${runs}</ol>`:''}</section>`
 }
@@ -80,5 +80,5 @@ export function inquiries(data: Dashboard): string {
   const stream = data.messages.length
     ? `<div class="queues">${list('Needs reply', 'queue-open', open, 'Every enquiry has been handled.')}${list('Handled', 'queue-handled', handled, 'Replied, booked, closed and spam enquiries are listed here.')}</div>`
     : `<div class="card empty empty-inbox"><img src="/brand/mark.svg" alt="" width="96" height="70"><strong>Your inbox is clear</strong><p>Messages submitted through the live contact page will appear here.</p></div>`
-  return `<div class="screen-head"><div><h1>Inquiries</h1><p>Messages from your Contact page. Each one lands here and nowhere else.</p></div></div><div class="inquiries-body">${exports}${stream}<aside class="card summary-card" aria-label="Inbox summary"><dl><div><dt>Needs reply</dt><dd>${open.length}</dd></div><div><dt>Overdue</dt><dd>${overdue}</dd></div><div><dt>This week</dt><dd>${recent}</dd></div><div><dt>All messages</dt><dd>${data.messages.length}</dd></div></dl><p class="help">${icon('contact')}<span>From the form at <a href="/site/contact">/site/contact</a>. Showing the latest 100.</span></p></aside>${data.inquiryChecks?inquiryCheckPanel(data.inquiryChecks,data.locale):''}${spam}${personPrivacy(data)}</div>`
+  return `<div class="screen-head"><div><h1>Inquiries</h1><p>Messages from your Contact page. Each one lands here and nowhere else.</p></div></div><div class="inquiries-body">${exports}${stream}<aside class="card summary-card" aria-label="Inbox summary"><dl><div><dt>Needs reply</dt><dd>${open.length}</dd></div><div><dt>Overdue</dt><dd>${overdue}</dd></div><div><dt>This week</dt><dd>${recent}</dd></div><div><dt>All messages</dt><dd>${data.messages.length}</dd></div></dl>${data.inquiryChecks?'<a href="#inquiry-checks">Inquiry checks</a>':''}<p class="help">${icon('contact')}<span>From the form at <a href="/site/contact">/site/contact</a>. Showing the latest 100.</span></p></aside>${data.inquiryChecks?inquiryCheckPanel(data.inquiryChecks,data.locale):''}${spam}${personPrivacy(data)}</div>`
 }
