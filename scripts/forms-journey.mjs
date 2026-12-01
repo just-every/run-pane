@@ -20,6 +20,7 @@ try{
  const site=JSON.parse(await readFile('fixtures/static-site.json','utf8'));await call('/api/pane/prepare',{site});await publish()
  await page.goto(origin+'/app/sites');const settings=page.getByRole('region',{name:'Form settings'});await settings.getByText('Create a form',{exact:true}).click()
  await settings.getByLabel('Form name',{exact:true}).fill('Workshop quote');await settings.getByLabel('Confirmation message',{exact:true}).fill('Your workshop request has arrived.')
+ await settings.locator('details[open]').getByLabel('Notification recipients',{exact:true}).fill('workshop@example.test')
  const phone=settings.locator('[data-fields] > fieldset').nth(2);await phone.getByLabel('Help text',{exact:true}).fill('Use the number where we can reach you.');await phone.getByLabel('Validation message',{exact:true}).fill('A reachable US phone is required.')
  for(const [key,type,label] of [['email_marketing','email-consent','Send me studio news by email.'],['sms_marketing','sms-consent','Send me studio updates by text.']]){
   await settings.getByRole('button',{name:'Add field',exact:true}).click();const field=settings.locator('[data-fields] > fieldset').last()
@@ -30,6 +31,7 @@ try{
  await page.setViewportSize({width:1440,height:1000});await capture(page,'form-builder',1440)
  await settings.getByRole('button',{name:'Save form draft',exact:true}).click();await page.waitForURL(url=>url.searchParams.has('notice'))
  const form=(await data()).draft.site.forms[0]
+ assert.deepEqual(form.notificationRecipients,['workshop@example.test'])
  for(const slug of ['about','contact']){
   await page.goto(origin+'/app?page='+slug);await page.getByText('Form placement',{exact:true}).click();await page.getByLabel('Reusable form',{exact:true}).selectOption(form.id)
   await page.waitForFunction(()=>document.querySelector('[data-save-status]')?.textContent==='Draft saved. Not published.');await page.reload()
@@ -55,6 +57,7 @@ try{
   await live.getByLabel('Project PDF',{exact:true}).setInputFiles({name:'project.pdf',mimeType:'application/pdf',buffer:Buffer.alloc(5*1024*1024+1)});await live.getByRole('button',{name:'Request quote',exact:true}).click();await live.getByText('Choose a file of 5 MB or smaller.',{exact:true}).waitFor();await capture(live,'file-size-error',width)
   await live.getByLabel('Project PDF',{exact:true}).setInputFiles({name:'project.pdf',mimeType:'application/pdf',buffer:pdf});await live.getByRole('button',{name:'Request quote',exact:true}).click();await live.waitForURL(url=>url.searchParams.has('sent'));await live.getByRole('status').filter({hasText:'Your workshop request has arrived.'}).waitFor();await capture(live,'confirmation',width)
   await page.goto(origin+'/app/inquiries');const receipt=(await data()).messages[0],consent=JSON.parse(receipt.marketing_consent)
+  assert.match(await page.locator('.message').first().getByRole('list',{name:'Form notifications'}).innerText(),/workshop@example\.test · Suppressed in development or demo/)
   assert.deepEqual(consent.choices.map(choice=>[choice.channel,choice.granted]),[['email',true],['sms',false]]);assert.equal(consent.inquiryId,receipt.id);assert.equal(consent.page,'about');assert.equal(consent.receivedAt,receipt.created_at)
   const detail=page.locator('.message').first().getByText('Marketing consent records',{exact:true});await detail.click();assert.match(await page.locator('.message').first().innerText(),/SMS: Not consented/);await capture(page,'recorded-marketing-choices',width)
   const file=page.getByRole('link',{name:'project.pdf',exact:true}).first();const downloadEvent=page.waitForEvent('download');await file.click();const download=await downloadEvent,downloadPath=resolve(folder,'private-project-'+width+'.pdf');await download.saveAs(downloadPath);assert.deepEqual(await readFile(downloadPath),pdf);await capture(page,'private-file-inbox',width)
@@ -76,7 +79,7 @@ try{
  }
  // Export from two independently identified forms through the native public intake.
  const exportSite=structuredClone((await data()).draft.site)
- const exportForms=['synthetic-pane-export-1','synthetic-pane-export-2'].map(id=>({...structuredClone(form),id,name:'Export workshop'}))
+ const exportForms=['synthetic-pane-export-1','synthetic-pane-export-2'].map(id=>({...structuredClone(form),id,name:'Export workshop',notificationRecipients:undefined}))
  exportSite.forms.push(...exportForms);exportSite.pages.find(row=>row.slug==='contact').formId=exportForms[0].id;exportSite.pages.find(row=>row.slug==='about').formId=exportForms[1].id
  await call('/api/pane/prepare',{site:exportSite,base:(await data()).draft.id});await publish()
  const send=async(slug,at,message='Synthetic CSV request')=>{
@@ -106,5 +109,5 @@ try{
  }
  await call('/api/pane/messages/erase',{id:first})
  const erased=await owner.request.get(origin+'/app/submissions/export?form='+exportForms[0].id+'&from=2030-06-21&to=2030-06-21');assert.ok(!((await erased.text()).includes(first)),'An erased receipt is absent from the next workspace download')
- console.log('Typed form browser journey passed at 1440 and 390: real builder, two placements, required/help/errors with retained answers, private 5 MB PDF, refusals, inbox download, confirmation, tooltips and complete per-form CSV downloads with UTC boundaries and erasure exclusion.')
+ console.log('Typed form browser journey passed at 1440 and 390: real builder, two placements, notification settings and suppressed delivery, required/help/errors with retained answers, private 5 MB PDF, refusals, inbox download, confirmation, tooltips and complete per-form CSV downloads with UTC boundaries and erasure exclusion.')
 }catch(error){await page.screenshot({path:resolve(folder,'owner-failure.png'),fullPage:true});await live.screenshot({path:resolve(folder,'visitor-failure.png'),fullPage:true});console.error('Forms state',new URL(page.url()).pathname,new URL(live.url()).pathname);throw error}finally{await browser.close();await fixture.stop()}

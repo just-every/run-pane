@@ -57,7 +57,7 @@ export async function deliverFormNotifications(env: Bindings, id: string) {
   if (sender && env.MAIL_FROM?.trim()) {
    const inbox = new URL('/app/inquiries#inquiry-' + id, env.AUTH_ORIGIN).href
    try {
-    const result = await sender.send({
+    const message = {
      deliveryId: `pane-form-notification:${id}:${position}`,
      from: env.MAIL_FROM,
      to: [row.recipient],
@@ -66,7 +66,8 @@ export async function deliverFormNotifications(env: Bindings, id: string) {
      text: `A new inquiry was stored in Pane. Open Inquiries to read it.\n\n${inbox}`,
      html: `<p>A new inquiry was stored in Pane.</p><p><a href="${escape(inbox)}">Open Inquiries</a></p>`,
      headers: {},
-    })
+    }
+    const result = await sender.send(message)
     outcome.status = result.status === 'development' ? 'suppressed'
      : result.status === 'accepted' || result.status === 'uncertain' ? result.status : 'failed'
     outcome.provider = result.provider

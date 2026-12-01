@@ -136,7 +136,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "b17c0111aea5e02ec6ade3f2dcb5dc8eb54114cc8f35cffe2f9e2907c0086ad2",
+      "sha256": "027cbd2a93f6dff005b46f8bd9c499bb30af8acf1417ef23afec0d0d24dba1ce",
       "executable": false
     },
     "AGENTS.md": {
@@ -160,7 +160,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "50fb2223ce4a05fde3b65379e24fdb709aff16d59789b6bab7bfd6bbbcab8a71",
+      "sha256": "f7a44b13a2c4807222f145154601293f5707eb9f83bfa6c8cd705c1829bdd832",
       "executable": false
     },
     "deploy-demo.json": {
@@ -1368,7 +1368,7 @@
       "executable": false
     },
     "scripts/forms-journey.mjs": {
-      "sha256": "6b5bb13dea9f12f63b85b18064af2abb16bb68390df6fafffe18de44b9d1335d",
+      "sha256": "7e19bc1dac9636faad60365b6df5930d203eddc4b174859724c55536d78b2ee5",
       "executable": false
     },
     "scripts/gallery-brand-journey.mjs": {
@@ -1620,7 +1620,7 @@
       "executable": false
     },
     "src/mail.server.d.mts": {
-      "sha256": "d24c4043d3a8530fbba98dfe4799b2a4d14ed98a95bbdff964a3ab4671cc7e25",
+      "sha256": "2e270a34a2371a4e5778b0dc64c50ab0ebc83a646edd879d3fa69dc3819535dd",
       "executable": false
     },
     "src/mail.server.mjs": {
@@ -3504,7 +3504,7 @@
       "executable": false
     },
     "src/pane/form-notifications.ts": {
-      "sha256": "4760864258e552e068d45f73acc10944ccc0dea27b9f4c81043cad87f1a6dec0",
+      "sha256": "492fb3b59b3c011e3bd4811db5064f02c4ade7433205a79f4738c75839907edd",
       "executable": false
     },
     "src/pane/form-protection.ts": {
@@ -3844,7 +3844,7 @@
       "executable": false
     },
     "src/pane/ui/form-settings.ts": {
-      "sha256": "49fd92ea46e0f09dfc666db39f209f88eba4eb0ca61be778e21b3b6f966aa883",
+      "sha256": "d0af934cda184a1e689bfd9529ebb6bc254f26eb02c36929b22c2cca974ae814",
       "executable": false
     },
     "src/pane/ui/goal-settings.ts": {
