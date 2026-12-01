@@ -598,6 +598,138 @@ test('connected Vane and Google Analytics 4 render only on live pages, widen the
  } finally { await app.mf.dispose() }
 })
 
+test('STATS-004: the first local business day sends one monthly owner report matching the dashboard', async () => {
+ const hosted = 'https://pane.example.test', mails = []
+ let clock = Date.parse('2026-10-31T22:00:00Z'), cookie = ''
+ const app = await runtime({
+  now: () => clock,
+  bindings: {AUTH_ORIGIN: hosted, AUTH_LOCAL: 'false', MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: 'synthetic-pane-1', MAIL_FROM: 'studio@example.test'},
+  outboundService: async request => {
+   assert.equal(request.url, 'https://api.sendgrid.com/v3/mail/send')
+   mails.push(await request.json())
+   return new Response(null, {status: 202, headers: {'x-message-id': 'synthetic-pane-2'}})
+  },
+ })
+ const get = path => app.request(hosted + path, {headers: {Cookie: cookie}})
+ const post = (path, body) => app.request(hosted + path, {method: 'POST', headers: {Cookie: cookie, Origin: hosted, 'Content-Type': 'application/json'}, body: JSON.stringify(body)})
+ const dashboard = async () => (await (await get('/api/pane')).json()).monthlyReport
+ const tick = async at => {
+  const worker = await app.mf.getWorker()
+  const result = await worker.scheduled({scheduledTime: new Date(at), cron: '* * * * *'})
+  assert.equal(result.outcome, 'ok')
+ }
+ const submit = async (attribution, headers = {}) => {
+  const id = crypto.randomUUID()
+  const response = await app.request(hosted + '/site/contact', {
+   method: 'POST', headers: {Origin: hosted, 'Content-Type': 'application/x-www-form-urlencoded', ...headers},
+   body: new URLSearchParams({'cf-turnstile-response': 'synthetic-pane-3', idempotency: id, name: 'Private enquirer', email: 'synthetic-pane@example.test', message: 'Private enquiry text', attribution: JSON.stringify(attribution)}),
+  })
+  assert.equal(response.status, 303, await response.text())
+  return id
+ }
+ try {
+  assert.equal((await get('/app/sites')).status, 303)
+  const bootstrap = await post('/auth/bootstrap', {token: settings.SETUP_TOKEN, displayName: 'Report owner'})
+  assert.equal(bootstrap.status, 303, await bootstrap.text())
+  cookie = bootstrap.headers.get('set-cookie').split(';')[0]
+  assert.equal((await app.request(hosted + '/setup', {
+   method: 'POST', headers: {Cookie: cookie, Origin: hosted, 'Content-Type': 'application/x-www-form-urlencoded'}, body: 'confirm=yes',
+  })).status, 303)
+  assert.match(await (await get('/app/sites')).text(), /The first report will appear on the first business day/)
+  const site = structuredClone(fixture)
+  site.automations = {timeZone: 'America/Denver', banners: []}
+  site.goals = [{name: 'Quote request', type: 'form', page: 'contact'}]
+  for (const page of site.pages) page.search = {title: page.title, description: 'Information about ' + page.title}
+  site.pages.find(page => page.slug === 'home').links = [{label: 'Missing page', url: '/site/missing'}]
+  const prepared = await post('/api/pane/prepare', {site})
+  assert.equal(prepared.status, 200, await prepared.clone().text())
+  const published = await post('/api/pane/publish', {revision: (await prepared.json()).id})
+  assert.equal(published.status, 200, await published.text())
+  const unanswered = await submit({utm_medium: 'email', referrerHost: 'https://mail.google.com/private'})
+  const booked = await submit({referrerHost: 'https://www.facebook.com/private'})
+  assert.equal((await post('/api/pane/messages/update', {id: booked, status: 'booked'})).status, 200)
+  const optedOut = await submit({utm_medium: 'cpc'}, {'Sec-GPC': '1'})
+  assert.equal((await post('/api/pane/messages/update', {id: optedOut, status: 'replied'})).status, 200)
+  await app.db.batch([
+   ...[['2026-09-30', 'home', 99], ['2026-10-01', 'home', 12], ['2026-10-31', 'home', 3], ['2026-10-31', 'contact', 5], ['2026-11-01', 'home', 80]]
+    .map(row => app.db.prepare('INSERT INTO pane_visits(day,path,count) VALUES(?,?,?)').bind(...row)),
+   ...['2026-09-30', '2026-11-01'].map(day => app.db.prepare("INSERT INTO pane_goals(day,goal,path,count) VALUES(?,'quote-request','contact',45)").bind(day)),
+   ...[
+    ['legacy', '2026-10-01T00:00:00.000Z', 'replied'],
+    ['too-early', '2026-09-30T23:59:59.999Z', 'replied'],
+    ['too-late', '2026-11-01T00:00:00.000Z', 'replied'],
+    ['spam', '2026-10-31T23:59:59.999Z', 'spam'],
+   ].map(([id, at, status]) => app.db.prepare("INSERT INTO pane_messages(id,name,email,message,created_at,status) VALUES(?,'Private enquirer','synthetic-pane@example.test','Private enquiry text',?,?)").bind(id, at, status)),
+   app.db.prepare("UPDATE pane_messages SET source='Email' WHERE id='too-early'"),
+  ])
+  // A booking belongs to the month it was recorded, even for an older enquiry.
+  assert.equal((await post('/api/pane/messages/update', {id: 'too-early', status: 'booked'})).status, 200)
+  await tick('2026-11-01T17:00:00Z') // Sunday in the business zone.
+  await tick('2026-11-02T06:59:00Z') // Monday UTC, still Sunday in Denver.
+  assert.equal(await dashboard(), undefined)
+  assert.equal(mails.length, 0)
+
+  clock = Date.parse('2026-11-02T07:00:00Z')
+  await Promise.all([tick(clock), tick(clock + 60_000)])
+  assert.equal(mails.length, 1)
+  const report = await dashboard()
+  assert.deepEqual(report, {
+   month: '2026-10', visits: 20,
+   topPages: [{label: 'home', count: 15}, {label: 'contact', count: 5}],
+   enquiriesBySource: [{label: 'Unknown', count: 2}, {label: 'Email', count: 1}, {label: 'Social', count: 1}],
+   bookingsBySource: [{label: 'Email', count: 1}, {label: 'Social', count: 1}],
+   formGoalCompletions: 2, unansweredEnquiries: 1, openSiteProblems: 1, searchClicks: null, delivery: 'accepted',
+  })
+  const [mail] = mails
+  assert.deepEqual(mail.personalizations[0].to, [{email: settings.OWNER_EMAIL}])
+  assert.equal(mail.subject, 'Monthly owner report · October 2026')
+  const text = mail.content.find(part => part.type === 'text/plain').value
+  const html = mail.content.find(part => part.type === 'text/html').value
+  assert.match(text, /Visits: 20\nTop pages: home \(15\), contact \(5\)/)
+  assert.match(text, /Bookings by source: Email \(1\), Social \(1\).*External bookings unavailable/)
+  assert.match(text, /Unanswered enquiries: 1\nSearch clicks: Unavailable/)
+  assert.match(text, /Open site problems: 1 from live site checks/)
+  assert.match(text, /https:\/\/pane\.example\.test\/app\/sites#monthly-report/)
+  assert.doesNotMatch(text + html, /Private enquirer|Private enquiry text|synthetic-pane@example\.test|mail\.google\.com/)
+  const page = await get('/app/sites')
+  assert.equal(page.status, 200)
+  assert.match(page.headers.get('cache-control'), /no-store/)
+  const card = (await page.text()).match(/<section[^>]+id="monthly-report"[^>]*>.*?<\/section>/s)[0]
+  assert.match(card, /October 2026.*mail provider accepted this report/s)
+  assert.equal(card.match(/<dl>.*<\/dl>/s)[0], html.match(/<dl>.*<\/dl>/s)[0])
+
+  await app.db.prepare("UPDATE pane_visits SET count=99 WHERE day='2026-10-01'").run()
+  assert.equal((await post('/api/pane/messages/update', {id: unanswered, status: 'closed'})).status, 200)
+  await tick(clock + 120_000)
+  await tick(clock)
+  await tick(clock + 86_400_000)
+  assert.equal(mails.length, 1)
+  assert.deepEqual(await dashboard(), report, 'Later changes never rewrite the mailed figures')
+  cookie = ''
+  assert.equal((await get('/api/pane')).status, 401)
+  assert.equal((await get('/app/sites')).status, 303)
+ } finally { await app.mf.dispose() }
+})
+
+test('STATS-004: a development tick reports an empty prior year month and suppresses mail', async () => {
+ const clock = Date.parse('2027-01-01T05:00:00Z'), app = await runtime({now: clock})
+ try {
+  const bootstrap = await app.request('/auth/bootstrap', {
+   method: 'POST', headers: {Origin: origin, 'Content-Type': 'application/json'},
+   body: JSON.stringify({token: settings.SETUP_TOKEN, displayName: 'Report owner'}),
+  })
+  assert.equal(bootstrap.status, 303, await bootstrap.text())
+  const cookie = bootstrap.headers.get('set-cookie').split(';')[0]
+  const worker = await app.mf.getWorker()
+  assert.equal((await worker.scheduled({scheduledTime: new Date(clock), cron: '* * * * *'})).outcome, 'ok')
+  const {monthlyReport} = await (await app.request('/api/pane', {headers: {Cookie: cookie}})).json()
+  assert.deepEqual(monthlyReport, {
+   month: '2026-12', visits: 0, topPages: [], enquiriesBySource: [], bookingsBySource: [], formGoalCompletions: null,
+   unansweredEnquiries: 0, openSiteProblems: null, searchClicks: null, delivery: 'suppressed',
+  })
+ } finally { await app.mf.dispose() }
+})
+
 test('enquiries carry an owner, status and follow-up time; unanswered ones are reminded then escalated by business day and replied ones leave the queue', async () => {
  const hosted = 'https://pane.example.test', mails = []
  const app = await runtime({bindings: {AUTH_ORIGIN: hosted, AUTH_LOCAL: 'false', MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: 'synthetic-pane-1', MAIL_FROM: 'studio@example.test'}, outboundService: async request => {

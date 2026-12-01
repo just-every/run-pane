@@ -74,8 +74,8 @@ export function reportMetrics(report: ReportSnapshot): [string, string][] {
     ['Visits', format(report.visits)],
     ['Top pages', breakdown(report.topPages, 'No visits recorded')],
     ['Enquiries by source', breakdown(report.enquiriesBySource, 'No enquiries received')],
-    ['Bookings by source', breakdown(report.bookingsBySource, 'No enquiries marked booked') + '. External bookings unavailable.'],
-    ['Tracked form goal completions', report.formGoalCompletions === null ? 'Unavailable (no published form goals)' : format(report.formGoalCompletions)],
+    ['Bookings by source', breakdown(report.bookingsBySource, 'No enquiries marked booked') + ' in the Pane inbox. External bookings unavailable.'],
+    ['Completions for current form goals', report.formGoalCompletions === null ? 'Unavailable (no published form goals)' : format(report.formGoalCompletions)],
     ['Unanswered enquiries', format(report.unansweredEnquiries)],
     ['Search clicks', 'Unavailable (Search Console is not connected)'],
     ['Open site problems', report.openSiteProblems === null ? 'Unavailable (no live site)'

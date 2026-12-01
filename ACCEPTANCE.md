@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 45 | 44 | 132 |
+| Core | 43 | 46 | 43 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 45 | 48 | 136 |
+| Full target | 43 | 46 | 47 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -1188,15 +1188,15 @@ Core · target · **done** · Cites BASE-PUBLIC-001, BASE-SECRET-001 · Rules D-
 
 #### STATS-004 — Monthly owner report
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** On the first business day of each month the owner receives a short report: visits, top pages, search clicks (`SEO-007`), enquiries and bookings by source, unanswered enquiries and open site problems.
 
 **Acceptance.**
 1. Advance the clock to a month boundary and see the report accepted by the mail provider with figures that match the dashboard.
 
-**Evidence.** None.
-**Gap.** No reports.
+**Evidence.** `tests/pane.test.mjs` — “STATS-004: the first local business day sends one monthly owner report matching the dashboard”
+**Gap.** One saved snapshot drives the native owner dashboard and email. It covers prior-month visits, top pages, enquiry and inbox booking sources, tracked form goals, unanswered enquiries and live site checks. Search clicks, external bookings and external site monitoring are marked unavailable pending SEO-007, LINK-001 and AUTO-004.
 
 #### STATS-005 — Meta Pixel and Google Ads conversion tracking
 

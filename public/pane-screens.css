@@ -6,6 +6,13 @@
 
 /* Sites: the homepage tile and its two states, then the revision ribbon beside visits */
 .pane .sites-top { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: stretch; }
+.pane #monthly-report { margin-block: 20px; }
+.pane #monthly-report dt { font-weight: 700; }
+.pane #monthly-report dd { margin: 0 0 12px; overflow-wrap: anywhere; }
+@media (min-width: 640px) {
+  .pane #monthly-report dl { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); gap: 8px 16px; }
+  .pane #monthly-report dd { margin: 0; }
+}
 .pane .site-tile { display: grid; align-content: start; gap: 14px; overflow: hidden; padding: 0 0 22px; border: 1.5px solid var(--pn-plum); border-radius: 20px; background: var(--pn-white); box-shadow: 0 16px 34px -24px rgb(42 14 34 / .5); }
 .pane .site-tile-top { display: flex; align-items: center; gap: 12px; padding: 22px 24px; border-bottom: 1.5px solid var(--pn-plum); background: var(--pn-lemon); }
 .pane .site-tile-top .site-dot { width: 22px; height: 22px; background: var(--pn-white); }

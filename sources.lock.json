@@ -136,7 +136,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "9e5713537277f3735884c56e7c453615579227d8b22807b8cdc6ea2fac7f1173",
+      "sha256": "da3a0ca46300c74d02b8459b620c38b4f7381a303c381d0d14c1fca4c40696d5",
       "executable": false
     },
     "AGENTS.md": {
@@ -160,7 +160,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "7e96753771aef8f7452dfbbaeced8ae1e26ddeaad019db2ef6352c4071bc240c",
+      "sha256": "44a9d20bc4c7e9859d7f82a2da255a02d8d920a08b72bfc063e9533299741dba",
       "executable": false
     },
     "deploy-demo.json": {
@@ -188,7 +188,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "333da15af56ff7115d94d59ba3121a1487760dc95efa600d6e3b9aec8d0721a6",
+      "sha256": "cd86be6ea7c24cc7a43c836a0f45c234d6034f83c905277217a8a4f158e78e81",
       "executable": false
     },
     "docs/contract/COVERAGE.json": {
@@ -780,7 +780,7 @@
       "executable": false
     },
     "public/pane-screens.css": {
-      "sha256": "de96cd47fa6354bcfed2336400caf3789ab8fb84fdac415dbd09b0287e8d2170",
+      "sha256": "f31fbd645ca8205fe0b892308eaf0fb04144d21ff208d6424a04c8cc680b2dd8",
       "executable": false
     },
     "public/pane-search.css": {
@@ -3640,7 +3640,7 @@
       "executable": false
     },
     "src/pane/monthly-report.ts": {
-      "sha256": "f0ddda7aa0a71c1e9a14e0836f267c4cd4031f062c7753b5f1e8717af43becd8",
+      "sha256": "7471f86e7b6029feb8f6c25f3514400a0e0cf788e9bec576d88ccd4dc6d108f7",
       "executable": false
     },
     "src/pane/navigation.ts": {
@@ -4144,7 +4144,7 @@
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "35e116bc57b11dd3877df80c10e61d12fcbc7db4aea61d99e18b15e4bb860611",
+      "sha256": "9291406c80ac4662032b3eb9be9b6eb4773aa1b3accbf0342b5336ff5d0e3dfd",
       "executable": false
     },
     "tests/post-fixture.mjs": {

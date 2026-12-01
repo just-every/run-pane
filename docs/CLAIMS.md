@@ -26,7 +26,7 @@ A claim is done when every clause behind it is done, missing when every one is m
 | 18 | Apex and www launch with HTTPS; bookings count by source. | `DOMAIN-001` missing; `DOMAIN-002` missing; `LINK-001` missing; `STATS-002` done | partial |
 | 19 | Stored inquiry, notification, HubSpot and booking route reach a person despite a bounced notice. | `FORM-003` partial; `FORM-005` missing; `FORM-006` done; `AGENT-003` missing | partial |
 | 20 | Find unseen old Wix links from 404s and Search Console history and prepare redirects. | `AGENT-004` missing; `SEO-002` done; `SEO-007` missing | partial |
-| 21 | Monthly owner reports show visits, search clicks, inquiries, bookings by source and unanswered work. | `STATS-004` missing | missing |
+| 21 | Monthly owner reports show visits, search clicks, inquiries, bookings by source and unanswered work. | `STATS-004` partial | partial |
 | 22 | Every published version remains; restore one page without losing other edits. | `PUBLISH-001` done; `PAGE-015` partial | partial |
 | 23 | Leave with WXR, CSV, original-media ZIP and static HTML; close the old site on your chosen day. | `EXPORT-001` partial; `IMPORT-006` missing | partial |
 | 24 | Run it on your own computer and Cloudflare account. | `DEPLOY-001` partial; `HOST-005` missing | partial |
@@ -34,4 +34,4 @@ A claim is done when every clause behind it is done, missing when every one is m
 | 26 | The launched site's sitemap is sent to Google Search Console and Bing. | `SEO-007` missing | missing |
 | 27 | Correct the Google profile's opening hours and keep site holiday hours and banners current from confirmed business facts. | `SEO-008` missing; `AGENT-002` missing | missing |
 
-Claims: 27; 0 done, 19 partial, 8 missing.
+Claims: 27; 0 done, 20 partial, 7 missing.
