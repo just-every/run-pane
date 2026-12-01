@@ -1,8 +1,7 @@
 import { goalTypeName } from '../goals'
 import type { GoalReport, GoalRow } from '../goal-data'
 import { escape, form, hidden, key, when } from './kit'
-import { trialContactPage } from '../contact-trials'
-import { pageId } from '../pages'
+import { contactWinnerPage, trialContactPage } from '../contact-trials'
 import type { Dashboard } from '../model'
 
 const percent = (rate: number | null) => rate === null ? 'No visits yet' : `${(rate * 100).toLocaleString('en-US', {maximumFractionDigits: 1})}%`
@@ -43,12 +42,12 @@ export function contactTrialsView(data: Dashboard): string {
   </form>` : ''
  const reports = trials.map(trial => {
   const stop = owner && trial.status === 'running' ? form('/app/contact-trials/stop',hidden('id',trial.id),'Stop trial','secondary') : ''
-  const canChoose = owner && draft && contact && pageId(contact) === trial.pageId && contact.title === trial.variants[0].headline && trial.status !== 'running'
+  const canChoose = owner && draft && live && trial.status !== 'running' && contactWinnerPage(draft.site,live.site,{page_id:trial.pageId,control:trial.variants[0].headline,challenger:trial.variants[1].headline})
   const variants = trial.variants.map(variant => `<div><dt>${variant.arm} · ${escape(variant.headline)} · ${variant.share}% of traffic</dt><dd>${number(variant.enquiries)} enquiries from ${number(variant.views)} views · ${percent(variant.rate)}</dd></div>`).join('')
   const choices = canChoose ? `<p class="help">Choose a headline to review and approve in the page editor.</p><div class="actions">${trial.variants.map(variant => form('/app/contact-trials/winner',hidden('id',trial.id)+hidden('base',draft.id)+hidden('arm',variant.arm),`Use headline ${variant.arm} in draft`,'secondary')).join('')}</div>` : ''
   const confidence = trial.confidence ? `<p>The 95% confidence interval for B minus A is ${points(trial.confidence.low)} to ${points(trial.confidence.high)} percentage points.</p>` : '<p>Confidence interval available once both headlines have views.</p>'
-  const recommendation = trial.recommendation ? `<p>Headline ${trial.recommendation} is recommended.</p>` : trial.status === 'running' ? '' : '<p>No clear winner.</p>'
+  const recommendation = trial.status === 'expired' ? trial.recommendation ? `<p>Headline ${trial.recommendation} is recommended.</p>` : '<p>No clear winner.</p>' : trial.status === 'running' ? '<p>Recommendations are available after the scheduled end.</p>' : '<p>This trial ended early. The results describe the traffic observed so far.</p>'
   return `<article class="goal"><h3>${trialLabels[trial.status]}</h3><p>${escape(trial.hypothesis)}</p><p class="help">Scheduled end ${when(new Date(trial.endsAt),'short',data.timeZone,data.locale)}</p><dl class="goal-rows">${variants}</dl>${confidence}${recommendation}${stop}${choices}</article>`
  }).join('')
- return `<section class="card visits-card" id="contact-trials" aria-labelledby="contact-trials-title"><h2 id="contact-trials-title">Contact headline A/B tests</h2><p class="help">Each eligible Contact form view is assigned independently. The enquiry rate counts submissions that reach your inbox as a share of those views.</p>${setup || (!contact && !reports ? '<p>Publish an unrestricted Contact page to run a trial.</p>' : '')}${reports}</section>`
+ return `<section class="card visits-card" id="contact-trials" aria-labelledby="contact-trials-title"><h2 id="contact-trials-title">Contact headline A/B tests</h2><p class="help">Each eligible Contact form view is assigned independently. The enquiry rate counts submissions that reach your inbox as a share of those views. Queued enquiries count when they reach the inbox.</p>${setup || (!contact && !reports ? '<p>Publish an unrestricted Contact page to run a trial.</p>' : '')}${reports}</section>`
 }

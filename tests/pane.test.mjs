@@ -587,6 +587,15 @@ test('AGENT-005: an owner approves a Contact headline trial, measures enquiries 
     ]}]
     contact.formId = 'project'
    }
+   const gated = {...site,access:{mode:'coming-soon',title:'Coming soon',message:'Check back soon.',members:[],folders:{}}}
+   const gatedRevision = await (await post('/api/pane/prepare',{site:gated})).json()
+   assert.equal((await post('/api/pane/publish',{revision:gatedRevision.id})).status,200)
+   assert.match(await read('/site/contact'),/<h1>Coming soon<\/h1>/)
+   const gatedControls = await read('/app/sites',{Cookie:cookie})
+   assert.match(gatedControls,/Publish an unrestricted Contact page/)
+   assert.doesNotMatch(gatedControls,/Approve and start trial/)
+   assert.equal((await post('/api/pane/contact-trials/approve',{revision:gatedRevision.id,hypothesis,challenger,share:50,days:1})).status,400)
+   assert.deepEqual((await state()).contactTrials,[])
    const prepared = await (await post('/api/pane/prepare',{site})).json()
    assert.equal((await post('/api/pane/publish',{revision:prepared.id})).status,200)
    const input = {revision:prepared.id,hypothesis,challenger,share:50,days:1}
@@ -677,7 +686,14 @@ test('AGENT-005: an owner approves a Contact headline trial, measures enquiries 
    otherDraft.pages.find(page=>page.slug==='about').body = 'A private unrelated draft must stay private.'
    const other = await (await post('/api/pane/prepare',{site:otherDraft,base:after.draft.id})).json()
    assert.equal((await post('/api/pane/contact-trials/winner',{id:trial,base:after.draft.id,arm:'B'})).status,409)
-   const choose = await form('/app/contact-trials/winner',{id:trial,base:other.id,arm:'B'})
+   const editedSite = structuredClone(other.site)
+   editedSite.pages.find(page=>page.slug==='contact').title = 'A privately edited Contact headline'
+   const edited = await (await post('/api/pane/prepare',{site:editedSite,base:other.id})).json()
+   assert.doesNotMatch(await read('/app/sites',{Cookie:cookie}),/Use headline B in draft/)
+   assert.equal((await post('/api/pane/contact-trials/winner',{id:trial,base:edited.id,arm:'B'})).status,400)
+   assert.equal((await state()).draft.id,edited.id)
+   const ready = await (await post('/api/pane/prepare',{site:other.site,base:edited.id})).json()
+   const choose = await form('/app/contact-trials/winner',{id:trial,base:ready.id,arm:'B'})
    assert.equal(choose.status,303)
    assert.match(choose.headers.get('location'),/^\/app\?page=contact&notice=/)
    const draft = (await state()).draft
@@ -699,6 +715,16 @@ test('AGENT-005: an owner approves a Contact headline trial, measures enquiries 
    const secondTrial = await post('/api/pane/contact-trials/approve',{...input,revision:published.live.id,challenger:'Find out how we can help',share:30})
    assert.equal(secondTrial.status,200,await secondTrial.clone().text())
    const restarted = await secondTrial.json()
+   const early = {A:[],B:[]}
+   for (let count=0; count<100 && (early.A.length<12 || early.B.length<12); count++) {
+    const receipt = assignment(await read('/site/contact'))
+    early[receipt['pane-contact-trial'].split('.')[1]].push(receipt)
+   }
+   assert.ok(early.A.length>=12 && early.B.length>=12)
+   for (const receipt of early.B) {
+    instant += 60000
+    assert.equal((await send(receipt)).status,303)
+   }
    const late = assignment(await read('/site/contact'))
    instant++
    assert.equal((await form('/app/contact-trials/stop',{id:restarted.id})).status,303)
@@ -708,8 +734,9 @@ test('AGENT-005: an owner approves a Contact headline trial, measures enquiries 
    const stopped = (await state()).contactTrials.find(row=>row.id===restarted.id)
    assert.equal(stopped.status,'stopped')
    assert.equal(stopped.recommendation,null)
-   assert.equal(stopped.confidence,null)
-   assert.deepEqual(stopped.variants.map(row=>[row.share,row.enquiries]),[[70,0],[30,0]])
+   assert.ok(stopped.confidence.low>0)
+   assert.deepEqual(stopped.variants.map(row=>[row.share,row.enquiries]),[[70,0],[30,early.B.length]])
+   assert.match(await read('/app/sites',{Cookie:cookie}),/This trial ended early/)
    const interruption = await (await post('/api/pane/contact-trials/approve',{...input,revision:published.live.id,challenger:'Plan your workshop project'})).json()
    assert.ok(interruption.id)
    assert.equal((await post('/api/pane/rollback',{revision:prepared.id})).status,200)
@@ -723,6 +750,17 @@ test('AGENT-005: an owner approves a Contact headline trial, measures enquiries 
     const entry = activity.find(row=>row.subject==='contact-trial:'+subject && row.action==='contact-trial.'+action)
     assert.equal(entry.actor,'Trial owner')
     assert.deepEqual(JSON.parse(entry.details),{classes:['live','external'],decision})
+   }
+   if (isolatedLive) {
+    const archive = await exportData(app.db), restored = await runtime()
+    const trials = async db => (await db.prepare('SELECT * FROM pane_contact_trials ORDER BY id').all()).results
+    try {
+     assert.deepEqual(await trials(restored.db),[],'A separate installation has no trial data before an explicit restore')
+     assert.equal((await restore(restored.db,archive)).phase,'complete')
+     const original = await trials(app.db)
+     assert.equal(original.length,3)
+     assert.deepEqual(await trials(restored.db),original,'Restore preserves all trial fields, counters and closure state')
+    } finally { await restored.mf.dispose() }
    }
   } finally { await app.mf.dispose() }
  }

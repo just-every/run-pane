@@ -1664,8 +1664,8 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 **Acceptance.**
 1. Under the held company policy, decide a two-headline contact-page experiment, read its chosen traffic split, conversions from actual seeded form submissions and final confidence report, then publish the selected winner through that policy.
 
-**Evidence.** `tests/pane.test.mjs` — “AGENT-005: an owner approves a Contact headline trial, measures enquiries and publishes a chosen headline”
-**Gap.** Native owners approve and stop a bounded Contact headline trial, compare accepted enquiries and a 95% confidence interval, and publish a selected headline through revision approval. The shared agent policy journey, form and call-to-action experiments, and external booking and purchase outcomes remain open.
+**Evidence.** `tests/pane.test.mjs` — “AGENT-005: an owner approves a Contact headline trial, measures enquiries and publishes a chosen headline” (public eligibility, ordinary and typed enquiry attribution, replay, closure, revision approval and lossless trial archive restore)
+**Gap.** Native owners approve and stop a bounded public Contact headline trial, compare accepted enquiries and a 95% confidence interval, and publish a selected headline through revision approval. Only trials that reach their scheduled end can recommend a headline. The shared agent policy journey, form and call-to-action experiments, and external booking and purchase outcomes remain open.
 
 #### AGENT-006 — Move a business off its old platform
 

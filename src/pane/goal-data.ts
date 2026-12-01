@@ -92,6 +92,6 @@ export async function contactTrialReports(db: D1Database, now = Date.now()): Pro
    variants:[
     {arm:'A',headline:trial.control,share:100-trial.challenger_share,views:trial.views_a,enquiries:trial.enquiries_a,rate:trial.views_a ? trial.enquiries_a/trial.views_a : null},
     {arm:'B',headline:trial.challenger,share:trial.challenger_share,views:trial.views_b,enquiries:trial.enquiries_b,rate:trial.views_b ? trial.enquiries_b/trial.views_b : null},
-   ],confidence,recommendation:status==='running'||!confidence ? null : confidence.low>0 ? 'B' : confidence.high<0 ? 'A' : null}
+   ],confidence,recommendation:status!=='expired'||!confidence ? null : confidence.low>0 ? 'B' : confidence.high<0 ? 'A' : null}
  })
 }

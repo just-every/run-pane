@@ -1,4 +1,4 @@
-import { pageRules } from './access'
+import { isProtected } from './access'
 import { DraftConflict, prepare, revision } from './content'
 import { activeContactTrial, countContactView, trialStatus, type ContactAttribution, type ContactTrial } from './goal-data'
 import type { Bindings } from '../auth.server'
@@ -10,7 +10,13 @@ const liveRevision = (db: D1Database) => db.prepare('SELECT r.* FROM pane_revisi
 export function trialContactPage(site: Site) {
  const pages = activePages(site)
  const page = pages.find(page => page.slug === 'contact') ?? pages.find(page => page.kind === 'contact')
- if (page && !pageRules(site,page).length && !site.redirects?.some(redirect => redirect.from === pagePath(site,page.slug))) return page
+ if (page && !isProtected(site,page) && !site.redirects?.some(redirect => redirect.from === pagePath(site,page.slug))) return page
+}
+
+export function contactWinnerPage(draft: Site, live: Site, trial: Pick<ContactTrial,'page_id'|'control'|'challenger'>) {
+ const page = trialContactPage(live)
+ if (!page || pageId(page) !== trial.page_id || page.title !== trial.control) return
+ return activePages(draft).find(candidate => pageId(candidate) === trial.page_id && candidate.slug === page.slug && [trial.control,trial.challenger].includes(candidate.title))
 }
 
 const day = 86_400_000
@@ -53,14 +59,13 @@ export async function prepareContactWinner(db: D1Database, actor: string, input:
  ])
  if (!trial || (input.arm !== 'A' && input.arm !== 'B') || trialStatus(trial,Date.now()) === 'running') throw Error('Choose a headline from a finished trial.')
  if (!latest || latest.id !== input.base) throw new DraftConflict(latest ? revision(latest) : null)
- const draft = revision(latest), live = liveRow ? revision(liveRow) : null
- const page = live && trialContactPage(live.site)
- const candidate = activePages(draft.site).find(page => pageId(page) === trial.page_id)
+ const draft = revision(latest)
+ const candidate = liveRow && contactWinnerPage(draft.site,revision(liveRow).site,trial)
  const headline = input.arm === 'A' ? trial.control : trial.challenger
- if (!live || !page || pageId(page) !== trial.page_id || page.title !== trial.control || candidate?.slug !== page.slug || ![trial.control,trial.challenger].includes(candidate.title)) throw Error('The Contact page or headline changed. Review it in the editor before publishing a headline.')
- if (candidate.title === headline) return {draft,slug:page.slug}
+ if (!candidate) throw Error('The Contact page or headline changed. Review it in the editor before publishing a headline.')
+ if (candidate.title === headline) return {draft,slug:candidate.slug}
  const prepared = await prepare(db,actor,{...draft.site,pages:draft.site.pages.map(item=>item===candidate?{...item,title:headline}:item)},draft.id)
- return {draft:prepared,slug:page.slug}
+ return {draft:prepared,slug:candidate.slug}
 }
 
 export type ContactTrialView = { headline: string; receipt: string; token: string }
