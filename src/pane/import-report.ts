@@ -24,14 +24,16 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
  const expected=input.site
  const planned=new Map(expected?activePages(expected).map(page=>[page.slug,page]):[])
  const observed=new Map(actual?activePages(actual).map(page=>[page.slug,page]):[])
- const renderedPages=new Map(actual?activePages(actual).map(page=>[page.slug,htmlFidelity(publicPage(actual,page.slug,'live',true,true),'https://destination.invalid',true,input.format==='static-site-json-v1'&&!page.importedHtml)]):[])
+ const bodyOnly=input.format==='webflow-cms-csv'
+ const renderedPages=new Map(actual?activePages(actual).map(page=>[page.slug,htmlFidelity(publicPage(actual,page.slug,'live',true,true),'https://destination.invalid',true,(input.format==='static-site-json-v1'||bodyOnly)&&!page.importedHtml)]):[])
  const counts: MigrationReport['counts'] = Object.fromEntries([...importKinds,'comment:approved','comment:pending','comment:spam','comment:other'].map(kind=>[kind,{source:0,planned:0,applied:phase==='preflight'?null:0,exceptions:0}]))
  const failures: ImportIssue[]=[]
  const inventory=input.items.map(item=>{
-  const target=item.kind==='page'&&item.targetSlug&&planned.has(item.targetSlug)?pagePath(expected!,item.targetSlug):null
+  const target=item.targetSlug&&planned.has(item.targetSlug)?pagePath(expected!,item.targetSlug):null
   const applied=phase==='applied'&&!!item.targetSlug&&observed.has(item.targetSlug)&&!!target
   const buckets=[counts[item.kind],...(item.kind==='comment'?[counts['comment:'+(['approved','pending','spam'].includes(item.state??'')?item.state:'other')]]:[])]
-  for(const count of buckets){count.source++;if(target)count.planned++;if(!target||item.reason)count.exceptions++;if(applied)count.applied=(count.applied??0)+1}
+  for(const count of buckets){count.source++;if(!target||item.reason||item.kind!=='page')count.exceptions++}
+  if(target){counts.page.planned++;if(applied)counts.page.applied=(counts.page.applied??0)+1}
   if(phase==='applied'){
    const fail=(check:string,reason:string)=>failures.push({id:item.id,check,reason})
    if(target&&item.reason)fail('fidelity',item.reason)
@@ -47,7 +49,7 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
      // captured HTML must retain its whole visible body, including link labels.
      const rendered=renderedPages.get(found.slug)!
      if(item.fidelity&&normalizeText(rendered.text)!==normalizeText(item.fidelity.text))fail('rendered-text','The rendered draft text differs from the source after whitespace normalization.')
-     if(input.format!=='static-site-json-v1'&&input.format!=='webflow-cms-csv'){
+     if(input.format!=='static-site-json-v1'&&!bodyOnly){
       if(input.format==='wordpress-wxr')fail('rendered-document-text','Full-page text cannot be compared: the export supplies body content without a published-page capture.')
       else if(item.fidelity&&normalizeText(htmlFidelity(publicPage(actual!,found.slug,'live',true,true),'https://destination.invalid').text)!==normalizeText(item.fidelity.text))fail('rendered-document-text','The complete new page text differs from the captured page, including native navigation and page framing. Review the whole page before publishing.')
      }
@@ -104,6 +106,7 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
  })
  if(phase==='applied'&&JSON.stringify(expected)!==JSON.stringify(actual))failures.push({id:'site',check:'snapshot',reason:'Imported snapshot differs from the reviewed site.'})
  return {phase,format:input.format,counts,inventory,failures,history:[
+  ...(bodyOnly?['Webflow collection rows map to Pane pages. Collection fields outside the page mapping stay in this report and the retained export. Static pages, site navigation and the published page layout are outside the CMS CSV.']:[]),
   'Traffic and sales analytics history stays with the old platform; no historical metrics are imported.',
   'Source forms and notification destinations are reported only. No recipient, subscriber or marketing permission is activated.',
   input.crawl?'The published source was explicitly crawled after DNS control proof. Applying this retained capture makes no further source request or cutover.':'Unsupported content and the original export stay in the import history. The old host is unchanged; no cutover or outbound fetch occurs.',

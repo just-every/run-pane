@@ -97,41 +97,62 @@ test('Webflow, Framer and Durable captures are reconciled separately with every 
  }
 })
 
-test('Webflow CMS CSV imports published records as editable pages and reports the remaining rows',async()=>{
+test('Webflow CMS CSV imports plain and semantic pages and reports missing content and references',async()=>{
  const source=await readFile('fixtures/imports/webflow-cms.csv','utf8')
  const before=await data(), outbound=edge.requests.length
  const plan=await ok(await call('dry-run',{source}))
  assert.deepEqual(await data(),before)
  assert.equal(plan.report.format,'webflow-cms-csv')
- assert.deepEqual(plan.report.counts.page,{source:17,planned:7,applied:null,exceptions:12})
+ assert.deepEqual(plan.report.counts.page,{source:0,planned:7,applied:null,exceptions:0})
+ assert.deepEqual(plan.report.counts['collection-item'],{source:17,planned:0,applied:null,exceptions:17})
  const pages=plan.site.pages
  assert.deepEqual(pages.map(page=>page.slug),['repairs','restoration','bike-fitting','cargo-hire','classes','wheel-building','winter-storage'])
  assert.deepEqual(pages[0],{slug:'repairs',title:'Bikes, repairs & café',body:'Tune-ups, wheel truing and a "while you wait" service.\n\nWalk-ins welcome.'})
- assert.deepEqual(pages[1],{slug:'restoration',title:'Rénovation vélo',body:'Cadres & roues Nous réparons les vélos d’époque.'})
+ assert.equal(pages[1].title,'Rénovation vélo')
+ assert.match(pages[1].body,/^Cadres & roues Nous réparons les vélos d’époque\./)
+ assert.match(pages[1].importedHtml,/<a href="\/site">Atelier<\/a>/)
+ assert.match(pages[1].importedHtml,/<a href="\/site\/restoration#cadres">Retour<\/a>/)
  assert.equal(pages[2].body,'A 45-minute fitting for road and cargo bikes.')
 
  const [repairs,restoration]=plan.report.inventory
  assert.equal(repairs.oldUrl,'https://juniper-bikes.example/services/repairs')
  assert.equal(repairs.target,'/site')
  assert.equal(repairs.fields['Published On'],'Fri May 09 2025 15:03:00 GMT+0000 (Coordinated Universal Time)')
- assert.match(repairs.reason,/report only: Photo/)
- assert.match(restoration.reason,/converted to editable text/)
+ assert.match(repairs.reason,/report only:.*Published On, Photo/)
+ assert.match(restoration.reason,/no mapped Pane destination: https:\/\/juniper-bikes\.example\/services\/missing/)
  assert.equal(plan.report.inventory[2].oldUrl,undefined)
- const skipped=plan.report.inventory.filter(item=>item.target===null)
+ const skipped=plan.report.inventory.filter(item=>item.kind==='collection-item'&&item.target===null)
  const reasons=[/Archived/,/Draft/,/No Webflow publication date/,/Invalid Webflow Published On/,/Duplicate page slug/,/Duplicate Webflow Item ID/,/No page body text/,/needs a name/,/reserved/,/has 13 fields/]
  assert.equal(skipped.length,reasons.length)
  skipped.forEach((item,index)=>assert.match(item.reason,reasons[index]))
+ assert.equal(skipped.at(-1).fields.Description,'A damaged copy of one record.')
+ assert.equal(Object.hasOwn(skipped.at(-1).fields,'Page URL'),false)
+ assert.equal(plan.report.inventory.find(item=>item.kind==='media').oldUrl,'https://cdn.example/frame.jpg')
+ assert.equal(plan.report.inventory.find(item=>item.kind==='form').destination,'/requests')
 
+ assert.equal((await call('apply',{source:source.replace('Walk-ins welcome.','Appointments only.'),fingerprint:plan.fingerprint})).status,400)
+ assert.deepEqual(await data(),before)
  const job=await ok(await call('apply',{source,fingerprint:plan.fingerprint}))
  assert.equal(job.report.counts.page.applied,7)
+ assert.equal(job.report.counts['collection-item'].applied,0)
+ for(const check of ['rendered-text','rendered-heading','rendered-list','anchor']){
+  assert.equal(job.report.failures.some(issue=>issue.check===check),false,check)
+ }
+ assert.deepEqual(job.report.failures.filter(issue=>issue.check==='rendered-link').map(issue=>issue.reason),[
+  'The rendered draft is missing the source destination: https://juniper-bikes.example/services/missing',
+ ])
+ assert.ok(job.report.failures.some(issue=>issue.check==='rendered-image'))
  const applied=await data()
  assert.deepEqual(applied.draft.site,plan.site)
  assert.deepEqual(applied.live,before.live)
  const preview=await f.request('/preview/'+job.report.revision+'/restoration',{headers:{Cookie:owner}})
  assert.equal(preview.status,200)
  const html=await preview.text()
- assert.match(html,/Cadres &amp; roues Nous réparons les vélos d’époque\./)
- assert.doesNotMatch(html,/hiddenWidget|<iframe/)
+ assert.match(html,/<h2 id="cadres">Cadres &amp; roues<\/h2>/)
+ assert.match(html,/<ul><li><strong>Cadres<\/strong><\/li><li>Roues<\/li><\/ul>/)
+ assert.match(html,/<a href="mailto:shop@example.test">Contact<\/a>/)
+ assert.match(html,/<span role="img" aria-label="Cadre bleu"><\/span>/)
+ assert.doesNotMatch(html,/hiddenWidget|<iframe|cdn\.example\/frame|<form/)
 
  const retry=await ok(await call('dry-run',{source}))
  assert.equal((await ok(await call('apply',{source,fingerprint:retry.fingerprint}))).id,job.id)
@@ -139,6 +160,27 @@ test('Webflow CMS CSV imports published records as editable pages and reports th
  assert.deepEqual((await ok(await call('dry-run',{job:job.id}))).report,job.report)
  assert.equal(edge.requests.length,outbound)
  await ok(await call('undo',{job:job.id}))
+})
+
+test('Webflow records with missing or extra cells keep the supplied values in the review',async()=>{
+ const source=[
+  'Name,Slug,Collection ID,Item ID,Archived,Draft,Published On,Body,"Notes, optional"',
+  'Shop,shop,collection,item-1,false,false,2025-05-06T15:03:00Z,Service details,"  exact note  "',
+  'Extra,extra,collection,item-2,false,false,2025-05-06T15:03:00Z,More details,,extra cell',
+  'Missing,missing,collection,item-3,false,false,2025-05-06T15:03:00Z,Other details',
+  ',,,,,,,,',
+ ].join('\n')
+ const {report}=await ok(await call('dry-run',{source}))
+ assert.equal(report.counts['collection-item'].source,4)
+ assert.equal(report.counts.page.planned,1)
+ const [shop,extra,missing,empty]=report.inventory
+ assert.equal(shop.fields['Notes, optional'],'  exact note  ')
+ assert.match(extra.reason,/10 fields/)
+ assert.equal(extra.fields['Column 10 (no header)'],'extra cell')
+ assert.match(missing.reason,/8 fields/)
+ assert.equal(missing.fields.Body,'Other details')
+ assert.equal(Object.hasOwn(missing.fields,'Notes, optional'),false)
+ assert.match(empty.reason,/Missing Webflow/)
 })
 
 test('Webflow CSV refuses mixed collections or locales and stays in the applying company installation',async()=>{

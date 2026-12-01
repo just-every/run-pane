@@ -181,13 +181,24 @@ the same file and the reviewed `--fingerprint` to apply from the command line.
 
 Use one public collection and one locale per import. Pane uses `Name`, `Slug`
 and the first populated body column in this order: `Body`, `Post Body`,
-`Content`, `Copy`, `Description`, `Summary`, `Post Summary`, `Excerpt`. Published
-rows become editable pages in one unpublished draft. The first eligible page
-opens at `/site`. Rich text becomes plain text for editing. The review lists
-drafts, archived items, duplicate rows, and fields left in the original export,
-including image and file links. An optional custom `Page URL` column supplies
-the original page address for the review. The CMS CSV omits the site’s layout,
-navigation, and static pages. [Example export](../fixtures/imports/webflow-cms.csv)
+`Content`, `Copy`, `Description`, `Summary`, `Post Summary`, `Excerpt`. If your
+body column has a different name, rename its header to `Body` in a copy of the
+CSV. Pane accepts up to 512,000 bytes and 2,000 rows per import.
+
+Published rows become pages in a new unpublished site draft. Each import
+creates a complete draft, so importing another collection does not add to the
+previous one. The first eligible page opens at `/site` unless a row has the
+slug `home`. Plain text is editable in the page editor. Rich text retains
+supported headings, lists, formatting, and links. To change a rich body, edit
+the export and import it again. Pane lists inline images for manual recovery
+and keeps them inert. Scripts, embeds, and source forms stay inactive.
+
+The report counts the original collection rows and the resulting pages and
+shows why rows or fields were skipped. An optional custom `Page URL` column
+supplies the original absolute page address. When those addresses share one
+origin, links to mapped pages use the new Pane routes. Webflow’s CSV excludes
+the published layout, navigation, and static pages. Keep the original export
+and asset files for any manual follow-up. [Example export](../fixtures/imports/webflow-cms.csv)
 
 ## Offline published-site captures
 

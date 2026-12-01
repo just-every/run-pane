@@ -135,9 +135,9 @@ function snapshot(raw:any):ImportDocument {
  return finish(raw.format,text(raw.name)||'Imported site',text(raw.description),pages,items,origin)
 }
 /** Quoted CSV fields retain commas, escaped quotes, CRLF and embedded newlines. */
-function csvRows(source:string):string[][]{
+function csvRows(source:string,retainEmptyRecords=false):string[][]{
  const rows:string[][]=[];let row:string[]=[],field='',quoted=false,closed=false
- const cell=()=>{row.push(field);field='';closed=false},line=()=>{cell();if(row.some(value=>value!==''))rows.push(row);row=[]}
+ const cell=()=>{row.push(field);field='';closed=false},line=()=>{const explicit=row.length>0||closed;cell();if(retainEmptyRecords&&explicit||row.some(value=>value!==''))rows.push(row);row=[]}
  source=source.replace(/^\uFEFF/,'')
  for(let i=0;i<source.length;i++){
   const c=source[i]
@@ -152,9 +152,13 @@ function csvRows(source:string):string[][]{
 }
 export function parseImportDocument(source:string):ImportDocument{
  if(typeof source!=='string'||new TextEncoder().encode(source).byteLength>512000)throw Error('Move-in accepts an export up to 512,000 bytes.')
- if(isWebflowCsv(source))return webflowCsv(csvRows(source))
- if(source.trimStart().startsWith('<'))return wordpress(source)
- let raw:any;try{raw=JSON.parse(source)}catch{throw Error('Move-in expects a JSON site object or a WordPress WXR XML export.')}
+ const start=source.trimStart()[0]
+ if(start==='<')return wordpress(source)
+ if(start!=='{'&&start!=='['&&source.includes(',')){
+  const csv=csvRows(source,true)
+  if(isWebflowCsv(csv[0]))return webflowCsv(csv)
+ }
+ let raw:any;try{raw=JSON.parse(source)}catch{throw Error('Move-in expects a JSON site object, a WordPress WXR XML export, or a Webflow CMS CSV.')}
  assertNoCredentials(raw)
  if(raw?.format)return snapshot(raw)
  if(raw?.schemaVersion!==1)throw Error('Expected static-site-json-v1 with schemaVersion 1.')

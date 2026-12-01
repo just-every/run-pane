@@ -232,7 +232,7 @@
       "executable": false
     },
     "docs/MOVE-IN.md": {
-      "sha256": "640af0bb5cbcac6dfeccdf6d79978edd84721273915e887ec42f9dc9fa9ce1b9",
+      "sha256": "6e90f2414008de5166d4af181c5449662e0f174460927e0a3f002e8862f6bab6",
       "executable": false
     },
     "docs/PROVENANCE.md": {
@@ -288,7 +288,7 @@
       "executable": false
     },
     "fixtures/imports/webflow-cms.csv": {
-      "sha256": "2e87341b8ea3d2541ea69cc9487480458e6d1ff5039eb8ae6ce9839aa2e962ad",
+      "sha256": "c87d4cb3b8e011f910b6521899931dd140464d00a1c830c19fdf7827e87bb659",
       "executable": false
     },
     "fixtures/imports/webflow.json": {
@@ -1388,7 +1388,7 @@
       "executable": false
     },
     "scripts/imports-journey.mjs": {
-      "sha256": "441e016356ab0dd86e5655b8b6a05a2e37cf593e3517a8fa1c1d7f84e99e7ffc",
+      "sha256": "57ee6f43f2980afde7e3fec981ebebb8a07ec9bd394246da880b5e1b798dd448",
       "executable": false
     },
     "scripts/install.mjs": {
@@ -3548,7 +3548,7 @@
       "executable": false
     },
     "src/pane/import-formats.ts": {
-      "sha256": "67889133ee23f8bea8de4d7d6e7ec76ffc678ebdf0aab770f16c68755b69e52d",
+      "sha256": "ecbbd11c35063fa795df5142b88ac6951a6a6355683675126e3c715b1adc98c8",
       "executable": false
     },
     "src/pane/import-html.ts": {
@@ -3556,7 +3556,7 @@
       "executable": false
     },
     "src/pane/import-report.ts": {
-      "sha256": "c73b691dcaafac5df02e92a9c84ce4a902ce4d3be75c166ad01874b5cca238cd",
+      "sha256": "34b40e6fa3998ffe3ac28f03d7dd6fa7bcc519e4fb1a1c347c83bdf48244f319",
       "executable": false
     },
     "src/pane/import-source.ts": {
@@ -3568,7 +3568,7 @@
       "executable": false
     },
     "src/pane/import-webflow.ts": {
-      "sha256": "f5b13a594877b0303575c7c7037346ff8f63431bbe49b50f54bdab9b976563c1",
+      "sha256": "1cd384e181d8d8d00036773b39a15f6fa9772b6c0fb84b22b0ecc65d39e73234",
       "executable": false
     },
     "src/pane/imports.ts": {
@@ -3884,7 +3884,7 @@
       "executable": false
     },
     "src/pane/ui/moves.ts": {
-      "sha256": "2b4bea37422b072bb45da931396c3403826ccd4213f4c580d1a5ef4611844534",
+      "sha256": "37e3a21fe6aadb597f96d4329a546ba3e5ee8053107da78f6a1d5f416900c89e",
       "executable": false
     },
     "src/pane/ui/navigation-settings.ts": {
@@ -4136,7 +4136,7 @@
       "executable": false
     },
     "tests/pane-imports.test.mjs": {
-      "sha256": "bbb3002c3361e15fdae880a13e95b0e80bdabeb8f1234588a84842d0069f0a46",
+      "sha256": "5bfb5235a6726bb5e625b7098d8eae7a9aad450be7491fde1cb2840d022413da",
       "executable": false
     },
     "tests/pane.test.mjs": {
