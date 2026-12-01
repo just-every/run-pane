@@ -134,3 +134,4 @@
 .pane .event-month td { height: 4rem; }
 .pane .event-month ul { list-style: none; margin: .375rem 0 0; padding: 0; }
 .pane .event-month li + li { margin-block-start: .375rem; }
+.pane .event-month-time { display: block; }

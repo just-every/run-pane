@@ -35,6 +35,10 @@ function monthCalendar(path:string,month:string,events:ReturnType<typeof eventsF
  const weekdays=Array.from({length:7},(_,index)=>weekday.format(Date.UTC(2026,0,4+(index+weekStart)%7)))
  const label=month+'-01',previous=addMonths(label,-1).slice(0,7),next=addMonths(label,1).slice(0,7)
  const monthEvents=events.filter(({timing,bounds})=>timing.start.slice(0,10)<=month+'-'+length&&label+'T00:00'<bounds.localEnd)
+ const clocks=new Map<string,Intl.DateTimeFormat>()
+ for(const {timing:{allDay,timeZone}} of monthEvents)if(!allDay&&!clocks.has(timeZone)){
+  clocks.set(timeZone,new Intl.DateTimeFormat(locale,{timeZone,hour:'numeric',minute:'2-digit',timeZoneName:'short'}))
+ }
  const navigation=[
   month>'1000-01'?`<a href="${escape(monthURL(path,previous))}">Previous month</a>`:'',
   month<'9999-12'?`<a href="${escape(monthURL(path,next))}">Next month</a>`:'',
@@ -44,7 +48,10 @@ function monthCalendar(path:string,month:string,events:ReturnType<typeof eventsF
   if(day<1||day>length)return '<td></td>'
   const date=month+'-'+String(day).padStart(2,'0')
   const entries=monthEvents.filter(({timing,bounds})=>timing.start.slice(0,10)<=date&&date+'T00:00'<bounds.localEnd)
-  const links=entries.map(({href,name,past})=>`<li><a href="${escape(href)}">${escape(name)}</a>${past?' <small>(Past)</small>':''}</li>`).join('')
+  const links=entries.map(({href,name,past,timing,bounds})=>{
+   const time=timing.allDay?'All day':timing.start.startsWith(date)?clocks.get(timing.timeZone)!.format(bounds.start):''
+   return `<li>${time?`<small class="event-month-time">${escape(time)}</small>`:''}<a href="${escape(href)}">${escape(name)}</a>${past?' <small>(Past)</small>':''}</li>`
+  }).join('')
   return `<td><time datetime="${date}">${day}</time>${links?`<ul>${links}</ul>`:''}</td>`
  })
  const rows=Array.from({length:cells.length/7},(_,week)=>'<tr>'+cells.slice(week*7,week*7+7).join('')+'</tr>')

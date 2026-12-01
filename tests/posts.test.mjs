@@ -776,7 +776,7 @@ test('CMS-009: approved events cross daylight saving in public calendars and mov
   assert.match(month,/<a href="\/site\/events\?view=month&amp;month=2026-02">Previous month/)
   assert.match(month,/<a href="\/site\/events\?view=month&amp;month=2026-04">Next month/)
   assert.match(day(month,'2026-03-07'),/Weekend fair/)
-  assert.match(day(month,'2026-03-08'),/Weekend fair[\s\S]*Night workshop/)
+  assert.match(day(month,'2026-03-08'),/Weekend fair[\s\S]*1:30\sAM EST[\s\S]*Night workshop/)
   assert.doesNotMatch(day(month,'2026-03-09'),/Weekend fair|Night workshop/)
   assert.match(await publicPage(path+'?view=month&month=invalid'),/March 2026/)
 
@@ -814,5 +814,13 @@ test('CMS-009: approved events cross daylight saving in public calendars and mov
   assert.match(group(afterFair,'events-upcoming'),/No upcoming events/)
   assert.match(group(afterFair,'events-past'),/Weekend fair[\s\S]*Night workshop/)
   assert.equal((await state()).live.id,published,'The public regrouping requires no new publication')
+
+  const current=await state(),protectedSite={...current.live.site,access:{mode:'coming-soon',title:'Site opens soon',message:'Check back later.',members:[],folders:{}}}
+  const protectedDraft=await ok(await call('/api/pane/prepare',{base:current.draft.id,site:protectedSite}))
+  await ok(await call('/api/pane/publish',{revision:protectedDraft.id}))
+  const blocked=await f.request(origin+path+'/workshop'+ical)
+  assert.equal(blocked.status,200)
+  assert.equal(blocked.headers.get('content-disposition'),null)
+  assert.match(await blocked.text(),/Site opens soon/)
  }finally{await f.mf.dispose()}
 })
