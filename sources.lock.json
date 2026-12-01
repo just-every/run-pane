@@ -136,7 +136,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "e009d33212c78b6f5ff44a947dc1ddfa73b37c8d2116a6abdb43950419d5dd5b",
+      "sha256": "57a24f6dad90754ba5501147fd014cd40c779f87e8b42d07165ce7df7ece4fef",
       "executable": false
     },
     "AGENTS.md": {
@@ -160,7 +160,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "b8c6bd945eaa158acf976f94f0f96fb523bc0918bf3db02ddd4d9dfafa2bc95f",
+      "sha256": "86b686441f08221c30854961900685d494101d2287e2a480da95665d430501d0",
       "executable": false
     },
     "deploy-demo.json": {
@@ -228,7 +228,7 @@
       "executable": false
     },
     "docs/INBOX-AND-VISITS.md": {
-      "sha256": "3f5978d15303091afa80efa3165385c71e5ebaca56729726998bb6779033d48d",
+      "sha256": "531a3796e145dbb761c995cb688f24f4ae5bb6fbe97e3115a4c283b5b773ef12",
       "executable": false
     },
     "docs/MOVE-IN.md": {
@@ -497,6 +497,10 @@
     },
     "migrations/core/0040_lead_webhooks.sql": {
       "sha256": "501597111620b1cb1dfc746affc2e38a1338688222764031e0913cd3241581a6",
+      "executable": false
+    },
+    "migrations/core/0041_lead_webhook_history.sql": {
+      "sha256": "1e759cf4ea70379ad875efaa6dd961d01fdbc2cc7b071995275a51b756b031b7",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -1436,7 +1440,7 @@
       "executable": false
     },
     "scripts/pane-policy.mjs": {
-      "sha256": "c7e9a9b123dca6e757db6ade133be0fdcd584a5c268e7cb16fd68babb819f885",
+      "sha256": "f9e0679292826eb2703335911b6b73f346453058b2e79e4764e68b7db3f2b0b6",
       "executable": false
     },
     "scripts/pane.mjs": {
@@ -3580,7 +3584,7 @@
       "executable": false
     },
     "src/pane/lead-webhooks.ts": {
-      "sha256": "528846ec54ddfb41e6f4d4e49de66426d4cf66caf5c436a595413ef4d8c58ac6",
+      "sha256": "ac401471a64f491e2b8b0d3fa8e488a2d02f60a7f3234a9d42dab79b0128d580",
       "executable": false
     },
     "src/pane/library-files.ts": {
@@ -3772,7 +3776,7 @@
       "executable": false
     },
     "src/pane/submission-export.ts": {
-      "sha256": "26baa69ba3a76a87ca7d703151595cd293489a80586c02af0770c419640a3617",
+      "sha256": "5c56424c7c4e16c956fcd1fce0fd5ac4294d2079fdc6f1bc52e487cc9d42be40",
       "executable": false
     },
     "src/pane/tags.ts": {
@@ -4140,7 +4144,7 @@
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "91d1545dd559224c1a657872062968e9b7e21f584b00a1047a9f3412c8321f87",
+      "sha256": "d91104d38cb5577b707207bcb837181b5f0534537d7b8f5f6c307c6999b02830",
       "executable": false
     },
     "tests/post-fixture.mjs": {

@@ -10,17 +10,23 @@ export function submissionRecord(form:SiteForm|undefined,page:string,values:Reco
   fields:form?form.fields.map(field=>({key:field.key,label:field.label,type:field.type,value:field.type==='file'?uploads.find(file=>file.id.endsWith('-'+field.key))?.name??'':values[field.key]??''})):
    nativeContactKeys.map(key=>({key,label:key,type:key==='email'?'email':'text',value:values[key]??''}))}
 }
-/** The original receipt, inbox copy and any webhook job commit together. */
+/** The inbox copy and webhook job commit together, using receipt time even after an outage. */
 export function enquiryWithWebhook(db:D1Database,message:{id:string;name:string;email:string;message:string;received:string;acknowledgment:unknown;followUp:number;submission?:Submission;consent?:MarketingConsent}) {
  const formId=message.submission?.formId??null,received=Date.parse(message.received)
  return db.prepare(`INSERT OR IGNORE INTO pane_messages(
   id,name,email,message,created_at,acknowledgment,acknowledgment_status,follow_up_at,form_id,submission,marketing_consent,
   webhook_version,webhook_host,webhook_status,webhook_due_at)
-  SELECT ?,?,?,?,?,?,?,?,?,?,?, w.version,w.host,
-   CASE WHEN w.version IS NOT NULL THEN 'pending' END, CASE WHEN w.version IS NOT NULL THEN ? END
-  FROM (SELECT 1) LEFT JOIN pane_form_webhooks w ON w.form_id=? AND w.enabled_at<=?
+  SELECT ?,?,?,?,?,?,?,?,?,?,?, h.version,h.host,
+   CASE WHEN w.version IS NOT NULL THEN 'pending' WHEN h.version IS NOT NULL THEN 'failed' END,
+   CASE WHEN w.version IS NOT NULL THEN ? END
+  FROM (SELECT 1)
+  LEFT JOIN pane_form_webhook_history h ON h.version=(
+   SELECT version FROM pane_form_webhook_history
+   WHERE form_id=? AND enabled_at<=? AND (retired_at IS NULL OR retired_at>?)
+   ORDER BY enabled_at DESC LIMIT 1)
+  LEFT JOIN pane_form_webhooks w ON w.version=h.version
   WHERE NOT EXISTS(SELECT 1 FROM pane_erased_messages WHERE id=?)`)
-  .bind(message.id,message.name,message.email,message.message,message.received,message.acknowledgment?JSON.stringify(message.acknowledgment):null,message.acknowledgment?'pending':'not_requested',message.followUp,formId,message.submission?JSON.stringify(message.submission):null,message.consent?JSON.stringify(message.consent):null,received,formId,received,message.id)
+  .bind(message.id,message.name,message.email,message.message,message.received,message.acknowledgment?JSON.stringify(message.acknowledgment):null,message.acknowledgment?'pending':'not_requested',message.followUp,formId,message.submission?JSON.stringify(message.submission):null,message.consent?JSON.stringify(message.consent):null,received,formId,received,received,message.id)
 }
 export async function submissionForms(db:D1Database,site?:Site) {
  const records=(await db.prepare(`SELECT form_id,MIN(json_extract(submission,'$.formName')) AS form_name FROM pane_messages WHERE submission IS NOT NULL AND NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=pane_messages.id) GROUP BY form_id ORDER BY form_id`).all<{form_id:string;form_name:string}>()).results

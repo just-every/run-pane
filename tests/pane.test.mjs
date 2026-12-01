@@ -1866,12 +1866,34 @@ test('signed lead webhooks deliver mapped public enquiries once after two retrie
    assert.equal((await messages()).find(message=>message.id===unsuccessful).webhook_status,'failed')
    assert.match(await read('/app/inquiries'),/Lead webhook: <strong>Failed<\/strong>/)
 
+   const replaced=crypto.randomUUID()
+   assert.equal((await submit('contact',{},undefined,replaced)).status,303)
+   instant+=1
+   assert.equal((await save({webhookVersion:version,webhookMapping:'email = updated_reply_to'})).status,303)
+   const newVersion=(await read('/app/sites')).match(/name="webhookVersion" value="([^"]+)"/)[1]
+   assert.notEqual(newVersion,version)
+   await tick(0)
+   assert.equal(attempts.length,6,'A replaced connection never takes over an older enquiry')
+   assert.equal((await messages()).find(message=>message.id===replaced).webhook_status,'failed')
+   assert.equal((await messages()).find(message=>message.id===replaced).webhook_attempts,0)
+
    const disconnected=crypto.randomUUID()
    assert.equal((await submit('contact',{},undefined,disconnected)).status,303)
-   assert.equal((await save({webhookVersion:version,webhookAction:'disable'})).status,303)
+   instant+=1
+   assert.equal((await save({webhookVersion:newVersion,webhookAction:'disable'})).status,303)
    await tick(0)
    assert.equal(attempts.length,6,'A disconnected webhook sends no more data')
-   assert.equal((await messages()).find(message=>message.id===disconnected).webhook_status,isolatedLive?null:'failed')
+   const afterDisconnect=await messages()
+   for(const id of [replaced,disconnected]){
+    const receipt=afterDisconnect.find(message=>message.id===id)
+    assert.equal(receipt.webhook_status,'failed')
+    assert.equal(receipt.webhook_host,'webhooks.example.com')
+    assert.equal(receipt.webhook_attempts,0)
+   }
+   const activityText=await read('/api/pane/activity/export')
+   assert.deepEqual(JSON.parse(activityText).filter(item=>item.action.startsWith('webhook.')).map(({action,subject,actor})=>({action,subject,actor})),
+    ['connect','change','disconnect'].map(action=>({action:'webhook.'+action,subject:'form:'+formId,actor:'Forms owner'})))
+   assert.ok(!activityText.includes(endpoint)&&!activityText.includes(secret))
 
    if(!isolatedLive){
     delete site.pages.find(page=>page.slug==='contact').formId
@@ -1892,6 +1914,25 @@ test('signed lead webhooks deliver mapped public enquiries once after two retrie
     assert.equal((await submit('contact',{},undefined,erased)).status,303)
     assert.equal((await call('/api/pane/messages/erase',{id:erased},cookie)).status,200)
     assert.equal((await submit('contact',{},undefined,erased)).status,303)
+
+    const archive=await exportData(app.db)
+    const restoredRequests=[]
+    const restored=await runtime({now:()=>instant,observeOutbound:request=>restoredRequests.push(request.url)})
+    try{
+     assert.equal((await restore(restored.db,archive)).phase,'complete')
+     assert.equal(await restored.db.prepare('SELECT COUNT(*) AS n FROM pane_form_webhooks').first('n'),0)
+     assert.equal(await restored.db.prepare('SELECT COUNT(*) AS n FROM pane_form_webhook_history').first('n'),0)
+     const receipt=async id=>restored.db.prepare('SELECT * FROM pane_messages WHERE id=?').bind(id).first()
+     for(const original of await Promise.all([id,native].map(id=>app.db.prepare('SELECT * FROM pane_messages WHERE id=?').bind(id).first()))){
+      assert.deepEqual(await receipt(original.id),original,'Archive import preserves every enquiry column')
+     }
+     const restoredWorker=await restored.mf.getWorker()
+     assert.equal((await restoredWorker.scheduled({scheduledTime:new Date(instant),cron:'* * * * *'})).outcome,'ok')
+     assert.equal((await receipt(id)).webhook_status,'delivered')
+     assert.equal((await receipt(native)).webhook_status,'failed')
+     assert.equal((await receipt(native)).webhook_attempts,0)
+     assert.deepEqual(restoredRequests,[],'Restore keeps receipts without contacting the original receiver')
+    }finally{await restored.mf.dispose()}
 
     await Promise.all([tick(0),tick(0)])
     assert.equal(attempts.length,7,'Concurrent sweeps send the surviving enquiry once')

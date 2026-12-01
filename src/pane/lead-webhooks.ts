@@ -93,8 +93,12 @@ export async function saveLeadWebhook(env: Bindings, actor: { id: string; versio
  const owner = "EXISTS (SELECT 1 FROM oa_operators WHERE id=? AND version=? AND role='owner' AND status='active')"
  if (input.webhookAction === 'disable') {
   if (!current) return
-  const removed = await env.DB.prepare(`DELETE FROM pane_form_webhooks WHERE form_id=? AND version=? AND ${owner}`)
-   .bind(formId, current.version, actor.id, actor.version).run()
+  const retire = env.DB.prepare(`UPDATE pane_form_webhook_history SET retired_at=?
+   WHERE version=? AND retired_at IS NULL AND ${owner}`)
+   .bind(Date.now(), current.version, actor.id, actor.version)
+  const disconnect = env.DB.prepare(`DELETE FROM pane_form_webhooks WHERE form_id=? AND version=? AND ${owner}`)
+   .bind(formId, current.version, actor.id, actor.version)
+  const [, removed] = await env.DB.batch([retire, disconnect])
   if (!removed.meta.changes) throw Error('Webhook settings or owner access changed. Reload the Sites page.')
   return
  }
@@ -162,6 +166,10 @@ async function sendLead(env: Bindings, enquiry: ClaimedEnquiry, now: number, cla
 
 export async function runLeadWebhooks(env: Bindings, now: number) {
  const db = env.DB
+ await db.prepare(`UPDATE pane_messages SET webhook_status='failed',webhook_due_at=NULL
+  WHERE id IN (SELECT m.id FROM pane_messages m WHERE m.webhook_due_at<=?
+   AND NOT EXISTS (SELECT 1 FROM pane_form_webhooks w WHERE w.version=m.webhook_version AND w.form_id=m.form_id)
+   ORDER BY m.webhook_due_at,m.id LIMIT 10)`).bind(now).run()
  const due = await db.prepare('SELECT id FROM pane_messages WHERE webhook_due_at<=? ORDER BY webhook_due_at,id LIMIT 10')
   .bind(now).all<{ id: string }>()
  for (const { id } of due.results) {

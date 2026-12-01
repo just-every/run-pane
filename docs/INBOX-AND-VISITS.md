@@ -35,8 +35,10 @@ which stays the same across attempts. Return a 2xx status to accept the lead.
 In **Inquiries**, each routed message shows the webhook state and attempt
 count. Pane retries after one minute and then five minutes. A failed delivery
 still leaves the message in the inbox. Changing or disconnecting a webhook
-stops its pending deliveries. Webhook connections must be re-entered after an
-installation archive restore.
+stops pending deliveries. Inquiries keeps their failed receipts, including
+submissions accepted during a workspace outage. An installation archive
+preserves enquiry records and their delivery receipts. It omits webhook
+connections, which the owner can re-enter for future submissions after restore.
 
 ## Erase a message
 
