@@ -43,7 +43,7 @@ export function importedBody(html:string,options:{base?:string;link?:(href:strin
    let href=attr(node,'href')
    try{if(options.base&&href)href=new URL(href,options.base).href}catch{href=''}
    href=options.link?options.link(href)??'':href
-   const safe=importedLink(href)??(options.navigation&&!invalid.test(href)&&/^(?:\.\/[a-z0-9%/-]+(?:[?#][^\s<>]*)?|\/app\?page=[a-z0-9%/-]+(?:[&#][^\s<>]*)?)$/i.test(href)?href:undefined)
+   const safe=importedLink(href)??(options.navigation&&!invalid.test(href)&&/^(?:(?:\.\/|(?:\.\.\/)+)[a-z0-9%/-]+(?:[?#][^\s<>]*)?|\/app\?page=[a-z0-9%/-]+(?:[&#][^\s<>]*)?)$/i.test(href)?href:undefined)
    if(!safe)return '<span'+(attrs.length?' '+attrs.join(' '):'')+'>'+children()+'</span>'
    attrs.push('href="'+escape(safe)+'"')
    if(attr(node,'target')==='_blank')attrs.push('target="_blank"','rel="noopener noreferrer"')

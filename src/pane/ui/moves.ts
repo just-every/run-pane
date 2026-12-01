@@ -5,7 +5,11 @@ import { pagePath } from '../pages'
 import type { MigrationReport } from '../import-report'
 import { escape, icon, key, short, when } from './kit'
 
-const steps = '<ol class="move-steps"><li><span class="tile tile-blog">' + icon('move') + '</span><strong>Paste an export</strong><span>JSON site or WordPress WXR export</span></li><li><span class="tile tile-booking">' + icon('services') + '</span><strong>Review every page</strong><span>Check the import before anything changes</span></li><li><span class="tile tile-contact">' + icon('check') + '</span><strong>Draft for approval</strong><span>The owner previews and publishes it</span></li></ol>'
+const steps = '<ol class="move-steps"><li><span class="tile tile-blog">' + icon('move') + '</span><strong>Add your source</strong><span>Squarespace, site JSON or WordPress WXR</span></li><li><span class="tile tile-booking">' + icon('services') + '</span><strong>Review every page</strong><span>Check the import before anything changes</span></li><li><span class="tile tile-contact">' + icon('check') + '</span><strong>Draft for approval</strong><span>The owner previews and publishes it</span></li></ol>'
+
+function squarespaceForm():string {
+ return `<details><summary>Import from Squarespace</summary><form method="post" action="/app/import/dry-run" enctype="multipart/form-data" class="edit-form">${key()}<p class="help" id="capture-help">Upload your Squarespace export and a saved capture of that same site's sitemap and page HTML. The capture JSON uses <code>origin</code>, <code>sitemap</code> (XML text), and <code>documents</code> (entries with <code>url</code>, <code>title</code> and <code>html</code>).</p><label for="squarespace-export">Squarespace XML export</label><input id="squarespace-export" type="file" name="squarespaceExport" accept=".xml,application/xml,text/xml" required><label for="squarespace-capture">Squarespace capture JSON</label><input id="squarespace-capture" type="file" name="squarespaceCapture" accept=".json,application/json" required aria-describedby="capture-help"><div class="form-actions"><button type="submit" class="primary">Check Squarespace import</button></div></form></details>`
+}
 
 export function moves(data: Dashboard): string {
   const canEdit = ['owner', 'admin'].includes(data.role.toLowerCase())
@@ -15,7 +19,7 @@ export function moves(data: Dashboard): string {
   const jobs = data.imports.length
     ? `<ul class="job-list">${data.imports.map(job => `<li><span class="job-copy"><strong>Import <code>${short(job.id)}</code></strong><span>${when(job.created_at, 'short',data.timeZone,data.locale)}</span></span><span class="pill pill-job pill-${escape(job.state)}">${escape(job.state)}</span>${canEdit ? `<form method="post" action="/app/import/dry-run" class="action-form">${key()}<input type="hidden" name="job" value="${escape(job.id)}"><button type="submit" class="secondary small">View report</button></form>` : ''}${canEdit && job.state === 'completed' ? `<form method="post" action="/app/import/undo" class="action-form">${key()}<input type="hidden" name="job" value="${escape(job.id)}"><button type="submit" class="secondary small">Undo import</button></form>` : ''}</li>`).join('')}</ul>`
     : '<div class="empty"><strong>No imports yet</strong><p>Your import checks and applied imports will appear here.</p></div>'
-  return `<div class="screen-head"><div><h1>Moves</h1><p>Move a whole site in as an unpublished draft. Nothing goes live until the owner approves it.</p></div></div>${steps}<div class="moves-body"><section class="card" aria-labelledby="paste-title"><h2 id="paste-title">Import a site</h2>${paste}</section><section class="card" aria-labelledby="jobs-title"><h2 id="jobs-title">Moves so far</h2>${jobs}</section></div>`
+  return `<div class="screen-head"><div><h1>Moves</h1><p>Move a whole site in as an unpublished draft. Nothing goes live until the owner approves it.</p></div></div>${steps}<div class="moves-body"><section class="card" aria-labelledby="paste-title"><h2 id="paste-title">Import a site</h2>${canEdit?squarespaceForm():''}${paste}</section><section class="card" aria-labelledby="jobs-title"><h2 id="jobs-title">Moves so far</h2>${jobs}</section></div>`
 }
 
 export function moveReview(site: Site | null, fingerprint: string, source: string, report: MigrationReport): string {

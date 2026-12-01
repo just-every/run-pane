@@ -1,4 +1,4 @@
-import { parse } from 'parse5'
+import { parse, serializeOuter, type DefaultTreeAdapterTypes as Html } from 'parse5'
 import type { Fidelity } from './import-report'
 
 export function htmlFidelity(html:string,base:string,contentOnly=false,directParagraphs=false):Fidelity{
@@ -35,4 +35,31 @@ export function htmlForms(html:string,base:string):string[]{
   for(const child of node.childNodes??[])walk(child)
  }
  walk(parse(html));return destinations
+}
+
+const supportedSquarespaceBlocks=new Set(['html','text','markdown','image','button','quote','horizontalrule','line'])
+
+/** Use the page's main content and inventory named blocks that cannot be rebuilt. */
+export function squarespaceBody(html:string){
+ const document=parse(html)
+ const attr=(node:Html.Node,name:string)=>'attrs' in node?node.attrs.find(entry=>entry.name===name)?.value:undefined
+ function find(node:Html.Node,matches:(node:Html.Node)=>boolean):Html.Node|undefined{
+  if(matches(node))return node
+  if('childNodes' in node)for(const child of node.childNodes){const match=find(child,matches);if(match)return match}
+ }
+ const body=find(document,node=>'tagName' in node&&node.tagName==='body') as Html.Element
+ const main=find(body,node=>'tagName' in node&&(node.tagName==='main'||attr(node,'role')==='main'))??body
+ const skipped:{type:string;html:string}[]=[]
+ function keep(node:Html.ChildNode):boolean{
+  if(attr(node,'hidden')!==undefined)return false
+  const classes=attr(node,'class')?.split(/\s+/)??[]
+  const type=(classes.includes('sqs-block')?classes.find(value=>/^sqs-block-[\w-]+$/.test(value)&&value!=='sqs-block-content')?.slice(10):undefined)??attr(node,'data-block-type')
+  if(type&&!supportedSquarespaceBlocks.has(type)){
+   skipped.push({type,html:serializeOuter(node)})
+   return false
+  }
+  if('childNodes' in node)node.childNodes=node.childNodes.filter(keep)
+  return true
+ }
+ return {html:keep(main as Html.ChildNode)?serializeOuter(main as Html.ChildNode):'',skipped}
 }

@@ -172,6 +172,28 @@ custody and shows zero applied content.
 
 ## Offline published-site captures
 
+### Squarespace
+
+In **Moves → Import from Squarespace**, upload the Squarespace WXR XML export
+and a capture JSON file for the same origin. Use `origin`, `sitemap` and
+`documents` as in the example below. Save the flattened sitemap as XML text and
+include each captured page's original `url`, `title` and `html` in `documents`.
+When a captured URL is a post, collection item, event or gallery, set its `kind`.
+For the API, submit the same capture object as `source` with
+`format: "squarespace-snapshot-v1"` and the XML text in `exportXml`.
+
+The review combines pages by source URL, treating a trailing slash as equivalent.
+The XML supplies page titles and slugs where available. Captured main content
+supplies the page body, with the XML body used when the page has no usable capture.
+Pages found only in the capture can move too. The report shows uncaptured sitemap
+URLs without an XML body and names skipped Squarespace blocks, including forms,
+galleries and calendars. Review the old-to-new URL map, then approve to create a
+private draft with the mapped internal links. Published pages and old-domain
+redirects stay as they were until a separate publication or cutover. Uploads
+make no requests to the source site.
+
+### Other platforms
+
 Pane also reads its own `wix-snapshot-v1`, `webflow-snapshot-v1`,
 `framer-snapshot-v1` and `durable-snapshot-v1` JSON envelopes:
 
