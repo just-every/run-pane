@@ -26,7 +26,7 @@
     "check": "rer check",
     "deps": "rer install",
     "rer": "rer",
-    "test": "rer queue test:pane -- node --test --test-concurrency=1 --test-reporter=tap --test-reporter-destination=stdout --test-reporter=./scripts/test-budget.mjs --test-reporter-destination=stdout tests/pane.test.mjs tests/demo.test.mjs tests/search.test.mjs tests/pane-imports.test.mjs tests/mail.test.mjs tests/posts.test.mjs",
+    "test": "rer queue test:pane -- node --test --test-concurrency=1 --test-reporter=tap --test-reporter-destination=stdout --test-reporter=./scripts/test-budget.mjs --test-reporter-destination=stdout 'tests/**/*.test.mjs'",
     "delivery:spec": "node scripts/build-deployment-spec.mjs",
     "check:deployment-spec": "node scripts/build-deployment-spec.mjs --check"
   },
