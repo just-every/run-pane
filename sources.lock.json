@@ -1388,7 +1388,7 @@
       "executable": false
     },
     "scripts/imports-journey.mjs": {
-      "sha256": "57ee6f43f2980afde7e3fec981ebebb8a07ec9bd394246da880b5e1b798dd448",
+      "sha256": "302fac6a816c4b6dfcd7d1a7e7771b8a12dba7e6e8d359333164af8ff37c7daf",
       "executable": false
     },
     "scripts/install.mjs": {
@@ -3548,7 +3548,7 @@
       "executable": false
     },
     "src/pane/import-formats.ts": {
-      "sha256": "ecbbd11c35063fa795df5142b88ac6951a6a6355683675126e3c715b1adc98c8",
+      "sha256": "843da9a2f9fa35f547f14277c5aac3788b02f10df5377dcb28374c4bd36df0e8",
       "executable": false
     },
     "src/pane/import-html.ts": {
@@ -3884,7 +3884,7 @@
       "executable": false
     },
     "src/pane/ui/moves.ts": {
-      "sha256": "37e3a21fe6aadb597f96d4329a546ba3e5ee8053107da78f6a1d5f416900c89e",
+      "sha256": "69b9dcb240b5f23051c4077f191afa608ddd3819ba5fcab7a1551ada596a4960",
       "executable": false
     },
     "src/pane/ui/navigation-settings.ts": {

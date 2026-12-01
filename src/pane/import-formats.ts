@@ -137,7 +137,7 @@ function snapshot(raw:any):ImportDocument {
 /** Quoted CSV fields retain commas, escaped quotes, CRLF and embedded newlines. */
 function csvRows(source:string,retainEmptyRecords=false):string[][]{
  const rows:string[][]=[];let row:string[]=[],field='',quoted=false,closed=false
- const cell=()=>{row.push(field);field='';closed=false},line=()=>{const explicit=row.length>0||closed;cell();if(retainEmptyRecords&&explicit||row.some(value=>value!==''))rows.push(row);row=[]}
+ const cell=()=>{row.push(field);field='';closed=false},line=()=>{const explicit=row.length>0||closed;cell();if((retainEmptyRecords&&explicit)||row.some(value=>value!==''))rows.push(row);row=[]}
  source=source.replace(/^\uFEFF/,'')
  for(let i=0;i<source.length;i++){
   const c=source[i]

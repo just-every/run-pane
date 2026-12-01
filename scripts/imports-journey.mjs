@@ -69,7 +69,7 @@ try{
   await capture('import-undone-report',width)
  }
  const webflowFile=resolve('fixtures/imports/webflow-cms.csv')
- const webflow=await readFile(webflowFile,'utf8')
+ const webflow='\n'+await readFile(webflowFile,'utf8')
  await page.goto(origin+'/app/moves')
  await page.getByLabel('Source export',{exact:true}).fill(webflow)
  await Promise.all([page.waitForURL('**/app/import/dry-run'),page.getByRole('button',{name:'Check import'}).click()])
