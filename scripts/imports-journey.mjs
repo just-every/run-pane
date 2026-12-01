@@ -88,7 +88,7 @@ try{
  assert.match(await page.locator('#migration-report + p').textContent(),/squarespace-wxr/)
  assert.equal(await page.getByText('Duplicate Squarespace item ID 4. This item was skipped.',{exact:true}).count(),1)
  assert.equal((await data()).draft.id,initial.id)
- await Promise.all([page.waitForURL('**/app/moves'),page.getByRole('button',{name:'Approve import'}).click()])
+ await Promise.all([page.waitForURL(url=>url.pathname==='/app/moves'),page.getByRole('button',{name:'Approve import'}).click()])
  const squarespaceState=await data()
  assert.equal(squarespaceState.draft.site.home,'welcome')
  assert.equal(squarespaceState.draft.site.pages.length,7)

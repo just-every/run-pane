@@ -43,39 +43,44 @@ function finish(format:string,name:string,description:string,pages:Page[],items:
    item.reason='Imported headings, lists and inline links are preserved with Pane styling. Original visual layout and unsupported widgets are not recreated.'+(lost.length?' '+lost.join(' '):'')
   }
  }
- if(site){site.pages=site.pages.filter(page=>items.some(item=>item.targetSlug===page.slug));if(site.home&&!site.pages.some(page=>page.slug===site!.home))delete site.home;if(!site.pages.length)site=null}
+ if(site){
+  site.pages=site.pages.filter(page=>items.some(item=>item.targetSlug===page.slug))
+  if(home&&!site.pages.some(page=>page.slug===home))delete site.home
+  if(!site.pages.length)site=null
+ }
  return {site:site?normalizeSite(site):null,items,format,...(origin?{origin}:{})}
 }
 function isSquarespace(rss:any,origin:string|undefined):boolean {
  const channel=rss.channel
  if(text(channel['wp:wxr_version']).trim()!=='1.2'||!origin)return false
- // The exporter uses its built-in site URL, or a channel without WordPress's
- // base URLs and path-relative-to-origin item permalinks on custom domains.
+ if(channel['wp:base_site_url']||channel['wp:base_blog_url'])return false
+ // Squarespace exports omit WordPress's base URLs and use the channel link.
+ // Relative item links also identify that format when the channel uses a custom domain.
  return new URL(origin).hostname.endsWith('.squarespace.com')||
-  (!channel['wp:base_site_url']&&!channel['wp:base_blog_url']&&array(channel.item).some(entry=>/^\/(?!\/)/.test(text(entry?.link).trim())))
+  (rss['@_xmlns:wp']==='http://wordpress.org/export/1.2/'&&array(channel.item).some(entry=>/^\/(?!\/)/.test(text(entry?.link).trim())))
 }
 
-function wxr(source:string):ImportDocument{
+function wxr(source:string,format?:'wordpress-wxr'):ImportDocument{
  const rss=xml(source)?.rss,channel=rss?.channel
  if(!channel||!['1.2','1.1','1.0'].includes(text(channel['wp:wxr_version']).trim()))throw Error('Expected a WordPress WXR export.')
  const origin=originUrl(channel['wp:base_site_url']??channel.link),items:InventoryItem[]=[],pages:Page[]=[]
- const squarespace=isSquarespace(rss,origin),seen=new Set<string>()
+ const squarespace=format===undefined&&isSquarespace(rss,origin),seen=new Set<string>()
  let home:string|undefined
  for(const [index,entry] of array(channel.item).entries()){
   const type=text(entry['wp:post_type']),kind:ImportKind=type==='page'?'page':type==='post'?'post':type==='attachment'?'media':type==='nav_menu_item'?'menu':'unsupported'
-  const postId=text(entry['wp:post_id']),title=text(entry.title),slug=text(entry['wp:post_name'])
-  const item:InventoryItem={id:squarespace?'squarespace-item-'+(index+1):'wxr-'+(postId||index),kind,title:title||type||'Untitled item',...(kind!=='page'?{reason:reasons[kind]??'Unsupported WXR post type: '+type}:{})}
+  const postId=text(entry['wp:post_id']),title=text(entry.title),slug=text(entry['wp:post_name']),status=text(entry['wp:status'])
+  const item:InventoryItem={id:squarespace?'squarespace-item-'+(index+1):'wxr-'+(postId||index),kind,title:title||type,...(kind!=='page'?{reason:reasons[kind]??'Unsupported WordPress post type: '+type}:{})}
   if(squarespace){
-   item.fields={'wp:post_id':postId,'wp:post_name':slug,'wp:status':text(entry['wp:status']),'wp:post_date':text(entry['wp:post_date']),'wp:post_date_gmt':text(entry['wp:post_date_gmt']),pubDate:text(entry.pubDate)}
+   item.fields={
+    'wp:post_id':postId,'wp:post_name':slug,'wp:status':status,
+    'wp:post_date':text(entry['wp:post_date']),
+    'wp:post_date_gmt':text(entry['wp:post_date_gmt']),pubDate:text(entry.pubDate),
+   }
   }
-  const reference=kind==='media'?(entry['wp:attachment_url']??entry.link):entry.link
-  let oldUrl:string|undefined
-  try{oldUrl=sourceUrl(squarespace?text(reference).trim():reference,origin)}catch(error){
-   if(!squarespace)throw error
-   item.reason='Invalid source URL. This item was skipped.'
-   items.push(item)
-   continue
-  }
+  const rawReference=kind==='media'?(entry['wp:attachment_url']??entry.link):entry.link
+  const reference=squarespace&&typeof rawReference==='string'?rawReference.trim():rawReference
+  if(squarespace)assertNoCredentials(reference)
+  const oldUrl=sourceUrl(reference,origin)
   if(oldUrl)item.oldUrl=oldUrl
   if(squarespace&&postId){
    if(seen.has(postId)){
@@ -89,11 +94,11 @@ function wxr(source:string):ImportDocument{
   item.fidelity=fidelity
   if(kind==='page'){
    if(!squarespace)fillPage(item,slug,fidelity.text,pages,html)
-   else if(item.fields!['wp:status']!=='publish')item.reason='Only published Squarespace pages can become active draft pages.'
+   else if(status.trim()!=='publish')item.reason='Only published Squarespace pages can become active draft pages.'
    else if(!title.trim())item.reason='A page needs a title and visible text.'
    else {
     const url=oldUrl?new URL(oldUrl):undefined
-    const path=url?.origin===origin?url?.pathname:undefined
+    const path=url&&url.origin===origin?url.pathname:undefined
     const isHome=path==='/'
     fillPage(item,isHome?(slug||'home'):path?.replace(/^\/+|\/+$/g,'')||slug,fidelity.text,pages,html)
     if(isHome&&item.targetSlug)home=item.targetSlug
@@ -194,9 +199,9 @@ function csvRows(source:string):string[][]{
  }
  if(quoted)throw Error('Unclosed CSV quote.');line();return rows
 }
-export function parseImportDocument(source:string):ImportDocument{
+export function parseImportDocument(source:string, xmlFormat?:'wordpress-wxr'):ImportDocument{
  if(typeof source!=='string'||new TextEncoder().encode(source).byteLength>512000)throw Error('Move-in accepts an export up to 512,000 bytes.')
- if(source.trimStart().startsWith('<'))return wxr(source)
+ if(source.trimStart().startsWith('<'))return wxr(source,xmlFormat)
  let raw:any;try{raw=JSON.parse(source)}catch{throw Error('Move-in expects a JSON site object or a Squarespace or WordPress WXR XML export.')}
  assertNoCredentials(raw)
  if(raw?.format)return snapshot(raw)

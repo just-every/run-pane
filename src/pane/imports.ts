@@ -7,8 +7,8 @@ import { migrationReport } from './import-report'
 import type { Site } from './model'
 import { Buffer } from 'node:buffer'
 
-async function sourceWithReceipt(db:D1Database,source:string,actor:string) {
- const input=await moveInSource(source,actor)
+async function sourceWithReceipt(db:D1Database,source:string,actor:string,retainedArtifactName?:string) {
+ const input=await moveInSource(source,actor,retainedArtifactName)
  const receipt=await db.prepare('SELECT origin,verified_at FROM pane_import_crawls WHERE hash=? AND actor=?').bind(sha256(source),actor).first<{origin:string;verified_at:string}>()
  if(receipt){input.document.crawl={origin:receipt.origin,verifiedAt:receipt.verified_at};input.document.items=input.document.items.filter(item=>item.id!=='crawl-authority')}
  return input
@@ -56,7 +56,7 @@ export async function readMoveInReport(db:D1Database,actor:ImportActor,id:string
  const original=originals.find(item=>item.kind==='artifact')
  if(!original||original.original.status!=='retained')throw Error('Import source is unavailable after erasure.')
  const source=Buffer.from(original.original.base64,'base64').toString('utf8')
- const input=await sourceWithReceipt(db,source,actor.id)
+ const input=await sourceWithReceipt(db,source,actor.id,original.name)
  const row=await db.prepare('SELECT site FROM pane_revisions WHERE id=?').bind(input.targetId).first<{site:string}>()
  return {id, state:job.state, fingerprint:job.fingerprint, report:migrationReport(input.document,row?JSON.parse(row.site) as Site:null,job.state==='undone'?'undone':'applied',input.targetId)}
 }

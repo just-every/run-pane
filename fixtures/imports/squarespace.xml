@@ -218,11 +218,11 @@
       <wp:comment_status>closed</wp:comment_status>
     </item>
     <item>
-      <title>Broken source URL</title>
-      <link>http://[</link>
-      <content:encoded><![CDATA[<p>This damaged row should not stop the other pages.</p>]]></content:encoded>
+      <title>Search our workshop</title>
+      <link>/search</link>
+      <content:encoded><![CDATA[<p>Find a repair, rental or workshop class.</p>]]></content:encoded>
       <excerpt:encoded/>
-      <wp:post_name>broken</wp:post_name>
+      <wp:post_name>search</wp:post_name>
       <wp:post_type>page</wp:post_type>
       <wp:post_id>13</wp:post_id>
       <wp:status>publish</wp:status>

@@ -12,8 +12,10 @@ export const targetKind = 'site-revision'
 
 /** Original bytes stay under Base custody. A snapshot, not outbound requests,
  * determines the reviewed operation and its deterministic source identity. */
-export async function moveInSource(source: string, actor: string): Promise<{ source: SourceBundle; mapping: ImportMapping; document: ImportDocument; targetId: string }> {
- const document=parseImportDocument(source),artifactHash=sha256(source),sourceId=sha256(`${artifactHash}:${actor}`),targetId=`import-${sourceId}`
+export async function moveInSource(source: string, actor: string, retainedArtifactName?: string): Promise<{ source: SourceBundle; mapping: ImportMapping; document: ImportDocument; targetId: string }> {
+ // Keep the original WXR mapping when reopening a job recorded before Squarespace detection.
+ const document=parseImportDocument(source,retainedArtifactName==='wordpress-wxr.export'?'wordpress-wxr':undefined)
+ const artifactHash=sha256(source),sourceId=sha256(`${artifactHash}:${actor}`),targetId=`import-${sourceId}`
  const artifactName=document.format==='static-site-json-v1'?'static-site.json':document.format+'.export'
  const bundle=await readFileSource({namespace,name:artifactName,bytes:new TextEncoder().encode(JSON.stringify(source)),format:'json',
   parse:()=>({kind:'site',sourceId,payload:document.site as any}),

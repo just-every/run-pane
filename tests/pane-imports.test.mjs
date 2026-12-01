@@ -60,7 +60,7 @@ test('reviewed apply reconciles the stored draft, lists dangling post links and 
 
 test('documented WXR inventories 100 posts and 50 comments by state while applying only supported unpublished pages',async()=>{
  const wxr=await readFile('fixtures/imports/wordpress.xml','utf8'),plan=await ok(await call('dry-run',{source:wxr})),r=plan.report
- assert.equal(r.counts.post.source,100);assert.equal(r.counts.comment.source,50);assert.equal(r.counts['comment:approved'].source,17);assert.equal(r.counts['comment:pending'].source,17);assert.equal(r.counts['comment:spam'].source,16)
+ assert.equal(r.format,'wordpress-wxr');assert.equal(r.counts.post.source,100);assert.equal(r.counts.comment.source,50);assert.equal(r.counts['comment:approved'].source,17);assert.equal(r.counts['comment:pending'].source,17);assert.equal(r.counts['comment:spam'].source,16)
  assert.equal(r.counts.page.planned,2);assert.equal(r.counts.page.exceptions,2);assert.match(r.inventory.find(item=>item.kind==='page'&&item.targetSlug==='home').reason,/Imported headings, lists and inline links/);assert.equal(r.counts.media.source,102);assert.equal(r.counts.author.source,1);assert.equal(r.counts.taxonomy.source,1);assert.equal(r.counts.form.source,1);assert.equal(r.inventory.find(item=>item.kind==='form').destination,'mailto:synthetic-pane-7@example.test')
  assert.ok(r.inventory.some(item=>item.kind==='comment'&&item.fields.parent==='1'))
  assert.equal(plan.site.pages[0].body,'Welcome Read About or the guide.');assert.equal(plan.site.pages[1].body,'Our story & studio.')
@@ -109,7 +109,7 @@ test('Squarespace XML maps published pages to one unpublished draft and reports 
   'A page needs a title and visible text.','A page needs a title and visible text.',
   'Only published Squarespace pages can become active draft pages.',
   'Duplicate Squarespace item ID 4. This item was skipped.','Duplicate page address.',
-  'Invalid source URL. This item was skipped.',
+  'Use a clean lowercase URL with letters, numbers, hyphens and optional folders; search and visit are reserved.',
  ])
  const post=report.inventory.find(item=>item.kind==='post')
  assert.equal(post.fields['wp:post_date_gmt'],'2026-11-14 19:37:03')
@@ -144,7 +144,7 @@ test('Squarespace XML maps published pages to one unpublished draft and reports 
  assert.deepEqual((await data()).revisions,state.revisions)
  assert.equal(edge.requests.length,requests)
 
- const company=await runtime({bindings:{OWNER_EMAIL:'other-company@example.test',INSTALLATION_KEY:crypto.randomUUID().replaceAll('-','').repeat(2)}})
+ const company=await runtime({bindings:{OWNER_EMAIL:'other-company@example.test',INSTALLATION_KEY:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex')}})
  try{
   const boot=await company.request('/auth/bootstrap',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({token:settings.SETUP_TOKEN,displayName:'Other company'})})
   assert.equal(boot.status,303)

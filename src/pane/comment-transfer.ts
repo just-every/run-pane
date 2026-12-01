@@ -20,7 +20,7 @@ export async function exportCommentWxr(env:Bindings){
  return '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:pane="https://runeditrun.com/pane/wxr"><channel>'+tag('title',current.site.name)+tag('link',env.AUTH_ORIGIN)+tag('wp:base_site_url',env.AUTH_ORIGIN)+tag('wp:wxr_version','1.2')+items+'</channel></rss>'
 }
 export async function planCommentTransfer(db:D1Database,source:string,post:string,sourcePost:string){
- const input=parseImportDocument(source);if(input.format!=='wordpress-wxr')throw Error('Choose a WordPress WXR export.')
+ const input=parseImportDocument(source,'wordpress-wxr');if(input.format!=='wordpress-wxr')throw Error('Choose a WordPress WXR export.')
  const current=await latestContent(db),target=current?.site.posts?.find(item=>item.id===post)
  if(!target)throw Error('Choose an existing native post.')
  const matches=input.items.filter(item=>item.kind==='post'&&(item.id===sourcePost||item.oldUrl===sourcePost));if(matches.length!==1)throw Error('Choose the unique source post URL shown in the WXR inventory.');const parentPost=matches[0]
