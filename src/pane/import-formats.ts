@@ -2,6 +2,7 @@ import { assertNoCredentials } from '../modules/import-kit/src/provenance/identi
 import { XMLParser, XMLValidator } from 'fast-xml-parser'
 import { importedBody, importedText } from './import-body'
 import { htmlFidelity, htmlForms } from './import-html'
+import { isWebflowCsv, webflowCsv } from './import-webflow'
 import { normalizeSite } from './content'
 import { pagePath, cleanSlug } from './pages'
 import { importKinds, type ImportDocument, type InventoryItem, type ImportKind } from './import-report'
@@ -151,6 +152,7 @@ function csvRows(source:string):string[][]{
 }
 export function parseImportDocument(source:string):ImportDocument{
  if(typeof source!=='string'||new TextEncoder().encode(source).byteLength>512000)throw Error('Move-in accepts an export up to 512,000 bytes.')
+ if(isWebflowCsv(source))return webflowCsv(csvRows(source))
  if(source.trimStart().startsWith('<'))return wordpress(source)
  let raw:any;try{raw=JSON.parse(source)}catch{throw Error('Move-in expects a JSON site object or a WordPress WXR XML export.')}
  assertNoCredentials(raw)

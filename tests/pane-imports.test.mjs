@@ -97,6 +97,81 @@ test('Webflow, Framer and Durable captures are reconciled separately with every 
  }
 })
 
+test('Webflow CMS CSV imports published records as editable pages and reports the remaining rows',async()=>{
+ const source=await readFile('fixtures/imports/webflow-cms.csv','utf8')
+ const before=await data(), outbound=edge.requests.length
+ const plan=await ok(await call('dry-run',{source}))
+ assert.deepEqual(await data(),before)
+ assert.equal(plan.report.format,'webflow-cms-csv')
+ assert.deepEqual(plan.report.counts.page,{source:17,planned:7,applied:null,exceptions:12})
+ const pages=plan.site.pages
+ assert.deepEqual(pages.map(page=>page.slug),['repairs','restoration','bike-fitting','cargo-hire','classes','wheel-building','winter-storage'])
+ assert.deepEqual(pages[0],{slug:'repairs',title:'Bikes, repairs & café',body:'Tune-ups, wheel truing and a "while you wait" service.\n\nWalk-ins welcome.'})
+ assert.deepEqual(pages[1],{slug:'restoration',title:'Rénovation vélo',body:'Cadres & roues Nous réparons les vélos d’époque.'})
+ assert.equal(pages[2].body,'A 45-minute fitting for road and cargo bikes.')
+
+ const [repairs,restoration]=plan.report.inventory
+ assert.equal(repairs.oldUrl,'https://juniper-bikes.example/services/repairs')
+ assert.equal(repairs.target,'/site')
+ assert.equal(repairs.fields['Published On'],'Fri May 09 2025 15:03:00 GMT+0000 (Coordinated Universal Time)')
+ assert.match(repairs.reason,/report only: Photo/)
+ assert.match(restoration.reason,/converted to editable text/)
+ assert.equal(plan.report.inventory[2].oldUrl,undefined)
+ const skipped=plan.report.inventory.filter(item=>item.target===null)
+ const reasons=[/Archived/,/Draft/,/No Webflow publication date/,/Invalid Webflow Published On/,/Duplicate page slug/,/Duplicate Webflow Item ID/,/No page body text/,/needs a name/,/reserved/,/has 13 fields/]
+ assert.equal(skipped.length,reasons.length)
+ skipped.forEach((item,index)=>assert.match(item.reason,reasons[index]))
+
+ const job=await ok(await call('apply',{source,fingerprint:plan.fingerprint}))
+ assert.equal(job.report.counts.page.applied,7)
+ const applied=await data()
+ assert.deepEqual(applied.draft.site,plan.site)
+ assert.deepEqual(applied.live,before.live)
+ const preview=await f.request('/preview/'+job.report.revision+'/restoration',{headers:{Cookie:owner}})
+ assert.equal(preview.status,200)
+ const html=await preview.text()
+ assert.match(html,/Cadres &amp; roues Nous réparons les vélos d’époque\./)
+ assert.doesNotMatch(html,/hiddenWidget|<iframe/)
+
+ const retry=await ok(await call('dry-run',{source}))
+ assert.equal((await ok(await call('apply',{source,fingerprint:retry.fingerprint}))).id,job.id)
+ assert.deepEqual((await data()).revisions,applied.revisions)
+ assert.deepEqual((await ok(await call('dry-run',{job:job.id}))).report,job.report)
+ assert.equal(edge.requests.length,outbound)
+ await ok(await call('undo',{job:job.id}))
+})
+
+test('Webflow CSV refuses mixed collections or locales and stays in the applying company installation',async()=>{
+ const source='\uFEFF'+(await readFile('fixtures/imports/webflow-cms.csv','utf8')).replaceAll('\n','\r\n')
+ const before=await data()
+ for(const id of ['66e1a2b3c4d5e6f789000001','66e1a2b3c4d5e6f789000002']){
+  const response=await call('dry-run',{source:source.replace(id,'66e1a2b3c4d5e6f789000003')})
+  assert.equal(response.status,400)
+  assert.match((await response.json()).error,/one Webflow collection and locale/)
+ }
+ assert.deepEqual(await data(),before)
+ assert.equal((await call('dry-run',{source},member)).status,403)
+
+ const company=await runtime({bindings:{OWNER_EMAIL:'independent-owner@example.test'}})
+ try {
+  const boot=await company.request('/auth/bootstrap',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({token:settings.SETUP_TOKEN,displayName:'Independent shop'})})
+  assert.equal(boot.status,303)
+  const cookie=boot.headers.get('set-cookie').split(';')[0]
+  await company.request('/setup',{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})
+  const readCompany=()=>company.request('/api/pane',{headers:{Cookie:cookie}}).then(ok)
+  const otherBefore=await readCompany()
+  const plan=await ok(await call('dry-run',{source}))
+  const job=await ok(await call('apply',{source,fingerprint:plan.fingerprint}))
+  assert.deepEqual(await readCompany(),otherBefore)
+  const foreignReport=(Cookie)=>company.request('/api/pane/import/dry-run',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie},body:JSON.stringify({job:job.id})})
+  assert.equal((await foreignReport(owner)).status,401)
+  assert.ok([400,403,404].includes((await foreignReport(cookie)).status))
+  await ok(await call('undo',{job:job.id}))
+ } finally {
+  await company.mf.dispose()
+ }
+})
+
 test('source readers refuse entity declarations, malformed exports, cross-origin captures, duplicate URLs and lossy CSV rows',async()=>{
  const snapshot=JSON.parse(await readFile('fixtures/imports/webflow.json','utf8'))
  const invalid=[JSON.stringify({...snapshot,token:'synthetic-pane-1'}),'<!DOCTYPE rss [<!ENTITY x SYSTEM "file:///etc/passwd">]><rss>&x;</rss>','<rss><broken></rss>','<rss><channel/></rss>',JSON.stringify({...snapshot,documents:[{url:'https://other.example/',html:'x'}]}),JSON.stringify({...snapshot,documents:[snapshot.documents[0],snapshot.documents[0]]}),JSON.stringify({...snapshot,collections:[{name:'Invalid',csv:'Name,Name\na,b'}]}),JSON.stringify({...snapshot,collections:[{name:'Invalid',csv:'Name,Slug\none'}]})]
