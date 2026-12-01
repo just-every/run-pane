@@ -58,6 +58,30 @@ test('reviewed apply reconciles the stored draft, lists dangling post links and 
  const undone=await ok(await call('dry-run',{job:job.id}));assert.equal(undone.report.phase,'undone');assert.equal(undone.report.counts.page.applied,0)
 })
 
+test('native JSON import keeps canvas form placement and every form setting in the reviewed draft',async()=>{
+ const form={id:'workshop-quotes',name:'Workshop quotes',submit:'Request quote',confirmation:'We will reply this week.',redirect:'/site/thanks',fields:[
+  {key:'email',type:'email',label:'Reply address',required:true,help:'Use your work email.',placeholder:'you@example.test',error:'Check your email address.'},
+  {key:'work',type:'choice',label:'Work type',required:false,help:'Choose one.',placeholder:'',error:'',options:['Repair','Refinish']},
+ ]}
+ const formBlock={id:'quote-block',kind:'form',formId:form.id,text:'',row:2,phone:{row:2}}
+ const source=JSON.stringify({schemaVersion:1,name:'Workshop',description:'Furniture restoration',forms:[form],pages:[
+  {slug:'home',title:'Workshop',body:'Request a repair quote.',sections:[{id:'service-section',blocks:[{id:'service-copy',kind:'text',text:'Request a repair quote.'},formBlock]}]},
+  {slug:'thanks',title:'Thank you',body:'We will reply soon.'},
+ ]})
+ const before=await data(),plan=await ok(await call('dry-run',{source}))
+ const job=await ok(await call('apply',{source,fingerprint:plan.fingerprint}))
+ assert.equal(job.report.ok,true,JSON.stringify(job.report.failures))
+ const {draft,live}=await data()
+ assert.deepEqual(live,before.live)
+ assert.deepEqual(draft.site.forms,[form])
+ const block=draft.site.pages[0].sections[0].blocks[1]
+ for(const [key,value] of Object.entries(formBlock))assert.deepEqual(block[key],value)
+ const response=await f.request('/preview/'+draft.id,{headers:{Cookie:owner}})
+ assert.equal(response.status,200)
+ assert.match(await response.text(),/data-form-block[\s\S]*Workshop quotes[\s\S]*Draft preview: submissions are disabled/)
+ await ok(await call('undo',{job:job.id}))
+})
+
 test('documented WXR inventories 100 posts and 50 comments by state while applying only supported unpublished pages',async()=>{
  const wxr=await readFile('fixtures/imports/wordpress.xml','utf8'),plan=await ok(await call('dry-run',{source:wxr})),r=plan.report
  assert.equal(r.counts.post.source,100);assert.equal(r.counts.comment.source,50);assert.equal(r.counts['comment:approved'].source,17);assert.equal(r.counts['comment:pending'].source,17);assert.equal(r.counts['comment:spam'].source,16)

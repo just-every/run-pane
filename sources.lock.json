@@ -1168,7 +1168,7 @@
       "executable": false
     },
     "scripts/canvas-forms-journey.mjs": {
-      "sha256": "3a68d0cc5e03ba29d08565339d373d5987fda2252f5bba9c966115c5f49941fa",
+      "sha256": "793e5288e17c9d772ea823fe96988a431d4994c5e38de2fcf7def38683371d5e",
       "executable": false
     },
     "scripts/collection-template-journey.mjs": {
@@ -3556,7 +3556,7 @@
       "executable": false
     },
     "src/pane/import-report.ts": {
-      "sha256": "174dfe16a4754806ac1edb11bd205b83988eb1bd8abd0c6a0780055e9cb27513",
+      "sha256": "4a9c993e75e81ca2227b60ca6085ada0582f0089114df09311ad610b39175ef8",
       "executable": false
     },
     "src/pane/import-source.ts": {
@@ -3660,7 +3660,7 @@
       "executable": false
     },
     "src/pane/page-review.ts": {
-      "sha256": "4a526d1186755379bb15c5073eefd5937ca2fca080db228c0f49d7cf851a36c7",
+      "sha256": "9e0462e4c010370af809e1c980c9730c4669527429e3d6fda6a12018006712e4",
       "executable": false
     },
     "src/pane/page-schedules.ts": {
@@ -3708,7 +3708,7 @@
       "executable": false
     },
     "src/pane/public.ts": {
-      "sha256": "706d657093601ade65c464317b94f6c67d4db8af72e6ce10afac3c2f3ef9c0e1",
+      "sha256": "c328d1340a7cf3305302305374cf4da2309c7718b41c75255f894e20273e13d7",
       "executable": false
     },
     "src/pane/redirects.ts": {
@@ -3836,7 +3836,7 @@
       "executable": false
     },
     "src/pane/ui/editor.ts": {
-      "sha256": "11ef6c7ff2958cff3780c0c4dd10b5e84a038a9bace76ba8afa97f7aca2317bb",
+      "sha256": "429729196a587bb57b9acb67a2765847d14b94d87fa285fecad8ca1e8ca19d72",
       "executable": false
     },
     "src/pane/ui/form-settings.ts": {
@@ -4132,7 +4132,7 @@
       "executable": false
     },
     "tests/pane-imports.test.mjs": {
-      "sha256": "48da38f270713d9e0f4ec2773bf1bb15aab29ea49d41db9940f7ba06a0f2ad0a",
+      "sha256": "50bce3b364b9ea6b1d586aaf687b90422b43abd8d1263eae2d2517f7914f0a6b",
       "executable": false
     },
     "tests/pane.test.mjs": {

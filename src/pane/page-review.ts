@@ -15,11 +15,24 @@ export async function requestPageReview(db:D1Database,actor:string,base:string,i
  if(!saved.meta.changes){const current=await db.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first();throw new DraftConflict(current?revision(current):null)}
  return request
 }
+function samePageRevision(site:Site,other:Site,id:string) {
+ const page=site.pages.find(candidate=>pageId(candidate)===id)
+ const previous=other.pages.find(candidate=>pageId(candidate)===id)
+ return !!page&&JSON.stringify(page)===JSON.stringify(previous)
+  &&JSON.stringify(pageForms(site,page))===JSON.stringify(pageForms(other,previous))
+}
+export function currentPageRequest(data:Dashboard,id:string) {
+ const draft=data.draft
+ if(!draft)return
+ return data.pageRequests?.find(request=>{
+  if(request.page_id!==id)return false
+  const reviewed=data.revisions.find(revision=>revision.id===request.revision)
+  return reviewed&&samePageRevision(draft.site,reviewed.site,id)
+ })
+}
 export function pageStatus(data:Dashboard,id:string):'Published'|'Needs review'|'Draft' {
- const page=data.draft?.site.pages.find(page=>pageId(page)===id),live=data.live?.site.pages.find(page=>pageId(page)===id)
- if(page&&JSON.stringify(page)===JSON.stringify(live))return 'Published'
- const requested=data.pageRequests?.some(request=>request.page_id===id&&data.revisions.find(revision=>revision.id===request.revision)?.site.pages.some(candidate=>pageId(candidate)===id&&JSON.stringify(candidate)===JSON.stringify(page)))
- return requested?'Needs review':'Draft'
+ if(data.draft&&data.live&&samePageRevision(data.draft.site,data.live.site,id))return 'Published'
+ return currentPageRequest(data,id)?'Needs review':'Draft'
 }
 /** A selected approval starts from live content, retaining all unrelated drafts. */
 export async function publishPage(db:D1Database,actor:string,base:string,id:string,requestId:string,scheduled?:{source:string;at:number;preview?:boolean;queue?:string;finish?:D1PreparedStatement[]}) {
@@ -34,8 +47,7 @@ export async function publishPage(db:D1Database,actor:string,base:string,id:stri
  const source=scheduled?await db.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(scheduled.source).first():latest
  if(!source||await db.prepare('SELECT 1 FROM pane_revoked_revisions WHERE revision=?').bind(source.id).first())throw Error('The approved page schedule source is unavailable or revoked.')
  const reviewedSite=revision(source).site,page=reviewedSite.pages.find(page=>pageId(page)===id)
- const reviewed=request?revision(request).site.pages.find(candidate=>pageId(candidate)===id):undefined
- if(!page || page.deleted || !reviewed || JSON.stringify(page)!==JSON.stringify(reviewed))throw Error('Request review again after changing this page.')
+ if(!page||page.deleted||!request||!samePageRevision(reviewedSite,revision(request).site,id))throw Error('Request review again after changing this page or its forms.')
  if(JSON.stringify(reviewedSite.media??null)!==JSON.stringify(live.site.media??null))throw Error('Publish shared image library changes with the whole site.')
  if(JSON.stringify(reviewedSite.components??null)!==JSON.stringify(live.site.components??null)||JSON.stringify(reviewedSite.customCode??null)!==JSON.stringify(live.site.customCode??null))throw Error('Publish shared component or custom code changes with the whole site.')
  if(pageForms(reviewedSite,page).some(({form})=>JSON.stringify(form)!==JSON.stringify(live.site.forms?.find(saved=>saved.id===form.id))))throw Error('Publish changes to this page’s reusable forms with the whole site.')

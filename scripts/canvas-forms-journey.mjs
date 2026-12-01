@@ -36,6 +36,13 @@ try{
  const png=await readFile('public/brand/icon-192.png')
  site.media=[{id:'workshop-photo',name:'Workshop photo',image:{src:'data:image/png;base64,'+png.toString('base64'),width:192,height:192,alt:'Workshop example image',decorative:false}}]
  site.forms=[quote,consultation]
+ const servicePage=site.pages.find(page=>page.slug==='services')
+ const video={title:'Workshop tour',url:'https://www.youtube-nocookie.com/embed/workshop-tour'}
+ servicePage.sections=[{id:'service-details',blocks:[
+  {id:'service-copy',kind:'text',text:servicePage.body,row:1},
+  {id:'workshop-video',kind:'video',text:video.title,embed:video,row:2},
+ ]}]
+ servicePage.body+='\n\n'+video.title
  await call('/api/pane/prepare',{site})
  await call('/api/pane/publish',{revision:(await getData()).draft.id})
 
@@ -89,11 +96,14 @@ try{
 
  await page.goto(origin+'/app?page=services')
  await page.getByRole('button',{name:'Send page for review'}).click()
+ const pendingReview=(await getData()).pageRequests[0]
  await page.getByRole('button',{name:'Approve this page'}).click()
  await page.getByText('Selected page published. Other drafts are kept.',{exact:true}).waitFor()
  const liveQuote=live.getByRole('region',{name:quote.name,exact:true})
  const other=live.getByRole('region',{name:consultation.name,exact:true})
- await live.goto(origin+services)
+ const frameSources=response=>response.headers()['content-security-policy'].split(';').map(directive=>directive.trim()).filter(directive=>directive.startsWith('frame-src '))
+ const liveResponse=await live.goto(origin+services)
+ assert.deepEqual(frameSources(liveResponse),['frame-src https://www.youtube-nocookie.com https://challenges.cloudflare.com'])
  for(const width of [1440,390]){
   await live.setViewportSize({width,height:1000})
   await above(live.locator('[data-form-block]').filter({has:liveQuote}),live.locator(gallery))
@@ -103,6 +113,7 @@ try{
  assert.equal((await submit(visitor,'/site/contact?pane-form='+quoteId,payload)).status(),405,'The block cannot take submissions through another page.')
  const invalidAnswer=await submit(visitor,action,{...payload,email:'invalid'})
  assert.equal(invalidAnswer.status(),400)
+ assert.deepEqual(frameSources(invalidAnswer),frameSources(liveResponse))
  await live.setContent(await invalidAnswer.text())
  assert.equal(await liveQuote.getByLabel('Email address (required)').getAttribute('aria-invalid'),'true')
  assert.equal(await liveQuote.getByLabel('Project details (required)').inputValue(),payload.message)
@@ -123,5 +134,14 @@ try{
  const [{form_id,submission}]=(await getData()).messages
  assert.equal(form_id,quote.id)
  assert.deepEqual([JSON.parse(submission).formName,JSON.parse(submission).page],[quote.name,'services'])
+
+ const current=(await getData()).draft
+ const changedSite=structuredClone(current.site)
+ changedSite.forms.find(form=>form.id===quote.id).confirmation='The workshop will reply soon.'
+ const changed=await call('/api/pane/prepare',{site:changedSite,base:current.id})
+ await call('/api/pane/publish',{revision:changed.id})
+ const stale=await post(owner,'/api/pane/page-publish',{base:changed.id,page:pendingReview.page_id,request:pendingReview.id})
+ assert.equal(stale.status(),400)
+ assert.match((await stale.json()).error,/Request review again after changing this page or its forms/)
  console.log('Canvas form browser journey passed: reusable form placement, drag and keyboard order, read-only draft preview, public validation and live inbox receipt under the selected form.')
 }finally{await browser.close();await fixture.stop()}

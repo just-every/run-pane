@@ -30,6 +30,18 @@ import { siteSearch } from './site-search'
 const json = (v:unknown,status=200) => Response.json(v,{status,headers:{'cache-control':'no-store'}})
 const notFound = () => document('Not found','<div class="public-site"><div class="public-shell"><main class="public-main" id="main"><h1>Page not found</h1><p><a href="/site">Back to the home page</a></p></main></div></div>','site').then(r=>new Response(r.body,{status:404,headers:r.headers}))
 const optedOut=(request:Request)=>request.headers.get('DNT')==='1'||request.headers.get('Sec-GPC')==='1'
+function formResponseHeaders(response:Response){
+ const headers=new Headers(response.headers)
+ const turnstile='https://challenges.cloudflare.com'
+ const policy=headers.get('content-security-policy')!
+  .replace("script-src 'self'","script-src 'self' "+turnstile)
+  .replace("connect-src 'self'","connect-src 'self' "+turnstile)
+ const frames=/;\s*frame-src [^;]+/
+ headers.set('content-security-policy',frames.test(policy)?policy.replace(frames,directive=>directive.trimEnd()+' '+turnstile):policy+'; frame-src '+turnstile)
+ headers.set('cache-control','private, no-store')
+ headers.set('vary','Cookie')
+ return headers
+}
 export async function publicResponse(request:Request,original:Bindings):Promise<Response|null> {
  const url=new URL(request.url),path=url.pathname
  if(path !== '/site' && !path.startsWith('/site/')) return null
@@ -105,8 +117,9 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
    if(!/^[a-f0-9-]{36}$/.test(id))return json({error:'Invalid submission receipt.'},400)
    const checked=await validateForm(form,f,id)
    if(Object.keys(checked.state.errors).length){
-    const response=await styled(await document(site.name,publicPage(site,slug,'live',false,true,env.TURNSTILE_SITE_KEY,checked.state,path+'?pane-revision='+row.id,blockId),'site'))
-    const headers=new Headers(response.headers);headers.set('content-security-policy',headers.get('content-security-policy')!.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com").replace("connect-src 'self'","connect-src 'self' https://challenges.cloudflare.com")+'; frame-src https://challenges.cloudflare.com');headers.set('x-robots-tag','noindex, nofollow');headers.set('cache-control','private, no-store')
+    const response=await styled(await document(site.name,publicPage(site,slug,'live',request.headers.get('Sec-GPC')==='1',true,env.TURNSTILE_SITE_KEY,checked.state,path+'?pane-revision='+row.id,blockId),'site',pageEmbedOrigins(selectedPage!),undefined,site.locale?.locale))
+    const headers=formResponseHeaders(response)
+    headers.set('x-robots-tag','noindex, nofollow')
     return new Response(response.body,{status:400,headers})
    }
    ({name,email,message,uploads}=checked);values=checked.state.values;submission=submissionRecord(form,slug,values,uploads);f.set('name',name);f.set('email',email);f.set('message',message)
@@ -157,12 +170,9 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   return new Response(request.method==='HEAD'?null:response.body,{status:404,headers})
  }
  const notice=receivesForm&&url.searchParams.has('sent')?'<div class="public-site public-sent"><div class="public-shell"><p class="notice" role="status">'+escape(form?.confirmation??'Thank you. Your message has been received.')+'</p></div></div>':''
- const embed=page.embed
  const response=await styled(await document(site.name,announcements+notice+publicPage(site,slug,'live',request.headers.get('Sec-GPC')==='1',optedOut(request),env.TURNSTILE_SITE_KEY,undefined,path+'?pane-revision='+row.id)+promotionMarkup(site,slug),'site',pageEmbedOrigins(page),optedOut(request) ? undefined : site.analytics,site.locale?.locale,optedOut(request)?'':customCodeSource(site,page!)+tags(site).map(tagSource).join(''),optedOut(request)?undefined:tagSources(site)))
  if(placements.length||nativeContact){
-  const headers=new Headers(response.headers);headers.set('vary','Cookie');headers.set('cache-control','private, no-store');const policy=headers.get('content-security-policy')!
-  headers.set('content-security-policy',policy.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com").replace("connect-src 'self'","connect-src 'self' https://challenges.cloudflare.com")+(embed||(!optedOut(request)&&(site.customCode||page.customCode))?' https://challenges.cloudflare.com':'; frame-src https://challenges.cloudflare.com'))
-  return new Response(request.method==='HEAD'?null:response.body,{status:response.status,headers})
+  return new Response(request.method==='HEAD'?null:response.body,{status:response.status,headers:formResponseHeaders(response)})
  }
  const privateHeaders=new Headers(response.headers);privateHeaders.set('cache-control','private, no-store');privateHeaders.set('vary','Cookie')
  return new Response(request.method==='HEAD'?null:response.body,{status:response.status,headers:privateHeaders})

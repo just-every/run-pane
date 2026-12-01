@@ -24,9 +24,14 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
  const expected=input.site
  const planned=new Map(expected?activePages(expected).map(page=>[page.slug,page]):[])
  const observed=new Map(actual?activePages(actual).map(page=>[page.slug,page]):[])
- const renderedPages=new Map(actual?activePages(actual).map(page=>[page.slug,htmlFidelity(publicPage(actual,page.slug,'live',true,true),'https://destination.invalid',true,input.format==='static-site-json-v1'&&!page.importedHtml)]):[])
+ const nativeJson=input.format==='static-site-json-v1'
+ const render=(site:Site,page:Site['pages'][number])=>htmlFidelity(publicPage(site,page.slug,'live',true,true),'https://destination.invalid',true,nativeJson&&!page.importedHtml&&!page.sections)
+ const renderedPages=new Map(actual?activePages(actual).map(page=>[page.slug,render(actual,page)]):[])
  const counts: MigrationReport['counts'] = Object.fromEntries([...importKinds,'comment:approved','comment:pending','comment:spam','comment:other'].map(kind=>[kind,{source:0,planned:0,applied:phase==='preflight'?null:0,exceptions:0}]))
  const failures: ImportIssue[]=[]
+ if(phase==='applied'&&nativeJson&&JSON.stringify(actual?.forms??[])!==JSON.stringify(expected?.forms??[])){
+  failures.push({id:'forms',check:'fields',reason:'Stored reusable form definitions differ from the reviewed snapshot.'})
+ }
  const inventory=input.items.map(item=>{
   const target=item.kind==='page'&&item.targetSlug&&planned.has(item.targetSlug)?pagePath(expected!,item.targetSlug):null
   const applied=phase==='applied'&&!!item.targetSlug&&observed.has(item.targetSlug)&&!!target
@@ -43,10 +48,11 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
      if(normalizeText(found.body)!==normalizeText(wanted.body)||found.title!==wanted.title)fail('text','Stored text differs from the reviewed page.')
      if(JSON.stringify(found)!==JSON.stringify(wanted))fail('fields','Stored page fields differ from the reviewed snapshot.')
      // Use the production renderer, not the input snapshot, for DOM fidelity.
-     // Native JSON bodies are plain text with separately declared page links;
-     // captured HTML must retain its whole visible body, including link labels.
+     // Structured JSON bodies render their blocks and form labels from the reviewed
+     // definitions. Plain JSON bodies compare only their direct text paragraphs.
      const rendered=renderedPages.get(found.slug)!
-     if(item.fidelity&&normalizeText(rendered.text)!==normalizeText(item.fidelity.text))fail('rendered-text','The rendered draft text differs from the source after whitespace normalization.')
+     const sourceText=nativeJson&&wanted.sections?render(expected!,wanted).text:item.fidelity?.text
+     if(sourceText!==undefined&&normalizeText(rendered.text)!==normalizeText(sourceText))fail('rendered-text','The rendered draft text differs from the source after whitespace normalization.')
      if(input.format!=='static-site-json-v1'){
       if(input.format==='wordpress-wxr')fail('rendered-document-text','Full-page text cannot be compared: the export supplies body content without a published-page capture.')
       else if(item.fidelity&&normalizeText(htmlFidelity(publicPage(actual!,found.slug,'live',true,true),'https://destination.invalid').text)!==normalizeText(item.fidelity.text))fail('rendered-document-text','The complete new page text differs from the captured page, including native navigation and page framing. Review the whole page before publishing.')
