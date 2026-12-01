@@ -3,6 +3,7 @@ import { escape } from './ui/kit'
 import { localAt } from './schedule-time'
 export type LocaleSettings={locale:string;currency:string;phoneFormat:'US'|'international';addressFormat:'US'|'international';weekStart:0|1}
 export type BusinessContent={hours:string[];showHours?:boolean;prices:{label:string;cents:number}[];phone:string;street:string;city:string;region:string;postal:string;country:string}
+export const businessWeekdays=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'] as const
 export const usDefaults:LocaleSettings={locale:'en-US',currency:'USD',phoneFormat:'US',addressFormat:'US',weekStart:0}
 export function normalizeLocale(value:unknown):LocaleSettings {
  if(value===undefined)return {...usDefaults}

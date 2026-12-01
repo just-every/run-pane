@@ -1,4 +1,5 @@
-import {guidedServiceLimit,guidedWeekdays,templates,templateCategories} from '../templates'
+import {businessWeekdays} from '../locale'
+import {guidedServiceLimit,templates,templateCategories} from '../templates'
 import type {Dashboard} from '../model'
 import {escape,key} from './kit'
 import {timeZoneOptions} from './schedule-settings'
@@ -37,7 +38,7 @@ function guidedQuestionnaire(answers: Record<string, unknown>, error: string): s
    <fieldset><legend>Weekly opening hours</legend>
     <label>Business time zone<select name="timeZone" required><option value="">Choose a time zone</option>${timeZoneOptions(String(zone))}</select></label>
     <p class="help" id="guided-hours-help">Enter one time range per day in 24-hour time, such as 09:00-17:00, or enter Closed.</p>
-    ${guidedWeekdays.map((day, index) => field(`hours.${index}`, day, 'required maxlength="11" aria-describedby="guided-hours-help"')).join('')}
+    ${businessWeekdays.map((day, index) => field(`hours.${index}`, day, 'required maxlength="11" aria-describedby="guided-hours-help"')).join('')}
    </fieldset>
    <label><input type="checkbox" name="confirm" value="yes" required> I confirm these facts are ready to use in the draft.</label>
    <div class="form-actions"><button class="primary" type="submit">Create private draft</button></div>

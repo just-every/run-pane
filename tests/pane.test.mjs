@@ -1208,7 +1208,7 @@ test('AI-001: guided business facts stay private until the owner approves an edi
  const get = (path, cookie = '') => app.request(path, {headers: {Cookie: cookie}})
  const name = 'Fern Harbor Plumbing'
  const services = [
-  ['Drain clearing', 'Clear blocked kitchen and bathroom drains.', '85.25'],
+  ['Drain clearing', 'Clear blocked kitchen & bathroom drains.', '85.25'],
   ['Tap repair', 'Repair dripping taps and worn handles.', '49.50'],
   ['Pipe inspection', 'Inspect accessible supply pipes.', '101.07'],
   ['Leak tracing', 'Trace leaks around sinks and fixtures.', '120.00'],
@@ -1285,12 +1285,37 @@ test('AI-001: guided business facts stay private until the owner approves an edi
   const clock = new Intl.DateTimeFormat('en-US', {hour: 'numeric', minute: '2-digit', timeZone: 'UTC'})
   const preview = page => `/preview/${draft.id}/${page.slug}`
   const publicPath = page => page === homePage ? '/site' : '/site/' + page.slug
+  const readStructuredData = html => {
+   const script = html.match(/<script type="application\/ld\+json">([^]*?)<\/script>/)
+   assert.ok(script, 'Expected a JSON-LD script on the page')
+   return JSON.parse(script[1])
+  }
+  const openingHours = hours.flatMap(([day, answer]) => {
+   if (answer === 'Closed') return []
+   const [opens, closes] = answer.split('-')
+   return [{'@type': 'OpeningHoursSpecification', dayOfWeek: `https://schema.org/${day}`, opens, closes}]
+  })
   const assertHours = html => {
    for (const [day, answer] of hours) {
     const displayed = answer === 'Closed' ? answer : answer.split('-').map(time => clock.format(new Date(`2000-01-02T${time}:00Z`))).join(' – ')
     assert.ok(html.includes(`<dt>${day}</dt><dd>${displayed}</dd>`), day)
    }
    assert.ok(html.includes(answers.area))
+   const data = readStructuredData(html)
+   assert.equal(data['@type'], 'LocalBusiness')
+   assert.equal(data.name, name)
+   assert.deepEqual(data.openingHoursSpecification, openingHours)
+  }
+  const assertService = (html, page, [label, description, price]) => {
+   const url = origin + publicPath(page)
+   const data = readStructuredData(html)
+   assert.equal(data['@type'], 'Service')
+   assert.equal(data.name, label)
+   assert.equal(data.description, description)
+   assert.equal(data.url, url)
+   assert.equal(data.provider.name, name)
+   assert.equal(data.provider.openingHoursSpecification, undefined)
+   assert.deepEqual(data.offers, [{'@type': 'Offer', name: label, price, priceCurrency: answers.currency, url}])
   }
   const previews = new Map()
   for (const [index, page] of draft.site.pages.entries()) {
@@ -1309,15 +1334,16 @@ test('AI-001: guided business facts stay private until the owner approves an edi
    else assert.match(html, /alt="Photo placeholder"/)
    const visitor = await get(publicPath(page))
    assert.equal(visitor.status, servicePages.includes(page) ? 404 : 200)
-   assert.doesNotMatch(await visitor.text(), /Fern Harbor|Photo placeholder/)
+   assert.doesNotMatch(await visitor.text(), /Fern Harbor|Photo placeholder|application\/ld\+json/)
   }
   for (const [index, [label, description, price]] of services.entries()) {
    const page = servicePages[index]
    assert.deepEqual(page.business.prices, [{label, cents: Math.round(Number(price) * 100)}])
    assert.deepEqual(page.business.hours, Array(7).fill(''))
    const html = previews.get(page.slug)
-   assert.ok(html.includes(description))
+   assert.ok(html.includes(description.replace(/&/g, '&amp;')))
    assert.ok(html.includes(`<dt>${label}</dt><dd>${currency.format(price)}</dd>`))
+   assertService(html, page, services[index])
    assert.ok(previews.get(homePage.slug).includes(`href="./${page.slug}">${label}</a>`))
   }
   assert.equal((await get('/sitemap.xml')).status, 404)
@@ -1351,6 +1377,7 @@ test('AI-001: guided business facts stay private until the owner approves an edi
    const html = await response.text()
    assert.ok(html.includes(`<title>${page.title} | ${name}</title>`))
    assert.ok(html.includes(`<dt>${page.title}</dt><dd>${currency.format(services[index][2])}</dd>`))
+   assertService(html, page, services[index])
   }
   assert.equal((await post(guided, {...answers, name: 'Unrelated Company'}, ownerCookie)).status, 409)
   assert.equal((await status()).draft.id, edited.id)
@@ -1360,7 +1387,17 @@ test('AI-001: guided business facts stay private until the owner approves an edi
   const closed = await close.json()
   const closedPreview = await (await get(`/preview/${closed.id}/hours`, ownerCookie)).text()
   for (const [day] of hours) assert.ok(closedPreview.includes(`<dt>${day}</dt><dd>Closed</dd>`))
+  assert.deepEqual(readStructuredData(closedPreview).openingHoursSpecification, [])
   assertHours(await (await get('/site/hours')).text())
+
+  const service = servicePages[0]
+  const removePrice = await post('/app/autosave', {base: closed.id, slug: service.slug, [`page.${service.slug}.business.prices`]: ''}, ownerCookie)
+  assert.equal(removePrice.status, 200, await removePrice.clone().text())
+  const unpriced = await removePrice.json()
+  const unpricedPreview = await (await get(`/preview/${unpriced.id}/${service.slug}`, ownerCookie)).text()
+  assert.equal(readStructuredData(unpricedPreview)['@type'], 'Service')
+  assert.equal(readStructuredData(unpricedPreview).offers, undefined)
+  assertService(await (await get(publicPath(service))).text(), service, services[0])
  } finally { await app.mf.dispose() }
 })
 

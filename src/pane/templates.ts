@@ -1,5 +1,5 @@
 import type { Page, Site } from './model'
-import { normalizeBusiness, normalizeLocale, usDefaults } from './locale'
+import { businessWeekdays, normalizeBusiness, normalizeLocale, usDefaults } from './locale'
 import { normalizeTimeZone } from './schedule-time'
 import { sectionText, type Section, type TextBlock } from './sections'
 import photoPlaceholder from './template-photo.png?inline'
@@ -37,7 +37,6 @@ export function templateSite(id:unknown,name:unknown):Site {
 }
 
 export const guidedServiceLimit = 12
-export const guidedWeekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
 
 export function guidedTemplateSite(input: Record<string, unknown>): Site {
  const text = (key: string, label: string, max: number, required = false) => {
@@ -52,7 +51,7 @@ export function guidedTemplateSite(input: Record<string, unknown>): Site {
  const area = text('area', 'Service area', 200)
  const timeZone = normalizeTimeZone(input.timeZone)
  const locale = normalizeLocale({...usDefaults, currency: input.currency})
- const hours = guidedWeekdays.map((day, index) => {
+ const hours = businessWeekdays.map((day, index) => {
   const answer = text(`hours.${index}`, `${day} hours`, 11, true)
   if (/^closed$/i.test(answer)) return ''
   if (!/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(answer) || answer.slice(0, 5) >= answer.slice(6))
@@ -106,7 +105,8 @@ export function guidedTemplateSite(input: Record<string, unknown>): Site {
    section('service', [...(summary ? [paragraph('description', summary)] : []), photo]),
    section('hours-link', [link('visit', 'See opening hours', 'hours')]),
   ], summary)
-  if (price) servicePage.business = {...business, hours: guidedWeekdays.map(() => ''),
+  servicePage.kind = 'service'
+  if (price) servicePage.business = {...business, hours: businessWeekdays.map(() => ''),
    prices: [{label, cents: Math.round(Number(price) * 100)}]}
   return servicePage
  })
