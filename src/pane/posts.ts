@@ -97,6 +97,7 @@ export async function publishPost(db:D1Database,actor:{id:string;role:string},in
  const retainedMedia=[...(draft.site.media??[]),...(site.media??[]).filter(asset=>!knownMedia.has(asset.id))]
  const retainedSite=normalizeSite({...draft.site,...(retainedMedia.length?{media:retainedMedia}:{}),blogPosts:site.blogPosts})
  const retained:Revision={...draft,id:crypto.randomUUID(),site:retainedSite,hash:await contentHash(retainedSite),created_at:new Date(at+1).toISOString()}
+ // The live pointer's foreign key rolls back the batch if the conditional insert loses its grant or base.
  try{
   await db.batch([
    db.prepare(`INSERT INTO pane_revisions(id,site,hash,actor,created_at) SELECT ?,?,?,?,?

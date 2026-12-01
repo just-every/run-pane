@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 45 | 44 | 132 |
+| Core | 43 | 46 | 43 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 45 | 48 | 136 |
+| Full target | 43 | 46 | 47 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -1230,15 +1230,15 @@ Core · target · **partial** · Cites BASE-ROLE-001
 
 #### ROLE-002 — Review requests and publish delegation
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** The owner can delegate publishing to named people, for all pages or one folder or collection. A review request notifies the publisher by email and push (`MOBILE-002`), and every delegated publication records who approved it.
 
 **Acceptance.**
 1. Delegate the blog to an admin, have an author submit a post, approve it as the admin from a notification, and see the approval recorded under the admin.
 
-**Evidence.** None.
-**Gap.** Only the owner can publish.
+**Evidence.** `tests/posts.test.mjs` — “a named blog admin reviews author submissions and loses publishing rights on revocation” (owner grant, author submission, scoped Posts queue, exact approval recorded under the admin, and refusals outside the grant and after revocation in both live stores).
+**Gap.** Page, folder and non-blog collection delegation and review notifications by email and push remain open.
 
 #### ROLE-003 — Designer-to-client handover
 

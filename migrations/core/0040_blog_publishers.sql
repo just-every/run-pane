@@ -1,3 +1,4 @@
+-- Grants are local to this installation and are reissued by the owner after an archive restore.
 CREATE TABLE pane_blog_publishers (
  operator_id TEXT NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE,
  blog_id TEXT NOT NULL,

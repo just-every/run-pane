@@ -34,6 +34,18 @@ compare again. None of these draft actions publishes the site.
 After publishing, choose **Open live site** to check the result. The public
 website at `/site` now serves that revision.
 
+## Delegate blog publishing
+
+As owner, open **Posts → Settings → Blog publishing rights**. Select an active
+admin and a blog, then choose **Grant publishing rights**. When an author submits
+a post for review, it appears in that admin's **Post review queue** under **Posts**.
+The admin opens the post and chooses **Approve and publish post**. Pane records the
+admin as the approver of that revision.
+
+Choose **Revoke publishing rights** beside the grant to end that admin's publishing
+access for the blog immediately. Site-wide publication and post scheduling require
+the owner. After restoring an archive, grant publishing rights again as needed.
+
 ## Restore an earlier version
 
 Open **History**. Each row identifies the business, revision, preparation time
