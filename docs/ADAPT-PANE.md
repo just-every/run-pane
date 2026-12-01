@@ -36,7 +36,8 @@ workspace. With an existing business site, edit its current draft to keep its
 content. **Moves** treats the supplied JSON as the complete incoming site.
 
 On a fresh local review installation, open **Moves** and paste the entire JSON
-into **Source JSON**. Choose **Check import**, review the pages, then choose
+into **Source JSON**. Choose **Check import**, review the pages, forms and any
+unmapped fields in the migration report, then choose
 **Approve import**. In **Pages**, open **Preview draft** and review the
 pages and form. Only after review, choose **Approve & publish** on the local
 installation to inspect the published result at `/site`. An agent with an

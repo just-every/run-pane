@@ -69,8 +69,24 @@ function wordpress(source:string):ImportDocument{
  for(const key of ['wp:category','wp:tag','wp:term'])for(const [n,term] of array(channel[key]).entries())items.push({id:key+'-'+n,kind:'taxonomy',title:text(term['wp:cat_name']??term['wp:tag_name']??term['wp:term_name']),reason:reasons.taxonomy})
  return finish('wordpress-wxr',text(channel.title)||'Imported WordPress site',text(channel.description).slice(0,500),pages,items,origin)
 }
+/** Name fields omitted by normalization without echoing their values. */
+function unmappedFields(source:unknown,mapped:unknown,path:string,items:InventoryItem[]):void {
+ const report=(field:string,reason:string)=>items.push({id:'field-'+field,kind:'unsupported',title:field,reason})
+ if(Array.isArray(source)&&Array.isArray(mapped)){
+  if(mapped.length<source.length)report(path,'Normalization retained '+mapped.length+' of '+source.length+' entries.')
+  for(const [index,entry] of source.slice(0,mapped.length).entries())unmappedFields(entry,mapped[index],path+'/'+index,items)
+ }else if(source&&typeof source==='object'&&!Array.isArray(source)&&mapped&&typeof mapped==='object'&&!Array.isArray(mapped)){
+  for(const [key,value] of Object.entries(source)){
+   const field=path+'/'+key.replaceAll('~','~0').replaceAll('/','~1')
+   const retained=Object.hasOwn(mapped,key)?(mapped as Record<string,unknown>)[key]:undefined
+   if(retained===undefined)report(field,'No retained field in the normalized draft.')
+   else unmappedFields(value,retained,field,items)
+  }
+ }
+}
 function staticJson(raw:any):ImportDocument{
  const site=normalizeSite(raw),origin=originUrl(raw.migration?.origin),items:InventoryItem[]=site.pages.map((page,index)=>({id:'page-'+index,kind:'page',title:page.title,...(!page.deleted?{targetSlug:page.slug}:{reason:'Deleted source page is retained in trash, not an active page.'}),oldUrl:sourceUrl(raw.pages[index].oldUrl,origin)??pagePath(site,page.slug),fidelity:page.importedHtml?htmlFidelity(page.importedHtml,'https://source.invalid'):{text:page.body,links:page.links?.map(link=>link.url)??[],headings:[],lists:[],images:[],buttons:[],formatting:[]}}))
+ for(const form of site.forms??[])items.push({id:'form-'+form.id,kind:'form',title:form.name,targetForm:form.id})
  if(raw.migration!==undefined&&(!raw.migration||typeof raw.migration!=='object'||Array.isArray(raw.migration)))throw Error('Migration inventory must be an object.')
  const inventory=raw.migration?.items??[]
  if(!Array.isArray(inventory)||inventory.length>2000)throw Error('Migration inventory needs at most 2,000 items.')
@@ -80,10 +96,9 @@ function staticJson(raw:any):ImportDocument{
   if(entry.html!==undefined){if(typeof entry.html!=='string')throw Error('Inventory HTML must be text.');item.fidelity=htmlFidelity(entry.html,item.oldUrl??origin??'https://source.invalid')}
   items.push(item)
  }
- // Fields the native normalizer does not keep must be named, never silently lost.
- const known=new Set(['schemaVersion','migration',...Object.keys(site)])
- for(const key of Object.keys(raw))if(!known.has(key))items.push({id:'field-'+key,kind:'unsupported',title:key,reason:'No site-field mapping for '+key+'.'})
- for(const [index,page] of raw.pages.entries())for(const key of Object.keys(page))if(key!=='oldUrl'&&!(key in site.pages[index]))items.push({id:'page-'+index+'-'+key,kind:'unsupported',title:page.title+' / '+key,reason:'No active page-field mapping for '+key+'.'})
+ // The inventory above consumes envelope metadata and each page's old URL.
+ const {schemaVersion,migration,pages,...source}=raw
+ unmappedFields({...source,pages:pages.map(({oldUrl,...page}:Record<string,unknown>)=>page)},site,'',items)
  return {site,items,format:'static-site-json-v1',...(origin?{origin}:{})}
 }
 /** Exported HTML/sitemap/RSS captures are data, never authority to crawl a host. */

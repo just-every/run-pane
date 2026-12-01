@@ -1081,6 +1081,9 @@ test('composable Pane roles are invited natively and enforced across workspace, 
     ['/api/pane/submissions/export?form=native%3Acontact',row.inbox?200:403],['/app/submissions/export?form=native%3Acontact',row.inbox?200:403],['/app/comments',row.comments?200:403],['/api/pane/comments',row.comments?200:403],['/app/posts',row.posts?200:403],['/api/pane/posts',row.posts?200:403],['/api/pane/activity',403],['/api/pane/activity/export',403],['/api/pane/roles',403],['/api/pane/tokens',403],
    ])
    for(const [path,status] of expected)assert.equal((await get(path,cookie)).status,status,row.roles+': '+path)
+   const inquirySearch=await get('/app/inquiries?q=synthetic-pane-20',cookie)
+   assert.equal(inquirySearch.status,row.inbox?200:403)
+   assert.equal((await inquirySearch.text()).includes('Synthetic enquirer'),!!row.inbox)
    if(!row.pages&&(row.posts||row.inbox||row.reports))assert.equal((await get('/app',cookie)).headers.get('location'),row.posts?'/app/posts':row.inbox?'/app/inquiries':'/app/sites')
    const status=await (await get('/api/pane',cookie)).json()
    assert.equal(status.activity,undefined);assert.equal(status.imports.length,0)
@@ -1113,6 +1116,7 @@ test('composable Pane roles are invited natively and enforced across workspace, 
    assert.equal((await app.request(hosted+'/api/pane/pages',{headers:{Authorization:'Bearer '+scoped.token}})).status,403,'Tokens lose revoked Pane capabilities on the next request')
    assert.equal((await get('/app',cookie)).status,403,'Removing a grant takes effect on the next request')
    assert.equal((await get('/app/inquiries',cookie)).status,403)
+   assert.equal((await get('/app/inquiries?q=synthetic-pane-20',cookie)).status,403)
    assert.equal((await get('/api/pane/submissions/export?form=native%3Acontact',cookie)).status,403,'CSV loses revoked inbox authority on the next request')
    assert.equal((await call('/auth/operator/status',{operatorId:person.operatorId,status:'inactive'})).status,200)
    assert.equal((await app.request(hosted+'/api/pane/pages',{headers:{Authorization:'Bearer '+scoped.token}})).status,401,'Native deactivation invalidates the scoped token')
@@ -1776,7 +1780,7 @@ function submissionRows(text){
  return rows
 }
 test('Harbour & Vine imports a branded venue enquiry, searches it and exports its answer',async()=>{
- const now=Date.parse('2026-12-04T07:30:00Z') // Friday 6:30 pm in Melbourne.
+ const now=Date.parse('2026-10-02T07:30:00Z') // Friday 5:30 pm, before Melbourne's DST change.
  const app=await runtime({now})
  try {
   const request=(path,options)=>app.request(path,options)
@@ -1789,13 +1793,28 @@ test('Harbour & Vine imports a branded venue enquiry, searches it and exports it
   assert.equal(setup.status,303)
 
   const source=await readFile('examples/harbour-and-vine/site.json','utf8')
+  const withUnmapped=JSON.parse(source)
+  withUnmapped.forms[0].fields[2].legacyChoiceCode='unmapped-venue-metadata'
+  const unmapped=await post('/api/pane/import/dry-run',{source:JSON.stringify(withUnmapped)},cookie)
+  assert.equal(unmapped.status,200)
+  const {report:unmappedReport}=await unmapped.json()
+  const omitted=unmappedReport.inventory.find(item=>item.title==='/forms/0/fields/2/legacyChoiceCode')
+  assert.match(omitted?.reason??'',/No retained field/)
+  assert.doesNotMatch(JSON.stringify(unmappedReport),/unmapped-venue-metadata/)
   const checked=await post('/api/pane/import/dry-run',{source},cookie)
   assert.equal(checked.status,200,await checked.clone().text())
-  const {fingerprint}=await checked.json()
+  const {fingerprint,report:plan}=await checked.json()
+  assert.deepEqual(plan.counts.form,{source:1,planned:1,applied:null,exceptions:0})
+  assert.equal(plan.inventory.find(item=>item.kind==='form').target,'Pane form venue-enquiry')
   const applied=await post('/api/pane/import/apply',{source,fingerprint},cookie)
   assert.equal(applied.status,200,await applied.clone().text())
+  const {report}=await applied.json()
+  assert.equal(report.ok,true,JSON.stringify(report.failures))
+  assert.deepEqual(report.counts.form,{source:1,planned:1,applied:1,exceptions:0})
   const {draft,live}=await (await get('/api/pane')).json()
   assert.equal(live,null)
+  const {schemaVersion,...example}=JSON.parse(source)
+  assert.partialDeepStrictEqual(draft.site,example)
   const preview=await (await get('/preview/'+draft.id+'/contact')).text()
   assert.match(preview,/Harbour &amp; Vine/)
   assert.match(preview,/lang="en-AU"/)
@@ -1821,13 +1840,13 @@ test('Harbour & Vine imports a branded venue enquiry, searches it and exports it
 
   const dashboard=await (await get('/api/pane')).json()
   assert.deepEqual(dashboard.replyWindow,{zone:'Australia/Melbourne',days:2})
-  assert.equal(dashboard.messages.find(row=>row.id===northcote).follow_up_at,Date.parse('2026-12-08T07:30:00Z'))
+  assert.equal(dashboard.messages.find(row=>row.id===northcote).follow_up_at,Date.parse('2026-10-06T06:30:00Z'))
   assert.match(await (await get('/app/inquiries')).text(),/Preferred venue: Northcote/)
 
   // Older matches remain discoverable after the ordinary list has filled up.
   await app.db.prepare(`WITH RECURSIVE newer(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM newer WHERE n<101)
    INSERT INTO pane_messages(id,name,email,message,created_at)
-   SELECT 'legacy-'||n,'Legacy visitor','legacy@example.test','Unstructured enquiry','2026-12-05T00:00:00.000Z' FROM newer`).run()
+   SELECT 'legacy-'||n,'Legacy visitor','legacy@example.test','Unstructured enquiry','2026-10-03T00:00:00.000Z' FROM newer`).run()
   assert.doesNotMatch(await (await get('/app/inquiries')).text(),/Northside guest/)
   const results=await get('/app/inquiries?q=northcote'),html=await results.text()
   assert.equal(results.status,200)

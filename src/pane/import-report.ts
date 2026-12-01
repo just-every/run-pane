@@ -6,7 +6,7 @@ import type { Site } from './model'
 export const importKinds = ['page','post','comment','collection-item','event','gallery','media','product','form','author','taxonomy','menu','unsupported'] as const
 export type ImportKind = typeof importKinds[number]
 export type Fidelity = { text: string; links: string[]; headings: string[]; lists: string[]; images: string[]; buttons: string[]; formatting: string[]; unresolved?: string[]; anchors?: string[] }
-export type InventoryItem = { id: string; kind: ImportKind; title: string; oldUrl?: string; targetSlug?: string; state?: string; reason?: string; destination?: string; fidelity?: Fidelity; fields?: Record<string,string> }
+export type InventoryItem = { id: string; kind: ImportKind; title: string; oldUrl?: string; targetSlug?: string; targetForm?: string; state?: string; reason?: string; destination?: string; fidelity?: Fidelity; fields?: Record<string,string> }
 export type ImportDocument = { site: Site | null; items: InventoryItem[]; format: string; origin?: string; crawl?: {origin:string;verifiedAt:string} }
 export type ImportIssue = { id: string; check: string; reason: string }
 export type MigrationReport = {
@@ -24,16 +24,25 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
  const expected=input.site
  const planned=new Map(expected?activePages(expected).map(page=>[page.slug,page]):[])
  const observed=new Map(actual?activePages(actual).map(page=>[page.slug,page]):[])
+ const plannedForms=new Map(expected?.forms?.map(form=>[form.id,form]))
+ const observedForms=new Map(actual?.forms?.map(form=>[form.id,form]))
  const renderedPages=new Map(actual?activePages(actual).map(page=>[page.slug,htmlFidelity(publicPage(actual,page.slug,'live',true,true),'https://destination.invalid',true,input.format==='static-site-json-v1'&&!page.importedHtml)]):[])
  const counts: MigrationReport['counts'] = Object.fromEntries([...importKinds,'comment:approved','comment:pending','comment:spam','comment:other'].map(kind=>[kind,{source:0,planned:0,applied:phase==='preflight'?null:0,exceptions:0}]))
  const failures: ImportIssue[]=[]
  const inventory=input.items.map(item=>{
-  const target=item.kind==='page'&&item.targetSlug&&planned.has(item.targetSlug)?pagePath(expected!,item.targetSlug):null
-  const applied=phase==='applied'&&!!item.targetSlug&&observed.has(item.targetSlug)&&!!target
+  const form=item.targetForm?plannedForms.get(item.targetForm):undefined
+  const storedForm=form?observedForms.get(form.id):undefined
+  const target=form?'Pane form '+form.id:item.targetSlug&&planned.has(item.targetSlug)?pagePath(expected!,item.targetSlug):null
+  const applied=phase==='applied'&&!!target&&(form?!!storedForm:!!item.targetSlug&&observed.has(item.targetSlug))
   const buckets=[counts[item.kind],...(item.kind==='comment'?[counts['comment:'+(['approved','pending','spam'].includes(item.state??'')?item.state:'other')]]:[])]
   for(const count of buckets){count.source++;if(target)count.planned++;if(!target||item.reason)count.exceptions++;if(applied)count.applied=(count.applied??0)+1}
   if(phase==='applied'){
    const fail=(check:string,reason:string)=>failures.push({id:item.id,check,reason})
+   if(form){
+    if(!storedForm)fail('inventory','Planned form is absent from the imported draft.')
+    else if(JSON.stringify(storedForm)!==JSON.stringify(form))fail('fields','Stored form fields differ from the reviewed snapshot.')
+    return {...item,target}
+   }
    if(target&&item.reason)fail('fidelity',item.reason)
    for(const reason of item.fidelity?.unresolved??[])fail('source-reference',reason)
    if(target){
@@ -105,7 +114,7 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
  if(phase==='applied'&&JSON.stringify(expected)!==JSON.stringify(actual))failures.push({id:'site',check:'snapshot',reason:'Imported snapshot differs from the reviewed site.'})
  return {phase,format:input.format,counts,inventory,failures,history:[
   'Traffic and sales analytics history stays with the old platform; no historical metrics are imported.',
-  'Source forms and notification destinations are reported only. No recipient, subscriber or marketing permission is activated.',
+  plannedForms.size?'Pane form definitions are copied into the draft. Old notification destinations and submission history are not activated or imported.':'Source forms and notification destinations are reported only. No recipient, subscriber or marketing permission is activated.',
   input.crawl?'The published source was explicitly crawled after DNS control proof. Applying this retained capture makes no further source request or cutover.':'Unsupported content and the original export stay in the import history. The old host is unchanged; no cutover or outbound fetch occurs.',
   'Old URLs are a reviewed map only. Redirects on the old domain need a separate verified cutover; this import does not change DNS.'
  ],...(input.crawl?{crawl:input.crawl}:{}),ok:phase==='applied'&&failures.length===0,...(revision?{revision}:{})}

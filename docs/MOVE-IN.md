@@ -49,7 +49,10 @@ body at most 20,000. Names, titles and bodies must contain text. The whole sourc
 is limited to 512,000 UTF-8 bytes. Bodies are plain text; HTML-looking text is
 retained as text and must be rendered through ordinary escaped text nodes.
 For a native snapshot that also imports styles, form fields and business
-settings, see [Adapt Pane for a business](ADAPT-PANE.md).
+settings, see [Adapt Pane for a business](ADAPT-PANE.md). The migration report
+counts native form definitions and lists the paths of fields omitted from the
+draft. Submission history and external notification settings stay with the
+original site.
 
 ## Review, apply and undo
 
