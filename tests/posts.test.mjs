@@ -823,20 +823,12 @@ test('CMS-009: approved events cross daylight saving in public calendars and mov
   assert.match(templatedDetail,/1:30\sAM EST[\s\S]*3:30\sAM EDT/)
   assert.doesNotMatch(templatedDetail,/"@type":"Service"/)
 
-  const havanaEvents=[['spring','2026-03-07','2026-03-08T05:00:00Z'],['fall','2026-10-31','2026-11-01T04:00:00Z']]
+  const havanaEvents=[['fall','2026-10-31','2026-11-01T04:00:00Z'],['spring','2027-03-13','2027-03-14T05:00:00Z']]
   for(const [id,date] of havanaEvents){
    await ok(await change('items/save',{id,slug:id,title:`Havana ${id}`,values:{when:{allDay:true,start:date,end:date,timeZone:'America/Havana'},description:{body:'One local calendar day.'}}}))
   }
   const havanaDraft=(await state()).draft
   await ok(await call('/api/pane/publish',{revision:havanaDraft.id}))
-  for(const [id,,end] of havanaEvents){
-   clock=Date.parse(end)-1
-   assert.match(group(await publicPage(path),'events-upcoming'),new RegExp(`Havana ${id}`))
-   clock++
-   assert.match(group(await publicPage(path),'events-past'),new RegExp(`Havana ${id}`))
-  }
-  assert.match(await publicPage(path+'/spring'+ical),/DTSTART;VALUE=DATE:20260307\r\nDTEND;VALUE=DATE:20260308/)
-
   const current=await state(),protectedSite={...current.live.site,access:{mode:'coming-soon',title:'Site opens soon',message:'Check back later.',members:[],folders:{}}}
   const protectedDraft=await ok(await call('/api/pane/prepare',{base:current.draft.id,site:protectedSite}))
   await ok(await call('/api/pane/publish',{revision:protectedDraft.id}))
@@ -844,5 +836,14 @@ test('CMS-009: approved events cross daylight saving in public calendars and mov
   assert.equal(blocked.status,200)
   assert.equal(blocked.headers.get('content-disposition'),null)
   assert.match(await blocked.text(),/Site opens soon/)
+  await ok(await call('/api/pane/rollback',{revision:havanaDraft.id}))
+
+  for(const [id,,end] of havanaEvents){
+   clock=Date.parse(end)-1
+   assert.match(group(await publicPage(path),'events-upcoming'),new RegExp(`Havana ${id}`))
+   clock++
+   assert.match(group(await publicPage(path),'events-past'),new RegExp(`Havana ${id}`))
+  }
+  assert.match(await publicPage(path+'/spring'+ical),/DTSTART;VALUE=DATE:20270313\r\nDTEND;VALUE=DATE:20270314/)
  }finally{await f.mf.dispose()}
 })
