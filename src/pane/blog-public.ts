@@ -53,7 +53,7 @@ export async function blogResponse(request:Request,site:Site,env:Bindings):Promi
   const post=posts.find(post=>blogPostPath(site,post)===path)
   if(post){
    const content={...post.content,slug:blog.prefix+'/'+post.content.slug,hidden:true},publicSite={...site,pages:[...site.pages.filter(page=>page.slug!==content.slug),content]}
-   let markup=publicPage(publicSite,content.slug,'live',request.headers.get('Sec-GPC')==='1',request.headers.get('DNT')==='1')
+   let markup=publicPage(publicSite,content.slug,'live',request.headers.get('Sec-GPC')==='1',request.headers.get('DNT')==='1',undefined,undefined,undefined,false)
    markup=markup.replace('<div class="public-content">','<div class="public-content">'+metadata(site,post))
    markup+=`<aside class="public-site"><div class="public-shell">${shareLinks(url.origin,path,post.content.title)}<p><a href="${prefix}">Back to ${escape(blog.title)}</a></p></div></aside>`
    markup+=await commentMarkup(env,site,post.id)

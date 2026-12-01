@@ -14,9 +14,30 @@ if (navigator.doNotTrack !== '1' && !navigator.globalPrivacyControl) {
  let referrerHost = ''
  if (document.referrer) { try { referrerHost = new URL(document.referrer).hostname } catch {} }
  const attribution = {referrerHost,campaign,campaignTagged:params.has('utm_campaign'),utm_source,utm_medium}
- const send = (url, body) => fetch(url, {method:'POST',credentials:'omit',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).catch(()=>{})
+ const send = (url, body, credentials = 'omit') => fetch(url, {method:'POST',credentials,keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).catch(()=>{})
  const raise = goal => window.dispatchEvent(new CustomEvent('pane:goal', {detail:{name:goal.name,value:1}}))
  send('/site/visit', {path,...attribution})
+ if (script.dataset.bookingGoal) {
+  const bookings = [...document.querySelectorAll('[data-booking]')]
+  for (const block of bookings) block.dataset.campaign = campaign
+  const inviteeUri = /^https:\/\/api\.calendly\.com\/scheduled_events\/([a-f0-9-]{36})\/invitees\/[a-f0-9-]{36}$/i
+  window.addEventListener('message', async event => {
+   if (event.origin !== 'https://calendly.com' || event.data?.event !== 'calendly.event_scheduled') return
+   const block = bookings.find(block => block.querySelector('iframe')?.contentWindow === event.source)
+   if (!block || block.dataset.gpc === '1') return
+   const frame = block.querySelector('iframe')
+   const uri = event.data.payload?.invitee?.uri
+   const match = typeof uri === 'string' && inviteeUri.exec(uri)
+   if (!match || event.data.payload?.event?.uri !== 'https://api.calendly.com/scheduled_events/' + match[1]) return
+   // Only the completion digest leaves this page, even for a group event with multiple invitees.
+   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(uri.toLowerCase()))
+   if (!frame.isConnected) return
+   const digest = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2,'0')).join('')
+   const response = await send(block.dataset.bookingPage + '?pane-booking', {block:block.dataset.booking,digest,...attribution}, 'same-origin')
+   if (response?.status === 201) raise({name:script.dataset.bookingGoal})
+  })
+ }
+
  // A submitted contact form carries this view's attribution; the server counts the stored message.
  document.addEventListener('submit', event => {
   if (event.defaultPrevented) return

@@ -18,10 +18,10 @@ import { activeBanners } from './schedules'
 import { escape } from './ui/kit'
 import { activePages, homeSlug, pagePath } from './pages'
 import { visitDimensions } from './visit-dimensions'
-import { recordGoal } from './goal-data'
+import { recordBooking, recordGoal } from './goal-data'
 import { followUpDue } from './followups'
 import { deliverAcknowledgment } from './acknowledgment'
-import { pageEmbedOrigins } from './embeds'
+import { bookingBlocks, pageEmbedOrigins } from './embeds'
 import { runtimeBindings, type Bindings } from '../auth.server'
 import { slugs, revision } from './content'
 import { document } from './views'
@@ -49,6 +49,17 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  const gate=await accessResponse(request,env,site,selectedPage)
  if(gate)return gate
  if(request.method==='POST'&&url.searchParams.has('unlock'))return new Response(null,{status:303,headers:{location:path,'cache-control':'private, no-store'}})
+ if(request.method==='POST'&&url.searchParams.has('pane-booking')) {
+  if(optedOut(request))return new Response(null,{status:204})
+  const blocks=selectedPage&&path===pagePath(site,slug)?bookingBlocks(selectedPage):[]
+  if(!blocks.length)return json({error:'Unknown booking completion.'},400)
+  if(Number(request.headers.get('content-length')??0)>4096)return json({error:'Booking completion too large.'},413)
+  const body=await request.json().catch(()=>null) as Record<string,unknown>|null
+  if(typeof body?.digest!=='string'||!/^[a-f0-9]{64}$/.test(body.digest)||!blocks.some(block=>block.id===body.block))return json({error:'Unknown booking completion.'},400)
+  if(await limited(env.DB,'bookings',300))return new Response(null,{status:429})
+  const counted=await recordBooking(env.DB,body.digest,slug,visitDimensions(request,body,site.analyticsCampaigns))
+  return new Response(null,{status:counted?201:204,headers:{'cache-control':'no-store'}})
+ }
  const redirect=site.redirects?.find(redirect=>redirect.from===path)
  if (redirect && ['GET','HEAD'].includes(request.method)) return new Response(null,{status:redirect.status,headers:{location:redirect.to,'cache-control':'no-store'}})
  const approvedPost=site.blogPosts?.find(post=>blogPostPath(site,post)===path)
@@ -86,7 +97,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   if(optedOut(request))return new Response(null,{status:204})
   const body=await request.json().catch(()=>null) as Record<string,unknown>
   const goal=body&&typeof body==='object'&&!Array.isArray(body)?site.goals?.find(goal=>goal.id===body.goal):undefined
-  if(!goal||goal.type==='form'||typeof body.path!=='string'||(goal.page&&goal.page!==body.path)||!activePages(site).some(page=>page.slug===body.path))return json({error:'Unknown goal.'},400)
+  if(!goal||(goal.type==='form'||goal.type==='booking')||typeof body.path!=='string'||(goal.page&&goal.page!==body.path)||!activePages(site).some(page=>page.slug===body.path))return json({error:'Unknown goal.'},400)
   if(await limited(env.DB,'goals',300))return new Response(null,{status:429})
   await recordGoal(env.DB,goal.id,body.path,visitDimensions(request,body,site.analyticsCampaigns))
   return new Response(null,{status:204})
@@ -153,11 +164,11 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   return new Response(request.method==='HEAD'?null:response.body,{status:404,headers})
  }
  const notice=(form||page.kind==='contact'||slug==='contact')&&url.searchParams.has('sent')?'<div class="public-site public-sent"><div class="public-shell"><p class="notice" role="status">'+escape(form?.confirmation??'Thank you. Your message has been received.')+'</p></div></div>':''
- const embed=page.embed
  const response=await styled(await document(site.name,announcements+notice+publicPage(site,slug,'live',request.headers.get('Sec-GPC')==='1',optedOut(request),env.TURNSTILE_SITE_KEY,undefined,path+'?pane-revision='+row.id)+promotionMarkup(site,slug),'site',pageEmbedOrigins(page),optedOut(request) ? undefined : site.analytics,site.locale?.locale,optedOut(request)?'':customCodeSource(site,page!)+tags(site).map(tagSource).join(''),optedOut(request)?undefined:tagSources(site)))
  if(form||page.kind==='contact'||slug==='contact'){
   const headers=new Headers(response.headers);headers.set('vary','Cookie');headers.set('cache-control','private, no-store');const policy=headers.get('content-security-policy')!
-  headers.set('content-security-policy',policy.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com").replace("connect-src 'self'","connect-src 'self' https://challenges.cloudflare.com")+(embed||(!optedOut(request)&&(site.customCode||page.customCode))?' https://challenges.cloudflare.com':'; frame-src https://challenges.cloudflare.com'))
+  const framePolicy=policy.includes('frame-src ') ? policy.replace(/frame-src [^;]+/, '$& https://challenges.cloudflare.com') : policy+'; frame-src https://challenges.cloudflare.com'
+  headers.set('content-security-policy',framePolicy.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com").replace("connect-src 'self'","connect-src 'self' https://challenges.cloudflare.com"))
   return new Response(request.method==='HEAD'?null:response.body,{status:response.status,headers})
  }
  const privateHeaders=new Headers(response.headers);privateHeaders.set('cache-control','private, no-store');privateHeaders.set('vary','Cookie')

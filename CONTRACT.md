@@ -1578,8 +1578,8 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 11 | 5 | 0 | 16 |
-| Target and push further | 32 | 40 | 48 | 120 |
-| All | 43 | 45 | 48 | 136 |
+| Target and push further | 32 | 41 | 47 | 120 |
+| All | 43 | 46 | 47 | 136 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -1666,7 +1666,7 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | `FORM-006` | Enquiry ownership, status and follow-up | target | done | `tests/pane.test.mjs` — “enquiries carry an owner, status and follow-up time; unanswered ones are reminded then escalated by business day and replied ones leave the queue” |  |
 | `FORM-007` | Submission export and Google Sheets | target | partial | `tests/pane.test.mjs` — native submission CSV filters stable forms and inclusive UTC dates beyond the inbox limit without exposing erased or unauthorized records; composable Pane roles; private uploads join native archive restore and person export and erasure; durable typed intake; rejected PDFs remain absent until explicit rescue. `scripts/forms-journey.mjs` — native CSV downloads through Inquiries at 1440 and 390. | Google Sheet connection, append on submission, connector lifecycle and real provider proof remain unimplemented. Held: an owner-authorized Google user and Sheet, test-user access, OAuth scopes and callback registration on the real origin. Earlier flattened enquiries remain archive-only because their original form identity and structured values were not captured. |
 | `FORM-008` | Consent capture for email and SMS | target | partial | `tests/pane.test.mjs` — marketing choices bind published wording to immutable enquiry receipts and travel through export, archives and erasure without subscription delivery; durable typed intake retains private upload chunks through workspace outage and drains once after recovery. `scripts/forms-journey.mjs` — native owner configuration, separate unchecked choices, keyboard and axe, inbox records and CSV at 1440 and 390. `scripts/custody-journey.mjs` — portable marketing records, person erasure and captured retry refusal at both widths. | Mango email-only propagation, Mailchimp subscription with marketing permission and member consent text, time and page while SMS consent remains absent, Orbit contact consent delivery and all real-provider proofs remain unimplemented. Held: authorized Mango and Orbit tenants and a Mailchimp test audience and key, none supplied for this run. |
-| `LINK-001` | Booking through Dial, Calendly or Acuity | target | missing |  | No booking embeds; the previous contract excluded bookings. |
+| `LINK-001` | Booking through Dial, Calendly or Acuity | target | partial | `scripts/booking-journey.mjs` — editor places a public Calendly link on a page, owner approves, and the inline scheduler stub loads only with consent at 1440 and 390. Completed invitees count once across repeated messages and reloads, by page and approved campaign. | Remaining acceptance includes live-provider proof, Dial and Acuity, pop-ups, booking webhooks and cancellations, restaurant reservations and ordering. |
 | `LINK-002` | Checkout through Stall, Stripe Payment Links or PayPal | target | missing |  | No checkout; the previous contract excluded payments. |
 | `LINK-003` | Newsletter signup through Mango or Mailchimp | target | missing |  | No newsletter signup. |
 | `LINK-004` | Zapier, Crank and outgoing webhooks | target | missing |  | No outgoing events. |

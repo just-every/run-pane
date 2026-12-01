@@ -1,3 +1,4 @@
+import {normalizeBookingLink} from './pane-booking.mjs'
 import {normalizeBodyLink} from './pane-body-links.mjs'
 export function canvasBody(form,{block,section,newBlock,commit,select,textSelection,record}){
  const input=name=>form.querySelector(`[data-body-${name}]`),status=input('status')
@@ -10,6 +11,7 @@ export function canvasBody(form,{block,section,newBlock,commit,select,textSelect
   input('attribution').value=item?.attribution??''
   if(item?.kind==='button')input('button-label').value=item.text
   if(link){input('href').value=link.href;input('new-tab').checked=link.newTab}
+  if(item?.booking && input('booking-url'))input('booking-url').value=item.booking
   if(item?.embed){input('video-title').value=item.embed.title;input('video-url').value=item.embed.url}
  }
  input('reference').addEventListener('change',event=>{if(event.target.value)input('href').value=event.target.value})
@@ -36,6 +38,15 @@ export function canvasBody(form,{block,section,newBlock,commit,select,textSelect
     url.hash='';const embed={title,url:url.href}
     if(action==='video')add({...newBlock(),kind:'video',text:title,embed})
     else{if(item?.kind!=='video')throw Error('Select a video block first.');item.embed=embed;item.text=title;commit()}
+   }
+   if(action==='booking'||action==='update-booking'){
+    const booking=normalizeBookingLink(input('booking-url').value)
+    if(action==='booking')add({...newBlock(),kind:'booking',text:'Book an appointment',booking})
+    else{
+     if(item?.kind!=='booking')throw Error('Select a booking block first.')
+     item.booking=booking
+     commit()
+    }
    }
    if(action==='destination'||action==='remove-destination'){
     if(!['image','button'].includes(item?.kind))throw Error('Select an image or button first.')

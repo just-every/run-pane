@@ -2,6 +2,7 @@ import { reviewRejected } from './rejected-content'
 import { activity } from './audit'
 import { scheduleOverview } from './schedules'
 import { trafficBreakdowns } from './visit-data'
+import { publishedGoals } from './goals'
 import { goalReports } from './goal-data'
 import { responseWindow } from './followups'
 import type { Dashboard } from './model'
@@ -22,7 +23,7 @@ export async function dashboardData(db:D1Database,name:string,role:string,operat
  const revisions = revs.results.map(revision)
  const liveRevision = live ? revision(live) : null
  const schedules = await scheduleOverview(db,revisions[0]??null,liveRevision)
- const goals = await goalReports(db,(liveRevision??revisions[0])?.site.goals)
+ const goals = await goalReports(db,liveRevision ? publishedGoals(liveRevision.site) : revisions[0]?.site.goals)
  const roleLabel=(person:typeof operators.results[number])=>person.roles!==null&&person.role==='member'?(JSON.parse(person.roles).join(', ')||'No content permissions'):person.role
  const current=operators.results.find(person=>person.id===operatorId)
  const pageRequests=(await db.prepare('SELECT * FROM pane_page_requests ORDER BY created_at DESC,id DESC LIMIT 100').all<import('./page-review').PageRequest>()).results

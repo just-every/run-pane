@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 45 | 44 | 132 |
+| Core | 43 | 46 | 43 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 45 | 48 | 136 |
+| Full target | 43 | 46 | 47 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -1075,7 +1075,7 @@ Core · target · **partial**
 
 #### LINK-001 — Booking through Dial, Calendly or Acuity
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** A booking block embeds Dial (first), Calendly or Acuity Scheduling (Squarespace Scheduling) inline or as a pop-up, passes the page and campaign as booking source (Calendly UTM parameters, Acuity URL parameters or intake field), and reports completed bookings back to Pane's conversion goals (`STATS-002`): from Dial's booking event, Calendly's `event_scheduled` embed event or webhook, and Acuity's appointment-scheduled webhook. An owner moving from an existing website platform pastes their existing Acuity scheduling link or owner ID and keeps their Acuity account, appointment types and calendar. A restaurant adds a reservation block for Placemat (first), OpenTable or Tock and an online-ordering block for Toast or ChowNow by pasting its widget or ordering link; each embeds inline or opens as a button, and clicks through to it count as an outbound goal (`STATS-002`).
 
@@ -1083,8 +1083,8 @@ Core · target · **missing**
 1. On one service page, embed Dial, Calendly and Acuity Scheduling (a test Acuity account with one appointment type); complete a test booking in each from a UTM-tagged visit, and see each booking counted as a conversion for that page and campaign, with the Acuity booking confirmed by its webhook and carrying the page as its source; cancel the Acuity booking and see the conversion marked canceled.
 2. On a restaurant page, add OpenTable and Tock reservation widgets and Toast and ChowNow ordering buttons from test restaurant IDs; see each widget render on the live site after consent where `PRIV-001` requires it, and each click counted as an outbound goal for that page.
 
-**Evidence.** None.
-**Gap.** No booking embeds; the previous contract excluded bookings.
+**Evidence.** `scripts/booking-journey.mjs` — editor places a public Calendly link on a page, owner approves, and the inline scheduler stub loads only with consent at 1440 and 390. Completed invitees count once across repeated messages and reloads, by page and approved campaign.
+**Gap.** Remaining acceptance includes live-provider proof, Dial and Acuity, pop-ups, booking webhooks and cancellations, restaurant reservations and ordering.
 
 #### LINK-002 — Checkout through Stall, Stripe Payment Links or PayPal
 

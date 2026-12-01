@@ -1,11 +1,18 @@
-import type { Page } from './model'
+import { bookingBlocks } from './embeds'
+import type { Page, Site } from './model'
 
 export const goalTypes = ['form', 'phone', 'email', 'outbound'] as const
-export type GoalType = typeof goalTypes[number]
+export type GoalType = typeof goalTypes[number] | 'booking'
 /** `page` limits where the goal counts; `target` limits an outbound goal to one site. */
 export type Goal = { id: string; name: string; type: GoalType; page?: string; target?: string }
 
-const typeNames: Record<GoalType, string> = {form: 'Form submission', phone: 'Phone number click', email: 'Email address click', outbound: 'Outbound click'}
+const typeNames: Record<GoalType, string> = {form: 'Form submission', phone: 'Phone number click', email: 'Email address click', outbound: 'Outbound click', booking: 'Completed booking'}
+export const bookingGoal: Goal = {id:'calendly:booking', name:'Calendly bookings', type:'booking'}
+export function publishedGoals(site?: Site): Goal[] {
+ const goals = site?.goals ?? []
+ return site?.pages.some(page => !page.deleted && bookingBlocks(page).length) ? [...goals, bookingGoal] : goals
+}
+
 export const goalTypeName = (type: GoalType) => typeNames[type]
 
 /** Goal text is one goal per line: name | type | page (optional) | site (outbound, optional). */
@@ -26,7 +33,7 @@ export function normalizeGoals(value: unknown, pages: readonly Page[]): Goal[] {
     const input = item !== null && typeof item === 'object' && !Array.isArray(item) ? item as Record<string, unknown> : {}
     const name = typeof input.name === 'string' ? input.name.normalize('NFC').trim() : ''
     if (!name || name.length > 60 || /[\u0000-\u001f\u007f-\u009f|]/.test(name)) throw Error('Name each goal in up to 60 characters.')
-    if (!goalTypes.includes(input.type as GoalType)) throw Error(`Goal "${name}" needs a type: ${goalTypes.join(', ')}.`)
+    if (!goalTypes.includes(input.type as typeof goalTypes[number])) throw Error(`Goal "${name}" needs a type: ${goalTypes.join(', ')}.`)
     const type = input.type as GoalType
     const page = input.page === undefined || input.page === '' ? undefined : String(input.page)
     if (page !== undefined && !live.has(page)) throw Error(`Goal "${name}" names a page that does not exist.`)
