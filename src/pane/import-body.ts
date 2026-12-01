@@ -27,9 +27,9 @@ export function importedBody(html:string,options:{base?:string;link?:(href:strin
   if(['html','body',undefined].includes(node.tagName))return children()
   let tag=node.tagName
   if(tag==='img'){
-   const alt=attr(node,'alt'),src=attr(node,'src')
+   const alt=attr(node,'alt'),src=attr(node,'data-src')||attr(node,'src')
    let url:string|undefined
-   try{const source=new URL(src,options.base);if(['http:','https:'].includes(source.protocol)&&!source.username&&!source.password)url=source.href}catch{}
+   if(src)try{const source=new URL(src,options.base);if(['http:','https:'].includes(source.protocol)&&!source.username&&!source.password)url=source.href}catch{}
    const explicitAlt=node.attrs.some((entry:any)=>entry.name==='alt')
    if(options.retainMedia)return '<img'+(url?' src="'+escape(url)+'"':'')+(explicitAlt?' alt="'+escape(alt)+'"':'')+'>'
    if(explicitAlt&&!alt.trim())return '<span aria-hidden="true"></span>'

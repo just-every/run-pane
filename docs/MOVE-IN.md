@@ -175,12 +175,23 @@ custody and shows zero applied content.
 ### Squarespace
 
 In **Moves → Import from Squarespace**, upload the Squarespace WXR XML export
-and a capture JSON file for the same origin. Use `origin`, `sitemap` and
-`documents` as in the example below. Save the flattened sitemap as XML text and
-include each captured page's original `url`, `title` and `html` in `documents`.
-When a captured URL is a post, collection item, event or gallery, set its `kind`.
-For the API, submit the same capture object as `source` with
-`format: "squarespace-snapshot-v1"` and the XML text in `exportXml`.
+and a capture JSON file for the same origin. Start with the published site's
+`/sitemap.xml`. If it lists child sitemaps, combine their URL entries into a
+single `<urlset>`. For each page you want to capture, save its original URL,
+title and page source HTML in `documents`.
+
+```json
+{
+  "origin": "https://flowers.example",
+  "sitemap": "<urlset><url><loc>https://flowers.example/studio</loc></url></urlset>",
+  "documents": [{"url":"https://flowers.example/studio","title":"Studio","html":"<main><h1>Studio</h1><p>Visit our workshop.</p></main>"}]
+}
+```
+
+Set a document's `kind` to `post`, `collection-item`, `event` or `gallery` when
+it represents one of those content types. For the API, submit the capture
+object as `source` with `format: "squarespace-snapshot-v1"` and the XML text in
+`exportXml`.
 
 The review combines pages by source URL path and lists any distinct addresses
 from the export, capture and sitemap under the same mapping.
@@ -188,7 +199,9 @@ The XML supplies page titles and slugs where available. Captured main content
 supplies the page body, with the XML body used when the page has no usable capture.
 Pages found only in the capture can move too. The report shows uncaptured sitemap
 URLs without an XML body and names skipped Squarespace blocks in both captured
-and XML fallback bodies. Review the old-to-new URL map, then approve to create a
+and XML bodies. When captured HTML wins, the report names XML-only exceptions
+and XML fields left in the retained export. Internal links without an imported
+target are listed before approval. Review the URL map, then approve to create a
 private draft with mapped internal links, including query strings and fragments.
 Published pages and old-domain redirects stay as they were until a separate
 publication or cutover. Uploads make no requests to the source site.

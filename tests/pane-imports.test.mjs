@@ -70,7 +70,16 @@ test('documented WXR inventories 100 posts and 50 comments by state while applyi
  assert.match(plan.site.pages[0].importedHtml,/<a href="https:\/\/example.org\/guide">/)
  const before=await data(),job=await ok(await call('apply',{source:wxr,fingerprint:plan.fingerprint}))
  assert.equal(job.report.counts.page.applied,2);assert.equal(job.report.counts.post.applied,0);assert.equal((await data()).live,before.live);assert.equal(job.report.failures.some(issue=>issue.id==='wxr-1'&&issue.reason.startsWith('Dangling internal target:')),false,'An external media path cannot shadow a valid internal page target')
- const preview=await f.request('/preview/'+job.report.revision+'/home',{headers:{Cookie:owner}});assert.equal(preview.status,200);const html=await preview.text();assert.match(html,/<h1>Welcome<\/h1>/);assert.match(html,/<a href="\.\/about">About<\/a>/)
+ const basePreview='/preview/'+job.report.revision
+ for(const path of [basePreview,basePreview+'/home']){
+  const preview=await f.request(path,{headers:{Cookie:owner}})
+  assert.equal(preview.status,200)
+  const html=await preview.text()
+  assert.match(html,/<h1>Welcome<\/h1>/)
+  const href=html.match(/<a href="([^"]+)">About<\/a>/)?.[1]
+  assert.ok(href)
+  assert.equal(new URL(href,origin+path).pathname,basePreview+'/about')
+ }
  assert.equal(job.report.failures.some(issue=>['rendered-text','rendered-heading','rendered-list'].includes(issue.check)),false)
  assert.ok(job.report.failures.some(issue=>issue.check==='rendered-document-text'&&/without a published-page capture/.test(issue.reason)))
  await ok(await call('undo',{job:job.id}))
@@ -268,10 +277,10 @@ test('imported page bodies preserve semantic headings, nested lists, anchors and
 
 test('Squarespace XML and captured pages combine in Moves with a reviewed URL map and a private semantic draft',async()=>{
  const old='https://synthetic-pane-squarespace.example',headers={Origin:origin,Cookie:owner}
- const entry=(id,type,slug,path,body,status='publish')=>`<item><title>${slug}</title><link>${old}${path}</link><wp:post_id>${id}</wp:post_id><wp:post_type>${type}</wp:post_type><wp:post_name>${slug}</wp:post_name><wp:status>${status}</wp:status><content:encoded><![CDATA[${body}]]></content:encoded></item>`
- const xml=`<rss xmlns:wp="http://wordpress.org/export/1.2/" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Synthetic florist</title><link>${old}</link><wp:wxr_version>1.2</wp:wxr_version>
- ${entry(1,'page','welcome','/','<p>Incomplete XML home</p>')}
- ${entry(2,'page','studio','/old-studio/','<p>Incomplete XML studio</p>')}
+ const entry=(id,type,slug,path,body,status='publish',metadata='')=>`<item><title>${slug}</title><link>${old}${path}</link><wp:post_id>${id}</wp:post_id><wp:post_type>${type}</wp:post_type><wp:post_name>${slug}</wp:post_name><wp:status>${status}</wp:status><content:encoded><![CDATA[${body}]]></content:encoded>${metadata}</item>`
+ const xml=`<rss xmlns:wp="http://wordpress.org/export/1.2/" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Synthetic florist</title><link>${old}</link><language>en-US</language><wp:wxr_version>1.2</wp:wxr_version>
+ ${entry(1,'page','welcome','/','<p><a href="/xml-only">Incomplete XML home</a></p><div class="sqs-block sqs-block-form"><form action="/legacy-enquiry"><button>Legacy submit</button></form></div>')}
+ ${entry(2,'page','studio','/old-studio/','<p>Incomplete XML studio</p><div class="sqs-block sqs-block-form"><form action="/old-studio-signup"><button>Studio signup</button></form></div>','publish','<wp:postmeta><wp:meta_key>legacy-layout</wp:meta_key><wp:meta_value>grid</wp:meta_value></wp:postmeta>')}
  ${entry(3,'page','press','/press','<h2>Press kit</h2><p><a href="/">Florist home</a></p><div class="sqs-block sqs-block-newsletter"><form action="/press-opt-in"><button>Legacy press signup</button></form></div>')}
  ${entry(4,'post','story','/news/story','<p>Blog source</p>')}
  ${entry(5,'page','private','/private','<h2>Unpublished source</h2>','draft')}
@@ -279,10 +288,10 @@ test('Squarespace XML and captured pages combine in Moves with a reviewed URL ma
  ${entry(7,'page','home','/home','<h2>At home with flowers</h2>')}
  </channel></rss>`
  const capture={origin:old,sitemap:'<urlset>'+['/','/old-studio','/flowers/care','/press','/press/?ref=menu','/unavailable','/news/story'].map(path=>`<url><loc>${old}${path}</loc></url>`).join('')+'</urlset>',documents:[
-  {url:old+'/',title:'Published homepage',html:'<header>Old site navigation</header><main><div class="sqs-block html-block sqs-block-html" data-block-type="2"><h1>Seasonal flowers</h1><p><a href="/old-studio?ref=home#hours">Visit the studio</a> or read <a href="/flowers/care">flower care</a>.</p></div><div class="sqs-block sqs-block-form"><form action="/legacy-enquiry"><button>Legacy submit</button></form></div><div class="sqs-block sqs-block-gallery">Old gallery</div><div class="sqs-block sqs-block-calendar">Old calendar</div><script>window.syntheticPane=true</script></main>'},
+  {url:old+'/',title:'Published homepage',html:'<header>Old site navigation</header><main><div class="sqs-block html-block sqs-block-html" data-block-type="2"><h1>Seasonal flowers</h1><p><a href="/old-studio?ref=home#hours">Visit the studio</a> or read <a href="/flowers/care">flower care</a>. <a href="/unavailable">Old resources</a>.</p></div><div class="sqs-block sqs-block-form"><form action="/legacy-enquiry"><button>Legacy submit</button></form></div><div class="sqs-block sqs-block-gallery"><img data-src="/gallery/roses.jpg" alt="Roses">Old gallery</div><div class="sqs-block sqs-block-calendar">Old calendar</div><script>window.syntheticPane=true</script></main>'},
   {url:old+'/old-studio',title:'Published studio',html:'<main><h2 id="hours">Studio hours</h2><p>Tuesdays and Fridays.</p></main>'},
   {url:old+'/flowers/care',title:'Flower care',html:'<header>Old site navigation</header><div id="page"><h3>Fresh stems</h3><p><a href="/">Florist home</a></p></div>'},
-  {url:old+'/news/story',title:'Published blog story',html:'<main><h2>Blog story</h2></main>'},
+  {url:old+'/news/story',title:'Published blog story',html:'<main><h2>Blog story</h2><form action="/story-signup"><button>Story signup</button></form></main>'},
   {url:old+'/updates',title:'Published updates',html:'<main><iframe src="/newsletter">Signup widget</iframe></main>'}
  ]}
  const fixture=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
@@ -295,13 +304,14 @@ test('Squarespace XML and captured pages combine in Moves with a reviewed URL ma
  const moves=await f.request('/app/moves',{headers:{Cookie:owner}})
  assert.equal(moves.status,200)
  assert.match(await moves.text(),/<form method="post" action="\/app\/import\/dry-run" enctype="multipart\/form-data"[^>]*>[\s\S]*?Squarespace XML export[\s\S]*?Squarespace capture JSON/)
- const upload=(snapshot,cookie=owner)=>{
+ const upload=(snapshot,cookie=owner,requestOrigin=origin)=>{
   const body=new FormData()
   body.set('squarespaceExport',new File([xml],'squarespace.xml',{type:'application/xml'}))
   if(snapshot)body.set('squarespaceCapture',new File([JSON.stringify(snapshot)],'capture.json',{type:'application/json'}))
-  return f.request('/app/import/dry-run',{method:'POST',headers:{Origin:origin,Cookie:cookie},body})
+  return f.request('/app/import/dry-run',{method:'POST',headers:{Origin:requestOrigin,Cookie:cookie},body})
  }
  assert.equal((await upload(capture,member)).status,403)
+ assert.equal((await upload(capture,owner,'https://other-installation.example')).status,403)
  assert.equal((await upload(undefined)).status,400)
  const foreign=await upload({...capture,origin:'https://other.example',documents:[],sitemap:'<urlset><url><loc>https://other.example/</loc></url></urlset>'})
  assert.equal(foreign.status,400)
@@ -320,7 +330,14 @@ test('Squarespace XML and captured pages combine in Moves with a reviewed URL ma
  assert.match(reviewHtml,/Sitemap URL has no captured HTML or XML page body\./)
  for(const type of ['form','gallery','calendar','iframe','newsletter'])assert.match(reviewHtml,new RegExp('Squarespace '+type+' block was skipped'))
  assert.match(reviewHtml,/Old form destination: <code>\/legacy-enquiry<\/code>/)
+ assert.match(reviewHtml,/Old form destination: <code>\/old-studio-signup<\/code>/)
+ assert.match(reviewHtml,/Old form destination: <code>\/story-signup<\/code>/)
  assert.match(reviewHtml,/Old form destination: <code>\/press-opt-in<\/code>/)
+ assert.match(reviewHtml,/XML site fields[\s\S]*?native mapping \(language\)\./)
+ assert.match(reviewHtml,/XML fields on studio[\s\S]*?native mapping \(wp:postmeta\)\./)
+ assert.match(reviewHtml,/Different XML body content remains in the export: visible text, links\./)
+ assert.match(reviewHtml,/\/gallery\/roses\.jpg<\/code>[\s\S]*?Media was not fetched/)
+ assert.match(reviewHtml,/No imported page matches this internal link/)
  assert.match(reviewHtml,/No published HTML was captured for this page\. This page uses its XML export body\./)
  assert.match(reviewHtml,/Captured HTML was skipped\. No supported visible body remains\. This page uses its XML export body\./)
  assert.deepEqual(await data(),before,'Review creates no draft or import job')
@@ -345,7 +362,11 @@ test('Squarespace XML and captured pages combine in Moves with a reviewed URL ma
  assert.deepEqual(report.inventory.find(item=>item.target==='/site/studio').oldUrlAliases,[old+'/old-studio'])
  assert.deepEqual(report.inventory.find(item=>item.target==='/site/press').oldUrlAliases,[old+'/press/?ref=menu'])
  assert.ok(report.inventory.some(item=>item.kind==='form'&&item.destination==='/press-opt-in'&&/newsletter block was skipped/.test(item.reason)))
- assert.ok(!report.failures.some(issue=>['rendered-heading','rendered-link','link','anchor'].includes(issue.check)))
+ assert.equal(report.inventory.filter(item=>item.kind==='form'&&item.destination==='/legacy-enquiry').length,1)
+ assert.deepEqual(report.failures.filter(issue=>['rendered-heading','rendered-link','link','anchor'].includes(issue.check)).map(issue=>issue.reason),[
+  'The rendered draft is missing the source destination: '+old+'/unavailable',
+  'Dangling internal target: '+old+'/unavailable'
+ ])
  const preview='/preview/'+report.revision
  assert.equal((await f.request(preview)).status,303)
  assert.equal((await f.request(preview,{headers:{Cookie:member}})).status,403)
@@ -353,6 +374,7 @@ test('Squarespace XML and captured pages combine in Moves with a reviewed URL ma
  assert.equal(home.status,200)
  assert.match(homeHtml,/<h1>Seasonal flowers<\/h1>/)
  assert.doesNotMatch(homeHtml,/Legacy submit|Old gallery|Old calendar|Old site navigation|Incomplete XML|window\.syntheticPane/)
+ assert.match(homeHtml,/<span>Old resources<\/span>/)
  const studioHref=homeHtml.match(/href="([^"]+)">Visit the studio/)[1]
  const studioUrl=new URL(studioHref,origin+preview)
  assert.equal(studioUrl.search,'?ref=home')

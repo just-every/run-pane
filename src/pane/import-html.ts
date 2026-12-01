@@ -21,7 +21,7 @@ export function htmlFidelity(html:string,base:string,contentOnly=false,directPar
   if(['ol','ul'].includes(node.tagName))result.lists.push(node.tagName+':'+(node.childNodes??[]).filter((n:any)=>n.tagName==='li').map(content).join('|'))
   if(node.tagName==='button'||node.tagName==='input'&&['submit','button'].includes(attr(node,'type')))result.buttons.push(attr(node,'formaction')||'Interactive button without a portable destination')
   if(['strong','em','b','i','u','s','blockquote','video','iframe','table','figure'].includes(node.tagName))result.formatting.push(node.tagName)
-  if(node.tagName==='img'){const src=attr(node,'src');if(src){const url=address(src,'image');if(url)result.images.push(url)}else result.unresolved!.push('Image has no source URL.')}
+  if(node.tagName==='img'){const src=attr(node,'data-src')||attr(node,'src');if(src){const url=address(src,'image');if(url)result.images.push(url)}else result.unresolved!.push('Image has no source URL.')}
   for(const child of node.childNodes??[])walk(child)
  }
  walk(root);result.text=(directParagraphs?(root.childNodes??[]).filter((node:any)=>node.tagName==='p').map(content).join(' '):content(root)).replace(/\s+/g,' ').trim();return result
@@ -38,7 +38,7 @@ export function htmlForms(html:string,base:string):string[]{
 }
 
 const supportedSquarespaceBlocks=new Set(['2','5','html','text','markdown','image','button','quote','horizontalrule','line'])
-const unsupportedEmbeds=new Set(['audio','video','iframe','embed','object'])
+const unsupportedElements=new Set(['form','audio','video','iframe','embed','object'])
 
 /** Use the page's main content and inventory named blocks that cannot be rebuilt. */
 export function squarespaceBody(html:string,captured:boolean){
@@ -55,7 +55,7 @@ export function squarespaceBody(html:string,captured:boolean){
   if(attr(node,'hidden')!==undefined)return false
   const classes=attr(node,'class')?.split(/\s+/)??[]
   const blockClass=classes.includes('sqs-block')?classes.find(value=>/^sqs-block-[\w-]+$/.test(value)&&value!=='sqs-block-content'):undefined
-  const tag='tagName' in node&&unsupportedEmbeds.has(node.tagName)?node.tagName:undefined
+  const tag='tagName' in node&&unsupportedElements.has(node.tagName)?node.tagName:undefined
   const type=blockClass?.slice(10)??attr(node,'data-block-type')??tag
   if(type&&!supportedSquarespaceBlocks.has(type)){
    skipped.push({type,html:serializeOuter(node)})
