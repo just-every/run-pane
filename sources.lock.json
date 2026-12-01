@@ -508,7 +508,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "784edbd32e2635dd8885247ed90b9f499bed8ba598d836415925dcd28aa3f33c",
+      "sha256": "78758568b52ee04cc13e3342679bf49b8f855cb8a1f0b46878696f0387ca90b0",
       "executable": false
     },
     "packaging.json": {
@@ -1476,7 +1476,7 @@
       "executable": false
     },
     "scripts/test-budget.mjs": {
-      "sha256": "d1531608907d03aa2a13a32d2b8bf1bdda274de53acf85d24d92bbaf5a3bf3c2",
+      "sha256": "f0b3cfe49e21dfb16cbb1ae337aaf3f1754ed80b4cc2a9d329a94d6c2558626b",
       "executable": false
     },
     "scripts/traffic-journey.mjs": {
