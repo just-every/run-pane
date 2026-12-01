@@ -1168,7 +1168,7 @@
       "executable": false
     },
     "scripts/canvas-forms-journey.mjs": {
-      "sha256": "901ce0a4ed5a87dd2d106288a967332d043dfe164054152c8af16d54d46bbb07",
+      "sha256": "3a68d0cc5e03ba29d08565339d373d5987fda2252f5bba9c966115c5f49941fa",
       "executable": false
     },
     "scripts/collection-template-journey.mjs": {
@@ -3508,7 +3508,7 @@
       "executable": false
     },
     "src/pane/forms.ts": {
-      "sha256": "0f762a09d55d58e3212790638f0114683166b355bc378d0d6cfc81dd02cb75e9",
+      "sha256": "4b774f743ac374f4444c05bc176d32612d008d870bfb0d1bd0db78f841b3e52b",
       "executable": false
     },
     "src/pane/gallery.ts": {
@@ -3524,7 +3524,7 @@
       "executable": false
     },
     "src/pane/handler.ts": {
-      "sha256": "eeb760f72cc50bdee03b0a200356dfbef8e269348df2c2fe952cd55c2248ec6e",
+      "sha256": "6de5217d01cbe6a842b149383429b3c13703b3543787fdbe728fbe3c3c2fe611",
       "executable": false
     },
     "src/pane/image-response.ts": {

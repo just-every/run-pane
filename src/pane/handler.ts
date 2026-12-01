@@ -152,7 +152,6 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
   }
   if(preview) {
    if(!editor)return json({error:'An owner or admin must preview.'},403)
-   if(!['GET','HEAD'].includes(request.method))return json({error:'Draft previews are read-only.'},405)
    const [, ,id,...parts]=path.split('/'),row=await env.DB.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(id).first()
    if(!row)return json({error:'Preview not found.'},404)
    const site=revision(row).site,slug=parts.length ? decodeURIComponent(parts.join('/')) : homeSlug(site)!
