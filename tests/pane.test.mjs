@@ -560,7 +560,7 @@ test('conversion goals count quote-form submissions and phone clicks by page, ch
 
 test('AGENT-005: an owner approves a Contact headline trial, measures enquiries and publishes a chosen headline', async () => {
  for (const isolatedLive of [false,true]) {
-  let instant = Date.parse('2030-08-01T12:00:00Z'), cookie = ''
+  let instant = Date.now()-86400000-120000, cookie = ''
   const app = await runtime({isolatedLive,now:()=>instant})
   const post = (path,body,headers={}) => app.request(path,{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/json',...headers},body:JSON.stringify(body)})
   const form = (path,body) => app.request(path,{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(body)})
@@ -667,7 +667,7 @@ test('AGENT-005: an owner approves a Contact headline trial, measures enquiries 
    await flush()
    assert.deepEqual((await state()).contactTrials[0],report,'Late submissions and closed page views leave rates fixed')
    const reportHtml = await read('/app/sites',{Cookie:cookie})
-   for (const label of [hypothesis,'50% of traffic','95% confidence interval','Recommended headline: B','Use headline B in draft']) assert.ok(reportHtml.includes(label),label)
+   for (const label of [hypothesis,'50% of traffic','95% confidence interval','Headline B is recommended.','Use headline B in draft']) assert.ok(reportHtml.includes(label),label)
    const after = await state()
    assert.equal(after.messages.length,converted.length+5)
    assert.ok(after.messages.every(row=>!row.message.includes('A replay must not replace')))
@@ -683,12 +683,17 @@ test('AGENT-005: an owner approves a Contact headline trial, measures enquiries 
    const draft = (await state()).draft
    assert.ok((await read('/preview/'+draft.id+'/contact',{Cookie:cookie})).includes('<h1>'+challenger+'</h1>'))
    assert.doesNotMatch(await read('/site/contact'),/Request a workshop quote/)
-   const review = await (await post('/api/pane/page-request-review',{base:draft.id,page:report.pageId})).json()
-   assert.equal((await post('/api/pane/page-publish',{base:draft.id,page:report.pageId,request:review.id})).status,200)
+   assert.match(await read('/app?page=contact',{Cookie:cookie}),/Send page for review/)
+   const pageApproval = {base:draft.id,page:report.pageId,slug:'contact'}
+   assert.equal((await form('/app/page-request-review',pageApproval)).status,303)
+   const review = (await state()).pageRequests.find(row=>row.revision===draft.id && row.page_id===report.pageId)
+   assert.match(await read('/app?page=contact',{Cookie:cookie}),/Approve this page/)
+   assert.equal((await form('/app/page-publish',{...pageApproval,request:review.id})).status,303)
    assert.ok((await read('/site/contact')).includes('<h1>'+challenger+'</h1>'))
    assert.doesNotMatch(await read('/site/about'),/A private unrelated draft/)
    const published = await state()
    assert.equal(published.approvals.find(row=>row.revision===published.live.id).action,'publish')
+   assert.equal(published.contactTrials.find(row=>row.id===trial).status,'expired')
    assert.equal(published.draft.site.pages.find(page=>page.slug==='about').body,otherDraft.pages.find(page=>page.slug==='about').body)
 
    const secondTrial = await post('/api/pane/contact-trials/approve',{...input,revision:published.live.id,challenger:'Find out how we can help',share:30})
@@ -705,6 +710,14 @@ test('AGENT-005: an owner approves a Contact headline trial, measures enquiries 
    assert.equal(stopped.recommendation,null)
    assert.equal(stopped.confidence,null)
    assert.deepEqual(stopped.variants.map(row=>[row.share,row.enquiries]),[[70,0],[30,0]])
+   const interruption = await (await post('/api/pane/contact-trials/approve',{...input,revision:published.live.id,challenger:'Plan your workshop project'})).json()
+   assert.ok(interruption.id)
+   assert.equal((await post('/api/pane/rollback',{revision:prepared.id})).status,200)
+   assert.equal((await post('/api/pane/rollback',{revision:published.live.id})).status,200)
+   assert.doesNotMatch(await read('/site/contact'),/pane-contact-trial|Plan your workshop project/)
+   instant = interruption.endsAt
+   assert.equal((await state()).contactTrials.find(row=>row.id===interruption.id).status,'revision changed','Restoring the original revision or passing the planned end cannot reopen or relabel an interrupted trial')
+
    const activity = await (await app.request('/api/pane/activity',{headers:{Cookie:cookie}})).json()
    for (const [subject,action,decision] of [[trial,'approve','approved'],[restarted.id,'stop','stopped']]) {
     const entry = activity.find(row=>row.subject==='contact-trial:'+subject && row.action==='contact-trial.'+action)

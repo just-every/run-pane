@@ -28,7 +28,7 @@ const trialLabels = {running:'Running',expired:'Expired',stopped:'Stopped','revi
 
 export function contactTrialsView(data: Dashboard): string {
  const trials = data.contactTrials ?? []
- const owner = data.role === 'owner', live = data.live
+ const owner = data.role === 'owner', {live,draft} = data
  const contact = live && trialContactPage(live.site)
  if (!trials.length && !owner) return ''
  const setup = owner && live && contact && !trials.some(trial => trial.status === 'running') ?
@@ -38,17 +38,17 @@ export function contactTrialsView(data: Dashboard): string {
    <label>Hypothesis<input name="hypothesis" maxlength="300" required></label>
    <label>Traffic to challenger (%)<input type="number" name="share" min="1" max="99" value="50" required></label>
    <label>Duration (days)<input type="number" name="days" min="1" max="30" value="7" required></label>
-   <p class="help">Approval starts showing both headlines on your live Contact page immediately.</p>
+   <p class="help">Approval starts the trial immediately. Changing or unpublishing the live revision ends the trial.</p>
    <button type="submit" class="primary">Approve and start trial</button>
   </form>` : ''
  const reports = trials.map(trial => {
   const stop = owner && trial.status === 'running' ? form('/app/contact-trials/stop',hidden('id',trial.id),'Stop trial','secondary') : ''
-  const canChoose = owner && data.draft && contact && pageId(contact) === trial.pageId && contact.title === trial.variants[0].headline && trial.status !== 'running'
+  const canChoose = owner && draft && contact && pageId(contact) === trial.pageId && contact.title === trial.variants[0].headline && trial.status !== 'running'
   const variants = trial.variants.map(variant => `<div><dt>${variant.arm} · ${escape(variant.headline)} · ${variant.share}% of traffic</dt><dd>${number(variant.enquiries)} enquiries from ${number(variant.views)} views · ${percent(variant.rate)}</dd></div>`).join('')
-  const choices = canChoose && data.draft ? `<p class="help">Choose a headline to review and approve in the page editor.</p><div class="actions">${trial.variants.map(variant => form('/app/contact-trials/winner',hidden('id',trial.id)+hidden('base',data.draft!.id)+hidden('arm',variant.arm),`Use headline ${variant.arm} in draft`,'secondary')).join('')}</div>` : ''
-  const confidence = trial.confidence ? `<p>95% confidence interval for B minus A: ${points(trial.confidence.low)} to ${points(trial.confidence.high)} percentage points.</p>` : '<p>Confidence interval available once both headlines have views.</p>'
-  const recommendation = trial.recommendation ? `<p>Recommended headline: ${trial.recommendation}</p>` : trial.status === 'running' ? '' : '<p>No clear winner.</p>'
+  const choices = canChoose ? `<p class="help">Choose a headline to review and approve in the page editor.</p><div class="actions">${trial.variants.map(variant => form('/app/contact-trials/winner',hidden('id',trial.id)+hidden('base',draft.id)+hidden('arm',variant.arm),`Use headline ${variant.arm} in draft`,'secondary')).join('')}</div>` : ''
+  const confidence = trial.confidence ? `<p>The 95% confidence interval for B minus A is ${points(trial.confidence.low)} to ${points(trial.confidence.high)} percentage points.</p>` : '<p>Confidence interval available once both headlines have views.</p>'
+  const recommendation = trial.recommendation ? `<p>Headline ${trial.recommendation} is recommended.</p>` : trial.status === 'running' ? '' : '<p>No clear winner.</p>'
   return `<article class="goal"><h3>${trialLabels[trial.status]}</h3><p>${escape(trial.hypothesis)}</p><p class="help">Scheduled end ${when(new Date(trial.endsAt),'short',data.timeZone,data.locale)}</p><dl class="goal-rows">${variants}</dl>${confidence}${recommendation}${stop}${choices}</article>`
  }).join('')
- return `<section class="card visits-card" id="contact-trials" aria-labelledby="contact-trials-title"><h2 id="contact-trials-title">Contact headline A/B tests</h2><p class="help">Each eligible Contact form view is assigned independently. The enquiry rate counts accepted form submissions as a share of those views.</p>${setup || (!contact && !reports ? '<p>Publish an unrestricted Contact page to run a trial.</p>' : '')}${reports}</section>`
+ return `<section class="card visits-card" id="contact-trials" aria-labelledby="contact-trials-title"><h2 id="contact-trials-title">Contact headline A/B tests</h2><p class="help">Each eligible Contact form view is assigned independently. The enquiry rate counts submissions that reach your inbox as a share of those views.</p>${setup || (!contact && !reports ? '<p>Publish an unrestricted Contact page to run a trial.</p>' : '')}${reports}</section>`
 }

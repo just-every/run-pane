@@ -46,7 +46,7 @@ export type ContactTrialReport = {
 }
 
 export const trialStatus = (trial: ContactTrial, now: number): ContactTrialReport['status'] =>
- trial.stopped_at !== null ? 'stopped' : now >= trial.ends_at ? 'expired' : trial.interrupted ? 'revision changed' : 'running'
+ trial.stopped_at !== null ? 'stopped' : trial.interrupted ? 'revision changed' : now >= trial.ends_at ? 'expired' : 'running'
 
 export const activeContactTrial = (db: D1Database, revision: string, now: number) => db.prepare(`SELECT t.* FROM pane_contact_trials t
  JOIN pane_state s ON s.id=1 AND s.live=t.revision

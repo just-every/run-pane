@@ -21,10 +21,12 @@ CREATE INDEX pane_contact_trials_revision ON pane_contact_trials(revision, ends_
 -- Publishing or unpublishing a different snapshot ends its comparison for good.
 CREATE TRIGGER pane_contact_trials_revision_changed AFTER UPDATE OF live ON pane_state
 WHEN OLD.live IS NOT NEW.live BEGIN
- UPDATE pane_contact_trials SET interrupted=1 WHERE revision=OLD.live AND stopped_at IS NULL AND interrupted=0;
+ UPDATE pane_contact_trials SET interrupted=1
+ WHERE revision=OLD.live AND stopped_at IS NULL AND interrupted=0 AND ends_at>unixepoch('subsec')*1000;
 END;
 CREATE TRIGGER pane_contact_trials_unpublished AFTER DELETE ON pane_state BEGIN
- UPDATE pane_contact_trials SET interrupted=1 WHERE revision=OLD.live AND stopped_at IS NULL AND interrupted=0;
+ UPDATE pane_contact_trials SET interrupted=1
+ WHERE revision=OLD.live AND stopped_at IS NULL AND interrupted=0 AND ends_at>unixepoch('subsec')*1000;
 END;
 
 CREATE TRIGGER pane_activity_contact_trial_start AFTER INSERT ON pane_contact_trials

@@ -312,7 +312,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "cf118d18a174c75b402ba3cfa6be680954a4c64c2ab1722d6ce2c9f98fb95ee3",
+      "sha256": "99437f54f98fafec8eddedaaa52d85b3d9264f4e7d0db0a6b53f70148e994bd0",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -496,7 +496,7 @@
       "executable": false
     },
     "migrations/core/0040_contact_headline_trials.sql": {
-      "sha256": "70847abaef30e1fbc59205c1d1b9b99e59a56324f52f940eef08c52a980f3aee",
+      "sha256": "8c22768a044dd0be1cd78d93f6dcb55bd2502138ce14ac0b55b3e6c6e604278f",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -3520,7 +3520,7 @@
       "executable": false
     },
     "src/pane/goal-data.ts": {
-      "sha256": "160442265b56c1dc681a25777c2769eb2932bfa7e7fecef21a3c6c6ab7eef211",
+      "sha256": "7ba04d4b63c1debfe9cfb249fb062dc766e3a33b87ce53a1f14f5fecb26aac2a",
       "executable": false
     },
     "src/pane/goals.ts": {
@@ -3852,7 +3852,7 @@
       "executable": false
     },
     "src/pane/ui/goals.ts": {
-      "sha256": "81cfe8152ef72f40d39e0ef183f534f274fee17afd9de35789d5ff1a9f8caeef",
+      "sha256": "d50399b3e6d85de837d282ec06d1a68d45285e6e1bd9f041f7df4aa860376746",
       "executable": false
     },
     "src/pane/ui/inquiries.ts": {
@@ -4140,7 +4140,7 @@
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "e0191fdb24cc7174debd9d00cd0fa5bd8224432d52dd052a804805b2aeb4d2c8",
+      "sha256": "1be88442804ae8507abb90dfc3cc6a7adb13c5da47a4012c88f4982d816ef12e",
       "executable": false
     },
     "tests/post-fixture.mjs": {
