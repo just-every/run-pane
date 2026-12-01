@@ -255,6 +255,14 @@
       "sha256": "1b70abfc43d7390ccbb29b8ff56c315e6204ce80bdc0bca22ad2e17ca673c736",
       "executable": false
     },
+    "examples/northwind-freight/README.md": {
+      "sha256": "c82bfc8501a6c417953434c4f68305972c03a7bacecb0364c14c11fbf3fbba30",
+      "executable": false
+    },
+    "examples/northwind-freight/site.json": {
+      "sha256": "fd8248c24fb8a71379e48c830e5f947218f47818653381ef518c04bd56043d41",
+      "executable": false
+    },
     "fixtures/images/apollo17.jpg": {
       "sha256": "1386c99359f189efc8ec7ffdadf436a75ea1040663fcfcb6bc1f37a57baab238",
       "executable": false

@@ -1,0 +1,35 @@
+{
+  "name": "Northwind Freight",
+  "description": "Regional truckload and dedicated freight from Columbus, Ohio.",
+  "styles": { "primary": "#15575A", "text": "#233432" },
+  "responseDays": 2,
+  "forms": [
+    {
+      "id": "freight-quote",
+      "name": "Request a freight quote",
+      "submit": "Send to dispatch",
+      "confirmation": "Dispatch has your request. Expect a reply within two business days. Sending this form does not book a truck.",
+      "fields": [
+        { "key": "name", "type": "text", "label": "Contact name", "help": "", "placeholder": "", "required": true },
+        { "key": "email", "type": "email", "label": "Work email", "help": "", "placeholder": "", "required": true },
+        {
+          "key": "equipment",
+          "type": "choice",
+          "label": "Equipment needed",
+          "help": "Choose the trailer your shipment requires.",
+          "placeholder": "",
+          "required": true,
+          "options": ["Dry van", "Flatbed", "Unsure"]
+        },
+        { "key": "lane", "type": "text", "label": "Shipment details", "help": "Include origin and destination ZIP codes, pickup date, weight and dock requirements.", "placeholder": "", "required": true }
+      ]
+    }
+  ],
+  "pages": [
+    { "slug": "home", "title": "Regional freight from central Ohio", "body": "Northwind Freight runs a 60-truck fleet from Columbus. We haul regional freight for manufacturers and distributors across Ohio and neighboring states." },
+    { "slug": "about", "title": "A Columbus-based carrier", "body": "Our Columbus dispatch team coordinates pickups, appointments and delivery updates for customers shipping across the region." },
+    { "slug": "services", "title": "Truckload and dedicated runs", "body": "Request a dry van for palletized freight or a flatbed for properly secured building materials. Ask dispatch about recurring lanes and dedicated capacity." },
+    { "slug": "hours", "title": "Dispatch hours", "body": "Quote desk: Monday through Friday, 7 AM to 5 PM Eastern. If your load is already in transit, use the dispatch number on your booking confirmation." },
+    { "slug": "contact", "title": "Get a freight quote", "body": "Tell dispatch what you need moved and when. Allow two business days for a reply.", "formId": "freight-quote" }
+  ]
+}
