@@ -33,7 +33,7 @@ import { normalizeAcknowledgment } from './acknowledgment'
 import { normalizeEmbed } from './embeds'
 import { analyticsFromForm, normalizeAnalytics } from './analytics'
 import type { Site, Revision } from './model'
-import { normalizeSearch, normalizeRobots } from './search-settings'
+import { normalizeSearch, normalizeRobots, socialNetworks } from './search-settings'
 // The five pages are a starter template; published snapshots have no fixed inventory.
 export const slugs = ['home','about','services','hours','contact']
 export function normalizeSite(value: unknown): Site {
@@ -69,6 +69,10 @@ export function normalizeSite(value: unknown): Site {
  collectionIntegrity(site)
  const routes = new Set(activePages(site).map(page => pagePath(site,page.slug)))
  for (const redirect of site.redirects ?? []) if (routes.has(redirect.from) || ['/site/search','/site/visit'].includes(redirect.from)) throw Error(`Redirect ${redirect.from} would replace an existing page or service.`)
+ for (const page of site.pages) for (const network of socialNetworks) {
+  const asset = page.search?.social?.[network]?.image
+  if (asset && !site.media?.some(image => image.id === asset)) throw Error('Choose an existing social image from the media library.')
+ }
  for(const page of site.pages)for(const section of page.sections??[])for(const block of section.blocks)for(const item of block.gallery?.items??[])if(!site.media?.some(asset=>asset.id===item.asset))throw Error('Gallery image is missing from the library.')
  return site
 }

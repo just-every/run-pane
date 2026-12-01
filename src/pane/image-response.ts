@@ -1,7 +1,7 @@
 import type {ImageContent} from './images'
 
 /** Public doors serve only an explicitly selected prepared display rendition. */
-export function preparedImageResponse(image:ImageContent|undefined,width:string|null,head:boolean):Response{
+export function preparedImageResponse(image:Pick<ImageContent,'src'|'renditions'>|undefined,width:string|null,head:boolean):Response{
  const source=width==='0'?image?.src:image?.renditions?.find(item=>String(item.width)===width)?.src
  if(!source)return new Response(null,{status:404,headers:{'cache-control':'private, no-store'}})
  const bytes=Uint8Array.from(atob(source.split(',')[1]),c=>c.charCodeAt(0))

@@ -780,11 +780,15 @@
       "executable": false
     },
     "public/pane-search.css": {
-      "sha256": "da96a822e786ad51f93e513942e95a51c73ee8e682ed97b1b1d783ef9dc4882d",
+      "sha256": "c5f2e95a157cfa87cb28b1917c77c82387025fe29835fe795780fd7f28fa7a4f",
       "executable": false
     },
     "public/pane-site-styles.mjs": {
       "sha256": "d20a579b51ce5e063026be39fc61bdf324e77c33ef6ee0cd9376e201bc0d5b36",
+      "executable": false
+    },
+    "public/pane-social-cards.mjs": {
+      "sha256": "f9efefd9d4d5fe095515bbe5d84faad9114902168ef3981e2b3ca56ffae52f26",
       "executable": false
     },
     "public/pane-tags.js": {
@@ -3400,7 +3404,7 @@
       "executable": false
     },
     "src/pane/brand.ts": {
-      "sha256": "7f50862391e78e2feacb001eeed4b98026e710ca05718315147134739791b3df",
+      "sha256": "215f0fcbfc14599240682c1bf8ff518743a0cd5e27b22519d053173e2fd8fc79",
       "executable": false
     },
     "src/pane/collection-handlers.ts": {
@@ -3460,7 +3464,7 @@
       "executable": false
     },
     "src/pane/content.ts": {
-      "sha256": "9b5cd2caa5ff648c5b479e252e9e3007f183a7e865c589b91dce5415d300fa44",
+      "sha256": "993ac77284f457b6b981eb7bec2fd04793f2a1b1df978bb2fbc1b835fd2fc4e7",
       "executable": false
     },
     "src/pane/custom-code.ts": {
@@ -3524,7 +3528,7 @@
       "executable": false
     },
     "src/pane/image-response.ts": {
-      "sha256": "483276df46a1a156d5620dac987f1a1912623decc9dc8bd34998d7072e5d5ef7",
+      "sha256": "90000a3d4859c951af02ab8a284e1b8ec29ba04e1b37167e67ca4f4ca0d987b0",
       "executable": false
     },
     "src/pane/images.ts": {
@@ -3628,11 +3632,11 @@
       "executable": false
     },
     "src/pane/media-usage.ts": {
-      "sha256": "5fdca0ea718f3165742afb008d2536d5c5210632e87309acda2e6e631a5b4256",
+      "sha256": "bcdb91584832e19e52d23a6f50206c30141c6ca8912664a97f6f777ae0223f39",
       "executable": false
     },
     "src/pane/model.ts": {
-      "sha256": "2de5a311f4bafedcd0c8773d80d741a99d1fa3645f485099b2c4b895823efb0b",
+      "sha256": "db22fb4f025e6a4f58f590aeffc167ec83e114ad2b134b501fd3df195704f510",
       "executable": false
     },
     "src/pane/navigation.ts": {
@@ -3704,7 +3708,7 @@
       "executable": false
     },
     "src/pane/public.ts": {
-      "sha256": "7ce3f0e174ed851075ab32ab828f5801a42013c8f7aaa4304fe2ee70e8d66c70",
+      "sha256": "477d6d780fd140cb337fe7ca80eb488cdaa7b3fc8a82f44c151c942aa50e2a84",
       "executable": false
     },
     "src/pane/redirects.ts": {
@@ -3736,15 +3740,15 @@
       "executable": false
     },
     "src/pane/search-settings.ts": {
-      "sha256": "a35b33e6fe510e1d7dc902dde3b7af5ec734fbabd132fa679c75fa449b539de8",
+      "sha256": "21062628faafad69691078d96d201d3f6959bdc72f36861402560ca34a13b46a",
       "executable": false
     },
     "src/pane/search-view.ts": {
-      "sha256": "e3061ebe3734b1e6db371d4a24f2d9aaf4d47cf70129786724d357d860d53698",
+      "sha256": "81c9a0ee65bfa80a76f0565241ef6413b735d605fda5864b88ad07d36eb6014e",
       "executable": false
     },
     "src/pane/search.ts": {
-      "sha256": "402fd42cbfc3f6e9d736d54f0eb7ab8cb69f9c57f4e5508a19b87f09d9b4621e",
+      "sha256": "5de20d3a5043249d4afa2160a00a3ea7da45f6cedc06a01253231c46d7ca4314",
       "executable": false
     },
     "src/pane/sections.ts": {

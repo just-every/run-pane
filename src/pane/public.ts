@@ -5,6 +5,7 @@ import {marketingConsent} from './marketing-consent'
 import {collectionResponse} from './collection-public'
 import {submitComment,likePost} from './comments'
 import {preparedImageResponse} from './image-response'
+import {socialCard} from './brand'
 import {tags,tagSource,tagSources} from './tags'
 import {blogResponse} from './blog-public'
 import {blogPostPath} from './post-links'
@@ -39,7 +40,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  try {slug=path==='/site'?'':decodeURIComponent(path.slice(6))} catch {return notFound()}
  const snapshot=env.PANE_LIVE?await liveSnapshot(env):null
  const row=env.PANE_LIVE?snapshot:await env.DB.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()
- if(!row&&(url.searchParams.has('pane-image')||url.searchParams.has('pane-brand')||url.searchParams.has('pane-font')))return new Response(null,{status:404,headers:{'cache-control':'private, no-store'}})
+ if(!row&&(url.searchParams.has('pane-image')||url.searchParams.has('pane-brand')||url.searchParams.has('pane-font')||url.searchParams.has('pane-social')))return new Response(null,{status:404,headers:{'cache-control':'private, no-store'}})
  if(!row && path !== '/site' && !slugs.includes(slug) && slug !== 'search') return notFound()
  if(!row) return document('Website not published','<div class="public-site"><div class="public-shell"><main class="public-main" id="main"><h1>This website is getting ready</h1><p>The business has not published its first version.</p></main></div></div>','site')
  const site=snapshot?snapshot.site:revision(row).site
@@ -48,6 +49,12 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  const selectedPage=activePages(site).find(page=>page.slug===slug)
  const gate=await accessResponse(request,env,site,selectedPage)
  if(gate)return gate
+ if(url.searchParams.has('pane-social')){
+  const network=url.searchParams.get('pane-social')
+  const image=selectedPage&&url.searchParams.get('pane-revision')===String(row.id)&&['GET','HEAD'].includes(request.method)&&(network==='og'||network==='x')
+   ? socialCard(site,selectedPage,network).image : undefined
+  return preparedImageResponse(image,'0',request.method==='HEAD')
+ }
  if(request.method==='POST'&&url.searchParams.has('unlock'))return new Response(null,{status:303,headers:{location:path,'cache-control':'private, no-store'}})
  const redirect=site.redirects?.find(redirect=>redirect.from===path)
  if (redirect && ['GET','HEAD'].includes(request.method)) return new Response(null,{status:redirect.status,headers:{location:redirect.to,'cache-control':'no-store'}})

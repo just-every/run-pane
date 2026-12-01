@@ -1,14 +1,16 @@
-import {brandHead} from './brand'
+import { brandHead, socialImage, socialPreviewImagePath } from './brand'
+import { preparedImageResponse } from './image-response'
 import { isProtected } from './access'
 import { liveSnapshot } from './outage'
 import { capabilities } from './roles'
 import { activePages, homeSlug, pagePath } from './pages'
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
-import { prepare, revision } from './content'
+import { DraftConflict, prepare, revision } from './content'
 import type { Revision } from './model'
 import { document } from './views'
 import { escape } from './ui/kit'
 import { searchView } from './search-view'
+import { searchFromForm } from './search-settings'
 
 async function liveRevision(env: Bindings): Promise<Revision | null> {
  if(env.PANE_LIVE)return liveSnapshot(env)
@@ -33,19 +35,26 @@ export async function searchResponse(request: Request, original: Bindings): Prom
  if (!session) return new Response(null, {status: 303, headers: {location: '/signin?returnTo=%2Fapp%2Fsearch'}})
  const caps=await capabilities(env.DB,session.operator)
  if (!caps.includes('pages:write')) return text('An owner or admin must edit search settings.', 'text/plain', 403)
+ if (['GET', 'HEAD'].includes(request.method) && url.searchParams.has('image')) {
+  const source = url.searchParams.get('image') ?? ''
+  const asset = source.startsWith('asset:') ? source.slice(6) : undefined
+  const row = await env.DB.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(url.searchParams.get('revision')).first()
+  const image = row && (source === 'brand' || asset) ? socialImage(revision(row).site, asset) : undefined
+  return preparedImageResponse(image, '0', request.method === 'HEAD')
+ }
  if (!['GET', 'POST'].includes(request.method)) return text('Method not allowed.', 'text/plain', 405)
  if (request.method === 'POST') {
-  if (Number(request.headers.get('content-length') ?? 0) > 40000) return text('Search settings too large.', 'text/plain', 413)
+  if (Number(request.headers.get('content-length') ?? 0) > 200000) return text('Search settings too large.', 'text/plain', 413)
   try {
    const form = await request.formData(), base = String(form.get('base') ?? '')
    const latest = await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC LIMIT 1').first()
    if (!latest || latest.id !== base) return text('A newer draft exists. Reload search settings before saving.', 'text/plain', 409)
    const draft = revision(latest)
    if(!caps.includes('settings:write')&&form.has('robots')&&String(form.get('robots'))!==(draft.site.robots??''))return text('Only owners and admins can change robots rules.','text/plain',403)
-   const site = {...draft.site, ...(caps.includes('settings:write')?{robots:String(form.get('robots')??'')}:{}), pages: draft.site.pages.map(page => page.deleted ? page : ({...page, search: {title: String(form.get(`${page.slug}.title`) ?? ''), description: String(form.get(`${page.slug}.description`) ?? ''), canonical: String(form.get(`${page.slug}.canonical`) ?? ''), noindex: form.has(`${page.slug}.noindex`)}}))}
+   const site = {...draft.site, ...(caps.includes('settings:write')&&form.has('robots')?{robots:String(form.get('robots'))}:{}), pages: draft.site.pages.map(page => page.deleted ? page : ({...page, search: searchFromForm(form, page)}))}
    await prepare(env.DB, session.operator.id, site,base)
    return new Response(null, {status: 303, headers: {location: '/app/search?saved=1'}})
-  } catch (error) { return text(error instanceof Error ? error.message : 'Invalid search settings.', 'text/plain', 400) }
+  } catch (error) { return text(error instanceof Error ? error.message : 'Invalid search settings.', 'text/plain', error instanceof DraftConflict ? 409 : 400) }
  }
  const row = await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC LIMIT 1').first()
  if (!row) return document('Search settings', '<main id="main" class="public-shell"><h1>Search settings</h1><p><a href="/app">Prepare your first site</a> before editing search settings.</p></main>')
@@ -71,8 +80,14 @@ export async function searchMetadata(request: Request, response: Response, origi
  if(draft.site.brand)headers.set('content-security-policy',(headers.get('content-security-policy')??'').replace("img-src 'self'","img-src 'self' data:"))
  if (noindex) headers.set('x-robots-tag', 'noindex, nofollow')
  const title = search.title || draft.site.name
+ const socialHead = brandHead(draft.site, page, url.origin, canonical, network => {
+  const path = preview
+   ? socialPreviewImagePath(draft.id, search.social?.[network]?.image)
+   : pagePath(draft.site, page.slug) + '?' + new URLSearchParams({'pane-social': network, 'pane-revision': draft.id})
+  return new URL(path, url.origin).href
+ })
  const updated = new Response(response.body, {status: response.status, headers})
  return new HTMLRewriter().on('title', {element(element) {element.setInnerContent(title)}}).on('head', {element(element) {
-  element.append(`${brandHead(draft!.site,url.origin,title,search.description||draft!.site.description,canonical)}<meta name="description" content="${escape(search.description || draft.site.description)}"><link rel="canonical" href="${escape(canonical)}">${noindex ? '<meta name="robots" content="noindex, nofollow">' : ''}`, {html: true})
+  element.append(`${socialHead}<meta name="description" content="${escape(search.description || draft.site.description)}"><link rel="canonical" href="${escape(canonical)}">${noindex ? '<meta name="robots" content="noindex, nofollow">' : ''}`, {html: true})
  }}).transform(updated)
 }
