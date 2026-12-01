@@ -136,7 +136,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "f415c7a75c5bb67ada1c4e6af0527517576eecae0c3dc03e6d7c855bd751bb3c",
+      "sha256": "0cfb3281890ee2576a869133e3212ef8c42a9d142ddb374bdedff87fef3c0057",
       "executable": false
     },
     "AGENTS.md": {
@@ -160,7 +160,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "9fe28c6db56c2e360ea58462f24f880f70183219b22fb708adca49450969bc12",
+      "sha256": "2d2a8f1c9aaa176c5f06baaed8ac35396badc20eea826e1b876c701cd2dc2953",
       "executable": false
     },
     "deploy-demo.json": {
@@ -664,7 +664,7 @@
       "executable": false
     },
     "public/pane-canvas.mjs": {
-      "sha256": "4bdc06acac139b3d46dfde1856af0b585f37579f1f431e3c615217a9de3d7e3b",
+      "sha256": "b581fe9631e721a64fb2468ac291ad13c8631dcab311facd7c4dabfdb7553dab",
       "executable": false
     },
     "public/pane-collection-template.mjs": {
@@ -720,7 +720,7 @@
       "executable": false
     },
     "public/pane-layout.mjs": {
-      "sha256": "ac2fa5d4dfb12e5760edba2a359d4a59e42ebf4660da7e34687c12eb8858741c",
+      "sha256": "5bc00dae3a969833e3de18dca33ae7b6a41dce9804fb1f0b2f086f722e5f5b5d",
       "executable": false
     },
     "public/pane-media-library.css": {
@@ -728,7 +728,7 @@
       "executable": false
     },
     "public/pane-media-library.mjs": {
-      "sha256": "5bf97e0649f3955888fccf64c7d962ea61ce6a4b1a0257143017702916a6ca25",
+      "sha256": "c4010753080e6483572647ad809d575af3f547a17a9f2ff84a527d7e0f4474f6",
       "executable": false
     },
     "public/pane-organization.js": {
@@ -1468,7 +1468,7 @@
       "executable": false
     },
     "scripts/section-background-journey.mjs": {
-      "sha256": "643ea6b96327ce72652954e2f4dcf094cace402bfe6b3369db49055c17688e6c",
+      "sha256": "7e56a7f9fa33bb45938ee45e1f6ff4d96743c62d2594a733d7ec8dc5615f2fa1",
       "executable": false
     },
     "scripts/styles-journey.mjs": {
@@ -3412,11 +3412,11 @@
       "executable": false
     },
     "src/pane/collection-integrity.ts": {
-      "sha256": "e58dd5950292e2f42d8c93e3abe158424e90a366df341f02d7a12eaffe12b97a",
+      "sha256": "b3f1ff863fefc3aa679c88e9a29168a3fa96cb3931f7bf6773a2c8ac65a6e49d",
       "executable": false
     },
     "src/pane/collection-page.ts": {
-      "sha256": "fe001d1b1d8bc0ff8c1c045c8e5383fb0c580ad257ceaf6864ee3b7b46c74bba",
+      "sha256": "97c398293860317f5062661fc766fe55ddf54a02dbf1cab4ca0b51da91ab0905",
       "executable": false
     },
     "src/pane/collection-public.ts": {
@@ -3464,7 +3464,7 @@
       "executable": false
     },
     "src/pane/content.ts": {
-      "sha256": "f51987b0fc2ab4200e235e084f79eccda9921e7cdee27be20d3c9d5ac342d01d",
+      "sha256": "f44de2a5cce58805733803568d87029089d9ab429d4622ab77283bf97bd5d1f1",
       "executable": false
     },
     "src/pane/custom-code.ts": {
@@ -3632,7 +3632,7 @@
       "executable": false
     },
     "src/pane/media-usage.ts": {
-      "sha256": "a90a286b478449869eff221e35b6fff6edb7cb66b160bb16894889a2ce4d4ca7",
+      "sha256": "ec96f6b0acca519bd28880f6b239984014b51dcf45509fcd920b22304cfc05bf",
       "executable": false
     },
     "src/pane/model.ts": {
@@ -4132,11 +4132,11 @@
       "executable": false
     },
     "tests/pane-imports.test.mjs": {
-      "sha256": "48da38f270713d9e0f4ec2773bf1bb15aab29ea49d41db9940f7ba06a0f2ad0a",
+      "sha256": "469feb724266336e560932f37b712109787b0a0598969eca997b32717a99efa3",
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "b3e25abf90ca5ddbc388cd9febd40d117249050e3c9c4d3c0b5de353b954f62f",
+      "sha256": "351e21fbef205df8383a0aa47328e94cb5a18e71d7e302eb1e1eedfd26ebfe98",
       "executable": false
     },
     "tests/post-fixture.mjs": {
@@ -4148,7 +4148,7 @@
       "executable": false
     },
     "tests/posts.test.mjs": {
-      "sha256": "cbf4e3d6fb5ca6bfcc05deb702b52cc8420e889564faa444451ba94d7795207a",
+      "sha256": "0befb7937672cdaadac3a66cf72b7dc688435f13e27969c1a5968b72f8074127",
       "executable": false
     },
     "tests/runtime.mjs": {

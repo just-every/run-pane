@@ -2239,6 +2239,49 @@ test('section backgrounds validate company library references and follow the liv
  }
 })
 
+test('collection backgrounds keep their library images when the field is hidden by a template',async()=>{
+ const app=await runtime();let cookie
+ const call=(path,body)=>app.request(path,{method:'POST',headers:{Cookie:cookie??'',Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)})
+ try{
+  cookie=(await call('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Synthetic bakery owner'})).headers.get('set-cookie').split(';')[0]
+  await app.request('/setup',{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})
+  const png=await readFile('public/brand/icon-192.png')
+  const image={src:'data:image/png;base64,'+png.toString('base64'),width:192,height:192,decorative:true}
+  const site=structuredClone(fixture),asset='collection-photo',text='Handmade celebration cakes.'
+  const backgroundImage={asset,x:25,y:75,opacity:30}
+  site.media=[{id:asset,name:'Celebration cake',image}]
+  site.collections=[{
+   id:'cakes',prefix:'cakes',title:'Cakes',
+   fields:[{id:'name',type:'text',label:'Name'},{id:'description',type:'richText',label:'Description'}],
+   template:{fields:['name']},
+   items:[{id:'birthday',slug:'birthday',title:'Birthday cake',values:{name:'Birthday cake',description:{body:text,sections:[
+    {id:'cake-hero',kind:'text',backgroundImage,blocks:[{id:'intro',kind:'text',text}]},
+   ]}}}],
+  }]
+  const prepared=await call('/api/pane/prepare',{site})
+  assert.equal(prepared.status,200,await prepared.clone().text())
+  const draft=await prepared.json()
+  const missing=structuredClone(site)
+  delete missing.media
+  const invalid=await call('/api/pane/prepare',{base:draft.id,site:missing})
+  assert.equal(invalid.status,400)
+  assert.match(await invalid.text(),/collection section background image is missing/)
+  const deletion=await call('/api/pane/library',{base:draft.id,action:'delete',kind:'image',id:asset})
+  assert.equal(deletion.status,409)
+  assert.deepEqual((await deletion.json()).uses.map(use=>use.slug),['cakes/birthday'])
+  assert.equal((await call('/api/pane/publish',{revision:draft.id})).status,200)
+  const path='/site/cakes/birthday?pane-image=section%3A%3Acf0s0&width=0'
+  assert.equal((await app.request(path)).status,404)
+  const template=await call('/api/pane/collections/template',{base:draft.id,collection:'cakes',template:{fields:['description']}})
+  assert.equal(template.status,200,await template.clone().text())
+  const visible=await template.json()
+  assert.equal((await call('/api/pane/publish',{revision:visible.id})).status,200)
+  const served=await app.request(path)
+  assert.equal(served.headers.get('content-type'),'image/png')
+  assert.deepEqual(Buffer.from(await served.arrayBuffer()),png)
+ }finally{await app.mf.dispose()}
+})
+
 test('gallery publications resolve immutable library images and enforce the page gate and revocation for every rendition',async()=>{
  for(const isolatedLive of [false,true]){
   const app=await runtime({isolatedLive});let cookie

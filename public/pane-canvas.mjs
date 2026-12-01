@@ -33,10 +33,10 @@ function settings(){
  galleries?.refresh();bodyControls?.refresh()
  const background=current().backgroundImage,media=galleries?.media()??[]
  backgroundPicker.replaceChildren(new Option(media.length?'No background image':'No library images available',''),...media.map(asset=>new Option(asset.name,asset.id)))
- backgroundPicker.disabled=!media.length
+ backgroundPicker.disabled=isPhone()||!media.length
  backgroundPicker.value=background?.asset??''
- for(const input of backgroundInputs){input.disabled=!background;input.value=background?.[input.dataset.sectionBackgroundValue]??''}
- backgroundReset.disabled=!background&&!current().background
+ for(const input of backgroundInputs){input.disabled=isPhone()||!background;input.value=background?.[input.dataset.sectionBackgroundValue]??''}
+ backgroundReset.disabled=isPhone()||(!background&&!current().background)
  const image=block()?.image,panel=form.querySelector('[data-image-settings]');panel.hidden=!image
  if(image){form.querySelector('[data-image-alt]').value=image.alt??'';form.querySelector('[data-image-decorative]').checked=image.decorative;form.querySelector('[data-image-alt]').disabled=image.decorative;form.querySelector('[data-image-status]').textContent=!image.decorative&&!image.alt?.trim()?'Add alternative text or mark this image decorative before publishing.':'Image description is ready.'}
  if(image){form.querySelector('[data-image-rotation]').value=image.rotation??0;const crop=image.crop??{ratio:'original',width:4,height:3,x:50,y:50};for(const input of form.querySelectorAll('[data-image-crop]')){const key=input.dataset.imageCrop;input.value=crop[key];input.disabled=['width','height'].includes(key)&&crop.ratio!=='free'}}
@@ -51,7 +51,7 @@ function settings(){
  }
  for(const button of form.querySelectorAll('[data-text-command]'))button.disabled=!['text','quote'].includes(block()?.kind)
  for(const item of sections){const node=canvas.querySelector(`[data-section="${item.id}"]`);node?.toggleAttribute('data-phone-override',!!item.phone);for(const text of item.blocks)canvas.querySelector(`[data-block="${text.id}"]`)?.toggleAttribute('data-phone-override',!!text.phone)}
- form.querySelector('[data-device-status]').textContent=isPhone()?'Phone settings are independent. Outlined selections with a phone override keep their layout when desktop changes.':'Desktop and tablet use desktop settings. Phone overrides are preserved.'
+ form.querySelector('[data-device-status]').textContent=isPhone()?'Phone settings are independent. Outlined selections keep their phone overrides. Choose Fit or Desktop to edit shared backgrounds.':'Desktop and tablet use desktop settings. Phone overrides are preserved.'
  form.querySelector('[data-layout-selection]').textContent=((block()??current()).phone?'Phone override · ':'')+(blockId?(block()?.format==='div'?'Text block selected. Place the caret in a paragraph to align it independently.':'Text block selected. Edit text on the page or change its layout.'):'Section selected. Drag it or use Move earlier and Move later.')
 }
 function render(){
@@ -84,7 +84,12 @@ function resetBackground(section){
  delete section.background
  delete section.backgroundImage
 }
-backgroundReset.addEventListener('click',()=>{resetBackground(current());commit();backgroundPicker.focus()})
+backgroundReset.addEventListener('click',()=>{
+ resetBackground(current())
+ commit()
+ const next=backgroundPicker.disabled?backgroundReset.closest('details').querySelector('summary'):backgroundPicker
+ next.focus()
+})
 canvas.addEventListener('click',event=>{const section=event.target.closest('[data-section]');if(!section)return;sectionId=section.dataset.section;blockId=event.target.closest('[data-block]')?.dataset.block;const item=event.target.closest('[data-gallery-index]');if(item)galleries?.select(Number(item.dataset.galleryIndex));settings()})
 canvas.addEventListener('focusin',event=>{const section=event.target.closest('[data-section]');if(!section)return;sectionId=section.dataset.section;blockId=event.target.closest('[data-block]')?.dataset.block;settings()})
 // Only these semantic nodes cross the authoring boundary. Pasted scripts and

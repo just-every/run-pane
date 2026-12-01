@@ -70,8 +70,8 @@ export function normalizeSite(value: unknown): Site {
  const routes = new Set(activePages(site).map(page => pagePath(site,page.slug)))
  for (const redirect of site.redirects ?? []) if (routes.has(redirect.from) || ['/site/search','/site/visit'].includes(redirect.from)) throw Error(`Redirect ${redirect.from} would replace an existing page or service.`)
  const mediaIds=new Set(site.media?.map(asset=>asset.id))
- const sections=[...site.pages.flatMap(page=>page.sections??[]),...(components?.map(component=>component.section)??[])]
- for(const section of sections)for(const item of sectionMediaReferences(section))if(!mediaIds.has(item.asset))throw Error(item===section.backgroundImage?'Section background image is missing from the library.':'Gallery image is missing from the library.')
+ for(const page of site.pages)for(const section of page.sections??[])for(const item of sectionMediaReferences(section))if(!mediaIds.has(item.asset))throw Error(item===section.backgroundImage?'Section background image is missing from the library.':'Gallery image is missing from the library.')
+ for(const {section} of components??[])if(section.backgroundImage&&!mediaIds.has(section.backgroundImage.asset))throw Error('Section background image is missing from the library.')
  return site
 }
 // Slate's revision comparison adapted to hash the entire canonical site snapshot,
