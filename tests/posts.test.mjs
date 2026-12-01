@@ -4,9 +4,112 @@ import {productPolicy} from '../scripts/pane-policy.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
+import {XMLParser,XMLValidator} from 'fast-xml-parser'
+import {parseFragment} from 'parse5'
 import {runtime,settings} from './runtime.mjs'
 import {createOperatorAuth} from '../src/modules/operator-auth/index.mjs'
 import {postBody} from './post-fixture.mjs'
+
+test('the owner downloads published pages and posts as semantic WordPress WXR',async()=>{
+ const origin='https://pane.example.test', f=await runtime({isolatedLive:true,bindings:{AUTH_ORIGIN:origin,AUTH_LOCAL:'false'}})
+ const exportPath='/app/sites/export'
+ let owner
+ const get=(path,cookie=owner)=>f.request(origin+path,{headers:{Cookie:cookie??''}})
+ const post=(path,body,cookie=owner)=>f.request(origin+path,{method:'POST',headers:{Origin:origin,Cookie:cookie??'','Content-Type':'application/json'},body:JSON.stringify(body)})
+ const ok=async response=>{assert.equal(response.status,200,await response.clone().text());return response.json()}
+ const draft=async()=>(await ok(await get('/api/pane'))).draft
+ const xml=new XMLParser({parseTagValue:false,trimValues:false,ignoreAttributes:false})
+ const nodes=(node,tag)=>[...(node.tagName===tag?[node]:[]),...(node.childNodes??[]).flatMap(child=>nodes(child,tag))]
+ const attr=(node,name)=>node.attrs.find(attribute=>attribute.name===name)?.value
+ try{
+  const signed=await post('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Export owner'},'')
+  assert.equal(signed.status,303,await signed.clone().text())
+  owner=signed.headers.get('set-cookie').split(';')[0]
+  assert.equal((await f.request(origin+'/setup',{method:'POST',headers:{Origin:origin,Cookie:owner,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})).status,303)
+  assert.equal((await get(exportPath,'')).headers.get('location'),'/signin?returnTo=%2Fapp%2Fsites%2Fexport')
+  assert.equal((await get(exportPath)).status,404)
+  assert.ok(!(await (await get('/app/sites')).text()).includes(exportPath))
+
+  let invitation
+  const auth=createOperatorAuth({db:f.db,config:{...settings,origin,local:false},clientIp:()=> '127.0.0.1',mailSender:{send:async value=>{invitation=value;return {status:'accepted',provider:'test-network-edge',providerMessageId:null}}}})
+  await auth.invite(new Request(origin+'/auth/invite',{method:'POST',headers:{Host:new URL(origin).host,Origin:origin,Cookie:owner}}),{email:'wxr-admin@example.test',displayName:'Export admin',role:'admin'})
+  const confirmed=await post('/auth/confirm',{token:new URL(invitation.text.match(/https:\/\/[^\s]+/)[0]).searchParams.get('token')},'')
+  assert.equal(confirmed.status,303)
+  const admin=confirmed.headers.get('set-cookie').split(';')[0]
+
+  const site=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
+  site.name='Riverbend & Cedar ]]>'
+  site.blogs=[{id:'news',prefix:'news',title:'News',comments:false,pageSize:10}]
+  const image={src:'data:image/png;base64,'+(await readFile('public/brand/icon-192.png')).toString('base64'),width:192,height:192,decorative:false,alt:'Workshop image'}
+  const guide='https://example.test/guide?kind=cake&print=yes'
+  const richBody=page=>{
+   const body=postBody(image,{post:'unused',file:'unused',page})
+   const links=body.sections[0].blocks[0].content.find(node=>node.tag==='p').children.filter(node=>node.tag==='a')
+   links[0].href='page:home'
+   links[1].href=guide
+   return body
+  }
+  const about=site.pages.find(page=>page.slug==='about')
+  Object.assign(about,richBody('home'),{hidden:true})
+  site.pages.find(page=>page.slug==='services').access={mode:'members'}
+  const first=await ok(await post('/api/pane/prepare',{site}))
+  await ok(await post('/api/pane/publish',{revision:first.id}))
+  const body=richBody('about')
+  const saved=await ok(await post('/api/pane/posts/save',{base:(await draft()).id,blog:'news',content:{slug:'workshop',title:'Published workshop & photos',...body},excerpt:'Workshop photos',byline:'Cedar team',authorSlug:'cedar-team'}))
+  const id=saved.posts.at(-1).id
+  const submitted=await ok(await post('/api/pane/posts/submit',{base:saved.base,id}))
+  await ok(await post('/api/pane/posts/publish',{base:submitted.base,id,review:submitted.posts.find(row=>row.id===id).review}))
+
+  await ok(await post('/api/pane/posts/save',{base:(await draft()).id,id,content:{slug:'workshop',title:'Unpublished post edit',body:'Replacement workshop body'}}))
+  await ok(await post('/api/pane/posts/save',{base:(await draft()).id,blog:'news',content:{slug:'draft-only',title:'Draft-only post',body:'Draft-only workshop body'},excerpt:'A draft',byline:'Cedar team',authorSlug:'cedar-team'}))
+  const pending=await draft()
+  Object.assign(pending.site.pages.find(page=>page.slug==='about'),{title:'Unpublished page edit'})
+  pending.site.pages.push({slug:'draft-page',title:'Draft-only page',body:'Draft-only page body'})
+  await ok(await post('/api/pane/prepare',{base:pending.id,site:pending.site}))
+
+  const ownerScreen=parseFragment(await (await get('/app/sites')).text())
+  const download=nodes(ownerScreen,'a').find(node=>attr(node,'href')===exportPath)
+  assert.equal(download?.childNodes[0].value,'Download WordPress export')
+  assert.ok(!(await (await get('/app/sites',admin)).text()).includes(exportPath))
+  assert.equal((await get(exportPath,admin)).status,403)
+  const exported=await get(attr(download,'href'))
+  assert.equal(exported.status,200)
+  assert.equal(exported.headers.get('content-type'),'application/xml; charset=utf-8')
+  assert.equal(exported.headers.get('content-disposition'),'attachment; filename="pane-site.xml"')
+  assert.match(exported.headers.get('cache-control'),/private, no-store/)
+  const wxr=await exported.text()
+  assert.equal(XMLValidator.validate(wxr),true)
+  assert.doesNotMatch(wxr,/Unpublished (?:page|post) edit|Draft-only|Replacement workshop body/)
+  const {rss}=xml.parse(wxr), channel=rss.channel
+  assert.equal(rss['@_xmlns:wp'],'http://wordpress.org/export/1.2/')
+  assert.equal(rss['@_xmlns:content'],'http://purl.org/rss/1.0/modules/content/')
+  assert.equal(channel['wp:wxr_version'],'1.2')
+  assert.equal(channel.title,site.name)
+  assert.equal(channel['wp:base_blog_url'],origin+'/site')
+  assert.deepEqual(channel.item.map(item=>[item['wp:post_type'],item.title,item['wp:status']]),[
+   ...site.pages.map(page=>['page',page.title,page.access?'private':'publish']),
+   ['post','Published workshop & photos','publish'],
+  ])
+  assert.equal(new Set(channel.item.map(item=>item['wp:post_id'])).size,channel.item.length)
+  const exportedPost=channel.item.at(-1)
+  const feed=xml.parse(await (await get('/site/news/feed.xml','')).text())
+  assert.equal(exportedPost['content:encoded'],feed.rss.channel.item.description)
+  for(const [item,path,link] of [[channel.item.find(item=>item.title===about.title),'/site/about','/site'],[exportedPost,'/site/news/workshop','/site/about']]){
+   assert.equal(item.link,origin+path)
+   const html=parseFragment(item['content:encoded'])
+   assert.equal(nodes(html,'h2')[0].childNodes[0].value,'Decorating celebration cakes')
+   const innerList=nodes(nodes(html,'ul')[0],'ul')[1]
+   assert.equal(innerList.parentNode.tagName,'li')
+   assert.equal(nodes(innerList,'li')[0].childNodes[0].value,'Lemon curd')
+   assert.deepEqual(nodes(html,'img').map(node=>attr(node,'src')),['photo-one','photo-two'].map(id=>origin+path+'?pane-image='+id+'&width=0'))
+   assert.equal(nodes(html,'figcaption')[0].childNodes[0].value,'Lemon cake with flowers')
+   assert.equal(nodes(html,'img')[0].attrs.find(attribute=>attribute.name==='alt').value,'A lemon celebration cake ready for a birthday')
+   const links=nodes(html,'a').map(node=>attr(node,'href')).filter(Boolean)
+   assert.deepEqual(links,[origin+'/site',guide,'tel:+13125550123',origin+link])
+   assert.equal((await get(attr(nodes(html,'img')[0],'src').slice(origin.length),'')).status,200)
+  }
+ }finally{await f.mf.dispose()}
+})
 
 test('authors submit two isolated blogs for exact owner approval and public semantic delivery',async()=>{
  const origin='https://pane.example.test',outbounds=[],mail=[],f=await runtime({isolatedLive:true,now:Date.parse('2026-10-15T16:00:00Z'),bindings:{AUTH_ORIGIN:origin,AUTH_LOCAL:'false',MAIL_PROVIDER:'sendgrid',MAIL_API_KEY:'synthetic-pane-7'},outboundService:async request=>{outbounds.push(request.url);assert.equal(new URL(request.url).origin,'https://api.sendgrid.com');mail.push(await request.json());return new Response(null,{status:202})}})
@@ -708,7 +811,7 @@ test('owner WXR comment transfers preserve private reviewed metadata, explicit r
   await native.requestMagicLink(new Request(origin+'/auth/magic-link',{method:'POST',headers:{Host:new URL(origin).host,Origin:origin}}),{email:settings.OWNER_EMAIL})
   const signed=await call('/auth/confirm',{token:new URL(signIn.text.match(/https:\/\/[^\s]+/)[0]).searchParams.get('token')},'');owner=signed.headers.get('set-cookie').split(';')[0]
   const exported=await get('/api/pane/comments/export');assert.equal(exported.status,200);assert.equal(exported.headers.get('cache-control'),'no-store')
-  const wxr=await exported.text(),{XMLParser,XMLValidator}=await import('fast-xml-parser');assert.equal(XMLValidator.validate(wxr),true)
+  const wxr=await exported.text();assert.equal(XMLValidator.validate(wxr),true)
   const parsed=new XMLParser({parseTagValue:false,trimValues:false}).parse(wxr).rss.channel.item['wp:comment'];assert.deepEqual(parsed.map(row=>[row['wp:comment_author'],row['wp:comment_author_email'],row['wp:comment_content'],row['wp:comment_approved'],row['wp:comment_parent']]),[['Visitor & friend',address(10),'Kept <script>alert(1)</script> & text','1','0'],['Thread writer',address(10),'A preserved reply','1','1'],['Pending visitor',address(12),'Not approved','0','0'],['Held visitor',address(13),'Held as spam','spam','0']])
   assert.deepEqual(parsed.map(row=>row['wp:comment_date_gmt']),['2025-02-03 14:15:16','2025-02-04 15:16:17','2025-02-05 16:17:18','2025-02-06 17:18:19'])
   const privacy=await ok(await call('/api/pane/privacy/export',{email:address(10)}));assert.deepEqual(privacy.comments.map(shape),expected.slice(0,2))
