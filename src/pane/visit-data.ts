@@ -1,5 +1,12 @@
 export type TrafficCount = { label: string; count: number }
+export type DayRange = { from: string; until: string }
 export type TrafficBreakdowns = Record<'day' | 'source' | 'device' | 'location' | 'campaign' | 'referrer' | 'medium' | 'campaignSource', TrafficCount[]>
+
+export async function visitsByPage(db: D1Database, days?: DayRange) {
+  const scope = days ? ' WHERE day>=? AND day<?' : ''
+  return (await db.prepare(`SELECT path,SUM(count) AS count FROM pane_visits${scope} GROUP BY path ORDER BY path`)
+    .bind(...(days ? [days.from, days.until] : [])).all<{path: string; count: number}>()).results
+}
 
 export async function trafficBreakdowns(db: D1Database): Promise<TrafficBreakdowns> {
   const [day, source, device, location, campaign, referrer, medium, campaignSource] = await Promise.all([

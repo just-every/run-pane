@@ -117,22 +117,25 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   const verification=await verifyForm(env,String(f.get('cf-turnstile-response')??''),id,slug)
   if(verification!=='verified')return rejectForm(env,slug,verification,f,submission)
   const acknowledgment=page?.acknowledgment,received=Date.now()
-  const consent=marketingConsent(form,values,{inquiryId:id,receivedAt:new Date(received).toISOString(),page:slug,pageId:page?.id??slug,revisionId:String(row.id)})
+  const receivedAt=new Date(received).toISOString()
+  const consent=marketingConsent(form,values,{inquiryId:id,receivedAt,page:slug,pageId:page?.id??slug,revisionId:String(row.id)})
+  let attribution:Record<string,unknown>|undefined
+  const attributionText=String(f.get('attribution')??'')
+  if(attributionText&&attributionText.length<=2000)try{
+   const input=JSON.parse(attributionText)
+   if(input&&typeof input==='object'&&!Array.isArray(input))attribution=input
+  }catch{}
+  const dimensions=optedOut(request)?undefined:visitDimensions(request,attribution,site.analyticsCampaigns)
+  const goals=dimensions?(site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug):[]
+  const enquiry={id,name,email,message,submission,consent,received:receivedAt,acknowledgment,followUp:followUpDue(site,received),source:attribution?dimensions?.source:null}
   if(env.PANE_LIVE){
-   let attribution:unknown={};try{const text=String(f.get('attribution')??'');if(text.length<=2000)attribution=JSON.parse(text||'{}')}catch{}
-   await liveCall(env,'/accept',{id,name,email,message,submission,consent,received:new Date(received).toISOString(),acknowledgment:acknowledgment??null,followUp:followUpDue(site,received),goals:optedOut(request)?[]:(site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug).map(goal=>({id:goal.id,page:slug})),dimensions:visitDimensions(request,attribution,site.analyticsCampaigns),uploads})
+   await liveCall(env,'/accept',{...enquiry,goals:goals.map(goal=>({id:goal.id,page:slug})),dimensions,uploads})
    return new Response(null,{status:303,headers:{location:codeConfirmation(site,slug,form?.redirect)}})
   }
-  const messageStatement=enquiryStatement(env.DB,{id,name,email,message,submission,consent,received:new Date(received).toISOString(),acknowledgment,followUp:followUpDue(site,received)})
+  const messageStatement=enquiryStatement(env.DB,enquiry)
   const [stored]=await env.DB.batch([messageStatement,...uploadStatements(env.DB,id,message,uploads)])
   // A goal counts once per stored message, from the submitting page view's own attribution; never for opt-outs.
-  const goals=optedOut(request)||!stored.meta.changes ? [] : (site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug)
-  if(goals.length) {
-   let attribution:unknown={}
-   try { const text=String(f.get('attribution')??''); attribution=text.length<=2000 ? JSON.parse(text||'{}') : {} } catch {}
-   const dimensions=visitDimensions(request,attribution,site.analyticsCampaigns)
-   for(const goal of goals) await recordGoal(env.DB,goal.id,slug,dimensions)
-  }
+  if(stored.meta.changes&&dimensions)for(const goal of goals)await recordGoal(env.DB,goal.id,slug,dimensions,receivedAt.slice(0,10))
   await deliverAcknowledgment(env,id)
   return new Response(null,{status:303,headers:{location:codeConfirmation(site,slug,form?.redirect)}})
  }

@@ -45,6 +45,7 @@ export async function updateInquiry(db: D1Database, input: Record<string, unknow
   sets.push('status=?'); values.push(status)
   // Reopening restarts the window and the reminder chain; any other status ends it.
   if (status === 'new') { sets.push('reminded_at=NULL,reminder_to=NULL,reminder_status=NULL,escalated_at=NULL,escalated_to=NULL,escalation_status=NULL'); followUp ??= followUpDue(site, now) }
+  if (status === 'booked') { sets.push('booked_at=COALESCE(booked_at,?)'); values.push(new Date(now).toISOString()) }
  }
  if (followUp !== undefined) { sets.push('follow_up_at=?'); values.push(followUp) }
  if (!sets.length) return {id, status}

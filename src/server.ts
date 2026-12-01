@@ -11,6 +11,7 @@ import { auditedDatabase } from './pane/audit'
 import { operatorAuth } from './auth.server'
 import { runSchedules } from './pane/schedules'
 import { runFollowUps } from './pane/followups'
+import { runMonthlyReport } from './pane/monthly-report'
 import { documentPermissions } from './pane/document-security'
 import { withDemo } from './modules/demo/index.mjs'
 import { searchResponse, searchMetadata } from './pane/search'
@@ -52,7 +53,9 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     const sweeps=await Promise.allSettled([sendCommentDigests(bindings,controller.scheduledTime),expireRejected(bindings.DB,controller.scheduledTime),runSchedules(bindings.DB,controller.scheduledTime),runFollowUps(bindings,controller.scheduledTime),...(env.PANE_LIVE?[liveCall(bindings,'/drain',{})]:[])])
     // Reconcile banners before surfacing failures from any independent sweep.
     const bannerSweep=await Promise.allSettled([...(env.PANE_LIVE?[(async()=>{const row=await env.DB.prepare('SELECT live FROM pane_state WHERE id=1').first<{live:string}>();await liveCall(bindings,'/banners',{banners:row?await activeBanners(env.DB,row.live):[]})})()]:[])])
-    for(const sweep of [...postSweep,...pageSweep,...itemSweep,...sweeps,...bannerSweep]) if(sweep.status==='rejected') throw sweep.reason
+    // Report after the inbox drain so recovered receipts can contribute.
+    const reportSweep=await Promise.allSettled([runMonthlyReport(bindings,controller.scheduledTime)])
+    for(const sweep of [...postSweep,...pageSweep,...itemSweep,...sweeps,...bannerSweep,...reportSweep]) if(sweep.status==='rejected') throw sweep.reason
   },
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
