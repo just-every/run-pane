@@ -84,5 +84,5 @@ try{
  assert.equal((await state()).live.id,current.id)
  await live.getByRole('link',{name:'Oak table',exact:true}).click()
  await expect(live.getByRole('heading',{name:'Oak table',exact:true})).toBeVisible()
- console.log('Collection lists browser journey passed: native item and block authoring, durable settings, approval, relative dates, item link and responsive grid at 1440 and 390.')
+ console.log('Collection lists browser journey passed: native authoring, durable settings, approval, visitor filtering, relative dates, item links and responsive rendering at 1440 and 390.')
 }finally{await browser.close();await fixture.stop()}

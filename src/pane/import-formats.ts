@@ -4,6 +4,7 @@ import { importedBody, importedText } from './import-body'
 import { htmlFidelity, htmlForms } from './import-html'
 import { normalizeSite } from './content'
 import { pagePath, cleanSlug } from './pages'
+import { collectionItemPath } from './collection-page'
 import { importKinds, type ImportDocument, type InventoryItem, type ImportKind } from './import-report'
 import type { Site, Page } from './model'
 
@@ -71,6 +72,9 @@ function wordpress(source:string):ImportDocument{
 }
 function staticJson(raw:any):ImportDocument{
  const site=normalizeSite(raw),origin=originUrl(raw.migration?.origin),items:InventoryItem[]=site.pages.map((page,index)=>({id:'page-'+index,kind:'page',title:page.title,...(!page.deleted?{targetSlug:page.slug}:{reason:'Deleted source page is retained in trash, not an active page.'}),oldUrl:sourceUrl(raw.pages[index].oldUrl,origin)??pagePath(site,page.slug),fidelity:page.importedHtml?htmlFidelity(page.importedHtml,'https://source.invalid'):{text:page.body,links:page.links?.map(link=>link.url)??[],headings:[],lists:[],images:[],buttons:[],formatting:[]}}))
+ for(const collection of raw.collections===undefined?[]:site.collections??[])for(const item of collection.items){
+  items.push({id:`collection:${collection.id}:${item.id}`,kind:'collection-item',title:item.title,oldUrl:collectionItemPath(collection,item),collectionItem:{collection:collection.id,item:item.id}})
+ }
  if(raw.migration!==undefined&&(!raw.migration||typeof raw.migration!=='object'||Array.isArray(raw.migration)))throw Error('Migration inventory must be an object.')
  const inventory=raw.migration?.items??[]
  if(!Array.isArray(inventory)||inventory.length>2000)throw Error('Migration inventory needs at most 2,000 items.')

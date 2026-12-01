@@ -1,4 +1,5 @@
 import { activePages, pagePath } from './pages'
+import { collectionItemPath } from './collection-page'
 import { htmlFidelity } from './import-html'
 import { publicPage } from './public-view'
 import type { Site } from './model'
@@ -6,7 +7,7 @@ import type { Site } from './model'
 export const importKinds = ['page','post','comment','collection-item','event','gallery','media','product','form','author','taxonomy','menu','unsupported'] as const
 export type ImportKind = typeof importKinds[number]
 export type Fidelity = { text: string; links: string[]; headings: string[]; lists: string[]; images: string[]; buttons: string[]; formatting: string[]; unresolved?: string[]; anchors?: string[] }
-export type InventoryItem = { id: string; kind: ImportKind; title: string; oldUrl?: string; targetSlug?: string; state?: string; reason?: string; destination?: string; fidelity?: Fidelity; fields?: Record<string,string> }
+export type InventoryItem = { id: string; kind: ImportKind; title: string; oldUrl?: string; targetSlug?: string; collectionItem?: {collection:string;item:string}; state?: string; reason?: string; destination?: string; fidelity?: Fidelity; fields?: Record<string,string> }
 export type ImportDocument = { site: Site | null; items: InventoryItem[]; format: string; origin?: string; crawl?: {origin:string;verifiedAt:string} }
 export type ImportIssue = { id: string; check: string; reason: string }
 export type MigrationReport = {
@@ -24,10 +25,31 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
  const expected=input.site
  const planned=new Map(expected?activePages(expected).map(page=>[page.slug,page]):[])
  const observed=new Map(actual?activePages(actual).map(page=>[page.slug,page]):[])
- const renderedPages=new Map(actual?activePages(actual).map(page=>[page.slug,htmlFidelity(publicPage(actual,page.slug,'live',true,true),'https://destination.invalid',true,input.format==='static-site-json-v1'&&!page.importedHtml)]):[])
+ const renderedPages=new Map(actual?activePages(actual).map(page=>{
+  const collectionBlock=page.sections?.some(section=>section.blocks.some(block=>block.kind==='collection'))
+  const bodyMode=input.format==='static-site-json-v1'&&!page.importedHtml?(collectionBlock?'sections':'paragraphs'):'full'
+  return [page.slug,htmlFidelity(publicPage(actual,page.slug,'live',true,true),'https://destination.invalid',true,bodyMode)]
+ }):[])
  const counts: MigrationReport['counts'] = Object.fromEntries([...importKinds,'comment:approved','comment:pending','comment:spam','comment:other'].map(kind=>[kind,{source:0,planned:0,applied:phase==='preflight'?null:0,exceptions:0}]))
  const failures: ImportIssue[]=[]
  const inventory=input.items.map(item=>{
+  if(item.collectionItem){
+   const key=item.collectionItem,collection=expected?.collections?.find(row=>row.id===key.collection)
+   const wanted=collection?.items.find(row=>row.id===key.item)
+   const importedCollection=actual?.collections?.find(row=>row.id===key.collection)
+   const found=importedCollection?.items.find(row=>row.id===key.item)
+   const target=collection&&wanted?collectionItemPath(collection,wanted):null,count=counts['collection-item']
+   count.source++
+   if(target)count.planned++
+   if(phase==='applied'){
+    if(found)count.applied=(count.applied??0)+1
+    if(!found||JSON.stringify(found)!==JSON.stringify(wanted)||collectionItemPath(importedCollection!,found)!==target){
+     count.exceptions++
+     failures.push({id:item.id,check:'fields',reason:'Stored collection item or URL differs from the reviewed snapshot.'})
+    }
+   }
+   return {...item,target}
+  }
   const target=item.kind==='page'&&item.targetSlug&&planned.has(item.targetSlug)?pagePath(expected!,item.targetSlug):null
   const applied=phase==='applied'&&!!item.targetSlug&&observed.has(item.targetSlug)&&!!target
   const buckets=[counts[item.kind],...(item.kind==='comment'?[counts['comment:'+(['approved','pending','spam'].includes(item.state??'')?item.state:'other')]]:[])]

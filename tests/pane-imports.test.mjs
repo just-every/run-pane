@@ -128,6 +128,54 @@ test('native JSON custom home and separately declared links keep their rendering
  await ok(await call('undo',{job:job.id}))
 })
 
+test('native JSON and installation archives preserve collection list settings and featured states',async()=>{
+ const before=await data(),native=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
+ native.automations={timeZone:'America/Chicago',banners:[]}
+ native.collections=[{id:'projects',prefix:'projects',title:'Projects',fields:[
+  {id:'category',type:'option',label:'Category',options:['Tables','Chairs']},
+  {id:'date',type:'date',label:'Project date'},
+ ],items:[
+  {id:'oak',slug:'oak',title:'Oak table',featured:true,values:{category:'Tables',date:'2099-03-08'}},
+  {id:'pine',slug:'pine',title:'Pine table',featured:false,values:{category:'Tables',date:'2099-03-09'}},
+  {id:'chair',slug:'chair',title:'Walnut chair',values:{category:'Chairs',date:'2099-03-10'}},
+ ]}]
+ const home=native.pages.find(page=>page.slug==='home')
+ const list={collection:'projects',layout:'grid',featuredOnly:true,filter:{field:'category',value:'Tables'},visitorFilter:'category',sort:{field:'date',direction:'desc'},date:{field:'date',mode:'upcoming'},limit:3}
+ home.body='Projects from our workshop.'
+ home.sections=[{id:'projects',blocks:[{id:'intro',kind:'text',text:home.body},{id:'projects-grid',kind:'collection',text:'',row:2,collectionList:list}]}]
+ const source=JSON.stringify(native),plan=await ok(await call('dry-run',{source}))
+ assert.deepEqual(plan.report.counts['collection-item'],{source:3,planned:3,applied:null,exceptions:0})
+ const job=await ok(await call('apply',{source,fingerprint:plan.fingerprint}))
+ assert.equal(job.report.ok,true,JSON.stringify(job.report.failures))
+ assert.deepEqual(job.report.counts['collection-item'],{source:3,planned:3,applied:3,exceptions:0})
+ const state=await data(),revision=state.draft
+ assert.deepEqual(state.live,before.live)
+ assert.deepEqual(revision.site.collections[0].items,native.collections[0].items)
+ assert.deepEqual(revision.site.pages.find(page=>page.slug==='home').sections[0].blocks[1].collectionList,list)
+ const preview=await f.request(`/preview/${revision.id}/home`,{headers:{Cookie:owner}})
+ assert.equal(preview.status,200)
+ assert.match(await preview.text(),new RegExp(`/preview/${revision.id}/projects/oak">Oak table`))
+ const memberPreview=await f.request(`/preview/${revision.id}/home`,{headers:{Cookie:member}})
+ assert.equal(memberPreview.status,403)
+
+ const service=await createPortability({db:f.db,policy:productPolicy}),id=await service.exports.create()
+ while((await service.exports.advance(id,{maxParts:100})).phase==='building'){}
+ const records=[]
+ for await(const record of readArchive(await service.exports.download(id)))records.push(record)
+ const destination=await runtime()
+ try{
+  assert.doesNotMatch(await (await destination.request('/site')).text(),/Oak table/)
+  const restore=await createPortability({db:destination.db,policy:productPolicy}),transfer=await restore.imports.create(records[0])
+  for(const part of records.filter(record=>record.kind==='part'))await restore.imports.uploadPart(transfer,part.index,part)
+  const {contentHash,archiveHash}=records.at(-1)
+  assert.equal((await restore.imports.finalize(transfer,{contentHash,archiveHash})).phase,'complete')
+  const restored=await destination.db.prepare('SELECT site,hash FROM pane_revisions WHERE id=?').bind(revision.id).first()
+  assert.equal(restored.hash,revision.hash)
+  assert.deepEqual(JSON.parse(restored.site),revision.site)
+ }finally{await destination.mf.dispose()}
+ await ok(await call('undo',{job:job.id}))
+})
+
 
 test('malformed source references stay visible as exceptions without preventing reviewed import and undo',async()=>{
  const captured=JSON.parse(await readFile('fixtures/imports/wix.json','utf8'))

@@ -29,7 +29,7 @@ function blockMarkup(block,index,imageUrl,media,options){
   const config=block.collectionList,context=options?.collectionLists,items=collectionListItems(context,config)
   const field=config.visitorFilter&&!options?.editCollections?context?.collections.find(collection=>collection.id===config.collection)?.fields.find(field=>field.id===config.visitorFilter&&field.type==='option'):undefined
   const values=field?.options.filter(value=>items.some(item=>item.values[field.id]===value))??[]
-  const filter=values.length?`<label data-collection-filter hidden>${escape(field.label)}<select><option value="">All items</option>${values.map(value=>`<option value="${escape(value)}">${escape(value)}</option>`).join('')}</select></label>`:''
+  const filter=values.length?`<label data-collection-filter hidden>${escape(field.label)}<select aria-label="${escape(field.label)}"><option value="">All items</option>${values.map(value=>`<option value="${escape(value)}">${escape(value)}</option>`).join('')}</select></label>`:''
   const contents=items.map(item=>{
    const date=config.date&&item.values[config.date.field],value=field&&item.values[field.id]
    return `<li${values.length?` data-collection-value="${escape(value??'')}"`:''}><a href="${escape(item.href)}">${escape(item.title)}</a>${date?` <time datetime="${escape(date)}">${escape(date)}</time>`:''}</li>`

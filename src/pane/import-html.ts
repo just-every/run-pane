@@ -1,7 +1,7 @@
 import { parse } from 'parse5'
 import type { Fidelity } from './import-report'
 
-export function htmlFidelity(html:string,base:string,contentOnly=false,directParagraphs=false):Fidelity{
+export function htmlFidelity(html:string,base:string,contentOnly=false,bodyMode:'full'|'paragraphs'|'sections'='full'):Fidelity{
  const document=parse(html),result:Fidelity={text:'',links:[],headings:[],lists:[],images:[],buttons:[],formatting:[],unresolved:[]}
  const address=(value:string,kind:string):string|undefined=>{
   try{return new URL(value,base).href}catch{result.unresolved!.push('Invalid '+kind+' URL: '+value);return undefined}
@@ -10,7 +10,8 @@ export function htmlFidelity(html:string,base:string,contentOnly=false,directPar
  const root:any=contentOnly?find(document):document
  if(!root)return result
  const attr=(node:any,key:string)=>node.attrs?.find((a:any)=>a.name===key)?.value??''
- const ignored=(node:any)=>['head','script','style','template','noscript'].includes(node.tagName)||node.attrs?.some((a:any)=>a.name==='hidden')
+ const has=(node:any,key:string)=>node.attrs?.some((a:any)=>a.name===key)
+ const ignored=(node:any)=>['head','script','style','template','noscript'].includes(node.tagName)||has(node,'hidden')||(bodyMode==='sections'&&has(node,'data-collection-block'))
  const blocks=new Set(['p','div','section','article','main','header','footer','nav','h1','h2','h3','h4','h5','h6','li','ul','ol','blockquote','figure','figcaption','br','tr'])
  const content=(node:any):string=>node.nodeName==='#text'?node.value:ignored(node)?'':(blocks.has(node.tagName)?'\n':'')+(node.childNodes??[]).map(content).join('')+(blocks.has(node.tagName)?'\n':'')
  const walk=(node:any)=>{
@@ -24,7 +25,8 @@ export function htmlFidelity(html:string,base:string,contentOnly=false,directPar
   if(node.tagName==='img'){const src=attr(node,'src');if(src){const url=address(src,'image');if(url)result.images.push(url)}else result.unresolved!.push('Image has no source URL.')}
   for(const child of node.childNodes??[])walk(child)
  }
- walk(root);result.text=(directParagraphs?(root.childNodes??[]).filter((node:any)=>node.tagName==='p').map(content).join(' '):content(root)).replace(/\s+/g,' ').trim();return result
+ const body=bodyMode==='full'?[root]:(root.childNodes??[]).filter((node:any)=>bodyMode==='paragraphs'?node.tagName==='p':has(node,'data-section'))
+ walk(root);result.text=body.map(content).join(' ').replace(/\s+/g,' ').trim();return result
 }
 
 /** Form destinations are inventory data; no recipient or action is activated. */
