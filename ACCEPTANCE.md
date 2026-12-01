@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 46 | 43 | 132 |
+| Core | 43 | 47 | 42 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 46 | 47 | 136 |
+| Full target | 43 | 47 | 46 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -900,15 +900,15 @@ Core · target · **partial**
 
 #### SEO-005 — Structured data for local businesses
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Pane emits JSON-LD from the site's business facts and collections: LocalBusiness (name, address, phone, opening hours, service area, price range, social profiles as `sameAs`), Service, Article, FAQPage, BreadcrumbList and Event, validated before publication.
 
 **Acceptance.**
 1. Publish a site with hours, services, FAQs and posts, and pass Google's Rich Results Test and the Schema.org validator on each page type.
 
-**Evidence.** None.
-**Gap.** No structured data.
+**Evidence.** `tests/pane.test.mjs` — “AI-001: guided business facts stay private until the owner approves an edited draft”; “brand uploads stay draft until approval and publish served icons, social images and profile structured data”
+**Gap.** Approved guided service pages emit Service and Offer data, and the hours page emits LocalBusiness opening hours. Brand settings supply social profiles. Address, phone, service area, price range, Article, FAQPage, BreadcrumbList and Event data and the external validator journey remain open.
 
 #### SEO-006 — Social preview cards
 
@@ -1537,7 +1537,7 @@ Core · target · **partial** · Cites BASE-AGENT-006, BASE-AGENT-007 · Rules D
 3. Publish after edits.
 
 **Evidence.** `tests/pane.test.mjs` — “AI-001: guided business facts stay private until the owner approves an edited draft”
-**Gap.** The business questionnaire creates an editable, unpublished home page, weekly opening hours and one page per confirmed service. It uses the supplied prices, descriptions and service area and adds navigation, search titles and marked photo placeholders. Only the native owner can publish. The full acceptance still needs team and review inputs, tone, owner photo intake during the questionnaire, generated collections and public structured data, plus the company-policy path for agent publication.
+**Gap.** The business questionnaire creates an editable, unpublished home page, weekly opening hours and one page per confirmed service. It uses the supplied prices, descriptions and service area and adds navigation, search titles and marked photo placeholders. The preview and the owner-approved live pages carry matching Service and Offer data and LocalBusiness opening hours. The full acceptance still needs team and review inputs, tone, owner photo intake during the questionnaire, generated collections and the company-policy path for agent publication.
 
 #### AI-002 — Writing, alt text and translation assist
 
