@@ -1,5 +1,7 @@
 import { wireDatabase } from '@runeditrun/rer/internal/modules/d1-transport/index.mjs'
 import { erasureStatements,invalidateTransfersStatements } from '@runeditrun/rer/internal/modules/portability/journal.mjs'
+const auditedSources = new WeakMap<D1Database,D1Database>()
+export const unauditedDatabase = (db:D1Database) => auditedSources.get(db) ?? db
 /** Request-local attribution is installed and removed inside each D1 transaction.
  * Triggers therefore record the successful change atomically, without modifying
  * Base copies or allowing concurrent requests to borrow another actor. */
@@ -27,11 +29,13 @@ export function auditedDatabase(db: D1Database, actor: string | null, action: st
   }})
   originals.set(proxy,statement);return proxy
  }
- return new Proxy(db,{get(target,key){
+ const proxy = new Proxy(db,{get(target,key){
   if(key==='prepare')return (sql:string)=>wrap(target.prepare(sql),sql)
   if(key==='batch')return transact
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value
  }})
+ auditedSources.set(proxy,db)
+ return proxy
 }
 export type Activity = {sequence:number;action:string;subject:string;created_at:string;actor:string;agent:string|null;details?:string|null}
 export async function activity(db:D1Database) {

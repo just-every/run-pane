@@ -37,6 +37,36 @@ function replies(data:Dashboard,message:Dashboard['messages'][number],manager:bo
  return `${history.length?`<h3>Replies</h3><ul>${history.map(reply=>`<li><strong>${escape(reply.subject)}</strong> · ${escape(reply.status)} · ${when(reply.created_at,'short',data.timeZone,data.locale)}<p class="plain-text">${escape(reply.body)}</p></li>`).join('')}</ul>`:''}${manager?`<details><summary>Reply to enquiry</summary><form method="post" action="/app/messages/reply" class="edit-form">${key()}${hidden('id',message.id)}${hidden('confirm','send-reply')}<label>Reply subject<input name="subject" required maxlength="200" value="Re: Your enquiry"></label><label>Reply text<textarea name="body" rows="3" required maxlength="10000"></textarea></label><p class="help">Send this text to the enquirer. Development and demo mail is suppressed; failed or unconfirmed sends are retained without automatic retries.</p><button type="submit" class="secondary small">Send reply</button></form></details>`:''}`
 }
 
+const notificationSteps={
+ accepted:'Passed (accepted by provider)',failed:'Failed',uncertain:'Outcome unconfirmed',
+ suppressed:'Suppressed in development or demo',unconfigured:'No acknowledgment configured',sending:'Sending',
+}
+
+function inquiryCheckPanel(data:NonNullable<Dashboard['inquiryChecks']>,locale?:string):string {
+ const utc=(time:number)=>when(new Date(time),'full','UTC',locale)
+ const controls=data.forms.length?`<form method="post" action="/app/inquiry-checks/run" class="edit-form">${key()}
+  <label>Published form<select name="page" required>${data.forms.map(item=>`<option value="${escape(item.page_id)}">${escape(item.name)} · ${escape(item.path)}</option>`).join('')}</select></label>
+  <label>Test label<input name="label" maxlength="80" required></label>
+  <label>Schedule for (UTC)<input name="at" type="datetime-local"></label>
+  <label>Repeat<select name="repeat"><option value="once">Once</option><option value="daily">Daily at this UTC time</option></select></label>
+  <div class="actions"><button type="submit">Run now</button><button type="submit" class="secondary" formaction="/app/inquiry-checks/schedule">Schedule check</button></div>
+ </form>`:'<p class="help">Publish a page with a form to run a check.</p>'
+ const schedules=data.schedules.map(item=>`<li><strong>${escape(item.label)}</strong> · ${escape(item.path)} · ${utc(item.due_at)} · ${item.repeat_daily?'Daily':'Once'}
+  ${form('/app/inquiry-checks/cancel',hidden('id',item.id),'Cancel schedule','secondary small')}</li>`).join('')
+ const runs=data.runs.map(run=>{
+  const step=(status:string|null)=>status==='passed'?'Passed':status==='failed'?'Failed':run.finished_at===null?'Pending':'Did not run'
+  const retry=run.finished_at!==null&&!run.retried&&(run.detail||run.notification==='failed'||run.notification==='uncertain')
+  return `<li><h4>${escape(run.label)}</h4><p>${escape(run.path)} · ${utc(run.started_at)} · ${run.retry_of?'Retry':run.schedule_id?'Scheduled':'Manual'}${run.finished_at===null?' · Running':''}</p>
+   <dl><div><dt>Validation</dt><dd>${step(run.validation)}</dd></div><div><dt>Storage</dt><dd>${step(run.storage)}</dd></div><div><dt>Notification</dt><dd>${run.notification?notificationSteps[run.notification]:step(null)}</dd></div></dl>
+   ${run.detail?`<p class="help">${escape(run.detail)}</p>`:''}
+   ${retry?form('/app/inquiry-checks/retry',hidden('id',run.id),'Retry check','secondary small'):''}</li>`
+ }).join('')
+ return `<section class="card inquiry-checks edit-form" aria-labelledby="inquiry-checks"><h2 id="inquiry-checks">Inquiry checks</h2>
+  <p class="help">Check a published form with sample answers. Configured acknowledgment emails go to the current owner with the test label. Test submissions are excluded from the inbox and lead totals.</p>
+  ${controls}${schedules?`<h3>Upcoming checks</h3><ul class="check-list">${schedules}</ul>`:''}
+  ${runs?`<h3>Recent check results</h3><ol class="check-list">${runs}</ol>`:''}</section>`
+}
+
 export function inquiries(data: Dashboard): string {
   const role = data.role.toLowerCase(), owner = role === 'owner', manager = can(data,'inbox:write')
   const recent = data.messages.filter(message => Date.now() - new Date(message.created_at).getTime() < week).length
@@ -50,5 +80,5 @@ export function inquiries(data: Dashboard): string {
   const stream = data.messages.length
     ? `<div class="queues">${list('Needs reply', 'queue-open', open, 'Every enquiry has been handled.')}${list('Handled', 'queue-handled', handled, 'Replied, booked, closed and spam enquiries are listed here.')}</div>`
     : `<div class="card empty empty-inbox"><img src="/brand/mark.svg" alt="" width="96" height="70"><strong>Your inbox is clear</strong><p>Messages submitted through the live contact page will appear here.</p></div>`
-  return `<div class="screen-head"><div><h1>Inquiries</h1><p>Messages from your Contact page. Each one lands here and nowhere else.</p></div></div><div class="inquiries-body">${exports}${stream}${spam}${personPrivacy(data)}<aside class="card summary-card" aria-label="Inbox summary"><dl><div><dt>Needs reply</dt><dd>${open.length}</dd></div><div><dt>Overdue</dt><dd>${overdue}</dd></div><div><dt>This week</dt><dd>${recent}</dd></div><div><dt>All messages</dt><dd>${data.messages.length}</dd></div></dl><p class="help">${icon('contact')}<span>From the form at <a href="/site/contact">/site/contact</a>. Showing the latest 100.</span></p></aside></div>`
+  return `<div class="screen-head"><div><h1>Inquiries</h1><p>Messages from your Contact page. Each one lands here and nowhere else.</p></div></div><div class="inquiries-body">${exports}${stream}<aside class="card summary-card" aria-label="Inbox summary"><dl><div><dt>Needs reply</dt><dd>${open.length}</dd></div><div><dt>Overdue</dt><dd>${overdue}</dd></div><div><dt>This week</dt><dd>${recent}</dd></div><div><dt>All messages</dt><dd>${data.messages.length}</dd></div></dl><p class="help">${icon('contact')}<span>From the form at <a href="/site/contact">/site/contact</a>. Showing the latest 100.</span></p></aside>${data.inquiryChecks?inquiryCheckPanel(data.inquiryChecks,data.locale):''}${spam}${personPrivacy(data)}</div>`
 }

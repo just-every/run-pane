@@ -11,6 +11,7 @@ import { auditedDatabase } from './pane/audit'
 import { operatorAuth } from './auth.server'
 import { runSchedules } from './pane/schedules'
 import { runFollowUps } from './pane/followups'
+import { runInquiryChecks } from './pane/inquiry-checks'
 import { documentPermissions } from './pane/document-security'
 import { withDemo } from './modules/demo/index.mjs'
 import { searchResponse, searchMetadata } from './pane/search'
@@ -49,7 +50,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     const pageSweep=await Promise.allSettled([env.PANE_LIVE?liveCall(bindings,'/page-schedules',{now:controller.scheduledTime}):runPageSchedules(bindings.DB,controller.scheduledTime,'page:'+controller.scheduledTime)])
     const itemSweep=await Promise.allSettled([env.PANE_LIVE?liveCall(bindings,'/item-schedules',{now:controller.scheduledTime}):runItemSchedules(bindings.DB,controller.scheduledTime)])
     // One failing sweep must not stop the other.
-    const sweeps=await Promise.allSettled([sendCommentDigests(bindings,controller.scheduledTime),expireRejected(bindings.DB,controller.scheduledTime),runSchedules(bindings.DB,controller.scheduledTime),runFollowUps(bindings,controller.scheduledTime),...(env.PANE_LIVE?[liveCall(bindings,'/drain',{})]:[])])
+    const sweeps=await Promise.allSettled([sendCommentDigests(bindings,controller.scheduledTime),expireRejected(bindings.DB,controller.scheduledTime),runSchedules(bindings.DB,controller.scheduledTime),runFollowUps(bindings,controller.scheduledTime),runInquiryChecks(bindings,controller.scheduledTime),...(env.PANE_LIVE?[liveCall(bindings,'/drain',{})]:[])])
     // Reconcile banners before surfacing failures from any independent sweep.
     const bannerSweep=await Promise.allSettled([...(env.PANE_LIVE?[(async()=>{const row=await env.DB.prepare('SELECT live FROM pane_state WHERE id=1').first<{live:string}>();await liveCall(bindings,'/banners',{banners:row?await activeBanners(env.DB,row.live):[]})})()]:[])])
     for(const sweep of [...postSweep,...pageSweep,...itemSweep,...sweeps,...bannerSweep]) if(sweep.status==='rejected') throw sweep.reason

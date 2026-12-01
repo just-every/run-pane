@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 45 | 44 | 132 |
+| Core | 43 | 46 | 43 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 45 | 48 | 136 |
+| Full target | 43 | 46 | 47 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -1633,15 +1633,15 @@ Core · push-further · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 
 #### AGENT-003 — Prove every enquiry reaches a person
 
-Core · push-further · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-009, BASE-AGENT-011 · Rules D-1
+Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-009, BASE-AGENT-011 · Rules D-1
 
 **Requirement.** Runs clearly labeled scheduled test submissions across forms, storage, notification acceptance, CRM creation and booking handoff. It identifies failures, assigns repair tasks and rechecks repairs, and finds real enquiries without owners or replies. The owner chooses the schedule and label; synthetic enquiries stay out of business stats and CRM pipelines. Test contact carries external; routing changes add live, decided by company policy.
 
 **Acceptance.**
 1. Break HubSpot, run the scheduled labeled enquiry, read the identified failure and owner notification, repair it and read a passing retry with no test enquiry in business reports.
 
-**Evidence.** None.
-**Gap.** Enquiries reach the workspace inbox (`INBOX-001`) but nothing checks delivery; no agent.
+**Evidence.** `tests/pane.test.mjs` — “AGENT-003: scheduled inquiry checks isolate customer leads and retain a passing retry”
+**Gap.** Owners can run and schedule labeled checks on published form placements and retry failed checks from Inquiries. The Worker records form validation, a D1 submission write and readback, and configured acknowledgment acceptance via the owner’s mailbox. Test receipts are absent from customer inboxes, submission exports and lead totals. The held-policy agent, HubSpot and booking checks, arrival and bounce detection, repair assignments and real-inquiry monitoring remain open.
 
 #### AGENT-004 — Recover lost search traffic and broken paths
 

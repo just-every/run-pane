@@ -9,7 +9,7 @@ import {tags,tagSource,tagSources} from './tags'
 import {blogResponse} from './blog-public'
 import {blogPostPath} from './post-links'
 import { customCodeSource, codeConfirmation } from './custom-code'
-import { typedForm,validateForm,boundedForm,uploadStatements,type Upload } from './forms'
+import { acceptsInquiry,typedForm,validContact,validInquiryReceipt,validateForm,boundedForm,uploadStatements,type Upload } from './forms'
 import { accessResponse, pageRules } from './access'
 import { promotionMarkup } from './promotions'
 import { liveCall, liveSnapshot } from './outage'
@@ -92,14 +92,14 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   return new Response(null,{status:204})
  }
  const form=typedForm(site,slug)
- if((form||page?.kind==='contact'||(page && slug==='contact'))&&request.method==='POST') {
+ if(acceptsInquiry(page,form)&&request.method==='POST') {
   if(!form&&Number(request.headers.get('content-length')??0)>100000)return json({error:'Message too large.'},413)
   let f:FormData
   try{f=form?await boundedForm(request):await request.formData()}catch{return json({error:'Submission exceeds 6 MB or has invalid form data.'},413)}
   const id=String(f.get('idempotency')??'')
   let name=String(f.get('name')??'').trim(),email=String(f.get('email')??'').trim(),message=String(f.get('message')??'').trim(),uploads:Upload[]=[],submission:Submission|undefined,values:Record<string,string>={}
   if(form){
-   if(!/^[a-f0-9-]{36}$/.test(id))return json({error:'Invalid submission receipt.'},400)
+   if(!validInquiryReceipt(id))return json({error:'Invalid submission receipt.'},400)
    const checked=await validateForm(form,f,id)
    if(Object.keys(checked.state.errors).length){
     const response=await styled(await document(site.name,publicPage(site,slug,'live',false,true,env.TURNSTILE_SITE_KEY,checked.state,path+'?pane-revision='+row.id),'site'))
@@ -110,7 +110,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   }
   submission??=submissionRecord(undefined,slug,{name,email,message})
   if(String(f.get('website')??''))return rejectForm(env,slug,'honeypot',f,submission)
-  if(!form&&(!/^[a-f0-9-]{36}$/.test(id)||!name||name.length>120||!/^\S+@\S+\.\S+$/.test(email)||email.length>254||!message||message.length>5000))return json({error:'Enter a name, valid email and message up to 5,000 characters.'},400)
+  if(!form&&(!validInquiryReceipt(id)||!validContact(name,email,message)))return json({error:'Enter a name, valid email and message up to 5,000 characters.'},400)
   // Pencil's immutable original receipt: retries cannot replace an earlier answer, and spend no quota.
   const sender=await visitor(request,env.SESSION_SECRET)
   if(env.PANE_LIVE?(await liveCall(env,'/rate',{form:slug,visitor:sender,id})).limited:await contactLimited(env.DB,slug,sender,id))return rejectForm(env,slug,'rate',f,submission)

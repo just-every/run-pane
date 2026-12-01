@@ -26,6 +26,7 @@ import {canvasEditor} from './ui/canvas'
 import { parseImportDocument } from './import-formats'
 import { createComponent } from './components'
 import { normalizeForms, privateFile } from './forms'
+import { changeInquiryCheck, inquiryChecks } from './inquiry-checks'
 import { accessFromForm,isProtected } from './access'
 import { changeRejected } from './rejected-content'
 import { requestPageReview, publishPage } from './page-review'
@@ -177,7 +178,10 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    if(api&&path!=='/api/pane')return json({error:'Not found.'},404)
    if(api)return json(scopes?{role:actor.role,draft:data.draft?{id:data.draft.id}:null,live:data.live?{id:data.live.id}:null}:{...data,activity:undefined})
    if(!screens[path])return json({error:'Not found.'},404)
-   if(path==='/app/inquiries')data.submissionForms=await submissionForms(env.DB,(data.live??data.draft)?.site)
+   if(path==='/app/inquiries'){
+    data.submissionForms=await submissionForms(env.DB,(data.live??data.draft)?.site)
+    if(owner)data.inquiryChecks=await inquiryChecks(env)
+   }
    data.notice=url.searchParams.get('notice')??undefined
    return adobeResponse(await document(screens[path][1],workspace(data,path,url.searchParams.get('page')??''),'app',undefined,undefined,data.locale),path==='/app'?data.draft?.site.styles:undefined)
   }
@@ -387,6 +391,12 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    notice=(result as Awaited<ReturnType<typeof applyMoveIn>>).report.counts.page.planned ? 'Import applied as an unpublished draft. Preview it before publishing.' : 'Import inventory recorded. No supported pages were imported.';back='/app/moves'
   } else if(action==='import/undo') {
    result=await undoMoveIn(env.DB,actor,String(input.job));notice='Import undone. The journal is retained.';back='/app/moves'
+  } else if(path.startsWith('/app/inquiry-checks/')) {
+   if(!owner)return json({error:'Native owner only.'},403)
+   const command=action.slice('inquiry-checks/'.length)
+   await changeInquiryCheck(env,command,input)
+   notice=command==='schedule'?'Inquiry check scheduled.':command==='cancel'?'Inquiry check schedule canceled.':'Check the recorded steps below.'
+   back='/app/inquiries'
   } else if(action==='messages/reply') {
    result=await replyToInquiry(env,actor.id,input);notice='Reply recorded. Check its delivery status below.';back='/app/inquiries'
   } else if(action==='messages/update') {

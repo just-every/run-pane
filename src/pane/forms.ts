@@ -1,4 +1,4 @@
-import type { Site } from './model'
+import type { Page, Site } from './model'
 import { escape,key } from './ui/kit'
 import {marketingField,consentLabel,consentSchema} from './marketing-consent'
 export const fieldTypes=['text','email','phone','address','choice','date','file','consent','email-consent','sms-consent'] as const
@@ -30,6 +30,28 @@ export function normalizeForms(value:unknown):SiteForm[]|undefined{
  return forms
 }
 export function typedForm(site:Site,slug:string){const page=site.pages.find(page=>page.slug===slug);return site.forms?.find(form=>form.id===page?.formId)}
+export const acceptsInquiry=(page:Page|undefined,form:SiteForm|undefined)=>!!(form||page?.kind==='contact'||page?.slug==='contact')
+export const validInquiryReceipt=(id:string)=>/^[a-f0-9-]{36}$/.test(id)
+export function validContact(name:string,email:string,message:string){
+ return !!name&&name.length<=120&&/^\S+@\S+\.\S+$/.test(email)&&email.length<=254&&!!message&&message.length<=5000
+}
+
+/** Use the published schema to supply synthetic answers without opting into marketing. */
+export function checkAnswers(form:SiteForm,id:string){
+ const fields=new FormData()
+ const samples:Partial<Record<FormField['type'],string>>={
+  text:'Inquiry check',email:'inquiry-check@example.invalid',phone:'202-555-0100',
+  address:'123 Test Street',date:'2030-01-15',consent:'yes',
+ }
+ const firstEmail=form.fields.find(field=>field.type==='email')
+ for(const field of form.fields){
+  if(!field.required&&field!==firstEmail)continue
+  if(field.type==='file')fields.set(field.key,new Blob(['%PDF-1.4\n% Pane inquiry check\n%%EOF\n'],{type:'application/pdf'}),'inquiry-check.pdf')
+  else fields.set(field.key,(field.type==='choice'?field.options?.[0]:samples[field.type])??'')
+ }
+ if(form.fields.some(marketingField))fields.set('consent_schema',consentSchema(form))
+ return validateForm(form,fields,id)
+}
 export function formMarkup(form:SiteForm,path:string,live:boolean,turnstileKey?:string,state?:FormState){
  const fields=form.fields.map(field=>{
   const id='field-'+field.key,error=state?.errors[field.key],value=state?.values[field.key]??'',described=[field.help?id+'-help':'',error?id+'-error':''].filter(Boolean).join(' ')

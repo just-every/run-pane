@@ -43,6 +43,135 @@ test('native owner sign-in and role sessions protect direct handlers',async()=>{
   assert.equal((await f.request(path,{method:'POST',headers:{Origin:'https://elsewhere.invalid'}})).status,403,'ACCESS-002: unpublished forms also refuse foreign origins')
  }
 })
+test('AGENT-003: scheduled inquiry checks isolate customer leads and retain a passing retry',async()=>{
+ const hosted='https://pane.example.test', deliveries=[]
+ let now=Date.now(), providerStatus=400, cookie=''
+ const app=await runtime({isolatedLive:true,now:()=>now,bindings:{
+  AUTH_ORIGIN:hosted,AUTH_LOCAL:'false',MAIL_PROVIDER:'sendgrid',MAIL_API_KEY:'synthetic-pane-3',
+ },outboundService:async request=>{
+  assert.equal(request.url,'https://api.sendgrid.com/v3/mail/send')
+  deliveries.push(await request.json())
+  return new Response(null,{status:providerStatus})
+ }})
+ const get=(path='/app/inquiries',session=cookie)=>app.request(hosted+path,{headers:{Cookie:session}})
+ const post=(path,input,session=cookie,source=hosted)=>app.request(hosted+path,{
+  method:'POST',headers:{Origin:source,Cookie:session,'Content-Type':'application/json'},body:JSON.stringify(input),
+ })
+ const check=(command,input,session=cookie)=>app.request(hosted+'/app/inquiry-checks/'+command,{
+  method:'POST',headers:{Origin:hosted,Cookie:session,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(input),
+ })
+ const tick=async time=>assert.equal((await (await app.mf.getWorker()).scheduled({scheduledTime:new Date(time),cron:'* * * * *'})).outcome,'ok')
+ const steps=(html,validation,storage,notification)=>assert.ok(html.includes(`<dt>Validation</dt><dd>${validation}</dd></div><div><dt>Storage</dt><dd>${storage}</dd></div><div><dt>Notification</dt><dd>${notification}</dd>`))
+ const due=Math.ceil(now/60_000)*60_000+60_000
+ const at=new Date(due).toISOString().slice(0,16)
+ try {
+  cookie=(await post('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Check owner'})).headers.get('set-cookie').split(';')[0]
+  assert.equal((await app.request(hosted+'/setup',{method:'POST',headers:{Origin:hosted,Cookie:cookie,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})).status,303)
+  let invitation
+  const auth=createOperatorAuth({db:app.db,config:{...settings,origin:hosted,local:false},clientIp:()=> '127.0.0.1',mailSender:{send:async message=>{invitation=message;return {status:'accepted',provider:'test-network-edge',providerMessageId:null}}}})
+  await auth.invite(new Request(hosted+'/auth/invite',{method:'POST',headers:{Host:new URL(hosted).host,Origin:hosted,Cookie:cookie}}),{email:'check-admin@example.test',displayName:'Check admin',role:'admin'})
+  const token=new URL(invitation.text.match(/https:\/\/[^\s]+/)[0]).searchParams.get('token')
+  const administrator=(await post('/auth/confirm',{token},'')).headers.get('set-cookie').split(';')[0]
+
+  const site=structuredClone(fixture), contact=site.pages.find(page=>page.slug==='contact')
+  site.forms=[{id:'quote',name:'Quote request',submit:'Request quote',confirmation:'Quote received',fields:[
+   {key:'name',label:'Name',type:'text',help:'',placeholder:'',required:true},
+   {key:'email',label:'Email',type:'email',help:'',placeholder:'',required:true},
+   {key:'service',label:'Service',type:'choice',help:'',placeholder:'',required:true,options:['Catering']},
+   {key:'brief',label:'PDF brief',type:'file',help:'',placeholder:'',required:true},
+  ]}]
+  contact.formId='quote'
+  contact.acknowledgment={subject:'Quote received',text:'Thanks for your enquiry.',responseTime:'Two days'}
+  site.pages.push({slug:'callback',title:'Call back',body:'Request a callback.',kind:'contact'})
+  site.goals=[{name:'Quote requests',type:'form',page:'contact'}]
+  const preparedResponse=await post('/api/pane/prepare',{site})
+  assert.equal(preparedResponse.status,200,await preparedResponse.clone().text())
+  const prepared=await preparedResponse.json(),page=prepared.site.pages.find(page=>page.slug==='contact')
+  const daily={page:page.id??page.slug,label:'Daily <quote> check',idempotency:crypto.randomUUID(),at,repeat:'daily'}
+  assert.match(await (await get()).text(),/Publish a page with a form/)
+  assert.equal((await check('run',daily)).status,400,'A draft form cannot be tested')
+  assert.equal((await post('/api/pane/publish',{revision:prepared.id})).status,200)
+  const inbox=await (await get()).text()
+  assert.match(inbox,/Quote request · \/site\/contact/)
+  assert.match(inbox,/Call back · \/site\/callback/)
+  assert.doesNotMatch(await (await get('/app/inquiries',administrator)).text(),/id="inquiry-checks"/)
+  assert.equal((await check('run',daily,'')).status,303)
+  for(const command of ['run','retry','cancel','schedule'])assert.equal((await check(command,daily,administrator)).status,403)
+  assert.equal((await post('/app/inquiry-checks/run',daily,cookie,'https://foreign.example')).status,403)
+  assert.equal((await check('schedule',{...daily,at:'2000-01-01T00:00'})).status,400)
+  for(let count=0;count<2;count++)assert.equal((await check('schedule',daily)).status,303)
+  const upcoming=await (await get()).text()
+  assert.match(upcoming,/Upcoming checks[\s\S]*Daily &lt;quote&gt; check/)
+  assert.match(upcoming,new RegExp(new Date(due).toISOString().replace('.','\\.')))
+  await tick(due-60_000)
+  assert.equal(deliveries.length,0)
+  now=due
+  await tick(due)
+  await tick(due)
+  assert.equal(deliveries.length,1)
+  assert.deepEqual(deliveries[0].personalizations[0].to,[{email:settings.OWNER_EMAIL}])
+  assert.equal(deliveries[0].subject,'[Inquiry test] Daily <quote> check — Quote received')
+  const failed=await (await get()).text()
+  steps(failed,'Passed','Passed','Failed')
+  assert.match(failed,new RegExp(new Date(due+86_400_000).toISOString().replace('.','\\.')))
+  const retryId=failed.match(/action="\/app\/inquiry-checks\/retry"[^>]*>.*?name="id" value="([^"]+)"/)?.[1]
+  assert.ok(retryId)
+  providerStatus=202
+  const retried=await Promise.all([check('retry',{id:retryId}),check('retry',{id:retryId})])
+  assert.deepEqual(retried.map(response=>response.status),[303,303])
+  assert.equal(deliveries.length,2)
+  const recovered=await (await get()).text()
+  steps(recovered,'Passed','Passed','Failed')
+  steps(recovered,'Passed','Passed','Passed (accepted by provider)')
+  assert.match(recovered,/· Retry/)
+  assert.doesNotMatch(recovered,/Retry check/)
+
+  const callback=prepared.site.pages.find(page=>page.slug==='callback')
+  assert.equal((await check('run',{idempotency:crypto.randomUUID(),page:callback.id??callback.slug,label:'Callback check'})).status,303)
+  steps(await (await get()).text(),'Passed','Passed','No acknowledgment configured')
+  assert.equal(deliveries.length,2)
+  await app.db.prepare(`CREATE TRIGGER test_check_storage_failure BEFORE INSERT ON pane_messages WHEN NEW.id LIKE 'inquiry-check:%'
+   BEGIN SELECT RAISE(ABORT,'Synthetic storage failure'); END`).run()
+  assert.equal((await check('run',{...daily,idempotency:crypto.randomUUID(),label:'Storage check'})).status,303)
+  steps(await (await get()).text(),'Passed','Failed','Did not run')
+  await app.db.prepare('DROP TRIGGER test_check_storage_failure').run()
+  assert.equal(deliveries.length,2)
+  assert.equal((await check('cancel',{id:daily.idempotency})).status,303)
+  assert.doesNotMatch(await (await get()).text(),/Upcoming checks/)
+  await tick(due+86_400_000)
+  assert.equal(deliveries.length,2)
+
+  const oneTime={page:callback.id??callback.slug,label:'Retired form check',idempotency:crypto.randomUUID(),at:new Date(due+60_000).toISOString().slice(0,16),repeat:'once'}
+  assert.equal((await check('schedule',oneTime)).status,303)
+  const revised=structuredClone(prepared.site)
+  revised.pages=revised.pages.filter(page=>page.slug!=='callback')
+  const next=await post('/api/pane/prepare',{site:revised,base:prepared.id})
+  assert.equal(next.status,200,await next.clone().text())
+  assert.equal((await post('/api/pane/publish',{revision:(await next.json()).id})).status,200)
+  now=due+60_000
+  await tick(now)
+  const retired=await (await get()).text()
+  steps(retired,'Failed','Did not run','Did not run')
+  assert.match(retired,/form placement is no longer published/)
+  assert.doesNotMatch(retired,/Upcoming checks/)
+
+  const form=new FormData(),customer=crypto.randomUUID()
+  for(const [key,value] of Object.entries({idempotency:customer,name:'Customer for a quote',email:'customer@example.test',service:'Catering','cf-turnstile-response':'synthetic-pane-3'}))form.set(key,value)
+  form.set('brief',new Blob(['%PDF-1.4\nCustomer brief'],{type:'application/pdf'}),'customer.pdf')
+  assert.equal((await app.request(hosted+'/site/contact',{method:'POST',headers:{Origin:hosted},body:form})).status,303)
+  await tick(now)
+  const dashboard=await (await get('/api/pane')).json()
+  assert.deepEqual(dashboard.messages.map(message=>message.id),[customer])
+  assert.equal(dashboard.goals.find(goal=>goal.id==='quote-requests').conversions,1)
+  assert.match(await (await get()).text(),/<dt>All messages<\/dt><dd>1<\/dd>/)
+  const csv=await (await get('/app/submissions/export?form=quote')).text()
+  assert.match(csv,/Customer for a quote/)
+  assert.doesNotMatch(csv,/inquiry-check\.pdf|Inquiry check/)
+  assert.deepEqual((await app.db.prepare('SELECT name FROM pane_files').all()).results,[{name:'customer.pdf'}])
+  assert.deepEqual(deliveries[2].personalizations[0].to,[{email:'customer@example.test'}])
+  assert.equal(deliveries[2].subject,'Quote received')
+ }finally{await app.mf.dispose()}
+})
 test('PRESENT-001: five pages preview with a draft banner and publish without product branding',async()=>{
  const r=await json('/api/pane/prepare',{site:fixture},admin);assert.equal(r.status,200,await r.clone().text());first=await r.json()
  assert.equal((await f.request('/preview/'+first.id+'/home',{redirect:'manual'})).status,303)

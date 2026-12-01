@@ -4,6 +4,7 @@ export type Site = { styles?: import('./site-styles').SiteStyles; template?: str
 export type Revision = { id: string; site: Site; hash: string; created_at: string; actor: string }
 export type Dashboard = {
  submissionForms?:{id:string;name:string}[];
+ inquiryChecks?:Awaited<ReturnType<typeof import('./inquiry-checks').inquiryChecks>>;
  postDestinations?:{id:string;slug:string;title:string}[];
  rejectedContent?: import('./rejected-content').RejectedContent[];
  spamRetention?: boolean;
