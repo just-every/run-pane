@@ -5,6 +5,7 @@ import { escape } from './ui/kit'
 const elements=new Set(['p','h1','h2','h3','h4','h5','h6','ul','ol','li','strong','b','em','i','u','s','blockquote','a','br','hr','figure','figcaption','span','div','section','article','main','header','footer','nav','pre','code'])
 const inert=new Set(['head','script','style','template','noscript','iframe','video','audio','svg','math'])
 const invalid=/[\u0000-\u0020\\]|%(?:0[0-9a-f]|1[0-9a-f]|7f|5c)/i
+export const importedBodyLimit=100000
 export function importedLink(value:string):string|undefined {
  if(!value||invalid.test(value))return undefined
  if(/^\/site(?:[/?#]|$)/.test(value))return value
@@ -14,7 +15,7 @@ export function importedLink(value:string):string|undefined {
 /** Rebuild a small semantic document from parsed data. Stored HTML is never
  * injected directly, and media remains inert until a native asset copy exists. */
 export function importedBody(html:string,options:{base?:string;link?:(href:string)=>string|undefined;retainMedia?:boolean;navigation?:boolean;prefixIds?:string}={}):string {
- if(typeof html!=='string'||html.length>100000)throw Error('Imported body exceeds its structured-content limit.')
+ if(typeof html!=='string'||html.length>importedBodyLimit)throw Error('Imported body exceeds its structured-content limit.')
  const seen=new Set<string>();let nodes=0
  const attr=(node:any,name:string)=>node.attrs?.find((entry:any)=>entry.name===name)?.value??''
  const document=parse(html)
@@ -43,7 +44,7 @@ export function importedBody(html:string,options:{base?:string;link?:(href:strin
    let href=attr(node,'href')
    try{if(options.base&&href)href=new URL(href,options.base).href}catch{href=''}
    href=options.link?options.link(href)??'':href
-   const safe=importedLink(href)??(options.navigation&&!invalid.test(href)&&/^(?:\.\/[a-z0-9%/-]+(?:[?#][^\s<>]*)?|\/app\?page=[a-z0-9%/-]+(?:[&#][^\s<>]*)?)$/i.test(href)?href:undefined)
+   const safe=importedLink(href)??(options.navigation&&!invalid.test(href)&&/^(?:(?:\.\/|(?:\.\.\/)+)[a-z0-9%/-]+(?:[?#][^\s<>]*)?|\/app\?page=[a-z0-9%/-]+(?:[&#][^\s<>]*)?)$/i.test(href)?href:undefined)
    if(!safe)return '<span'+(attrs.length?' '+attrs.join(' '):'')+'>'+children()+'</span>'
    attrs.push('href="'+escape(safe)+'"')
    if(attr(node,'target')==='_blank')attrs.push('target="_blank"','rel="noopener noreferrer"')
