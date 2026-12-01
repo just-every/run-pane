@@ -26,7 +26,7 @@ export async function assignRoles(db:D1Database,actorId:string,input:Record<stri
 }
 export const can=(data:Dashboard,capability:Capability)=>data.capabilities?.includes(capability)??(data.role.toLowerCase()==='owner'||data.role.toLowerCase()==='admin')
 export function visibleRevision(row:Revision|null,caps:Capability[],actor:{id:string;role:string},scoped=false):Revision|null{
- if(!row)return row
+ if(!row?.site)return row
  const {videos,...withoutVideos}=row.site
  if(['owner','admin'].includes(actor.role))return scoped?{...row,site:withoutVideos}:row
  const {posts,trash,postDeletions,collections,...site}=withoutVideos

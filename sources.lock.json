@@ -3720,7 +3720,7 @@
       "executable": false
     },
     "src/pane/roles.ts": {
-      "sha256": "4d23e1ff154eb341153b58851cc765a43802c8a3e9b40b977bcc42e18ef77020",
+      "sha256": "32e53579a4972d959ec6f9e78d97b96c7b69bd070f19b1da24009ed4a2ca6183",
       "executable": false
     },
     "src/pane/schedule-time.ts": {
