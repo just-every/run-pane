@@ -2229,14 +2229,38 @@ test('published video bytes and captions follow the approved page and support by
    assert.equal((await call('/api/pane/library',upload,'')).status,401)
    assert.equal((await call('/api/pane/library',{...upload,videos:[{...asset,data:Buffer.from('not an MP4').toString('base64')}]})).status,400)
    assert.equal((await call('/api/pane/library',{...upload,videos:[{...asset,captions:{language:'en',text:'WEBVTT\n\nUntimed words.'}}]})).status,400)
-   draft=await save('/api/pane/library',upload)
+   assert.equal((await call('/api/pane/library',{...upload,videos:[{...asset,captions:{language:'en',text:'WEBVTT\n\n00:00:03.000 --> 00:00:01.000\nBackwards.'}}]})).status,400)
    const unplaced=await save('/api/pane/publish',{revision:draft.id})
+   draft=await save('/api/pane/library',upload)
+   assert.equal((await call('/api/pane/library',upload)).status,409,'A retry with a stale base reports the latest revision')
+   assert.equal((await save('/api/pane/library',{...upload,base:draft.id})).id,draft.id,'An exact retry creates no second asset or revision')
+   assert.equal((await call('/api/pane/library',{...upload,base:draft.id,videos:[{...asset,name:'Reused upload ID'}]})).status,400)
+   const unrelated={...asset,id:'unrelated-video'}
+   draft=await save('/api/pane/library',{base:draft.id,action:'upload',videos:[unrelated]})
    draft=await save('/api/pane/library',{base:draft.id,action:'place',kind:'video',id:asset.id,page:'home'})
+   draft=await save('/api/pane/library',{base:draft.id,action:'place',kind:'video',id:unrelated.id,page:'about'})
    const block=draft.site.pages[0].sections.at(-1).blocks[0].id
-   const url=(part,revision=draft.id,page='/site')=>page+'?'+new URLSearchParams({'pane-video':[block,asset.id,part].join(':'),'pane-revision':revision})
+   let deliveryRevision=draft.id
+   const url=(part,revision=deliveryRevision,page='/site')=>page+'?'+new URLSearchParams({'pane-video':[block,asset.id,part].join(':'),'pane-revision':revision})
    for(const revision of [draft.id,unplaced.id])for(const part of ['clip','poster','captions'])assert.equal((await app.request(url(part,revision))).status,404)
    assert.equal((await call('/api/pane/library',{base:draft.id,action:'delete',kind:'video',id:asset.id})).status,409)
-   await save('/api/pane/publish',{revision:draft.id})
+   const requestReview=()=>save('/api/pane/page-request-review',{base:draft.id,page:'home'})
+   const approve=request=>({base:draft.id,page:'home',request:request.id})
+   const stale=await requestReview()
+   const edited=structuredClone(draft.site)
+   edited.videos[0].captions.text=vtt.toString().replace('moving colour pattern','bakery display')
+   draft=await save('/api/pane/prepare',{base:draft.id,site:edited})
+   const refusal=await call('/api/pane/page-publish',approve(stale))
+   assert.equal(refusal.status,400)
+   assert.match((await refusal.json()).error,/after changing a video/)
+   edited.videos[0].captions.text=vtt.toString()
+   draft=await save('/api/pane/prepare',{base:draft.id,site:edited})
+   const approvedPage=await save('/api/pane/page-publish',approve(await requestReview()))
+   deliveryRevision=approvedPage.id
+   assert.deepEqual(approvedPage.site.videos.map(video=>video.id),[asset.id],'Selective approval carries only videos used on the selected page')
+   assert.equal(approvedPage.site.pages.find(page=>page.slug==='about').sections,undefined,'The other page stays unchanged')
+   draft=(await (await app.request('/api/pane',{headers:{Cookie:cookie}})).json()).draft
+   assert.deepEqual(draft.site.videos.map(video=>video.id),[asset.id,unrelated.id],'The other upload remains in the retained draft')
    const mp4=await app.request(url('clip'),{headers:{Range:'bytes=8-31'}})
    assert.equal(mp4.status,206)
    assert.equal(mp4.headers.get('content-range'),'bytes 8-31/'+clip.length)
@@ -2257,10 +2281,23 @@ test('published video bytes and captions follow the approved page and support by
     assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes)
     assert.equal((await app.request(url(part,draft.id,'/site/about'))).status,404)
    }
-   const approved=draft.id,restricted=structuredClone(draft.site)
+   if(!isolatedLive){
+    const archive=await exportData(app.db),destination=await runtime()
+    try{
+     assert.equal((await destination.request(url('clip'))).status,404,'A separate installation cannot serve the source clip')
+     assert.equal((await restore(destination.db,archive)).phase,'complete')
+     for(const [part,bytes] of [['clip',clip],['poster',png],['captions',vtt]]){
+      const response=await destination.request(url(part))
+      assert.equal(response.status,200)
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes,'Installation restore preserves the approved '+part)
+     }
+    }finally{await destination.mf.dispose()}
+   }
+   const approved=deliveryRevision,restricted=structuredClone(draft.site)
    restricted.pages[0].access={mode:'members'}
-   draft=await save('/api/pane/prepare',{site:restricted,base:approved})
+   draft=await save('/api/pane/prepare',{site:restricted,base:draft.id})
    await save('/api/pane/publish',{revision:draft.id})
+   deliveryRevision=draft.id
    for(const part of ['clip','poster','captions']){
     assert.equal((await app.request(url(part,approved))).status,404,'Old delivery URLs are invalidated when access changes')
     assert.equal((await app.request(url(part))).status,404,'The live page gate applies to each video attachment')

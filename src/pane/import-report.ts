@@ -24,7 +24,7 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
  const expected=input.site
  const planned=new Map(expected?activePages(expected).map(page=>[page.slug,page]):[])
  const observed=new Map(actual?activePages(actual).map(page=>[page.slug,page]):[])
- const renderedPages=new Map(actual?activePages(actual).map(page=>[page.slug,htmlFidelity(publicPage(actual,page.slug,'live',true,true),'https://destination.invalid',true,input.format==='static-site-json-v1'&&!page.importedHtml)]):[])
+ const renderedPages=new Map(actual?activePages(actual).map(page=>[page.slug,htmlFidelity(publicPage(actual,page.slug,'live',true,true),'https://destination.invalid',true,input.format==='static-site-json-v1'&&!page.importedHtml&&!page.sections)]):[])
  const counts: MigrationReport['counts'] = Object.fromEntries([...importKinds,'comment:approved','comment:pending','comment:spam','comment:other'].map(kind=>[kind,{source:0,planned:0,applied:phase==='preflight'?null:0,exceptions:0}]))
  const failures: ImportIssue[]=[]
  const inventory=input.items.map(item=>{

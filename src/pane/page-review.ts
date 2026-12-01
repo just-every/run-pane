@@ -33,10 +33,18 @@ export async function publishPage(db:D1Database,actor:string,base:string,id:stri
  const source=scheduled?await db.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(scheduled.source).first():latest
  if(!source||await db.prepare('SELECT 1 FROM pane_revoked_revisions WHERE revision=?').bind(source.id).first())throw Error('The approved page schedule source is unavailable or revoked.')
  const reviewedSite=revision(source).site,page=reviewedSite.pages.find(page=>pageId(page)===id)
- const reviewed=request?revision(request).site.pages.find(candidate=>pageId(candidate)===id):undefined
+ const requestedSite=request?revision(request).site:undefined
+ const reviewed=requestedSite?.pages.find(candidate=>pageId(candidate)===id)
  if(!page || page.deleted || !reviewed || JSON.stringify(page)!==JSON.stringify(reviewed))throw Error('Request review again after changing this page.')
- const videos=new Set(page.sections?.flatMap(section=>section.blocks.flatMap(block=>block.videoAsset?[block.videoAsset]:[])))
- for(const id of videos)if(JSON.stringify(reviewedSite.videos?.find(video=>video.id===id))!==JSON.stringify(live.site.videos?.find(video=>video.id===id)))throw Error('Publish new or changed library videos with the whole site.')
+ const referencedVideos=new Set(page.sections?.flatMap(section=>section.blocks.map(block=>block.videoAsset)))
+ const videos=(reviewedSite.videos??[]).filter(video=>referencedVideos.has(video.id))
+ const addedVideos=videos.filter(video=>{
+  const requested=requestedSite?.videos?.find(asset=>asset.id===video.id)
+  if(JSON.stringify(video)!==JSON.stringify(requested))throw Error('Request review again after changing a video on this page.')
+  const published=live.site.videos?.find(asset=>asset.id===video.id)
+  if(published&&JSON.stringify(video)!==JSON.stringify(published))throw Error('Publish changes to an existing live library video with the whole site.')
+  return !published
+ })
  if(JSON.stringify(reviewedSite.media??null)!==JSON.stringify(live.site.media??null))throw Error('Publish shared image library changes with the whole site.')
  if(JSON.stringify(reviewedSite.components??null)!==JSON.stringify(live.site.components??null)||JSON.stringify(reviewedSite.customCode??null)!==JSON.stringify(live.site.customCode??null))throw Error('Publish shared component or custom code changes with the whole site.')
  const previous=live.site.pages.find(candidate=>pageId(candidate)===id)
@@ -44,6 +52,7 @@ export async function publishPage(db:D1Database,actor:string,base:string,id:stri
  if(previous && page.slug!==previous.slug)throw Error('Publish URL changes with the site organization and reviewed redirects.')
  const pages=previous?live.site.pages.map(candidate=>pageId(candidate)===id?page:candidate):[...live.site.pages,page]
  const selected:Site={...structuredClone(live.site),pages,redirects:restoredRedirects(draft.site,live.site,'page',id,pagePath(draft.site,page.slug))}
+ if(addedVideos.length)selected.videos=[...(live.site.videos??[]),...addedVideos]
  restorePublishedMenu(draft.site,selected,id,pagePath(draft.site,page.slug))
  const site:Site=normalizeSite(selected)
  requireImageDescriptions(site)

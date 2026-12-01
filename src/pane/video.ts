@@ -44,9 +44,15 @@ export function normalizeVideos(value:unknown):LibraryVideo[] {
   if(typeof text!=='string'||text.length>maxCaptionBytes||new TextEncoder().encode(text).length>maxCaptionBytes||text.includes('\0'))throw Error('Choose a UTF-8 WebVTT caption file up to 64 KiB.')
   const vtt=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n')
   const timestamp='(?:[0-9]{2,}:)?[0-5][0-9]:[0-5][0-9]\\.[0-9]{3}'
-  const cue=new RegExp('^(?:[^\n]+\n)?'+timestamp+'[ \\t]+-->[ \\t]+'+timestamp+'(?:[ \\t]+[^\n]*)?\n[^\n]+')
+  const cue=new RegExp('^(?:(?![^\n]*-->)[^\n]+\n)?('+timestamp+')[ \\t]+-->[ \\t]+('+timestamp+')(?:[ \\t]+[^\n]*)?\n[^\n]+')
+  const seconds=(time:string)=>time.split(':').reduce((total,unit)=>total*60+Number(unit),0)
   const [header,...blocks]=vtt.split(/\n{2,}/)
-  if(!/^WEBVTT(?:[ \t][^\n]*)?(?:\n|$)/.test(header)||!blocks.some(block=>!/^(?:NOTE|STYLE|REGION)(?:[ \t\n]|$)/.test(block)&&cue.test(block)))throw Error('Choose a WebVTT file with at least one timed caption.')
+  const hasCue=blocks.some(block=>{
+   if(/^(?:NOTE|STYLE|REGION)(?:[ \t\n]|$)/.test(block))return false
+   const timing=cue.exec(block)
+   return timing&&seconds(timing[2])>seconds(timing[1])
+  })
+  if(!/^WEBVTT(?:[ \t][^\n]*)?(?:\n|$)/.test(header)||header.includes('-->')||!hasCue)throw Error('Choose a WebVTT file with at least one timed caption.')
   return {id:input.id,name:input.name.normalize('NFC').trim(),...mediaMetadata(input),data:input.data,size,poster:{src,width,height,decorative:true},captions:{language,text:vtt}}
  })
 }

@@ -31,7 +31,16 @@ export async function changeLibrary(db:D1Database,actor:string,input:Record<stri
    site.media=normalizeMedia([...(site.media??[]),...images])
    site.libraryFiles=normalizeLibraryFiles([...(site.libraryFiles??[]),...files])
   }
-  if(videos.length)site.videos=normalizeVideos([...(site.videos??[]),...videos])
+  if(videos.length){
+   const existing=new Map((site.videos??[]).map(video=>[video.id,video]))
+   const additions=normalizeVideos(videos).filter(video=>{
+    const saved=existing.get(video.id)
+    if(saved&&JSON.stringify(saved)!==JSON.stringify(video))throw Error('A different video already uses this ID.')
+    return !saved
+   })
+   if(!additions.length&&!images.length&&!files.length)return current
+   if(additions.length)site.videos=[...(site.videos??[]),...additions]
+  }
  }else if(input.action==='restore'){
   // Undo selects retained content through the same native owner's draft door.
   // It never edits a source revision, publishes, or changes current access rules.

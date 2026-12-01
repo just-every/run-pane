@@ -21,9 +21,10 @@ export async function planMoveIn(db: D1Database, actor: ImportActor, source: str
   return {...await planD1Import(input.source, input.mapping, context), site: input.document.site, report: migrationReport(input.document)}
 }
 
-export async function applyMoveIn(db: D1Database, actor: ImportActor, source: string, reviewedFingerprint: string) {
-  const context = await moveInContext(db, actor)
+export async function applyMoveIn(db: D1Database, actor: ImportActor, source: string, reviewedFingerprint: string, preserveVideos: boolean) {
   const input = await sourceWithReceipt(db,source,actor.id)
+  const videos = input.document.site?.videos
+  const context = await moveInContext(db, actor, preserveVideos && input.document.site ? (videos ? JSON.stringify(videos) : null) : undefined)
   const plan = await planD1Import(input.source, input.mapping, context)
   const reviewed = { ...context, reviewedFingerprint }
   const job = await createD1ImportJob(plan, reviewed)

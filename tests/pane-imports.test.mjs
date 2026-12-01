@@ -25,6 +25,39 @@ before(async()=>{
 })
 after(async()=>{await f?.mf.dispose()})
 
+test('static-site move-in preserves the complete captioned video and requires native owner authority for library changes',async()=>{
+ const [clip,poster,captions]=await Promise.all(['captioned.mp4','captioned-poster.png','captioned.vtt'].map(name=>readFile('tests/media/'+name)))
+ const video={id:'import-video',name:'Bakery tour',folder:'Bakery',caption:'A tour of the display',size:clip.length,data:clip.toString('base64'),poster:{src:'data:image/png;base64,'+poster.toString('base64'),width:poster.readUInt32BE(16),height:poster.readUInt32BE(20),decorative:true},captions:{language:'en',text:captions.toString()}}
+ const block={id:'import-player',kind:'video',text:video.name,videoAsset:video.id}
+ const site={schemaVersion:1,name:'Imported bakery',description:'',videos:[video],pages:[{slug:'home',title:'Welcome',body:video.name,sections:[{id:'import-section',blocks:[block]}]}]}
+ const source=JSON.stringify(site),before=(await data()).draft
+ let mail
+ const auth=createOperatorAuth({db:f.db,config:{...settings,origin,local:true},clientIp:()=> '127.0.0.1',mailSender:{send:async message=>{mail=message;return {status:'accepted',provider:'test-network-edge',providerMessageId:null}}}})
+ await auth.invite(new Request(origin+'/auth/invite',{method:'POST',headers:{Origin:origin,Host:new URL(origin).host,Cookie:owner}}),{email:'video-admin@example.test',displayName:'Video import admin',role:'admin'})
+ const token=new URL(mail.text.match(/http:\/\/[^\s]+/)[0]).searchParams.get('token')
+ const confirmation=await f.request('/auth/confirm',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({token})})
+ assert.equal(confirmation.status,303)
+ const admin=confirmation.headers.get('set-cookie').split(';')[0]
+ const dryRun=await ok(await call('dry-run',{source}))
+ assert.deepEqual(dryRun.site.videos,[video])
+ assert.equal((await call('dry-run',{source},admin)).status,403)
+ assert.equal((await call('apply',{source,fingerprint:dryRun.fingerprint},admin)).status,403)
+ assert.deepEqual((await data()).draft,before,'Denied imports leave the draft intact')
+ const applied=await ok(await call('apply',{source,fingerprint:dryRun.fingerprint}))
+ try{
+  assert.equal(applied.report.ok,true,JSON.stringify(applied.report.failures))
+  const draft=(await data()).draft
+  assert.deepEqual(draft.site.videos,[video])
+  assert.equal(draft.site.pages[0].sections[0].blocks[0].videoAsset,video.id)
+  const clips=new URLSearchParams({'pane-video':[block.id,video.id,'clip'].join(':')})
+  const preview=await f.request('/preview/'+draft.id+'/home?'+clips,{headers:{Cookie:owner}})
+  assert.equal(preview.status,200)
+  assert.deepEqual(Buffer.from(await preview.arrayBuffer()),clip)
+  const withoutVideo=JSON.stringify({...site,videos:undefined,pages:[{slug:'home',title:'Welcome',body:'A replacement draft.'}]})
+  assert.equal((await call('dry-run',{source:withoutVideo},admin)).status,403)
+ }finally{await ok(await call('undo',{job:applied.id}))}
+})
+
 test('migration preflight reports complete typed inventory, exceptions, old URLs, form destinations and history without writes',async()=>{
  const before=await data(),plan=await ok(await call('dry-run',{source}))
  assert.deepEqual(await data(),before)
