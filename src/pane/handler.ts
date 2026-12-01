@@ -3,6 +3,7 @@ import {siteStyleCss} from './site-styles'
 import {layoutCss} from '../../public/pane-layout.mjs'
 import {fontResponse} from './fonts'
 import {submissionCsv,submissionForms} from './submission-export'
+import {siteWxr} from './site-export'
 import {collectionPrivateResponse} from './collection-handlers'
 import {collectionPages} from './collection-page'
 import {contentTrash,contentHistory,deleteContent,restoreContent} from './lifecycle-store'
@@ -32,7 +33,7 @@ import { requestPageReview, publishPage } from './page-review'
 import { findPersonData,erasePersonData,personEmail } from './privacy'
 import { policyStarters } from './policies'
 import { transferOwnership,revokeContributor } from './ownership'
-import { liveCall } from './outage'
+import { liveCall, liveSnapshot } from './outage'
 import { capabilities, permittedDashboard, visibleRevision, routeCapability, assignRoles, inviteRoles } from './roles'
 import { apiIdentity, createToken } from './api-tokens'
 import { activity, erasePerson } from './audit'
@@ -75,6 +76,18 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    const required=request.method==='GET'?({'/api/pane':'status:read','/api/pane/pages':'pages:read','/api/pane/collections':'collections:read'} as Record<string,string>)[path]:
     path==='/api/pane/prepare'||path==='/api/pane/autosave'?'draft:write':path.startsWith('/api/pane/import/')?'imports:write':undefined
    if(!required||!scopes.includes(required))return json({error:'Token scope refused.'},403)
+  }
+  if(request.method==='GET'&&path==='/app/sites/export'){
+   if(!owner)return json({error:'Native owner only.'},403)
+   const row=env.PANE_LIVE?null:await env.DB.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()
+   const live=env.PANE_LIVE?await liveSnapshot(env):row?revision(row):null
+   if(!live)return json({error:'Publish your site before exporting.'},404)
+   return new Response(siteWxr(live,canonical),{headers:{
+    'content-type':'application/xml; charset=utf-8',
+    'content-disposition':'attachment; filename="pane-site.xml"',
+    'cache-control':'private, no-store',
+    'x-content-type-options':'nosniff',
+   }})
   }
   if(['/app/library','/api/pane/library'].includes(path)){
    if(!owner||scopes)return json({error:'Native owner only.'},403)
