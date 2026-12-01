@@ -4,6 +4,7 @@ import {richMarkup} from './pane-rich.mjs'
 // The server and canvas share this renderer. Values have passed section validation.
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const height=value=>({auto:'auto',small:'160px',medium:'320px',large:'480px',full:'100vh'}[value??'auto'])
+export const faqText=items=>items.map(({question,answer})=>[question,answer].filter(Boolean).join('\n')).join('\n\n')
 export function layoutRules(sections){return sections.flatMap(section=>{
  const target=`[data-section="${section.id}"]`,phone=section.phone??{}
  const rules=[`${target} [data-image-block],${target} [data-quote-block]{margin:0}`,`${target}{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:${section.gap}px;padding:${section.paddingTop}px 0 ${section.paddingBottom}px;background:${section.background??'transparent'};min-height:${height(section.height)}}`,...section.blocks.map(block=>`${target} [data-block="${block.id}"]{grid-column:${block.column}/span ${block.span};grid-row:${block.row};z-index:${block.order};text-align:${block.align};align-self:${block.vertical};min-width:0}`)]
@@ -24,6 +25,7 @@ export function layoutRules(sections){return sections.flatMap(section=>{
 export function layoutCss(sections){return layoutRules(sections).join('')}
 function blockMarkup(block,index,imageUrl,media,options){
  const resolve=options?.resolveLink,attributes=`data-block="${escape(block.id)}" data-reading-index="${index}"`
+ if(block.kind==='accordion')return `<div ${attributes} data-faq-block>${block.items.map(({question,answer})=>`<details data-faq-item><summary>${escape(question)}</summary><p>${escape(answer)}</p></details>`).join('')}</div>`
  if(block.kind==='video')return `<div ${attributes} data-video-block>${bodyEmbed(block,options?.embedMarkup)}</div>`
  if(block.kind==='button')return `<div ${attributes} data-button-block>${linkedBody(escape(block.text),block.link,resolve,true)}</div>`
  if(block.kind==='quote'||block.attribution!==undefined)return `<figure ${attributes} data-quote-block><blockquote data-block-text>${block.content?richMarkup(block.content,resolve):escape(block.text)}</blockquote>${block.attribution?`<figcaption>${escape(block.attribution)}</figcaption>`:''}</figure>`

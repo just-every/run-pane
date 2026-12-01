@@ -2334,6 +2334,70 @@ test('custom code requires owner authoring and approved immutable live revisions
 })
 
 
+test('FAQ sections keep ordered plain-text disclosures through draft preview and publication',async()=>{
+ const app=await runtime();let cookie
+ const call=(path,body)=>app.request(path,{method:'POST',headers:{Cookie:cookie??'',Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)})
+ try{
+  cookie=(await call('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Synthetic FAQ owner'})).headers.get('set-cookie').split(';')[0]
+  const site=structuredClone(fixture),page=site.pages.find(page=>page.slug==='services')
+  const items=[
+   {question:'Where can I collect orders?',answer:'Use the north workshop entrance.'},
+   {question:'Can I bring a chair & table?',answer:'Yes. Mention <large item> at booking.\nWe have a loading bay.'},
+  ]
+  page.body=items.map(({question,answer})=>question+'\n'+answer).join('\n\n')
+  page.sections=[{id:'synthetic-pane-faq-section',blocks:[{id:'synthetic-pane-faq',kind:'accordion',items,text:page.body}]}]
+  const response=await call('/api/pane/prepare',{site});assert.equal(response.status,200,await response.clone().text())
+  const draft=await response.json()
+  assert.deepEqual(draft.site.pages.find(page=>page.slug==='services').sections[0].blocks[0].items,items)
+  const invalidCases=[
+   block=>delete block.items,
+   block=>block.items=[],
+   block=>block.items[0].question=' ',
+   block=>block.items[0].answer={html:'<strong>Styled answer</strong>'},
+   block=>block.items[0].open=true,
+   block=>block.items.reverse(),
+   block=>block.kind='text',
+  ]
+  for(const mutate of invalidCases){
+   const invalid=structuredClone(draft.site)
+   mutate(invalid.pages.find(page=>page.slug==='services').sections[0].blocks[0])
+   assert.equal((await call('/api/pane/prepare',{site:invalid,base:draft.id})).status,400)
+  }
+  const preview='/preview/'+draft.id+'/services'
+  assert.equal((await app.request(preview,{redirect:'manual'})).status,303)
+  assert.doesNotMatch(await (await app.request('/site/services')).text(),/north workshop entrance/)
+  const markup='<details data-faq-item><summary>Where can I collect orders?</summary><p>Use the north workshop entrance.</p></details><details data-faq-item><summary>Can I bring a chair &amp; table?</summary><p>Yes. Mention &lt;large item&gt; at booking.\nWe have a loading bay.</p></details>'
+  const previewResponse=await app.request(preview,{headers:{Cookie:cookie}})
+  assert.equal(previewResponse.status,200)
+  assert.ok((await previewResponse.text()).includes(markup))
+  assert.equal((await call('/api/pane/publish',{revision:draft.id})).status,200)
+  const live=await app.request('/site/services')
+  assert.equal(live.status,200);assert.ok((await live.text()).includes(markup))
+  assert.match(await (await app.request('/site/search?q=north%20workshop%20entrance')).text(),/href="\/site\/services"/)
+  const faqSections=site=>site.pages.find(page=>page.slug==='services').sections
+  const source=JSON.stringify({schemaVersion:1,...draft.site})
+  const preflight=await call('/api/pane/import/dry-run',{source})
+  assert.equal(preflight.status,200,await preflight.clone().text())
+  const plan=await preflight.json()
+  assert.deepEqual(faqSections(plan.site),faqSections(draft.site))
+  const imported=await call('/api/pane/import/apply',{source,fingerprint:plan.fingerprint})
+  assert.equal(imported.status,200,await imported.clone().text())
+  const dashboard=await (await app.request('/api/pane',{headers:{Cookie:cookie}})).json()
+  assert.deepEqual(faqSections(dashboard.draft.site),faqSections(draft.site))
+
+  const archive=await exportData(app.db),destination=await runtime()
+  try{
+   assert.equal((await destination.request(preview,{headers:{Cookie:cookie}})).status,303)
+   assert.doesNotMatch(await (await destination.request('/site/services')).text(),/north workshop entrance/)
+   assert.equal((await restore(destination.db,archive)).phase,'complete')
+   const row=await destination.db.prepare('SELECT site FROM pane_revisions WHERE id=?').bind(draft.id).first()
+   assert.deepEqual(faqSections(JSON.parse(row.site)),faqSections(draft.site))
+   const restored=await destination.request('/site/services')
+   assert.equal(restored.status,200);assert.ok((await restored.text()).includes(markup))
+  }finally{await destination.mf.dispose()}
+ }finally{await app.mf.dispose()}
+})
+
 test('rich section text keeps semantic formatting and nested lists through immutable publication and rollback',async()=>{
  const app=await runtime();let cookie
  const call=(path,body)=>app.request(path,{method:'POST',headers:{Cookie:cookie??'',Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)})

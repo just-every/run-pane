@@ -3,12 +3,14 @@ import {normalizeEmbed,type Embed} from './embeds'
 import {normalizeGallery,type Gallery} from './gallery'
 import {normalizeImage,type ImageContent} from './images'
 import {richText} from '../../public/pane-rich.mjs'
+import {faqText} from '../../public/pane-layout.mjs'
 /** Revision data for the first native section door. Media and visual controls follow. */
 export type RichNode = {tag:'text';text:string} | {tag:'a';href:string;newTab:boolean;children:RichNode[]} | {tag:'p'|'p-large'|'p-small'|'h1'|'h2'|'h3'|'h4'|'blockquote'|'pre'|'ul'|'ol'|'li'|'strong'|'em'|'u'|'s'|'br';children:RichNode[];align?:'left'|'center'|'right'|'justify'}
 export type PhoneBlock = {column?:number;span?:number;row?:number;order?:number;align?:TextBlock['align'];vertical?:TextBlock['vertical'];hidden?:boolean}
+export type FaqItem = {question:string;answer:string}
 export type TextBlock = {
  phone?: PhoneBlock;
- id: string; kind: 'text'|'image'|'gallery'|'quote'|'video'|'button'; caption?:string; attribution?:string; link?:BodyLink; embed?:Embed; gallery?:Gallery; image?:ImageContent; text: string; format?: 'p'|'h1'|'h2'|'h3'|'h4'|'blockquote'|'pre'|'p-large'|'p-small'|'div'; content?: RichNode[];
+ id: string; kind: 'text'|'image'|'gallery'|'quote'|'video'|'button'|'accordion'; caption?:string; attribution?:string; link?:BodyLink; embed?:Embed; gallery?:Gallery; image?:ImageContent; items?:FaqItem[]; text: string; format?: 'p'|'h1'|'h2'|'h3'|'h4'|'blockquote'|'pre'|'p-large'|'p-small'|'div'; content?: RichNode[];
  column: number; span: number; row: number; order: number;
  align: 'left' | 'center' | 'right' | 'justify'; vertical: 'start' | 'center' | 'end';
 }
@@ -21,6 +23,14 @@ export type Section = {
 const object = (value: unknown): Record<string, unknown> => {
  if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Invalid section or block.')
  return value as Record<string, unknown>
+}
+function normalizeFaq(value:unknown):FaqItem[] {
+ if(!Array.isArray(value)||!value.length)throw Error('Add at least one FAQ question.')
+ return value.map(raw=>{
+  const {question,answer,...extra}=object(raw)
+  if(typeof question!=='string'||!question.trim()||/[\r\n]/.test(question)||typeof answer!=='string'||Object.keys(extra).length)throw Error('Each FAQ item needs a one-line question and a plain-text answer.')
+  return {question:question.normalize('NFC').trim(),answer:answer.normalize('NFC').trim()}
+ })
 }
 const number = (value: unknown, min: number, max: number, fallback: number): number => {
  if (value === undefined) return fallback
@@ -93,8 +103,10 @@ export function normalizeSections(value: unknown): Section[] | undefined {
   if (section.background !== undefined && (typeof section.background !== 'string' || !/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(section.background))) throw Error('Use a hex section background with 3, 4, 6 or 8 digits.')
   const blocks = section.blocks.map(raw => {
    const block = object(raw)
-   if (Object.keys(block).some(key => !['caption','attribution','link','embed','phone','gallery','image','id','kind','text','column','span','row','order','align','vertical','format','content'].includes(key))) throw Error('Unsupported block field.')
-   if (!['text','image','gallery','quote','video','button'].includes(String(block.kind)) || typeof block.text !== 'string' || (['text','quote','video','button'].includes(String(block.kind))&&!block.text.trim())) throw Error('Choose a text block with content or a prepared image.')
+   if (Object.keys(block).some(key => !['caption','attribution','link','embed','phone','gallery','image','items','id','kind','text','column','span','row','order','align','vertical','format','content'].includes(key))) throw Error('Unsupported block field.')
+   if (typeof block.kind !== 'string' || !['text','image','gallery','quote','video','button','accordion'].includes(block.kind) || typeof block.text !== 'string' || (['text','quote','video','button'].includes(block.kind)&&!block.text.trim())) throw Error('Choose a supported block with content.')
+   if(block.items!==undefined&&block.kind!=='accordion')throw Error('FAQ items require an accordion block.')
+   const items=block.kind==='accordion'?normalizeFaq(block.items):undefined
    const gallery=block.kind==='gallery'?normalizeGallery(block.gallery):undefined
    const image=block.kind==='image'?normalizeImage(block.image):undefined
    if(block.image!==undefined&&block.kind!=='image'||block.gallery!==undefined&&block.kind!=='gallery')throw Error('Media must match its block type.')
@@ -112,11 +124,12 @@ export function normalizeSections(value: unknown): Section[] | undefined {
    const content=block.content===undefined?undefined:normalizeRich(block.content,block.format==='div')
    const text = block.text.normalize('NFC').trim()
    if(content&&richText(content).trim()!==text)throw Error('Rich text and reading text must match.')
+   if(items&&faqText(items)!==text)throw Error('FAQ items and reading text must match.')
    characters += text.length+(caption?.length??0)+(attribution?.length??0)
    if (characters > 20000) throw Error('Section text exceeds 20,000 characters.')
    const column = number(block.column,1,12,1), span = number(block.span,1,12,12)
    if (column + span > 13) throw Error('A block must fit the twelve-column grid.')
-   return {...(block.phone===undefined?{}:{phone:phone(block.phone,true)}),id:identity(block.id),kind:block.kind as TextBlock['kind'],...(caption===undefined?{}:{caption}),...(attribution===undefined?{}:{attribution}),...(link?{link}:{}),...(embed?{embed}:{}),...(gallery?{gallery}:{}),...(image?{image}:{}),...(content?{content}:{}),...(block.format===undefined?{}:{format:choice(block.format,['p','h1','h2','h3','h4','blockquote','pre','p-large','p-small','div'] as const,'p')}),text,column,span,row:number(block.row,1,100,1),order:number(block.order,0,100,0),align:choice(block.align,['left','center','right','justify'] as const,'left'),vertical:choice(block.vertical,['start','center','end'] as const,'start')}
+   return {...(block.phone===undefined?{}:{phone:phone(block.phone,true)}),id:identity(block.id),kind:block.kind as TextBlock['kind'],...(caption===undefined?{}:{caption}),...(attribution===undefined?{}:{attribution}),...(link?{link}:{}),...(embed?{embed}:{}),...(gallery?{gallery}:{}),...(image?{image}:{}),...(items?{items}:{}),...(content?{content}:{}),...(block.format===undefined?{}:{format:choice(block.format,['p','h1','h2','h3','h4','blockquote','pre','p-large','p-small','div'] as const,'p')}),text,column,span,row:number(block.row,1,100,1),order:number(block.order,0,100,0),align:choice(block.align,['left','center','right','justify'] as const,'left'),vertical:choice(block.vertical,['start','center','end'] as const,'start')}
   })
   return {id,...(section.phone===undefined?{}:{phone:phone(section.phone,false)}),...(section.height===undefined?{}:{height:choice(section.height,['auto','small','medium','large','full'] as const,'auto')}),...(section.component ? {component:String(section.component)} : {}),kind:choice(section.kind,['text','columns'] as const,'text'),ratio:choice(section.ratio,['1:1','1:2','2:1','1:1:1'] as const,'1:1'),gap:number(section.gap,0,160,24),paddingTop:number(section.paddingTop,0,240,32),paddingBottom:number(section.paddingBottom,0,240,32),...(section.background === undefined ? {} : {background:String(section.background).toLowerCase()}),blocks}
  })
