@@ -27,7 +27,7 @@ function blockMarkup(block,index,imageUrl,media,options){
  if(block.kind==='video')return `<div ${attributes} data-video-block>${bodyEmbed(block,options?.embedMarkup)}</div>`
  if(block.kind==='button')return `<div ${attributes} data-button-block>${linkedBody(escape(block.text),block.link,resolve,true)}</div>`
  if(block.kind==='quote'||block.attribution!==undefined)return `<figure ${attributes} data-quote-block><blockquote data-block-text>${block.content?richMarkup(block.content,resolve):escape(block.text)}</blockquote>${block.attribution?`<figcaption>${escape(block.attribution)}</figcaption>`:''}</figure>`
- if(block.kind==='gallery')return galleryMarkup(block,index,imageUrl,media)
+ if(block.kind==='gallery')return galleryMarkup(block,index,imageUrl,media,resolve)
  if(block.kind==='image'){const image=block.image;const picture=`<img src="${escape(imageUrl?imageUrl(block.id,0):image.src)}"${image.renditions?.length?` srcset="${image.renditions.map(item=>escape(imageUrl?imageUrl(block.id,item.width):item.src)+' '+item.width+'w').join(', ')}" sizes="(max-width: 700px) 100vw, 1100px"`: ''} loading="${imageUrl?'lazy':'eager'}" decoding="async" width="${image.width}" height="${image.height}" alt="${escape(image.decorative?'':image.alt??'')}"${image.decorative?' role="presentation"':''}>`;return `<figure ${attributes} data-image-block>${linkedBody(picture,block.link,resolve)}${block.caption?`<figcaption>${escape(block.caption)}</figcaption>`:''}</figure>`}
  const format=block.format??'p',tag=['p-large','p-small'].includes(format)?'p':format
  return `<${tag} data-block="${escape(block.id)}" data-reading-index="${index}"${tag!==format?` class="pane-${format}"`:''}>${block.content?richMarkup(block.content,resolve):escape(block.text)}</${tag}>`

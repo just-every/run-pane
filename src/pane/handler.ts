@@ -32,7 +32,8 @@ import { requestPageReview, publishPage } from './page-review'
 import { findPersonData,erasePersonData,personEmail } from './privacy'
 import { policyStarters } from './policies'
 import { transferOwnership,revokeContributor } from './ownership'
-import { liveCall } from './outage'
+import { liveCall, liveRevision } from './outage'
+import { siteWxr } from './site-wxr'
 import { capabilities, permittedDashboard, visibleRevision, routeCapability, assignRoles, inviteRoles } from './roles'
 import { apiIdentity, createToken } from './api-tokens'
 import { activity, erasePerson } from './audit'
@@ -83,6 +84,17 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
     if(api)return json({base:data.draft?.id,assets:data.draft?libraryAssets(data.draft.site,url.searchParams,data.live?.site):[]})
     return document('Media library',shell(data,'pages',mediaLibrary(data)))
    }
+  }
+  if (request.method === 'GET' && ['/app/sites/export', '/api/pane/sites/export'].includes(path)) {
+   if (!owner || scopes) return json({error:'Native owner only.'}, 403)
+   const live = await liveRevision(env)
+   if (!live) return json({error:'No published site to export.'}, 404)
+   return new Response(siteWxr(live, canonical), {headers:{
+    'content-type':'application/xml; charset=utf-8',
+    'content-disposition':'attachment; filename="pane-site.xml"',
+    'cache-control':'private, no-store',
+    'x-content-type-options':'nosniff',
+   }})
   }
   if(request.method==='GET'&&['/app/submissions/export','/api/pane/submissions/export'].includes(path))return await submissionCsv(env.DB,url.searchParams)
   const collectionReply=await collectionPrivateResponse(request,env,actor,!!scopes);if(collectionReply)return collectionReply

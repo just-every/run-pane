@@ -2,14 +2,15 @@ import {commentMarkup} from './comments'
 import type {Bindings} from '../auth.server'
 import {preparedImageResponse} from './image-response'
 import {layoutMarkup} from '../../public/pane-layout.mjs'
-import {publicPage,paragraphs} from './public-view'
+import {publicPage,textBodyMarkup} from './public-view'
+import {importedBody} from './import-body'
 import {document} from './views'
 import {escape,when} from './ui/kit'
 import {localAt} from './schedule-time'
 import {bodyLinkResolver,blogPostPath} from './post-links'
 import {embedMarkup,pageEmbedOrigins} from './embeds'
 import {libraryDownload} from './library-files'
-import type {Site} from './model'
+import type {Page,Site} from './model'
 
 const zone=(site:Site)=>site.automations?.timeZone??'America/New_York'
 const month=(site:Site,post:Published)=>localAt(Date.parse(post.publishedAt),zone(site)).slice(0,7)
@@ -31,14 +32,22 @@ function metadata(site:Site,post:Published){
  return `<p>By <a href="${prefix}/author/${token(post.authorSlug)}">${escape(post.byline)}</a> · ${when(post.publishedAt,'day',zone(site),site.locale?.locale??'en-US')}</p><nav aria-label="Post categories">${post.categories.map(name=>`<a href="${prefix}/category/${token(name)}">${escape(name)}</a>`).join(' · ')}</nav><nav aria-label="Post tags">${post.tags.map(name=>`<a href="${prefix}/tag/${token(name)}">${escape(name)}</a>`).join(' · ')}</nav>`
 }
 function shell(site:Site,title:string,body:string){return `<div class="public-site"><div class="public-shell"><header class="public-header"><a class="public-brand" href="/site">${escape(site.name)}</a><nav aria-label="Blogs">${(site.blogs??[]).map(blog=>`<a href="/site/${escape(blog.prefix)}">${escape(blog.title)}</a>`).join(' · ')}</nav></header><main class="public-main" id="main"><h1>${escape(title)}</h1>${body}</main></div></div>`}
-function bodyMarkup(site:Site,post:Published,origin:string){
- const path=blogPostPath(site,post),resolve=bodyLinkResolver(site,'live',post.content.slug)
- const markup=post.content.sections?layoutMarkup(post.content.sections,(id:string,width:number)=>absolute(origin,path)+'?pane-image='+encodeURIComponent(id)+'&width='+width,site.media,{resolveLink:(href:string)=>{const result=resolve(href);return result?absolute(origin,result):undefined},embedMarkup:(embed:Parameters<typeof embedMarkup>[0])=>embedMarkup(embed,false,true)}):paragraphs(post.content.body).map(text=>'<p>'+escape(text)+'</p>').join('')
- return markup.replace(/(?:href|src)="(\/[^"<>]*)"/g,(all:string,path:string)=>all.slice(0,all.indexOf('"')+1)+escape(absolute(origin,path))+'"')
+/** A portable body uses the item's live URL for images, references and fragment links. */
+export function publishedBodyMarkup(site: Site, page: Page, url: string): string {
+ if (page.importedHtml) return importedBody(page.importedHtml, {base: url})
+ if (!page.sections) return textBodyMarkup(page)
+ const resolve = bodyLinkResolver(site, 'live', page.slug)
+ return layoutMarkup(page.sections, (id, width) => url + '?pane-image=' + encodeURIComponent(id) + '&width=' + width, site.media, {
+  resolveLink(href) {
+   const target = resolve(href)
+   return target ? absolute(url, target) : undefined
+  },
+  embedMarkup: embed => embedMarkup(embed, false, true),
+ })
 }
 function rss(site:Site,blog:NonNullable<Site['blogs']>[number],posts:Published[],origin:string){
  const url=absolute(origin,'/site/'+blog.prefix)
- return '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>'+xml(blog.title)+'</title><link>'+xml(url)+'</link><description>'+xml(site.description)+'</description>'+posts.map(post=>{const href=absolute(origin,blogPostPath(site,post));return '<item><guid isPermaLink="false">'+xml(post.id)+'</guid><title>'+xml(post.content.title)+'</title><link>'+xml(href)+'</link><pubDate>'+new Date(post.publishedAt).toUTCString()+'</pubDate><description>'+xml(bodyMarkup(site,post,origin))+'</description>'+post.categories.map(name=>'<category>'+xml(name)+'</category>').join('')+'</item>'}).join('')+'</channel></rss>'
+ return '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>'+xml(blog.title)+'</title><link>'+xml(url)+'</link><description>'+xml(site.description)+'</description>'+posts.map(post=>{const href=absolute(origin,blogPostPath(site,post));return '<item><guid isPermaLink="false">'+xml(post.id)+'</guid><title>'+xml(post.content.title)+'</title><link>'+xml(href)+'</link><pubDate>'+new Date(post.publishedAt).toUTCString()+'</pubDate><description>'+xml(publishedBodyMarkup(site,post.content,href))+'</description>'+post.categories.map(name=>'<category>'+xml(name)+'</category>').join('')+'</item>'}).join('')+'</channel></rss>'
 }
 export async function blogResponse(request:Request,site:Site,env:Bindings):Promise<Response|null>{
  const url=new URL(request.url),path=decodeURIComponent(url.pathname),head=request.method==='HEAD'

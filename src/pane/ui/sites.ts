@@ -22,6 +22,7 @@ function tile(data: Dashboard, owner: boolean, canPreview: boolean): string {
   const pending = data.draft && data.draft.id !== data.live?.id ? data.draft : null
   const actions = [
     data.live ? '<a class="button secondary" href="/site">Open live site</a>' : '',
+    data.live && owner ? '<a class="button secondary" href="/app/sites/export">Download WordPress WXR</a>' : '',
     pending && canPreview ? `<a class="button secondary" href="/preview/${encodeURIComponent(pending.id)}/${homeSlug(pending.site)}">Preview draft</a>` : '',
     pending && owner ? form('/app/publish', hidden('revision', pending.id), 'Approve & publish', 'primary') : '',
     site && canPreview ? '<a class="button secondary" href="/app/search">Search settings</a>' : site ? '' : '<a class="button primary" href="/app/templates">Choose a template</a>',

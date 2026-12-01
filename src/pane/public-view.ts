@@ -15,11 +15,19 @@ import { pageExtras } from './page-extras'
 import { renderNavigation, renderFooter } from './navigation'
 import { embedMarkup } from './embeds'
 import { analyticsMarkup } from './analytics'
-import type { Site } from './model'
+import type { Page, Site } from './model'
 import { escape, key } from './ui/kit'
 
 /** Paragraphs are separated by blank lines; line breaks inside one are kept. */
 export const paragraphs = (body: string) => body.split(/\n\s*\n/).map(text => text.trim()).filter(Boolean)
+
+export function textBodyMarkup(page: Page): string {
+  return paragraphs(page.body).map(paragraph => {
+   if (!page.layout) return `<p>${escape(paragraph)}</p>`
+   const [heading,...lines] = paragraph.split('\n'), text = lines.map(line=>`<p>${escape(line)}</p>`).join('')
+   return page.layout === 'faq' ? `<details><summary>${escape(heading)}</summary>${text}</details>` : `<section><h2>${escape(heading)}</h2>${text}</section>`
+  }).join('')
+}
 
 /**
  * One business page. `live` is the published site at /site; `preview` is a
@@ -34,12 +42,8 @@ export function publicPage(site: Site, slug: string, mode: 'live' | 'preview' | 
    if(!/^\/site(?:[/?#]|$)/.test(href)||mode==='live')return href
    const url=new URL(href,'https://destination.invalid'),target=site.pages.find(candidate=>pagePath(site,candidate.slug)===url.pathname)
    return target?pageUrl(target.slug)+url.search+(mode==='frame'&&url.hash?'#pn-imported-'+url.hash.slice(1):url.hash):href
-  }}) : (page ? paragraphs(page.body) : []).map(paragraph => `<p>${escape(paragraph)}</p>`).join('')
+  }}) : page ? textBodyMarkup(page) : ''
   if(page?.sections)body=`<style data-pane-layout>${layoutCss(page.sections)}</style>${layoutMarkup(page.sections,mode==='live'?(id:string,width:number)=>pagePath(site,slug)+'?pane-image='+encodeURIComponent(id)+'&width='+width:undefined,site.media,{resolveLink:bodyLinkResolver(site,mode,slug),embedMarkup:embed=>embedMarkup(embed,mode==='live',gpc||quiet)})}`
-  if (page?.layout && !page.importedHtml) body = paragraphs(page.body).map(paragraph => {
-   const [heading,...lines] = paragraph.split('\n'), text = lines.map(line=>`<p>${escape(line)}</p>`).join('')
-   return page.layout === 'faq' ? `<details><summary>${escape(heading)}</summary>${text}</details>` : `<section><h2>${escape(heading)}</h2>${text}</section>`
-  }).join('')
   const form=typedForm(site,slug)
   const contact = form ? formMarkup(form,pagePath(site,slug),mode==='live',turnstileKey,formState) : (slug === 'contact'||page?.kind==='contact') && page ? `<section class="contact-section" aria-label="Send a message"><h2>Send a message</h2>${mode === 'preview' ? '<p class="notice">This is a draft preview. Contact messages can be sent from the live website.</p>' : ''}<form method="post" action="${escape(pagePath(site,slug))}" class="contact-form"${mode==='live' ? ` data-turnstile-key="${escape(turnstileKey??'')}" data-form="${escape(slug)}"` : ''}>${key()}${mode === 'live' ? '<input type="hidden" name="attribution">' : ''}<fieldset${mode === 'live' ? '' : ' disabled'}><label>Your name<input name="name" required maxlength="120" autocomplete="name"></label><label>Email address<input type="email" name="email" required maxlength="254" autocomplete="email"></label><label>Message<textarea name="message" rows="6" required maxlength="5000"></textarea></label><div class="honeypot" aria-hidden="true"><label>Leave this field empty<input name="website" tabindex="-1" autocomplete="off"></label></div>${mode==='live'?'<p class="help">Sending uses Cloudflare Turnstile to prevent spam without image puzzles.</p><div data-turnstile-slot></div><p role="status" data-verification-status></p>':''}<button type="submit">Send message</button></fieldset></form></section>` : ''
   const banner = mode === 'preview' ? '<div class="preview-banner"><img src="/brand/mark.svg" alt="" width="34" height="25"><strong>Draft preview</strong><span>This revision is not the live website.</span><a href="/app">Back to workspace</a></div>' : ''
