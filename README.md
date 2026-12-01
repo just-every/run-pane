@@ -48,6 +48,22 @@ npx -y @runeditrun/rer dev just-every/run-pane
 To start it again later, run `cd run-pane && rer dev`. Pane pins Node
 **22.20.0** and pnpm **10.12.4**; rer selects them.
 
+If you already cloned the repository (for example, to work on a branch), run
+`rer dev` from that checkout root without a repository argument. If `rer` is
+missing, install it with `npx -y @runeditrun/rer cli install` and run
+`export PATH="$HOME/.local/bin:$PATH"` in the same shell.
+
+If rer cannot download the pinned pnpm or Node release but npm works in your
+container, run the following from the checkout. Keep the PATH exports in the
+shell where you use these commands. Rer will reuse the dependencies and local
+state from the earlier attempt.
+
+```sh
+npm install --prefix "$HOME/.rer/pnpm/manual-10.12.4" --no-save pnpm@10.12.4
+export PATH="$HOME/.rer/pnpm/manual-10.12.4/node_modules/.bin:$HOME/.local/bin:$PATH"
+npm exec --yes --package=node@22.20.0 -- rer dev
+```
+
 `rer dev` installs the pinned dependencies, sets up a fresh local installation and
 prints progress. Allow ten minutes on a fresh computer. A repeated invocation
 resumes the same installation. Open its private `RER_OPEN` link to sign in as the
@@ -71,16 +87,18 @@ in place of the one line and enter it at the prompt, then `cd run-pane && rer de
    owner chooses **Approve & publish**. Open `/site` to see the live version. Admins may
    prepare and preview; members may read the workspace. Only owners publish,
    roll back or erase inbox messages. `/auth/operators` manages invitations.
-3. Send a message from the live Contact page. Return to the inbox at `/app`.
+3. Send a message from the live Contact page. Open **Inquiries** at `/app/inquiries`.
    Messages stay in D1; there is no email forwarding. The visit totals count
    page views without cookies or visitor IDs, respect DNT/GPC, and are approximate
    (reloads count; bots can count). No IP address, user agent or referrer is stored.
 4. Prepare a changed draft and preview it. Publish it, then choose **Restore live**
    on the earlier revision. Publishing and rollback records show the approving
    operator's ID, exact revision and time.
-5. Use **Imports** → **Paste an export** → **Check import** to review a whole static-site JSON export,
-   and approve its fingerprint. It creates an unpublished draft. Undo it before
-   publishing. See [MOVE-IN.md](docs/MOVE-IN.md) for validation and conflict rules.
+5. Open **Moves**, paste the complete static-site JSON into **Source JSON**
+   under **Import a site**, then choose **Check import**. **Approve import**
+   applies the reviewed source as an unpublished draft. To practise undoing the
+   move, choose **Undo import** in **Moves** while the draft is still unpublished.
+   See [MOVE-IN.md](docs/MOVE-IN.md) for validation and conflict rules.
 
 The first release is described in [ACCEPTANCE.md](ACCEPTANCE.md).
 

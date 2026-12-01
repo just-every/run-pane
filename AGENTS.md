@@ -23,6 +23,9 @@ rer dev
 Without `rer` on PATH, install it once with `npx -y @runeditrun/rer cli install`
 or the installer script: `curl -fsSL https://runeditrun.com/install.sh | sh`.
 For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` after installing.
+If automatic Node or pnpm acquisition fails, use the npm fallback in
+[Run Pane on your computer](README.md#run-pane-on-your-computer) to rerun the
+same local launch with the pinned versions.
 
 ## Run it locally
 
@@ -99,9 +102,10 @@ flags, private state, deployment inputs and remote limitations.
 
 ## Work on this foundation
 
-Choose and verify the edition UX before adding product functionality. This
-source includes minimal real owner/operator auth, D1 and silent development
-mail suppression. It has no product domain or background jobs.
+Choose and verify the edition UX before changing product functionality. Pane
+includes a website editor, immutable published revisions, forms, a D1 inbox,
+and scheduled jobs. Local development uses native owner/operator sessions and
+suppresses external mail.
 
 When adding private HTTP routes or Start functions, reuse native sessions and
 enforce authorization in every server function handler, including direct

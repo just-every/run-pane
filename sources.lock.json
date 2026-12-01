@@ -140,7 +140,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "ca944408a2a5e2795446622c20d3c04a39b7afdf3f388773cef226c4b032dfa9",
+      "sha256": "7152d171aedfaa6da38b235ca9a009eb2cd4899e5ea0f8a287e3c3a719a0fb9f",
       "executable": false
     },
     "base-copies.json": {
@@ -1104,7 +1104,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "37533df407ca70ecc6e8008732f2bfd1fae3ffd259717c0c563cc38ecbed2620",
+      "sha256": "70ab961add3e9e46112beb8b510d34c672553b4cdda5885484e43ec673e93e6d",
       "executable": false
     },
     "RELEASE.json": {
