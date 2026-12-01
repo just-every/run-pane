@@ -23,7 +23,7 @@ import {mediaLibrary} from './ui/media-library'
 import {aiHistory,undoAiHistory} from './ai-history'
 import {proposeAi,decideAi} from './ai'
 import {canvasEditor} from './ui/canvas'
-import { parseImportDocument } from './import-formats'
+import { parseImportDocument, squarespaceUpload } from './import-formats'
 import { createComponent } from './components'
 import { normalizeForms, privateFile } from './forms'
 import { accessFromForm,isProtected } from './access'
@@ -191,6 +191,10 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
   let result:unknown,notice='Saved.',back='/app'
   const lifecycleAction=['/api/pane/content/delete','/app/content/delete','/api/pane/content/restore','/app/content/restore'].includes(path)
   if(!lifecycleAction&&(!routeCapability(path,'POST')||!caps.includes(routeCapability(path,'POST')!)))return json({error:'Your role cannot perform this action.'},403)
+  if(path==='/app/import/dry-run'&&formData&&(formData.has('squarespaceExport')||formData.has('squarespaceCapture'))){
+   if(input.source||input.job)throw Error('Choose a single source to review.')
+   input.source=await squarespaceUpload(formData)
+  }
   if((!owner||scopes)&&['/api/pane/import/dry-run','/api/pane/import/apply','/app/import/dry-run','/app/import/apply'].includes(path)&&input.source){
    const imported=parseImportDocument(typeof input.source==='string'?input.source:JSON.stringify(input.source)).site
    const currentStyles=await env.DB.prepare('SELECT site FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first<{site:string}>()

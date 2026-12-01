@@ -29,7 +29,9 @@ export const paragraphs = (body: string) => body.split(/\n\s*\n/).map(text => te
  */
 export function publicPage(site: Site, slug: string, mode: 'live' | 'preview' | 'frame', gpc = false, quiet = false, turnstileKey?: string, formState?: FormState, fontBase?:string): string {
   const page = site.pages.find(candidate => candidate.slug === slug && !candidate.deleted)
-  const pageUrl = (value: string) => mode === 'preview' ? `./${encodeURIComponent(value)}` : mode === 'frame' ? `/app?page=${encodeURIComponent(value)}` : pagePath(site,value)
+  const [, , revisionId, ...previewPath]=(fontBase??'').split('/')
+  const previewPrefix=previewPath.length>1?'../'.repeat(previewPath.length-1):revisionId&&!previewPath.length?`./${revisionId}/`:'./'
+  const pageUrl = (value: string) => mode === 'preview' ? previewPrefix+encodeURIComponent(value) : mode === 'frame' ? `/app?page=${encodeURIComponent(value)}` : pagePath(site,value)
   let body = page?.importedHtml ? importedBody(page.importedHtml,{navigation:mode!=='live',prefixIds:mode==='frame'?'pn-imported-':'',link:href=>{
    if(!/^\/site(?:[/?#]|$)/.test(href)||mode==='live')return href
    const url=new URL(href,'https://destination.invalid'),target=site.pages.find(candidate=>pagePath(site,candidate.slug)===url.pathname)

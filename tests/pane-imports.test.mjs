@@ -1,6 +1,7 @@
 import {test,before,after} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
+import {parseFragment} from 'parse5'
 import {crawlEdge,sourceOrigin} from './import-crawl-edge.mjs'
 import {runtime,origin,settings} from './runtime.mjs'
 import {createPortability,readArchive} from '@runeditrun/rer/modules/portability'
@@ -8,12 +9,13 @@ import {productPolicy} from '../scripts/pane-policy.mjs'
 import {createOperatorAuth} from '../src/modules/operator-auth/index.mjs'
 let f,owner,member,verifiedCapture
 const edge=crawlEdge()
+const outboundRequests=[]
 const source=await readFile('fixtures/imports/migration-report.json','utf8')
 const call=(action,body,cookie=owner)=>f.request('/api/pane/import/'+action,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:cookie??''},body:JSON.stringify(body)})
 const ok=async response=>{assert.equal(response.status,200,await response.clone().text());return response.json()}
 const data=async()=>ok(await f.request('/api/pane',{headers:{Cookie:owner}}))
 before(async()=>{
- f=await runtime({outboundService:edge.fetch})
+ f=await runtime({outboundService:edge.fetch,observeOutbound:request=>outboundRequests.push(request.url)})
  const boot=await f.request('/auth/bootstrap',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({token:settings.SETUP_TOKEN,displayName:'synthetic-pane-1'})})
  assert.equal(boot.status,303);owner=boot.headers.get('set-cookie').split(';')[0]
  await f.request('/setup',{method:'POST',headers:{Cookie:owner,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})
@@ -68,7 +70,16 @@ test('documented WXR inventories 100 posts and 50 comments by state while applyi
  assert.match(plan.site.pages[0].importedHtml,/<a href="https:\/\/example.org\/guide">/)
  const before=await data(),job=await ok(await call('apply',{source:wxr,fingerprint:plan.fingerprint}))
  assert.equal(job.report.counts.page.applied,2);assert.equal(job.report.counts.post.applied,0);assert.equal((await data()).live,before.live);assert.equal(job.report.failures.some(issue=>issue.id==='wxr-1'&&issue.reason.startsWith('Dangling internal target:')),false,'An external media path cannot shadow a valid internal page target')
- const preview=await f.request('/preview/'+job.report.revision,{headers:{Cookie:owner}});assert.equal(preview.status,200);const html=await preview.text();assert.match(html,/<h1>Welcome<\/h1>/);assert.match(html,/<a href="\.\/about">About<\/a>/)
+ const basePreview='/preview/'+job.report.revision
+ for(const path of [basePreview,basePreview+'/home']){
+  const preview=await f.request(path,{headers:{Cookie:owner}})
+  assert.equal(preview.status,200)
+  const html=await preview.text()
+  assert.match(html,/<h1>Welcome<\/h1>/)
+  const href=html.match(/<a href="([^"]+)">About<\/a>/)?.[1]
+  assert.ok(href)
+  assert.equal(new URL(href,origin+path).pathname,basePreview+'/about')
+ }
  assert.equal(job.report.failures.some(issue=>['rendered-text','rendered-heading','rendered-list'].includes(issue.check)),false)
  assert.ok(job.report.failures.some(issue=>issue.check==='rendered-document-text'&&/without a published-page capture/.test(issue.reason)))
  await ok(await call('undo',{job:job.id}))
@@ -262,4 +273,128 @@ test('imported page bodies preserve semantic headings, nested lists, anchors and
  assert.equal(edit.status,400)
  assert.equal((await data()).draft.id,job.report.revision)
  await ok(await call('undo',{job:job.id}))
+})
+
+test('Squarespace XML and captured pages combine in Moves with a reviewed URL map and a private semantic draft',async()=>{
+ const old='https://synthetic-pane-squarespace.example',headers={Origin:origin,Cookie:owner}
+ const entry=(id,type,slug,path,body,status='publish',metadata='')=>`<item><title>${slug}</title><link>${old}${path}</link><wp:post_id>${id}</wp:post_id><wp:post_type>${type}</wp:post_type><wp:post_name>${slug}</wp:post_name><wp:status>${status}</wp:status><content:encoded><![CDATA[${body}]]></content:encoded>${metadata}</item>`
+ const xml=`<rss xmlns:wp="http://wordpress.org/export/1.2/" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Synthetic florist</title><link>${old}</link><language>en-US</language><wp:wxr_version>1.2</wp:wxr_version>
+ ${entry(1,'page','welcome','/','<p><a href="/xml-only">Incomplete XML home</a></p><div class="sqs-block sqs-block-form"><form action="/legacy-enquiry"><button>Legacy submit</button></form></div>')}
+ ${entry(2,'page','studio','/old-studio/','<p>Incomplete XML studio</p><div class="sqs-block sqs-block-form"><form action="/old-studio-signup"><button>Studio signup</button></form></div>','publish','<wp:postmeta><wp:meta_key>legacy-layout</wp:meta_key><wp:meta_value>grid</wp:meta_value></wp:postmeta>')}
+ ${entry(3,'page','press','/press','<h2>Press kit</h2><p><a href="/">Florist home</a></p><div class="sqs-block sqs-block-newsletter"><form action="/press-opt-in"><button>Legacy press signup</button></form></div>')}
+ ${entry(4,'post','story','/news/story','<p>Blog source</p>')}
+ ${entry(5,'page','private','/private','<h2>Unpublished source</h2>','draft')}
+ ${entry(6,'page','updates','/updates','<h2>Studio updates</h2>')}
+ ${entry(7,'page','home','/home','<h2>At home with flowers</h2>')}
+ </channel></rss>`
+ const capture={origin:old,sitemap:'<urlset>'+['/','/old-studio','/flowers/care','/press','/press/?ref=menu','/unavailable','/news/story'].map(path=>`<url><loc>${old}${path}</loc></url>`).join('')+'</urlset>',documents:[
+  {url:old+'/',title:'Published homepage',html:'<header>Old site navigation</header><main><div class="sqs-block html-block sqs-block-html" data-block-type="2"><h1>Seasonal flowers</h1><p><a href="/old-studio?ref=home#hours">Visit the studio</a> or read <a href="/flowers/care">flower care</a>. <a href="/unavailable">Old resources</a>.</p></div><div class="sqs-block sqs-block-form"><form action="/legacy-enquiry"><button>Legacy submit</button></form></div><div class="sqs-block sqs-block-gallery"><img data-src="/gallery/roses.jpg" alt="Roses">Old gallery</div><div class="sqs-block sqs-block-calendar">Old calendar</div><script>window.syntheticPane=true</script></main>'},
+  {url:old+'/old-studio',title:'Published studio',html:'<main><h2 id="hours">Studio hours</h2><p>Tuesdays and Fridays.</p></main>'},
+  {url:old+'/flowers/care',title:'Flower care',html:'<header>Old site navigation</header><div id="page"><h3>Fresh stems</h3><p><a href="/">Florist home</a></p></div>'},
+  {url:old+'/news/story',title:'Published blog story',html:'<main><h2>Blog story</h2><form action="/story-signup"><button>Story signup</button></form></main>'},
+  {url:old+'/updates',title:'Published updates',html:'<main><iframe src="/newsletter">Signup widget</iframe></main>'}
+ ]}
+ const fixture=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
+ const mutate=(path,input)=>f.request('/api/pane/'+path,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(input)})
+ const live=await ok(await mutate('prepare',{site:fixture}))
+ await ok(await mutate('publish',{revision:live.id}))
+ const before=await data(),outbound=outboundRequests.length,liveHtml=await (await f.request('/site')).text()
+ assert.equal(before.live.id,live.id)
+
+ const moves=await f.request('/app/moves',{headers:{Cookie:owner}})
+ assert.equal(moves.status,200)
+ assert.match(await moves.text(),/<form method="post" action="\/app\/import\/dry-run" enctype="multipart\/form-data"[^>]*>[\s\S]*?Squarespace XML export[\s\S]*?Squarespace capture JSON/)
+ const upload=(snapshot,cookie=owner,requestOrigin=origin)=>{
+  const body=new FormData()
+  body.set('squarespaceExport',new File([xml],'squarespace.xml',{type:'application/xml'}))
+  if(snapshot)body.set('squarespaceCapture',new File([JSON.stringify(snapshot)],'capture.json',{type:'application/json'}))
+  return f.request('/app/import/dry-run',{method:'POST',headers:{Origin:requestOrigin,Cookie:cookie},body})
+ }
+ assert.equal((await upload(capture,member)).status,403)
+ assert.equal((await upload(capture,owner,'https://other-installation.example')).status,403)
+ assert.equal((await upload(undefined)).status,400)
+ const foreign=await upload({...capture,origin:'https://other.example',documents:[],sitemap:'<urlset><url><loc>https://other.example/</loc></url></urlset>'})
+ assert.equal(foreign.status,400)
+ assert.match((await foreign.json()).error,/same source origin/)
+ assert.equal((await upload({...capture,documents:[...capture.documents,{...capture.documents[1],url:old+'/old-studio/'}]})).status,400)
+
+ const review=await upload(capture)
+ assert.equal(review.status,200,await review.clone().text())
+ const reviewHtml=await review.text()
+ assert.match(reviewHtml,/Review your move-in/)
+ assert.match(reviewHtml,/old-studio\/<\/code>[^<]*Target: <code>\/site\/studio<\/code>/)
+ assert.match(reviewHtml,/Other source URLs <code>https:\/\/synthetic-pane-squarespace\.example\/old-studio<\/code>/)
+ assert.match(reviewHtml,/Other source URLs <code>https:\/\/synthetic-pane-squarespace\.example\/press\/\?ref=menu<\/code>/)
+ assert.match(reviewHtml,/\/home<\/code>[^<]*Target: <code>\/site\/home<\/code>/)
+ assert.match(reviewHtml,/\/flowers\/care<\/code>[^<]*Target: <code>\/site\/flowers\/care<\/code>/)
+ assert.match(reviewHtml,/Sitemap URL has no captured HTML or XML page body\./)
+ for(const type of ['form','gallery','calendar','iframe','newsletter'])assert.match(reviewHtml,new RegExp('Squarespace '+type+' block was skipped'))
+ assert.match(reviewHtml,/Old form destination: <code>\/legacy-enquiry<\/code>/)
+ assert.match(reviewHtml,/Old form destination: <code>\/old-studio-signup<\/code>/)
+ assert.match(reviewHtml,/Old form destination: <code>\/story-signup<\/code>/)
+ assert.match(reviewHtml,/Old form destination: <code>\/press-opt-in<\/code>/)
+ assert.match(reviewHtml,/XML site fields[\s\S]*?native mapping \(language\)\./)
+ assert.match(reviewHtml,/XML fields on studio[\s\S]*?native mapping \(wp:postmeta\)\./)
+ assert.match(reviewHtml,/Different XML body content remains in the export: visible text, links\./)
+ assert.match(reviewHtml,/\/gallery\/roses\.jpg<\/code>[\s\S]*?Media was not fetched/)
+ assert.match(reviewHtml,/No imported page matches this internal link/)
+ assert.match(reviewHtml,/No published HTML was captured for this page\. This page uses its XML export body\./)
+ assert.match(reviewHtml,/Captured HTML was skipped\. No supported visible body remains\. This page uses its XML export body\./)
+ assert.deepEqual(await data(),before,'Review creates no draft or import job')
+
+ const fingerprint=reviewHtml.match(/name="fingerprint" value="([^"]+)"/)[1]
+ const [sourceField]=parseFragment(reviewHtml.match(/<textarea hidden name="source">[\s\S]*?<\/textarea>/)[0]).childNodes
+ const source=sourceField.childNodes[0].value
+ assert.equal(JSON.parse(source).exportXml,xml)
+ const altered=JSON.stringify({...JSON.parse(source),exportXml:xml.replace('Press kit','Altered press kit')})
+ assert.equal((await call('apply',{source:altered,fingerprint})).status,400)
+ const applied=await f.request('/app/import/apply',{method:'POST',headers:{...headers,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({source,fingerprint})})
+ assert.equal(applied.status,303,await applied.clone().text())
+ assert.match(applied.headers.get('location'),/^\/app\/moves\?notice=/)
+
+ const state=await data(),job=state.imports[0],saved=await ok(await call('dry-run',{job:job.id})),report=saved.report
+ assert.equal(report.revision,state.draft.id)
+ assert.equal(report.counts.page.source,8)
+ assert.equal(report.counts.page.planned,6)
+ assert.equal(report.counts.page.applied,6)
+ assert.equal(report.counts.post.applied,0)
+ assert.equal(report.inventory.find(item=>item.oldUrl===old+'/private').target,null)
+ assert.deepEqual(report.inventory.find(item=>item.target==='/site/studio').oldUrlAliases,[old+'/old-studio'])
+ assert.deepEqual(report.inventory.find(item=>item.target==='/site/press').oldUrlAliases,[old+'/press/?ref=menu'])
+ assert.ok(report.inventory.some(item=>item.kind==='form'&&item.destination==='/press-opt-in'&&/newsletter block was skipped/.test(item.reason)))
+ assert.equal(report.inventory.filter(item=>item.kind==='form'&&item.destination==='/legacy-enquiry').length,1)
+ assert.deepEqual(report.failures.filter(issue=>['rendered-heading','rendered-link','link','anchor'].includes(issue.check)).map(issue=>issue.reason),[
+  'The rendered draft is missing the source destination: '+old+'/unavailable',
+  'Dangling internal target: '+old+'/unavailable'
+ ])
+ const preview='/preview/'+report.revision
+ assert.equal((await f.request(preview)).status,303)
+ assert.equal((await f.request(preview,{headers:{Cookie:member}})).status,403)
+ const home=await f.request(preview,{headers:{Cookie:owner}}),homeHtml=await home.text()
+ assert.equal(home.status,200)
+ assert.match(homeHtml,/<h1>Seasonal flowers<\/h1>/)
+ assert.doesNotMatch(homeHtml,/Legacy submit|Old gallery|Old calendar|Old site navigation|Incomplete XML|window\.syntheticPane/)
+ assert.match(homeHtml,/<span>Old resources<\/span>/)
+ const studioHref=homeHtml.match(/href="([^"]+)">Visit the studio/)[1]
+ const studioUrl=new URL(studioHref,origin+preview)
+ assert.equal(studioUrl.search,'?ref=home')
+ assert.equal(studioUrl.hash,'#hours')
+ const studio=await f.request(studioUrl.pathname+studioUrl.search,{headers:{Cookie:owner}})
+ assert.equal(studio.status,200)
+ assert.match(await studio.text(),/<h2 id="hours">Studio hours<\/h2>/)
+ const care=await f.request(preview+'/flowers/care',{headers:{Cookie:owner}})
+ assert.equal(care.status,200)
+ const careHtml=await care.text()
+ assert.match(careHtml,/<h3>Fresh stems<\/h3>[\s\S]*?<a href="\.\.\/home-2">Florist home<\/a>/)
+ assert.doesNotMatch(careHtml,/Old site navigation/)
+ const press=await f.request(preview+'/press',{headers:{Cookie:owner}})
+ const pressHtml=await press.text()
+ assert.match(pressHtml,/<h2>Press kit<\/h2>/)
+ assert.doesNotMatch(pressHtml,/Legacy press signup|press-opt-in/)
+ assert.deepEqual(state.live,before.live)
+ assert.equal(await (await f.request('/site')).text(),liveHtml)
+ assert.equal((await f.request('/site/studio')).status,404)
+ assert.equal(outboundRequests.length,outbound,'Upload, review, apply and preview do not fetch the captured site')
+ await ok(await call('undo',{job:job.id}))
+ assert.equal((await data()).draft.id,before.draft.id)
 })
