@@ -128,7 +128,7 @@
       "executable": false
     },
     ".gitignore": {
-      "sha256": "06ecfb5eeaee9e4d7c23392b5b2b6a0c85c892aea49420020d5d8959a0b5b9b3",
+      "sha256": "8e58c84743c9cfa6960d8107684f96c8f1a885fe48d4ba5cc380f66af987a30c",
       "executable": false
     },
     ".node-version": {
@@ -184,7 +184,7 @@
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
-      "sha256": "da46ae9cdfe306b10619c4bb7017547f4585ec2c5c1cc7a3bfea359bda75a7d8",
+      "sha256": "aa45e483dff01425084140eeed3024532fe30c930079acd891a85fe97c46d1a2",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -1104,7 +1104,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "37533df407ca70ecc6e8008732f2bfd1fae3ffd259717c0c563cc38ecbed2620",
+      "sha256": "553e4cf7aa1d348f90bfad5a83a1b987c964696fcf5edbe59923ceb2bb265174",
       "executable": false
     },
     "RELEASE.json": {

@@ -13,6 +13,7 @@ dist/
 .rer/deploy/
 
 test-results/
+/exports/
 .rer/demo/
 .rer/demo-host/
 

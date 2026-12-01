@@ -14,16 +14,20 @@ rer preview --stop
 rer export --output exports/pane.rer
 ```
 
-Choose a new filename for each backup. `exports/` is protected from the app's
-public listener. An absolute path outside the checkout is also accepted, such
-as a private backup directory. Do not put archives in `public/`, source or
-build folders. Copy a verified backup somewhere safe before deleting or
-resetting your installation.
+Choose a new filename for each backup. The checkout's `exports/` directory is
+Git-ignored and protected from the app's public listener. Prefer an absolute
+path in a private backup directory outside the checkout. Do not put archives
+in `public/`, source or build folders. Copy a verified backup somewhere safe
+before deleting or resetting your installation. If an older checkout already
+tracked an archive, an ignore rule does not remove it from Git.
 
-The archive includes site revisions, the live selection, messages, visits,
-approvals, import records and durable owner records. Active sessions, local
-development identities, secrets and transient runtime state are excluded.
-Keep your source and dependencies available separately.
+The archive includes site revisions (including styles, form definitions and
+settings), the live selection in D1, messages with their submitted field keys
+and values, private attachments, visits, approvals, import records and durable
+owner records. Active sessions, local development identities, secrets and
+transient runtime state are excluded. Retain the exact adaptation commit and
+its lockfile alongside the backup, and preserve private runtime settings in
+your credential store. See the custody limits below for durable live storage.
 
 ## Restore into an empty installation
 
@@ -59,6 +63,34 @@ If the older archive contains rows that the later journal marks erased, the
 restore is refused. This is a refusal, not automatic removal from the archive.
 A fresh destination cannot know about an erasure without that later journal.
 Keep an up-to-date backup after erasing data, and manage older copies accordingly.
+
+## Rehearse a seed upgrade
+
+1. Record the running adaptation commit with `git rev-parse HEAD` and make a
+   fresh native archive while the installation is stopped. Keep this archive
+   and the original installation available throughout the rehearsal.
+2. Create an empty checkout at that exact commit under a separate directory.
+   Install its locked dependencies with `rer install`, then import the
+   archive there using the restore command above. Start it and confirm the
+   live site, native owner sign-in and a known enquiry and its CSV values.
+3. Stop the rehearsal server, then merge the reviewed upstream seed revision
+   into the **rehearsal checkout**.
+   Resolve conflicts in the adaptation and dependency lockfile, keeping
+   applied migration filenames and bytes. Put any schema changes in forward
+   migrations under `migrations/core/`. If you add tables containing business
+   data, update the archive policy in `scripts/pane-policy.mjs` and test
+   export and restore for them.
+4. Run `rer install` and `rer dev` on the merged checkout to apply migrations to the **restored
+   data in place**. Repeat the checks from step 2, submit a fresh enquiry and
+   verify the adapted workflow. Stop it and run `rer verify`. Record the
+   tested source revision before repeating the upgrade on the real copy.
+5. If the upgrade fails, keep the failed store for diagnosis. Restore the
+   pre-upgrade archive into an empty checkout at its recorded pre-upgrade
+   commit. Reverting Git alone leaves migrated D1 data on disk.
+
+Keep reviews and smoke-test data private. If the original installation has
+accepted new enquiries or erasures since the rehearsal backup, take a fresh
+backup before the real upgrade and retain the current erasure journal.
 
 For all supported flags and the exact reset inventory, read the
 [local command reference](../RUN-LOCALLY.md).

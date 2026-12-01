@@ -104,6 +104,9 @@ path. Other helper verbs: `import-plan --input FILE`, `import-apply --input FILE
 
 ## Backup, restore and deploy
 
+See [Back up, restore and rehearse an upgrade](docs/BACKUP-RESTORE.md) when
+carrying a business adaptation to a newer seed revision.
+
 ```sh
 rer dev --stop
 rer export --output /private/path/pane.rer
