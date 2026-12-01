@@ -121,7 +121,7 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    const settings=owner&&current?await commentSettingsMarkup(env.DB,current.site)+transferForm(current.site):''
    const replies=current&&selected?await authorCommentMarkup(env.DB,current.site,selected,actor.id,owner):''
    const publishers=owner||actor.role==='admin'?await blogPublishers(env.DB,owner?undefined:actor.id):[]
-   return document('Posts',shell(data,'posts',postsEditor(data,selected,publishers,liveSite?.blogPosts??[]).replace('<details><summary>PDF library',settings+'<details><summary>PDF library')+replies))
+   return document('Posts',shell(data,'posts',postsEditor(data,selected,publishers,liveSite).replace('<details><summary>PDF library',settings+'<details><summary>PDF library')+replies))
   }
   if(request.method==='GET'&&['/app/comments/export','/api/pane/comments/export'].includes(path)){
    if(!owner||scopes)return json({error:'Native owner only.'},403)

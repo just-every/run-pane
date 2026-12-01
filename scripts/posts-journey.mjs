@@ -11,7 +11,7 @@ await mkdir(folder,{recursive:true});await visitor.route('**/*',route=>new URL(r
 const state=async()=>{const response=await context.request.get(origin+'/api/pane');assert.equal(response.status(),200);return response.json()}
 const call=async(path,data)=>{const response=await context.request.post(origin+path,{headers:{Origin:origin},data});assert.equal(response.status(),200,await response.text());return response.json()}
 const capture=async(tab,name,width)=>{
- if(['author-posts','owner-review','owner-settings','author-composer','published-owner','published-author'].includes(name)){
+ if(['author-posts','owner-review','owner-settings','author-composer','published-owner','published-author','delegated-queue'].includes(name)){
   await tab.evaluate(await readFile(resolve('node_modules/axe-core/axe.min.js'),'utf8'));const result=await tab.evaluate(()=>axe.run(document));assert.deepEqual(result.violations.map(item=>({id:item.id,nodes:item.nodes.map(node=>node.target)})),[],name+' axe')
  }
  await tab.screenshot({path:resolve(folder,name+'-'+width+'.png'),fullPage:true});assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,name+' fits at '+width)
@@ -128,5 +128,49 @@ try{
  }
  // Rename by reference: the referring post does not need an edit or redirect.
  await author.goto(origin+'/app/posts?id='+created[1].id);const metadata=author.locator('form[action="/app/posts/save"]').filter({has:author.locator('input[name=id]')});await metadata.getByLabel('Post URL',{exact:true}).fill('renamed-story');await submit(author,metadata.getByRole('button',{name:'Save post details'}));await submit(author,author.getByRole('button',{name:'Submit for review'}));await page.goto(origin+'/app/posts?id='+created[1].id);await submit(page,page.getByRole('button',{name:'Approve and publish post'}));await live.goto(origin+'/site/news/story-0');assert.equal(await live.getByRole('link',{name:'Read our bakery story',exact:true}).getAttribute('href'),'/site/news/renamed-story')
- console.log('Posts browser journey passed: two isolated blogs, native author review, semantic body, private PDF, history and conflicts, reference rename, feeds and visitor-triggered sharing at 1440 and 390.')
+ const adminContext=await browser.newContext(),admin=await adminContext.newPage()
+ const adminLink=await fixture.invitePerson(context,{email:'synthetic-pane-publisher@example.test',displayName:'Workshop publisher',nativeRole:'admin'})
+ await admin.goto(adminLink)
+ await admin.getByRole('button',{name:/Confirm/}).click()
+ await admin.waitForURL(url=>url.pathname==='/app')
+ await page.goto(origin+'/app/posts')
+ await page.getByText('Settings',{exact:true}).click()
+ await page.getByText('Blog publishing rights',{exact:true}).click()
+ await page.getByLabel('Admin',{exact:true}).selectOption({label:'Workshop publisher · synthetic-pane-publisher@example.test'})
+ await page.getByLabel('Blog to delegate',{exact:true}).selectOption(blogs.get('news'))
+ await submit(page,page.getByRole('button',{name:'Grant publishing rights',exact:true}))
+ const delegatedPost=created[2],otherPost=created[5]
+ for(const post of [delegatedPost,otherPost]){
+  await author.goto(origin+'/app/posts?id='+post.id)
+  const form=author.locator('form[action="/app/posts/save"]')
+  await form.getByLabel('Post title',{exact:true}).fill(post.blog===delegatedPost.blog?'Delegated news review':'Outside the grant')
+  await submit(author,form.getByRole('button',{name:'Save post details'}))
+  await submit(author,author.getByRole('button',{name:'Submit for review'}))
+ }
+ for(const width of [1440,390]){
+  await admin.setViewportSize({width,height:1000})
+  await admin.goto(origin+'/app/posts')
+  const queue=admin.getByRole('region',{name:'Post review queue'})
+  const pending=queue.getByRole('link',{name:'Delegated news review',exact:true})
+  await pending.waitFor()
+  assert.equal(await queue.getByRole('link',{name:'Outside the grant'}).count(),0)
+  await capture(admin,'delegated-queue',width)
+  await pending.click()
+  await admin.getByRole('button',{name:'Approve and publish post'}).waitFor()
+ }
+ await submit(admin,admin.getByRole('button',{name:'Approve and publish post'}))
+ const approvalState=await state()
+ const people=await (await context.request.get(origin+'/api/pane/roles')).json()
+ const publisher=people.find(person=>person.display_name==='Workshop publisher')
+ assert.equal(approvalState.approvals.find(approval=>approval.revision===approvalState.live.id).actor,publisher.id)
+ assert.match(await (await visitor.request.get(origin+'/site/news/story-2')).text(),/Delegated news review/)
+ assert.doesNotMatch(await (await visitor.request.get(origin+'/site/recipes/story-2')).text(),/Outside the grant/)
+ await page.goto(origin+'/app/posts')
+ await page.getByText('Settings',{exact:true}).click()
+ await page.getByText('Blog publishing rights',{exact:true}).click()
+ await submit(page,page.getByRole('button',{name:'Revoke publishing rights',exact:true}))
+ await admin.goto(origin+'/app/posts')
+ assert.equal(await admin.getByRole('region',{name:'Post review queue'}).count(),0)
+ await adminContext.close()
+ console.log('Posts browser journey passed: two isolated blogs, native author review, delegated grant and approval, semantic body, private PDF, history and conflicts, reference rename, feeds and visitor-triggered sharing at 1440 and 390.')
 }catch(error){console.error('Post journey owner URL: '+page.url());console.error((await page.locator('body').innerText()).slice(0,4000));await page.screenshot({path:resolve(folder,'failure-owner.png'),fullPage:true});console.error('Post journey author URL: '+author.url());console.error((await author.locator('body').innerText()).slice(0,4000));await author.screenshot({path:resolve(folder,'failure-author.png'),fullPage:true});throw error}finally{await browser.close();await fixture.stop()}

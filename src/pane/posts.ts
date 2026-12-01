@@ -4,7 +4,7 @@ import {cleanSlug} from './pages'
 import {DraftConflict,prepare,revision,normalizeSite,contentHash,revisionStatement,approvalStatements} from './content'
 import {authorSlug,type PublishedPost} from './blogs'
 import {requireImageDescriptions} from './accessibility'
-import {postFiles} from './library-files'
+import {postFiles,publicLibraryFiles} from './library-files'
 import {postPublisherExists} from './roles'
 import type {ImageContent} from './images'
 import type {Page,Revision,Site} from './model'
@@ -72,6 +72,7 @@ export async function publishPost(db:D1Database,actor:{id:string;role:string},in
  const blog=source.site.blogs?.find(blog=>blog.id===post.blog)
  if(!blog)throw Error('Choose a configured blog before publishing.')
  const liveBlog=live.site.blogs?.find(candidate=>candidate.id===blog.id)
+ if(!owner&&!liveBlog)throw denied()
  if(liveBlog&&liveBlog.prefix!==blog.prefix)throw Error('Publish blog URL changes separately before approving an individual post.')
  const previous=live.site.blogPosts?.find(candidate=>candidate.id===post.id)
  if(!owner&&previous&&previous.blog!==post.blog)throw denied()
@@ -79,14 +80,22 @@ export async function publishPost(db:D1Database,actor:{id:string;role:string},in
  const approved:PublishedPost={id:post.id,blog:post.blog,sourceReview:post.review,excerpt:post.excerpt??'',categories:post.categories??[],tags:post.tags??[],byline:post.byline,authorSlug:post.authorSlug,...(post.featuredImage?{featuredImage:post.featuredImage}:{}),content:{...structuredClone(post.content),hidden:false},publishedAt:previous?.publishedAt??created_at,updatedAt:created_at}
  const {posts:privatePosts,...publicSite}=live.site
  publicSite.redirects=restoredRedirects(source.site,live.site,'post',post.id,'/site/'+blog.prefix+'/'+post.content.slug)
- const files=postFiles(source.site,post.content),fileIds=new Set(files.map(file=>file.id))
+ const files=owner?postFiles(source.site,post.content):[]
+ if(!owner){
+  const publicFiles=new Set(publicLibraryFiles(live.site).map(file=>file.id))
+  if(postFiles(source.site,post.content).some(file=>!publicFiles.has(file.id))||
+   postFiles(live.site,post.content).some(file=>!publicFiles.has(file.id))){
+   throw new PostDenied('Only the owner can publish a post that makes a private PDF public.')
+  }
+ }
+ const fileIds=new Set(files.map(file=>file.id))
  const libraryFiles=[...(live.site.libraryFiles??[]).filter(file=>!fileIds.has(file.id)),...files]
  const used=new Set(approved.content.sections?.flatMap(section=>section.blocks.flatMap(block=>block.gallery?.items.map(item=>item.asset)??[]))??[])
  const copies=(post.media??[]).filter(asset=>used.has(asset.id)).map(asset=>({source:asset.id,asset:{...structuredClone(asset),id:crypto.randomUUID()}}))
  for(const section of approved.content.sections??[])for(const block of section.blocks)for(const item of block.gallery?.items??[])item.asset=copies.find(copy=>copy.source===item.asset)?.asset.id??item.asset
  const media=[...(live.site.media??[]),...copies.map(copy=>copy.asset)]
- const publishedBlog=owner?blog:liveBlog??blog
- const site=normalizeSite({...publicSite,...(media.length?{media}:{}),...(libraryFiles.length?{libraryFiles}:{}),blogs:[...(live.site.blogs??[]).filter(candidate=>candidate.id!==blog.id),publishedBlog],blogPosts:[...(live.site.blogPosts??[]).filter(candidate=>candidate.id!==post.id),approved]})
+ const blogs=owner?[...(live.site.blogs??[]).filter(candidate=>candidate.id!==blog.id),blog]:live.site.blogs
+ const site=normalizeSite({...publicSite,...(media.length?{media}:{}),...(libraryFiles.length?{libraryFiles}:{}),blogs,blogPosts:[...(live.site.blogPosts??[]).filter(candidate=>candidate.id!==post.id),approved]})
  const missing=missingBodyLinks(site,approved.content);if(missing.length)throw Error('Review deleted or unpublished link targets before publishing: '+missing.join(', '))
  // Reuse the same image-description gate as page publication for the post body.
  requireImageDescriptions({...site,pages:[{...approved.content,hidden:false}]})

@@ -37,14 +37,16 @@ website at `/site` now serves that revision.
 ## Delegate blog publishing
 
 As owner, open **Posts → Settings → Blog publishing rights**. Select an active
-admin and a blog, then choose **Grant publishing rights**. When an author submits
+admin and a live blog, then choose **Grant publishing rights**. When an author submits
 a post for review, it appears in that admin's **Post review queue** under **Posts**.
 The admin opens the post and chooses **Approve and publish post**. Pane records the
 admin as the approver of that revision.
 
 Choose **Revoke publishing rights** beside the grant to end that admin's publishing
-access for the blog immediately. Site-wide publication and post scheduling require
-the owner. After restoring an archive, grant publishing rights again as needed.
+access for the blog immediately. The owner still publishes blog settings, schedules
+posts, and approves posts that make private library PDFs public. The archive
+manifest lists blog publishing grants as excluded. After restoring an archive,
+grant publishing rights again as needed.
 
 ## Restore an earlier version
 

@@ -45,10 +45,11 @@ export async function changeBlogPublisher(db:D1Database,ownerId:string,input:Rec
  }else{
   const result=await db.prepare(`INSERT INTO pane_blog_publishers(operator_id,blog_id) SELECT o.id,?
    FROM oa_operators o WHERE o.id=? AND ${activeAdmin} AND ${activeOwner}
-   AND EXISTS(SELECT 1 FROM json_each((SELECT site FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1),'$.blogs') WHERE json_extract(value,'$.id')=?)
+   AND EXISTS(SELECT 1 FROM pane_state s JOIN pane_revisions r ON r.id=s.live
+    JOIN json_each(r.site,'$.blogs') blog WHERE s.id=1 AND json_extract(blog.value,'$.id')=?)
    ON CONFLICT(operator_id,blog_id) DO UPDATE SET blog_id=excluded.blog_id`)
    .bind(blogId,operatorId,ownerId,blogId).run()
-  if(!result.meta.changes)throw Error('Choose a configured blog and an active admin.')
+  if(!result.meta.changes)throw Error('Choose a live blog and an active admin.')
  }
  return {operatorId,blogId,granted:operation==='grant'}
 }

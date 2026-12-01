@@ -1237,7 +1237,7 @@ Core · target · **partial**
 **Acceptance.**
 1. Delegate the blog to an admin, have an author submit a post, approve it as the admin from a notification, and see the approval recorded under the admin.
 
-**Evidence.** `tests/posts.test.mjs` — “a named blog admin reviews author submissions and loses publishing rights on revocation” (owner grant, author submission, scoped Posts queue, exact approval recorded under the admin, and refusals outside the grant and after revocation in both live stores).
+**Evidence.** `tests/posts.test.mjs` — “a named blog admin reviews author submissions and loses publishing rights on revocation” (owner grant, author submission, scoped Posts queue, exact admin approval, owner-only draft blog and private PDF boundaries, and refusal after revocation or deactivation in both live stores; archive round trip reports grant exclusion and retains publication history); `scripts/posts-journey.mjs` — native delegated grant, queue and approval at 1440 and 390.
 **Gap.** Page, folder and non-blog collection delegation and review notifications by email and push remain open.
 
 #### ROLE-003 — Designer-to-client handover

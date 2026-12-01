@@ -30,6 +30,7 @@ test('a named blog admin reviews author submissions and loses publishing rights 
    const initial=await ok(await post('/api/pane/prepare',{site},owner))
    await ok(await post('/api/pane/publish',{revision:initial.id},owner))
    site.blogs[0].title='Draft blog title'
+   site.blogs.push({id:'draft-blog',prefix:'draft-blog',title:'Draft-only blog'})
    await ok(await post('/api/pane/prepare',{site,base:initial.id},owner))
    await ok(await post('/api/pane/roles/invite',{email:'synthetic-pane-delegation-author@example.test',displayName:'Workshop author',roles:['author']},owner))
    const author=await confirm()
@@ -41,8 +42,8 @@ test('a named blog admin reviews author submissions and loses publishing rights 
    const people=await ok(await get('/api/pane/roles',owner))
    const operatorId=people.find(person=>person.display_name==='Workshop admin').id
    const view=()=>get('/api/pane/posts',author).then(ok)
-   const write=async (blog,slug,title)=>{
-    const saved=await ok(await post('/api/pane/posts/save',{base:(await view()).base,blog,byline:'Workshop team',content:{slug,title,body:'Stories from our workshop.'}},author))
+   const write=async (blog,slug,title,body={body:'Stories from our workshop.'})=>{
+    const saved=await ok(await post('/api/pane/posts/save',{base:(await view()).base,blog,byline:'Workshop team',content:{slug,title,...body}},author))
     return saved.posts.at(-1).id
    }
    const submit=async id=>{
@@ -54,8 +55,12 @@ test('a named blog admin reviews author submissions and loses publishing rights 
    const ownerPosts=await (await get('/app/posts',owner)).text()
    assert.match(ownerPosts,/Blog publishing rights/)
    assert.match(ownerPosts,/Workshop admin/)
+   const grantForm=ownerPosts.match(/<form[^>]+action="\/app\/blogs\/publisher"[^>]*>[\s\S]*?<\/form>/)[0]
+   assert.doesNotMatch(grantForm,/Draft-only blog/)
+   assert.equal((await post('/api/pane/blogs/publisher',grant)).status,401)
    assert.equal((await post('/app/blogs/publisher',grant,admin,true)).status,403)
    assert.equal((await post('/api/pane/blogs/publisher',{...grant,blogId:'unknown'},owner)).status,400)
+   assert.equal((await post('/api/pane/blogs/publisher',{...grant,blogId:'draft-blog'},owner)).status,400)
    assert.equal((await post('/api/pane/blogs/publisher',{...grant,operatorId:people.find(person=>person.display_name==='Workshop author').id},owner)).status,400)
    assert.equal((await post('/app/blogs/publisher',grant,owner,true)).status,303)
    assert.match(await queue(admin),/No posts awaiting review/)
@@ -72,6 +77,7 @@ test('a named blog admin reviews author submissions and loses publishing rights 
    assert.match(await (await get('/app/posts?id='+news,admin)).text(),/Approve and publish post/)
    assert.doesNotMatch(await (await get('/app/posts?id='+recipes,admin)).text(),/Approve and publish post/)
    assert.equal((await get('/site/news/opening')).status,404)
+   assert.equal((await post('/api/pane/posts/publish',reviewed)).status,401)
    assert.equal((await post('/api/pane/posts/publish',reviewed,author)).status,403)
    assert.equal((await post('/api/pane/posts/publish',reviewed,otherAdmin)).status,403)
    assert.equal((await post('/api/pane/posts/publish',other,admin)).status,403)
@@ -89,16 +95,59 @@ test('a named blog admin reviews author submissions and loses publishing rights 
    const activity=await ok(await get('/api/pane/activity',owner))
    assert.equal(activity.find(event=>event.action==='publish'&&event.subject==='revision:'+published.live.id).actor,'Workshop admin')
    assert.match(await queue(admin),/No posts awaiting review/)
+   const pdfForm=new FormData()
+   pdfForm.set('base',published.draft.id)
+   pdfForm.set('file',new File(['%PDF-1.4\nSynthetic private document\n%%EOF'],'private.pdf',{type:'application/pdf'}))
+   const library=await ok(await f.request(origin+'/api/pane/library/upload',{method:'POST',headers:{Origin:origin,Cookie:owner},body:pdfForm}))
+   const file=library.site.libraryFiles[0]
+   const label='Download the private PDF'
+   const linked=await submit(await write('news','private-pdf','Workshop PDF',{
+    body:label,sections:[{id:'workshop-pdf',kind:'text',blocks:[{id:'pdf-download',kind:'button',text:label,link:{href:'file:'+file.id,newTab:false},column:1,span:12,row:1,order:0,align:'left',vertical:'start'}]}],
+   }))
+   const denied=await post('/api/pane/posts/publish',linked,admin)
+   assert.equal(denied.status,403)
+   assert.match((await denied.json()).error,/private PDF/)
+   assert.equal((await get('/site/files/'+file.id)).status,404)
+   assert.equal((await ok(await get('/api/pane',owner))).live.id,published.live.id)
+   await ok(await post('/api/pane/posts/publish',linked,owner))
+   assert.equal((await get('/site/files/'+file.id)).status,200)
+   const beforeRevoke=await ok(await get('/api/pane',owner))
    const next=await submit(await write('news','follow-up','Second workshop review'))
    assert.match(await queue(admin),/Second workshop review/)
+   if(!isolatedLive){
+    const portability=await createPortability({db:f.db,policy:productPolicy})
+    const archiveId=await portability.exports.create()
+    while((await portability.exports.advance(archiveId,{maxParts:100})).phase==='building'){}
+    const records=[]
+    for await(const record of readArchive(await portability.exports.download(archiveId)))records.push(record)
+    const manifest=records[0],trailer=records.at(-1)
+    assert.ok(manifest.excludedTables.includes('pane_blog_publishers'))
+    const restored=await runtime()
+    try{
+     const portability=await createPortability({db:restored.db,policy:productPolicy})
+     const id=await portability.imports.create(manifest)
+     for(const part of records.filter(record=>record.kind==='part'))await portability.imports.uploadPart(id,part.index,part)
+     const receipt=await portability.imports.finalize(id,{contentHash:trailer.contentHash,archiveHash:trailer.archiveHash})
+     assert.equal(receipt.phase,'complete')
+     for(const table of ['pane_state','pane_revisions','pane_approvals']){
+      const rows=async db=>(await db.prepare('SELECT * FROM '+table+' ORDER BY id').all()).results
+      assert.deepEqual(await rows(restored.db),await rows(f.db))
+     }
+     assert.equal(await restored.db.prepare('SELECT * FROM pane_blog_publishers').first(),null)
+    }finally{await restored.mf.dispose()}
+   }
    assert.equal((await post('/app/blogs/publisher',{...grant,operation:'revoke'},owner,true)).status,303)
    assert.equal(await queue(admin),undefined)
    assert.equal((await post('/app/posts/publish',next,admin,true)).status,403)
    assert.equal((await get('/site/news/follow-up')).status,404)
    const after=await ok(await get('/api/pane',owner))
-   assert.equal(after.live.id,published.live.id)
+   assert.equal(after.live.id,beforeRevoke.live.id)
    assert.equal(after.draft.id,next.base)
-   assert.deepEqual(after.approvals,published.approvals)
+   assert.deepEqual(after.approvals,beforeRevoke.approvals)
+   assert.equal((await post('/app/blogs/publisher',grant,owner,true)).status,303)
+   await ok(await post('/auth/operator/status',{operatorId,status:'inactive'},owner))
+   assert.equal((await post('/api/pane/posts/publish',next,admin)).status,401)
+   assert.equal(await f.db.prepare('SELECT * FROM pane_blog_publishers WHERE operator_id=?').bind(operatorId).first(),null)
    assert.equal(mail.length,invitationCount)
   }finally{await f.mf.dispose()}
  }
