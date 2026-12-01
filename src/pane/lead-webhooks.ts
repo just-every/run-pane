@@ -106,7 +106,7 @@ export async function saveLeadWebhook(env: Bindings, actor: { id: string; versio
  const retained = current && (!endpointInput || !secretInput) ? await openDestination(env, current) : null
  const endpoint = publicEndpoint(endpointInput || retained?.endpoint || '', env.AUTH_ORIGIN)
  const secret = secretInput || (endpoint.href === retained?.endpoint ? retained.secret : '')
- if (!/^[\x21-\x7e]{32,256}$/.test(secret)) throw Error('Enter a signing secret of 32 to 256 printable characters with no spaces. A new URL requires its own secret.')
+ if (!/^[\x21-\x7e]{32,256}$/.test(secret)) throw Error('Enter a signing secret of 32 to 256 printable characters with no spaces. Re-enter it when changing the URL.')
  if (current && retained?.endpoint === endpoint.href && retained.secret === secret && current.mapping === mapping) return
  const version = crypto.randomUUID()
  const credentials = await sealDestination(env, version, { endpoint: endpoint.href, secret })
@@ -118,7 +118,7 @@ export async function saveLeadWebhook(env: Bindings, actor: { id: string; versio
  if (!saved.meta.changes) throw Error('Webhook settings or owner access changed. Reload the Sites page.')
 }
 
-async function sendLead(env: Bindings, enquiry: ClaimedEnquiry, now: number): Promise<WebhookStatus> {
+async function sendLead(env: Bindings, enquiry: ClaimedEnquiry, now: number, claimUntil: number): Promise<WebhookStatus> {
  const config = await env.DB.prepare('SELECT * FROM pane_form_webhooks WHERE version=? AND form_id=?')
   .bind(enquiry.webhook_version, enquiry.form_id).first<SavedWebhook>()
  if (!config || env.RER_DEMO === '1') return 'failed'
@@ -137,10 +137,10 @@ async function sendLead(env: Bindings, enquiry: ClaimedEnquiry, now: number): Pr
   const bytes = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(timestamp + '.' + body)))
   const signature = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
   await requirePublicAddresses(url.hostname)
-  // Check again after DNS. A deleted enquiry, replaced destination or expired claim cannot start a request.
+  // A deleted enquiry, replaced destination or superseded claim cannot start a request after DNS.
   const eligible = await env.DB.prepare(`SELECT 1 FROM pane_messages m JOIN pane_form_webhooks w ON w.version=m.webhook_version
    WHERE m.id=? AND m.webhook_version=? AND m.webhook_attempts=? AND m.webhook_due_at=?`)
-   .bind(enquiry.id, enquiry.webhook_version, enquiry.webhook_attempts, now + claimLease).first()
+   .bind(enquiry.id, enquiry.webhook_version, enquiry.webhook_attempts, claimUntil).first()
   if (!eligible) return 'failed'
   const response = await fetch(url, {
    method: 'POST', body, redirect: 'manual', credentials: 'omit', signal: AbortSignal.timeout(5000),
@@ -165,19 +165,21 @@ export async function runLeadWebhooks(env: Bindings, now: number) {
  const due = await db.prepare('SELECT id FROM pane_messages WHERE webhook_due_at<=? ORDER BY webhook_due_at,id LIMIT 10')
   .bind(now).all<{ id: string }>()
  for (const { id } of due.results) {
+  const attemptedAt = Math.max(now, Date.now())
+  const claimUntil = attemptedAt + claimLease
   const claimed = await db.prepare(`UPDATE pane_messages SET webhook_attempts=webhook_attempts+1,webhook_due_at=?
    WHERE id=? AND webhook_due_at<=? AND webhook_attempts<? RETURNING id,form_id,submission,created_at,webhook_version,webhook_attempts`)
-   .bind(now + claimLease, id, now, maxAttempts).first<ClaimedEnquiry>()
+   .bind(claimUntil, id, now, maxAttempts).first<ClaimedEnquiry>()
   if (!claimed) {
    await db.prepare("UPDATE pane_messages SET webhook_status='failed',webhook_due_at=NULL WHERE id=? AND webhook_due_at<=? AND webhook_attempts>=?")
     .bind(id, now, maxAttempts).run()
    continue
   }
-  let status = await sendLead(env, claimed, now)
+  let status = await sendLead(env, claimed, attemptedAt, claimUntil)
   const delay = retryDelays[claimed.webhook_attempts - 1]
   if (status === 'retrying' && delay === undefined) status = 'failed'
   await db.prepare(`UPDATE pane_messages SET webhook_status=?,webhook_due_at=?
    WHERE id=? AND webhook_attempts=? AND webhook_due_at=?`)
-   .bind(status, status === 'retrying' ? now + delay : null, id, claimed.webhook_attempts, now + claimLease).run()
+   .bind(status, status === 'retrying' ? attemptedAt + delay : null, id, claimed.webhook_attempts, claimUntil).run()
  }
 }

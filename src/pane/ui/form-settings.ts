@@ -18,13 +18,14 @@ function webhookForms(data:Dashboard) {
   const saved = settings.find(setting => setting.form_id === id)
   const mapping = saved?.mapping.map(({source,target}) => source+' = '+target).join('\n') ?? ''
   if (!keys.length && !saved) return ''
-  return `<details><summary>${escape(name)}${saved ? ' · '+escape(saved.host) : ''}</summary>
+  return `<details><summary>${escape(name)} webhook${saved ? ' · '+escape(saved.host) : ''}</summary>
   <form method="post" action="/app/forms/webhook" class="edit-form">
    ${key()}${hidden('formId',id)}${hidden('webhookVersion',saved?.version ?? '')}
    ${keys.length ? `<label>HTTPS endpoint<input type="password" name="webhookEndpoint" maxlength="2048" autocomplete="off"${saved ? ' placeholder="Leave blank to keep the saved URL"' : ''}></label>
    <label>Signing secret<input type="password" name="webhookSecret" maxlength="256" autocomplete="new-password"${saved ? ' placeholder="Leave blank to keep the saved secret"' : ''}></label>
-   <p class="help">Use the same 32–256 character secret at the receiver. A different URL requires a new secret.</p>
-   <label>Field mapping<textarea name="webhookMapping" rows="4" maxlength="5000" placeholder="${escape(keys[0])} = lead_name">${escape(mapping)}</textarea></label>
+   <p class="help">Use the same 32–256 character secret at the receiver. Enter the signing secret again when changing the URL.</p>
+   <label for="webhook-mapping-${escape(id)}">Field mapping</label>
+   <textarea id="webhook-mapping-${escape(id)}" name="webhookMapping" rows="4" maxlength="5000" placeholder="${escape(keys[0])} = lead_name">${escape(mapping)}</textarea>
    <p class="help">Enter one mapping per line as <code>field_key = output_key</code>. Available fields: ${keys.map(key => `<code>${escape(key)}</code>`).join(', ')}.</p>
    <button type="submit" class="secondary">Save webhook</button>` : ''}
    ${saved ? '<button type="submit" class="secondary" name="webhookAction" value="disable">Disconnect webhook</button>' : ''}

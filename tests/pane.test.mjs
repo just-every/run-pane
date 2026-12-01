@@ -1750,19 +1750,21 @@ test('signed lead webhooks deliver mapped public enquiries once after two retrie
    const body=Buffer.concat(chunks).toString('utf8')
    const timestamp=request.headers['x-pane-timestamp']
    const signature='v1='+createHmac('sha256',secret).update(timestamp+'.'+body).digest('hex')
-   attempts.push({body,timestamp,method:request.method,id:request.headers['idempotency-key'],verified:request.headers['x-pane-signature']===signature})
-   response.writeHead(alwaysFail||attempts.length<3?503:204).end()
+   const verified=request.headers['x-pane-signature']===signature
+   attempts.push({body,timestamp,method:request.method,id:request.headers['idempotency-key'],verified})
+   response.writeHead(!verified?401:alwaysFail||attempts.length<3?503:204).end()
   })
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   let app
   try{
    const endpoint='https://webhooks.example.com/leads/'+crypto.randomUUID()
-   const {app:fixtureApp,call,cookie,submit}=await formFixture({isolatedLive,now:()=>instant,outboundService:async request=>{
+   const {app:fixtureApp,call,cookie,site,submit}=await formFixture({isolatedLive,now:()=>instant,outboundService:async request=>{
     const url=new URL(request.url)
     if(url.hostname==='cloudflare-dns.com')return Response.json({Status:0,Answer:url.searchParams.get('type')==='A'?[{type:1,data:'93.184.216.34'}]:[]})
     assert.equal(url.href,endpoint)
-    return fetch('http://127.0.0.1:'+server.address().port+'/leads',{method:request.method,headers:request.headers,body:await request.arrayBuffer()})
+    const headers=Object.fromEntries(['content-type','idempotency-key','x-pane-timestamp','x-pane-signature'].map(name=>[name,request.headers.get(name)]))
+    return fetch('http://127.0.0.1:'+server.address().port+'/leads',{method:request.method,headers,body:Buffer.from(await request.arrayBuffer())})
    }})
    app=fixtureApp
    const read=async path=>await(await app.request(path,{headers:{Cookie:cookie}})).text()
@@ -1781,8 +1783,21 @@ test('signed lead webhooks deliver mapped public enquiries once after two retrie
    const settingsBefore=await read('/app/sites')
    assert.match(settingsBefore,/Signed lead webhooks/)
    assert.match(settingsBefore,/name="webhookMapping"/)
+   assert.doesNotMatch(settingsBefore,/webhooks\.example\.com/)
    assert.equal((await save({},'')).status,303)
    assert.equal((await save({},cookie,'https://outside.invalid')).status,403)
+   let invitation
+   const auth=createOperatorAuth({db:app.db,config:{...settings,origin,local:true},clock:()=>instant,clientIp:()=> '127.0.0.1',mailSender:{send:async message=>{
+    invitation=message
+    return {status:'accepted',provider:'test-network-edge',providerMessageId:null}
+   }}})
+   await auth.invite(new Request(origin+'/auth/invite',{method:'POST',headers:{Host:new URL(origin).host,Origin:origin,Cookie:cookie}}),
+    {email:'webhook-admin@example.test',displayName:'Webhook admin',role:'admin'})
+   const token=new URL(invitation.text.match(/http:\/\/[^\s]+/)[0]).searchParams.get('token')
+   const confirmed=await call('/auth/confirm',{token})
+   assert.equal(confirmed.status,303)
+   const admin=confirmed.headers.get('set-cookie').split(';')[0]
+   assert.equal((await save({},admin)).status,403)
    for(const changes of [
     {webhookEndpoint:'http://webhooks.example.com/leads'},
     {webhookEndpoint:'https://127.0.0.1/leads'},
@@ -1857,6 +1872,34 @@ test('signed lead webhooks deliver mapped public enquiries once after two retrie
    await tick(0)
    assert.equal(attempts.length,6,'A disconnected webhook sends no more data')
    assert.equal((await messages()).find(message=>message.id===disconnected).webhook_status,isolatedLive?null:'failed')
+
+   if(!isolatedLive){
+    delete site.pages.find(page=>page.slug==='contact').formId
+    const prepared=await call('/api/pane/prepare',{site},cookie)
+    assert.equal(prepared.status,200)
+    const revision=(await prepared.json()).id
+    assert.equal((await call('/api/pane/publish',{revision},cookie)).status,200)
+    assert.equal((await save({formId:'native:contact',webhookMapping:'email = reply_to'})).status,303)
+    const policy=await call('/api/pane/policies/generate',{base:revision},cookie)
+    assert.equal(policy.status,200)
+    const privacy=(await policy.json()).site.pages.find(page=>page.policyStarter==='privacy')
+    assert.match(privacy.body,/Lead webhook at webhooks\.example\.com/)
+    assert.ok(!privacy.body.includes(endpoint)&&!privacy.body.includes(secret))
+    alwaysFail=false
+    const native=crypto.randomUUID()
+    assert.equal((await submit('contact',{},undefined,native)).status,303)
+    const erased=crypto.randomUUID()
+    assert.equal((await submit('contact',{},undefined,erased)).status,303)
+    assert.equal((await call('/api/pane/messages/erase',{id:erased},cookie)).status,200)
+    assert.equal((await submit('contact',{},undefined,erased)).status,303)
+
+    await Promise.all([tick(0),tick(0)])
+    assert.equal(attempts.length,7,'Concurrent sweeps send the surviving enquiry once')
+    assert.deepEqual(JSON.parse(attempts.at(-1).body),{
+     id:native,formId:'native:contact',submittedAt:new Date(instant).toISOString(),fields:{reply_to:'synthetic-pane-61@example.test'},
+    })
+    assert.ok(!(await messages()).some(message=>message.id===erased))
+   }
   }finally{
    await app?.mf.dispose()
    await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()))

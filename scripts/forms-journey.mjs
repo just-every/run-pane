@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {randomBytes} from 'node:crypto'
 import {readFile,mkdir} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {chromium} from '@playwright/test'
@@ -35,6 +36,24 @@ try{
   await page.waitForFunction(()=>document.querySelector('[data-save-status]')?.textContent==='Draft saved. Not published.');await page.reload()
  }
  await publish()
+ await page.goto(origin+'/app/sites')
+ await settings.getByText('Signed lead webhooks',{exact:true}).click()
+ await settings.getByText('Workshop quote webhook',{exact:true}).click()
+ const webhook=settings.locator('details[open] > form[action="/app/forms/webhook"]')
+ await webhook.getByLabel('HTTPS endpoint',{exact:true}).fill('https://webhooks.example.com/leads')
+ await webhook.getByLabel('Signing secret',{exact:true}).fill(randomBytes(32).toString('hex'))
+ await webhook.getByLabel('Field mapping',{exact:true}).fill('email = reply_to')
+ await Promise.all([page.waitForURL(url=>url.searchParams.get('notice')==='Webhook settings saved.'),webhook.getByRole('button',{name:'Save webhook',exact:true}).click()])
+ await settings.getByText('Signed lead webhooks',{exact:true}).click()
+ await settings.getByText('Workshop quote webhook · webhooks.example.com',{exact:true}).click()
+ assert.equal(await webhook.getByLabel('Field mapping',{exact:true}).inputValue(),'email = reply_to')
+ assert.equal(await webhook.getByLabel('Signing secret',{exact:true}).inputValue(),'')
+ for(const width of [1440,390]){
+  await page.setViewportSize({width,height:1000});await page.evaluate(axe)
+  assert.deepEqual(await settings.evaluate(async node=>(await axe.run(node)).violations.map(item=>item.id)),[],'Webhook settings pass axe')
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,'Webhook settings fit the page')
+ }
+ await Promise.all([page.waitForURL(url=>url.searchParams.get('notice')==='Webhook disconnected.'),webhook.getByRole('button',{name:'Disconnect webhook',exact:true}).click()])
  const pdf=Buffer.alloc(5*1024*1024,32);pdf.write('%PDF-1.7\nsynthetic-pane-72')
  for(const width of [1440,390]){
   await page.setViewportSize({width,height:1000});await live.setViewportSize({width,height:1000})

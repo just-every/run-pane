@@ -1030,7 +1030,7 @@ Core · target · **partial**
 **Acceptance.**
 1. Route a form to Orbit and to HubSpot test accounts and to a webhook that fails twice then succeeds; see the contact created in each CRM, the webhook signature verify, and the delivery state per submission.
 
-**Evidence.** `tests/pane.test.mjs` — “signed lead webhooks deliver mapped public enquiries once after two retries and a replay” (local receiver verifies HMAC over the raw payload; direct D1 and durable outage intake share idempotent enqueue; inbox states, terminal failure, disconnect and downstream privacy receipt).
+**Evidence.** `tests/pane.test.mjs` — “signed lead webhooks deliver mapped public enquiries once after two retries and a replay” (local receiver verifies HMAC over the raw payload; direct D1 and durable outage intake share idempotent enqueue; inbox states, terminal failure, disconnect and downstream privacy receipt); `scripts/forms-journey.mjs` — owner mapping controls and accessibility at desktop and phone widths.
 **Gap.** Native owners can configure a signed HTTPS webhook per form, map selected answers and read delivery status in Inquiries. The inbox copy is stored independently. Orbit and HubSpot routing and authorized CRM tenant proof remain open.
 
 #### FORM-006 — Enquiry ownership, status and follow-up
