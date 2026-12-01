@@ -4,6 +4,9 @@ import { liveSnapshot } from './outage'
 import { capabilities } from './roles'
 import { activePages, homeSlug, pageId, pagePath } from './pages'
 import { publishedTranslation, translationPages } from './page-translations'
+import { blogPostPath } from './post-links'
+import { collectionItemPath } from './collection-page'
+import { libraryFilePrefix } from './library-files'
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
 import { DraftConflict, prepare, revision } from './content'
 import type { Page, Revision, Site } from './model'
@@ -28,10 +31,32 @@ function alternates(site: Site, page: Page, origin: string, element: 'link' | 'x
   `<${element} rel="alternate" hreflang="${language}" href="${escape(href)}"${close}`).join('')
 }
 
-function sitemap(live: Revision, origin: string) {
- const {site} = live
- const urls = activePages(site).filter(page => !isProtected(site,page) && !page.hidden && page.slug!==site.notFound && !page.search?.noindex)
- return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.map(page => `<url><loc>${escape(origin + pagePath(site,page.slug))}</loc><lastmod>${escape(live.created_at)}</lastmod>${alternates(site,page,origin,'xhtml:link')}</url>`).join('')}</urlset>`
+function sitemap(live: Revision, origin: string): string {
+ const site = live.site
+ const urls: string[] = []
+ const redirects = new Set(site.redirects?.map(redirect => redirect.from))
+ const add = (path: string, lastmod = live.created_at, alternateLinks = '') => {
+  if (!redirects.has(path)) urls.push(`<url><loc>${escape(origin + path)}</loc><lastmod>${escape(lastmod)}</lastmod>${alternateLinks}</url>`)
+ }
+ if (!isProtected(site)) {
+  for (const page of activePages(site)) {
+   if (!page.hidden && page.slug !== site.notFound && !page.search?.noindex && !isProtected(site, page)) {
+    add(pagePath(site, page.slug), live.created_at, alternates(site,page,origin,'xhtml:link'))
+   }
+  }
+  for (const post of site.blogPosts ?? []) {
+   const {content} = post
+   if (content.hidden || content.deleted || content.search?.noindex || isProtected(site, content)) continue
+   const path = blogPostPath(site, post)
+   if (path.startsWith(libraryFilePrefix)) continue
+   const updated = Date.parse(post.updatedAt)
+   add(path, Number.isFinite(updated) ? new Date(updated).toISOString() : live.created_at)
+  }
+  for (const collection of site.collections ?? []) {
+   for (const item of collection.items) add(collectionItemPath(collection, item))
+  }
+ }
+ return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.join('')}</urlset>`
 }
 
 function translationSettings(site: Site, form: FormData) {
@@ -54,7 +79,7 @@ export async function searchResponse(request: Request, original: Bindings): Prom
   if (!['GET', 'HEAD'].includes(request.method)) return text('Method not allowed.', 'text/plain', 405)
   const live = await liveRevision(env)
   if (!live) return text('Website not published.', 'text/plain', 404)
-  const body = path === '/robots.txt' ? (live.site.robots ?? 'User-agent: *\nAllow: /site\n') + `\nSitemap: ${origin}/sitemap.xml\n` : sitemap(live,origin)
+  const body = path === '/robots.txt' ? (live.site.robots ?? 'User-agent: *\nAllow: /site\n') + `\nSitemap: ${origin}/sitemap.xml\n` : sitemap(live, origin)
   return text(request.method === 'HEAD' ? '' : body, path === '/robots.txt' ? 'text/plain; charset=utf-8' : 'application/xml; charset=utf-8')
  }
  if (request.method === 'POST' && (url.origin !== origin || request.headers.get('Origin') !== origin)) return text('Same-origin request required.', 'text/plain', 403)

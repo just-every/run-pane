@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { XMLParser } from 'fast-xml-parser'
+import { XMLParser, XMLValidator } from 'fast-xml-parser'
 import { runtime, origin, settings } from './runtime.mjs'
 import {postProvider} from './ai-post-proof.mjs'
 import {auditMetadata} from './browser-ai-riders.mjs'
@@ -92,6 +92,117 @@ test('SEO-001 SEO-003 SEO-004: search drafts, index output, page editing and rol
  assert.doesNotMatch(await page('/robots.txt'), /Disallow: \/site\/hours/)
  assert.doesNotMatch(await page('/site/services'), /cedar-street.example\/workshop/)
  assert.equal((await f.request('/site/hours')).headers.get('x-robots-tag'), null)
+})
+
+test('SEO-003: the sitemap lists live posts and collection items through publication and rollback', async () => {
+ const app = await runtime({isolatedLive: true})
+ let cookie = ''
+ const call = (path, input) => app.request(path, {method: 'POST', headers: {Cookie: cookie, Origin: origin, 'Content-Type': 'application/json'}, body: JSON.stringify(input)})
+ const ok = async response => {
+  assert.equal(response.status, 200, await response.clone().text())
+  return response.json()
+ }
+ const sitemap = async () => {
+  const response = await app.request('/sitemap.xml')
+  assert.equal(response.status, 200)
+  const xml = await response.text()
+  assert.equal(XMLValidator.validate(xml), true)
+  return new XMLParser().parse(xml).urlset.url ?? []
+ }
+ const entry = (path, lastmod) => ({loc: origin + path, lastmod})
+ const pages = lastmod => ['/site', '/site/contact'].map(path => entry(path, lastmod))
+ const draft = async () => (await ok(await app.request('/api/pane', {headers: {Cookie: cookie}}))).draft
+ const savePost = async (slug, body, id, search, blog = 'news') => ok(await call('/api/pane/posts/save', {
+  base: (await draft()).id, id, blog, byline: 'Workshop team', content: {slug, title: 'Workshop story', body, search},
+ }))
+ const publishPost = async (saved, id) => {
+  const submitted = await ok(await call('/api/pane/posts/submit', {base: saved.base, id}))
+  return ok(await call('/api/pane/posts/publish', {base: submitted.base, id, review: submitted.posts.find(post => post.id === id).review}))
+ }
+ try {
+  const signedIn = await call('/auth/bootstrap', {token: settings.SETUP_TOKEN, displayName: 'Workshop owner'})
+  assert.equal(signedIn.status, 303)
+  cookie = signedIn.headers.get('set-cookie').split(';')[0]
+  assert.equal((await app.request('/setup', {method: 'POST', headers: {Cookie: cookie, Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded'}, body: 'confirm=yes'})).status, 303)
+
+  const site = structuredClone(fixture)
+  site.pages.find(page => page.slug === 'about').hidden = true
+  site.pages.find(page => page.slug === 'services').access = {mode: 'members'}
+  site.pages.find(page => page.slug === 'hours').search = {noindex: true}
+  site.blogs = [{id: 'news', prefix: 'workshop-news', title: 'Workshop news'}, {id: 'files', prefix: 'files', title: 'Files'}]
+  const initial = await ok(await call('/api/pane/prepare', {site}))
+  await ok(await call('/api/pane/publish', {revision: initial.id}))
+  assert.deepEqual(await sitemap(), pages(initial.created_at))
+
+  const postPath = '/site/workshop-news/workshop-story'
+  const saved = await savePost('workshop-story', 'The first story from our workshop.')
+  const id = saved.posts[0].id
+  assert.deepEqual(await sitemap(), pages(initial.created_at))
+  const firstPost = await publishPost(saved, id)
+  assert.deepEqual(await sitemap(), [...pages(firstPost.created_at), entry(postPath, firstPost.created_at)])
+  const updated = await publishPost(await savePost('workshop-story', 'An updated story from our workshop.', id), id)
+  assert.notEqual(updated.created_at, firstPost.created_at)
+  await savePost('draft-story', 'A private draft from our workshop.')
+  const unlisted = await savePost('unlisted-story', 'A public story kept out of search results.', undefined, {noindex: true})
+  await publishPost(unlisted, unlisted.posts.find(post => post.content.slug === 'unlisted-story').id)
+  const fileStory = await savePost('file-story', 'A story at a reserved file URL.', undefined, undefined, 'files')
+  await publishPost(fileStory, fileStory.posts.find(post => post.content.slug === 'file-story').id)
+
+  const latest = await draft()
+  const collection = {
+   id: 'work', prefix: 'recent-work', title: 'Recent work',
+   fields: [{id: 'name', label: 'Name', type: 'text', required: true}],
+   template: {fields: ['name'], titleField: 'name'},
+   items: [{id: 'desk', slug: 'oak-desk', title: 'Oak desk', values: {name: 'Oak desk'}}],
+  }
+  const itemPath = '/site/recent-work/oak-desk'
+  const stock = {
+   id: 'stock', prefix: 'stock', title: 'Stock', fields: collection.fields,
+   items: [{id: 'shelf', slug: 'pine-shelf', title: 'Pine shelf', values: {name: 'Pine shelf'}}],
+  }
+  const stockPath = '/site/stock/pine-shelf'
+  const beforeItem = await sitemap()
+  const withItem = await ok(await call('/api/pane/prepare', {base: latest.id, site: {...latest.site, collections: [collection, stock]}}))
+  assert.deepEqual(await sitemap(), beforeItem)
+  assert.equal((await app.request(itemPath)).status, 404)
+  await ok(await call('/api/pane/publish', {revision: withItem.id}))
+  const items = lastmod => [entry(itemPath, lastmod), entry(stockPath, lastmod)]
+  const published = [...pages(withItem.created_at), entry(postPath, updated.created_at), ...items(withItem.created_at)]
+  assert.deepEqual(await sitemap(), published)
+  assert.doesNotMatch(await (await f.request('/sitemap.xml')).text(), /workshop-news|recent-work|pine-shelf/)
+  for (const path of [postPath, itemPath, stockPath]) {
+   const response = await app.request(path)
+   assert.equal(response.status, 200)
+   if (path === stockPath) assert.doesNotMatch(response.headers.get('content-security-policy'), /frame-src/)
+   assert.ok((await response.text()).includes(`rel="canonical" href="${origin + path}"`))
+   const staging = await app.request('http://staging.example' + path)
+   assert.equal(staging.status, 200)
+   assert.match(staging.headers.get('x-robots-tag'), /noindex/)
+   assert.ok((await staging.text()).includes(`rel="canonical" href="${origin + path}"`))
+  }
+  assert.equal((await app.request('/site/workshop-news/draft-story')).status, 404)
+  const unlistedPage = await app.request('/site/workshop-news/unlisted-story')
+  assert.equal(unlistedPage.status, 200)
+  assert.match(unlistedPage.headers.get('x-robots-tag'), /noindex/)
+  assert.equal((await app.request('/site/files/file-story')).status, 404)
+
+  const redirected = await ok(await call('/api/pane/prepare', {base: withItem.id, site: {...withItem.site, redirects: [{from: postPath, to: '/site', status: 301}]}}))
+  await ok(await call('/api/pane/publish', {revision: redirected.id}))
+  assert.equal((await app.request(postPath)).status, 301)
+  assert.deepEqual(await sitemap(), [...pages(redirected.created_at), ...items(redirected.created_at)])
+
+  const gated = await ok(await call('/api/pane/prepare', {base: redirected.id, site: {...withItem.site, access: {
+   mode: 'coming-soon', title: 'Coming soon', message: 'See you soon.', folders: {}, members: [],
+  }}}))
+  await ok(await call('/api/pane/publish', {revision: gated.id}))
+  assert.deepEqual(await sitemap(), [])
+  await ok(await call('/api/pane/rollback', {revision: withItem.id}))
+  assert.deepEqual(await sitemap(), published)
+  await ok(await call('/api/pane/rollback', {revision: firstPost.id}))
+  assert.deepEqual(await sitemap(), [...pages(firstPost.created_at), entry(postPath, firstPost.created_at)])
+  await ok(await call('/api/pane/rollback', {revision: initial.id}))
+  assert.deepEqual(await sitemap(), pages(initial.created_at))
+ } finally { await app.mf.dispose() }
 })
 
 test('search settings enforce native roles and canonical origin through the installed route', async () => {

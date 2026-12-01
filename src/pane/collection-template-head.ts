@@ -11,8 +11,9 @@ export function collectionSocialImage(collection:Collection,item:CollectionItem)
 
 /** Public metadata comes exclusively from the approved item and its template bindings. */
 export function collectionTemplateHead(collection:Collection,item:CollectionItem,page:Page,origin:string):string{
- if(!collection.template)return ''
  const canonical=new URL(collectionItemPath(collection,item),origin).href,description=page.search?.description
+ const canonicalLink=`<link rel="canonical" href="${escape(canonical)}">`
+ if(!collection.template)return canonicalLink
  const image=collectionSocialImage(collection,item)
  const width=image?.renditions?.at(-1)?.width??0
  const imageUrl=image?canonical+'?pane-collection-social=1&width='+width:undefined
@@ -21,7 +22,7 @@ export function collectionTemplateHead(collection:Collection,item:CollectionItem
  const offers=priceFields.map(field=>({'@type':'Offer',name:field.label,price:item.values[field.id],priceCurrency:'USD',url:canonical}))
  const service={'@context':'https://schema.org','@type':'Service',name:page.title,url:canonical,...(description?{description}:{}),...(imageUrl?{image:imageUrl}:{}),...(offers.length?{offers}:{})}
  const json=JSON.stringify(service).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026')
- return `<link rel="canonical" href="${escape(canonical)}">`
+ return canonicalLink
   +meta('property','og:type','website')+meta('property','og:title',page.title)+meta('property','og:url',canonical)
   +meta('name','twitter:title',page.title)+meta('name','twitter:card',image?'summary_large_image':'summary')
   +(description?meta('name','description',description)+meta('property','og:description',description)+meta('name','twitter:description',description):'')
