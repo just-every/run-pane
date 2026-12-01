@@ -77,6 +77,7 @@ export async function staticSiteDownload(env:Bindings,origin:string):Promise<Res
  const revisionId=live.id,postRoutes=new Map((site.blogPosts??[]).map(post=>[blogPostPath(site,post),post]))
  const comments=await staticPostComments(env.DB,[...postRoutes].filter(([path])=>routes.has(path)).map(([,post])=>post.id))
  const homeAlias='/site/'+homeSlug(site)
+ const fallbackHome=!routes.has('/site')
  const redirects=new Map((site.redirects??[]).map(redirect=>[redirect.from,redirect.to]))
  const entries:Record<string,Uint8Array>=Object.create(null)
  const assets=new Map<string,string|undefined>()
@@ -131,6 +132,7 @@ export async function staticSiteDownload(env:Bindings,origin:string):Promise<Res
    }
   }
   if(url.origin!==origin)return link&&['https:','http:','mailto:','tel:','sms:'].includes(url.protocol)?url.href:undefined
+  if(link&&fallbackHome&&url.pathname==='/site'&&!url.search)return relative(from,'index.html')
   const path=url.pathname===homeAlias?'/site':url.pathname
   if(blocked.has(path))return
   const binary=!link||url.pathname.startsWith('/site/files/')||[...url.searchParams.keys()].some(key=>key.startsWith('pane-')||key==='featured')
@@ -161,12 +163,19 @@ export async function staticSiteDownload(env:Bindings,origin:string):Promise<Res
      const get=(name:string)=>attrs.find(attr=>attr.name===name)?.value
      const meta=get('property')??get('name')
      if((tagName==='link'&&get('rel')==='canonical')||(tagName==='meta'&&meta==='og:url')||(tagName==='script'&&!get('src')))continue
+     const bodyHref=attrs.find(attr=>attr.name==='data-body-href')
+     if(bodyHref)attrs.splice(attrs.indexOf(bodyHref),1)
      let remove=false
      for(const attr of [...attrs]){
       if(attr.name==='href'||attr.name==='src'||(attr.name==='content'&&tagName==='meta'&&['og:image','twitter:image'].includes(meta??''))){
        const target=await reference(attr.value,source,from,tagName==='a')
-       if(target)attr.value=target
-       else remove=true
+       if(target){
+        attr.value=target
+        if(bodyHref&&attr.name==='href')attrs.push({...bodyHref,value:target})
+       }else if(bodyHref&&attr.name==='href'){
+        // Preserve authored text and images when their destination is unavailable.
+        attrs.splice(attrs.indexOf(attr),1)
+       }else remove=true
       }
       if(attr.name==='srcset'){
        const candidates=[]
@@ -202,7 +211,7 @@ export async function staticSiteDownload(env:Bindings,origin:string):Promise<Res
   const styled=await styleResponse(response,site,path+'?pane-revision='+revisionId,true)
   add(file,await rewriteHtml(await styled.text(),url,file))
  }
- if(!routes.has('/site')){
+ if(fallbackHome){
   const links=[...activePages(site).filter(page=>!page.hidden).map(page=>({path:pagePath(site,page.slug),title:page.title})),
    ...(site.blogs??[]).map(blog=>({path:'/site/'+blog.prefix,title:blog.title})),
    ...(site.collections??[]).map(collection=>({path:'/site/'+collection.prefix,title:collection.title}))]

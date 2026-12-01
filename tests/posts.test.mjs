@@ -759,6 +759,7 @@ test('EXPORT-001: an owner downloads the public site and serves its pages, posts
   const site=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
   const about=site.pages.find(page=>page.slug==='about')
   Object.assign(about,imagePage(responsive,'A finished chair'),{id:'about',slug:'studio/about'})
+  about.sections[0].blocks[0].link={href:'/site/services'}
   Object.assign(site.pages.find(page=>page.slug==='services'),imagePage(secretImage,'Protected photograph'),{title:'Private service title',access:{mode:'members'}})
   site.pages.push({slug:'vault/notes',title:'Private folder title',body:'Private folder details',folder:'Vault'})
   site.pages.push({slug:'hours/map',title:'Direct-link directions',body:'The side entrance is on Cedar Street.',hidden:true})
@@ -829,6 +830,9 @@ test('EXPORT-001: an owner downloads the public site and serves its pages, posts
   assert.doesNotMatch(html,/Private current page edits|Private draft item|private-draft|Private page details|Private service title|Private folder (?:title|details)|Protected photograph|A pending private comment|private-commenter@example\.test|<form|pane-tracker|pane-turnstile/)
   assert.ok(!Object.values(entries).some(bytes=>Buffer.from(bytes).equals(privatePng)||Buffer.from(bytes).equals(privatePdf)))
   assert.ok(!Object.keys(entries).some(name=>/\/services\/|vault\/notes|private-draft/.test(name)))
+  const studioMarkup=Buffer.from(entries['site/studio/about/index.html']).toString()
+  assert.match(studioMarkup,/<img[^>]*alt="Workshop photograph"/,'A public image survives removal of its protected destination')
+  assert.doesNotMatch(studioMarkup,/\/site\/services/,'The original protected destination is absent from export markup')
 
   await mkdir('.cache',{recursive:true})
   directory=await mkdtemp(resolve('.cache/static-website-'))
@@ -898,6 +902,8 @@ test('EXPORT-001: an owner downloads the public site and serves its pages, posts
   const publicHome=Buffer.from(publicFiles['index.html']).toString()
   assert.match(publicHome,/site\/studio\/about\/index\.html/)
   assert.doesNotMatch(publicHome,/Made to last|Welcome to Cedar Street Studio|Direct-link directions/)
+  assert.match(Buffer.from(publicFiles['site/studio/about/index.html']).toString(),/<a class="public-brand"[^>]*href="\.\.\/\.\.\/\.\.\/index\.html"><img /)
+  assert.match(Buffer.from(publicFiles['site/news/index.html']).toString(),/<a class="public-brand" href="\.\.\/\.\.\/index\.html">/)
   assert.ok(publicFiles['site/hours/map/index.html'],'Pages hidden from menus remain directly accessible')
   await ok(await call('/api/pane/publication-revoke',{revision:reopened.id,confirm:'revoke-publication'}))
   assert.equal((await get(path)).status,404)
