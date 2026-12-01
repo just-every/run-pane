@@ -55,6 +55,11 @@ test('static-site move-in preserves the complete captioned video and requires na
   assert.deepEqual(Buffer.from(await preview.arrayBuffer()),clip)
   const withoutVideo=JSON.stringify({...site,videos:undefined,pages:[{slug:'home',title:'Welcome',body:'A replacement draft.'}]})
   assert.equal((await call('dry-run',{source:withoutVideo},admin)).status,403)
+  const withSameVideo=JSON.stringify({...site,description:'New business description.'})
+  const reviewed=await ok(await call('dry-run',{source:withSameVideo},admin))
+  const adminImport=await ok(await call('apply',{source:withSameVideo,fingerprint:reviewed.fingerprint},admin))
+  try{assert.deepEqual((await data()).draft.site.videos,[video])}
+  finally{await ok(await call('undo',{job:adminImport.id},admin))}
  }finally{await ok(await call('undo',{job:applied.id}))}
 })
 

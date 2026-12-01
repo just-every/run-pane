@@ -3524,7 +3524,7 @@
       "executable": false
     },
     "src/pane/handler.ts": {
-      "sha256": "6aafa67a522453ee5ffd2ac7facb6ea97e811c886e9bd7afbb0920330ae5782f",
+      "sha256": "f7c304fc6fcc476e30ac5a40e05a084e2db1a2d3073591be48d10fc40351d72e",
       "executable": false
     },
     "src/pane/image-response.ts": {
@@ -3720,7 +3720,7 @@
       "executable": false
     },
     "src/pane/roles.ts": {
-      "sha256": "54ab12765bcf6b00c3439a01fa56615b1c0cfd4b2e81d45e2f590fd407812235",
+      "sha256": "4d23e1ff154eb341153b58851cc765a43802c8a3e9b40b977bcc42e18ef77020",
       "executable": false
     },
     "src/pane/schedule-time.ts": {
@@ -4148,11 +4148,11 @@
       "executable": false
     },
     "tests/pane-imports.test.mjs": {
-      "sha256": "b040e2c33e31869a2634708b36b10d7c44fa0dabeb8815390a9b8efbd53edd5e",
+      "sha256": "71c78d152d296541bcbb8c91eadd225d3036645f3ffb5fd74b8c52d662e0023c",
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "7051aae0b19b5f16c7babaea805113514063e6c761937775a74ac7cc5b8bdf4d",
+      "sha256": "203f7177c19c20d28a290cb38e8bd035dcb99fa5ec7ea853d92d701925df93de",
       "executable": false
     },
     "tests/post-fixture.mjs": {

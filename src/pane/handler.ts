@@ -62,6 +62,7 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
  const session=api?await apiIdentity(request,env):await operatorAuth(env).getSession(request)
  if(!session)return api?json({error:'Sign in required.'},401):new Response(null,{status:303,headers:{location:'/signin?returnTo='+encodeURIComponent(path)}})
  const actor=session.operator,owner=actor.role==='owner',caps=await capabilities(env.DB,actor),editor=caps.includes('pages:write')
+ const scopes='scopes' in session?session.scopes:undefined
  if(!['owner','admin','member'].includes(actor.role))return json({error:'Role has no access.'},403)
  try {
   if(path==='/app'&&request.method==='GET'&&!caps.includes('pages:read')){
@@ -71,7 +72,6 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
   const requiredCapability=routeCapability(path,request.method)
   if(requiredCapability&&!caps.includes(requiredCapability))return json({error:'Your role cannot perform this action.'},403)
   if(path==='/app/sites'&&!caps.includes('pages:read')&&!caps.includes('reports:read'))return json({error:'Your role cannot read this screen.'},403)
-  const scopes='scopes' in session?session.scopes:undefined
   if(scopes){
    const required=request.method==='GET'?({'/api/pane':'status:read','/api/pane/pages':'pages:read','/api/pane/collections':'collections:read'} as Record<string,string>)[path]:
     path==='/api/pane/prepare'||path==='/api/pane/autosave'?'draft:write':path.startsWith('/api/pane/import/')?'imports:write':undefined
@@ -346,8 +346,9 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
     if(latest&&input.base!==latest.id)throw new DraftConflict(latest?revision(latest):null)
     for(const key of ['posts','blogs','libraryFiles','brand','promotion','locale','automations','goals','analyticsCampaigns','analytics','responseDays','robots'] as const)if(JSON.stringify(proposed[key]??null)!==JSON.stringify(current?.[key]??null))return json({error:'Only owners and admins can change business settings.'},403)
    }
-   result=await prepare(env.DB,actor.id,proposed, action==='autosave' ? String(input.base??'') : typeof input.base==='string' ? input.base : undefined)
-   if(action==='autosave')return json(visibleRevision(result as import('./model').Revision,caps,actor))
+   const base=action==='autosave'?String(input.base??''):typeof input.base==='string'?input.base:undefined
+   result=await prepare(env.DB,actor.id,proposed,base??(!owner||scopes?String(currentAccess?.id??''):undefined))
+   if(action==='autosave')return json(visibleRevision(result as import('./model').Revision,caps,actor,!!scopes))
    notice='Draft prepared. Preview it before publishing.'
    if(typeof input.slug==='string')back='/app?page='+encodeURIComponent(input.slug)
   } else if(action==='page-request-review') {
@@ -417,12 +418,12 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
     wire.prepare('DELETE FROM pane_messages WHERE id=?').bind(id),
    ]);result={erased:id};notice='Contact message erased. Its replay fence is retained.';back='/app/inquiries'
   } else return json({error:'Not found.'},404)
-  if(result&&typeof result==='object'&&'site' in result)result=visibleRevision(result as import('./model').Revision,caps,actor)
+  if(result&&typeof result==='object'&&'site' in result)result=visibleRevision(result as import('./model').Revision,caps,actor,!!scopes)
   return api?json(result):new Response(null,{status:303,headers:{location:back+(back.includes('?')?'&':'?')+'notice='+encodeURIComponent(notice)}})
  } catch(error) {
   if(error instanceof MediaInUse)return json({error:error.message,uses:error.uses},409)
   if(error instanceof PostDenied)return json({error:error.message},403)
-  if(error instanceof DraftConflict)return json({error:error.message,latest:!editor?postView(error.latest,actor.id,false):visibleRevision(error.latest,caps,actor)},409)
+  if(error instanceof DraftConflict)return json({error:error.message,latest:!editor?postView(error.latest,actor.id,false):visibleRevision(error.latest,caps,actor,!!scopes)},409)
   const message=error instanceof Error?error.message:'Request failed.'
   return json({error:message},400)
  }

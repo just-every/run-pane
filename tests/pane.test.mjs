@@ -2239,6 +2239,21 @@ test('published video bytes and captions follow the approved page and support by
    draft=await save('/api/pane/library',{base:draft.id,action:'upload',videos:[unrelated]})
    draft=await save('/api/pane/library',{base:draft.id,action:'place',kind:'video',id:asset.id,page:'home'})
    draft=await save('/api/pane/library',{base:draft.id,action:'place',kind:'video',id:unrelated.id,page:'about'})
+   if(!isolatedLive){
+    const scoped=await save('/api/pane/tokens/create',{name:'Synthetic page writer',scopes:['draft:write']})
+    const scopedWrite=(action,body)=>app.request('/api/pane/'+action,{method:'POST',headers:{Authorization:'Bearer '+scoped.token,Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)})
+    const {videos,...site}=draft.site
+    const saved=await scopedWrite('prepare',{site,base:draft.id})
+    assert.equal(saved.status,200)
+    const redacted=await saved.json()
+    assert.equal(redacted.site.videos,undefined,'A draft-write token receives no raw video library')
+    const stale=await scopedWrite('autosave',{site,base:draft.id})
+    assert.equal(stale.status,409)
+    assert.equal((await stale.json()).latest.site.videos,undefined,'A conflicted token save receives no raw video library')
+    draft=(await (await app.request('/api/pane',{headers:{Cookie:cookie}})).json()).draft
+    assert.equal(draft.id,redacted.id)
+    assert.deepEqual(draft.site.videos,videos,'Scoped page writes preserve the owner’s video library')
+   }
    const block=draft.site.pages[0].sections.at(-1).blocks[0].id
    let deliveryRevision=draft.id
    const url=(part,revision=deliveryRevision,page='/site')=>page+'?'+new URLSearchParams({'pane-video':[block,asset.id,part].join(':'),'pane-revision':revision})
