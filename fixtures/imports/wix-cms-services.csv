@@ -1,0 +1,19 @@
+Title,Description,Item slug,Services (Item),Status,Price,ID,Created date,Updated date,Owner
+Welcome to Cedar & Clay,"Wheel throwing, repairs, and small-batch ceramics.",home,/services/welcome,Published,,de2c9a4f-2829-4de1-979f-6bd427c00001,2026-10-06T14:30:00.000Z,2026-11-21T17:08:42.000Z,06bbbcd6-922a-41bb-8d11-29c1af9864db
+Wheel Basics,"Learn the ""pull, lift, release"" sequence.
+Clay and tools are included.",wheel-basics,https://cedarclay.example.test/services/wheel-basics,Published,65.00,de2c9a4f-2829-4de1-979f-6bd427c00002,2026-10-06T14:30:00.000Z,2026-11-21T17:08:42.000Z,06bbbcd6-922a-41bb-8d11-29c1af9864db
+Café Glaze Lab,"Try café au lait, indigo, and celadon glazes.",,/services/cafe-glaze-lab,Published,42.00,de2c9a4f-2829-4de1-979f-6bd427c00003,2026-10-06T14:30:00.000Z,2026-11-21T17:08:42.000Z,06bbbcd6-922a-41bb-8d11-29c1af9864db
+手びねり,手で作る陶芸のクラス。,,,Published,35.00,de2c9a4f-2829-4de1-979f-6bd427c00004,2026-10-06T14:30:00.000Z,2026-11-21T17:08:42.000Z,06bbbcd6-922a-41bb-8d11-29c1af9864db
+Kiln Rental,Full and half shelves are available.,,,Published,55.00,de2c9a4f-2829-4de1-979f-6bd427c00005,2026-10-06T14:30:00.000Z,2026-11-21T17:08:42.000Z,06bbbcd6-922a-41bb-8d11-29c1af9864db
+Repair Clinic,"We mend small chips, cracks, and handles.",repair-clinic,/services/repair-clinic,Published,,de2c9a4f-2829-4de1-979f-6bd427c00006,2026-10-06T14:30:00.000Z,2026-11-21T17:08:42.000Z,06bbbcd6-922a-41bb-8d11-29c1af9864db
+Commissions,"Tell us the size, color, and finish you want.",commissions,,Published,,de2c9a4f-2829-4de1-979f-6bd427c00007,2026-10-06T14:30:00.000Z,2026-11-21T17:08:42.000Z,06bbbcd6-922a-41bb-8d11-29c1af9864db
+Studio Notes,The example <script> is shown as text.,studio-notes,,Published,,de2c9a4f-2829-4de1-979f-6bd427c00008,2026-10-06T14:30:00.000Z,2026-11-21T17:08:42.000Z,06bbbcd6-922a-41bb-8d11-29c1af9864db
+,A class with no title.,missing-title,,Published,20.00,de2c9a4f-2829-4de1-979f-6bd427c00009,2026-10-06T14:30:00.000Z,2026-11-21T17:08:42.000Z,06bbbcd6-922a-41bb-8d11-29c1af9864db
+Empty description,   ,missing-body,,Published,,de2c9a4f-2829-4de1-979f-6bd427c00010,2026-10-06T14:30:00.000Z,2026-11-21T17:08:42.000Z,06bbbcd6-922a-41bb-8d11-29c1af9864db
+Wheel Basics Copy,This repeated ID must not create a page.,wheel-basics-copy,,Published,65.00,de2c9a4f-2829-4de1-979f-6bd427c00002,2026-10-06T14:30:00.000Z,2026-11-21T17:08:42.000Z,06bbbcd6-922a-41bb-8d11-29c1af9864db
+Competing listing,A distinct Wix item with an address already used above.,kiln-rental,,Published,,de2c9a4f-2829-4de1-979f-6bd427c00011,2026-10-06T14:30:00.000Z,2026-11-21T17:08:42.000Z,06bbbcd6-922a-41bb-8d11-29c1af9864db
+Members’ preview,An unpublished service.,members-preview,/services/members-preview,Draft,,de2c9a4f-2829-4de1-979f-6bd427c00012,2026-10-06T14:30:00.000Z,2026-11-21T17:08:42.000Z,06bbbcd6-922a-41bb-8d11-29c1af9864db
+Invalid address,An explicit slug that needs correction.,Not A Slug,,Published,,de2c9a4f-2829-4de1-979f-6bd427c00013,2026-10-06T14:30:00.000Z,2026-11-21T17:08:42.000Z,06bbbcd6-922a-41bb-8d11-29c1af9864db
+Unidentified class,A row without its exported ID.,no-id,,Published,,,2026-10-06T14:30:00.000Z,2026-11-21T17:08:42.000Z,06bbbcd6-922a-41bb-8d11-29c1af9864db
+Check the old link,The copy can move while the old address is corrected.,check-old-link,http://[,Published,,de2c9a4f-2829-4de1-979f-6bd427c00014,2026-10-06T14:30:00.000Z,2026-11-21T17:08:42.000Z,06bbbcd6-922a-41bb-8d11-29c1af9864db
+Short record,No other columns

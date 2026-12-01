@@ -1,6 +1,7 @@
 import { activePages, pagePath } from './pages'
 import { htmlFidelity } from './import-html'
 import { publicPage } from './public-view'
+import { wixCmsFormat } from './import-wix-cms'
 import type { Site } from './model'
 
 export const importKinds = ['page','post','comment','collection-item','event','gallery','media','product','form','author','taxonomy','menu','unsupported'] as const
@@ -22,9 +23,10 @@ const normalizeText = (value: string) => value.normalize('NFC').replace(/\s+/g,'
  * never become invented posts, media downloads or successful provider deliveries. */
 export function migrationReport(input: ImportDocument, actual?: Site|null, phase: MigrationReport['phase']='preflight', revision?: string): MigrationReport {
  const expected=input.site
+ const plainTextSource=input.format==='static-site-json-v1'||input.format===wixCmsFormat
  const planned=new Map(expected?activePages(expected).map(page=>[page.slug,page]):[])
  const observed=new Map(actual?activePages(actual).map(page=>[page.slug,page]):[])
- const renderedPages=new Map(actual?activePages(actual).map(page=>[page.slug,htmlFidelity(publicPage(actual,page.slug,'live',true,true),'https://destination.invalid',true,input.format==='static-site-json-v1'&&!page.importedHtml)]):[])
+ const renderedPages=new Map(actual?activePages(actual).map(page=>[page.slug,htmlFidelity(publicPage(actual,page.slug,'live',true,true),'https://destination.invalid',true,plainTextSource&&!page.importedHtml)]):[])
  const counts: MigrationReport['counts'] = Object.fromEntries([...importKinds,'comment:approved','comment:pending','comment:spam','comment:other'].map(kind=>[kind,{source:0,planned:0,applied:phase==='preflight'?null:0,exceptions:0}]))
  const failures: ImportIssue[]=[]
  const inventory=input.items.map(item=>{
@@ -47,7 +49,7 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
      // captured HTML must retain its whole visible body, including link labels.
      const rendered=renderedPages.get(found.slug)!
      if(item.fidelity&&normalizeText(rendered.text)!==normalizeText(item.fidelity.text))fail('rendered-text','The rendered draft text differs from the source after whitespace normalization.')
-     if(input.format!=='static-site-json-v1'){
+     if(!plainTextSource){
       if(input.format==='wordpress-wxr')fail('rendered-document-text','Full-page text cannot be compared: the export supplies body content without a published-page capture.')
       else if(item.fidelity&&normalizeText(htmlFidelity(publicPage(actual!,found.slug,'live',true,true),'https://destination.invalid').text)!==normalizeText(item.fidelity.text))fail('rendered-document-text','The complete new page text differs from the captured page, including native navigation and page framing. Review the whole page before publishing.')
      }

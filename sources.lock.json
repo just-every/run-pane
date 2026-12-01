@@ -291,6 +291,10 @@
       "sha256": "1e806ef002470a04a3cf1cc8f22557a3c465beb0f8f64da2195084dc2d59849d",
       "executable": false
     },
+    "fixtures/imports/wix-cms-services.csv": {
+      "sha256": "22d599f0155c4576ac3bda5a93099591e77f0aba86db7ae4d2a9b0b2906584de",
+      "executable": false
+    },
     "fixtures/imports/wix.json": {
       "sha256": "ac6eee8545ddda94b4b4c96d80349a869745c410c5f8355f7e81c11724f8264d",
       "executable": false
@@ -3543,8 +3547,12 @@
       "sha256": "03ab264095dfb15132aa79d1fd45f69eeaf3c85d29203bfa86eaa87d8c320c73",
       "executable": false
     },
+    "src/pane/import-csv.ts": {
+      "sha256": "439ff547491ea90c8da3f6ddb86930b44722b3b1803b7516da6ea6b5c407186c",
+      "executable": false
+    },
     "src/pane/import-formats.ts": {
-      "sha256": "90d91cf2912f9810bf76c972c437c36613017f2df036de6d4eef849700bfe8e3",
+      "sha256": "29ee0e4cf93c3545894e229d28d7280e61ed0858beb19b1aa99c2be3f8959837",
       "executable": false
     },
     "src/pane/import-html.ts": {
@@ -3552,7 +3560,7 @@
       "executable": false
     },
     "src/pane/import-report.ts": {
-      "sha256": "174dfe16a4754806ac1edb11bd205b83988eb1bd8abd0c6a0780055e9cb27513",
+      "sha256": "813660efb51f7b7e6dedb3216e4b244de089b2ad4819ca2c97eae897c896ad1e",
       "executable": false
     },
     "src/pane/import-source.ts": {
@@ -3561,6 +3569,10 @@
     },
     "src/pane/import-targets.ts": {
       "sha256": "2d951a47e322c5dc4f101d51013834a83ab4f6820220e99163ce0f8f4a7bea57",
+      "executable": false
+    },
+    "src/pane/import-wix-cms.ts": {
+      "sha256": "c033792da59010ea4a9e10cfc08754618bf92000b27b1e97b96d418186da48f0",
       "executable": false
     },
     "src/pane/imports.ts": {
@@ -3876,7 +3888,7 @@
       "executable": false
     },
     "src/pane/ui/moves.ts": {
-      "sha256": "4a333fccb21b1bd333440d5584397d871fb5beed509586282fe69edcbfcc9a85",
+      "sha256": "16ced7faa0320452edd6fc107e862765065c012cd8bd42100f3bf6ebf827a6eb",
       "executable": false
     },
     "src/pane/ui/navigation-settings.ts": {
