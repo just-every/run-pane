@@ -17,8 +17,90 @@ const call=async(path,data)=>{const response=await context.request.post(origin+p
 const saved=async()=>{await page.waitForFunction(()=>document.querySelector('[data-save-status]')?.textContent==='Draft saved. Not published.');await page.waitForTimeout(50)}
 async function capture(name){await page.screenshot({path:resolve(folder,name+'.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,name+' overflow')}
 const initial=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
+async function faqJourney(){
+ const first={question:'Can you repair a loose chair leg?',answer:'Yes, bring the chair in for an assessment.'}
+ const second={question:'When can I collect my furniture?',answer:'We will arrange a time with you.\nBring your receipt.'}
+ await call('/api/pane/prepare',{site:initial})
+ await page.setViewportSize({width:390,height:1000})
+ await page.goto(origin+'/app');await page.getByText('Pages and folders',{exact:true}).click()
+ await page.getByLabel('Starter layout',{exact:true}).selectOption('faq')
+ await page.getByLabel('New page title',{exact:true}).fill('Workshop FAQ')
+ await page.getByRole('button',{name:'Add page',exact:true}).click();await saved()
+ const slug='workshop-faq'
+ assert.equal((await state()).draft.site.pages.find(item=>item.slug===slug).layout,'faq')
+ const canvasUrl=origin+'/app/canvas?page='+slug
+ await page.goto(canvasUrl)
+ await page.locator('[data-faq-block] summary').filter({hasText:'What should I know?'}).waitFor()
+ await page.getByRole('button',{name:'Add FAQ block',exact:true}).click()
+ const faq=page.locator('[data-faq-block]').last(),rows=faq.locator('[data-faq-row]')
+ const question=row=>row.getByLabel('Question',{exact:true})
+ const fill=async(item,row)=>{
+  assert.equal(await question(row).evaluate(node=>node===document.activeElement),true)
+  await question(row).fill(item.question)
+  await row.getByLabel('Answer',{exact:true}).fill(item.answer)
+  await saved()
+ }
+ await fill(first,rows.first())
+ await faq.getByRole('button',{name:'Add question',exact:true}).press('Enter')
+ await fill(second,rows.last())
+ await rows.last().getByRole('button',{name:'Move question up',exact:true}).press('Enter');await saved()
+ assert.equal(await question(rows.first()).evaluate(node=>node===document.activeElement),true,'Keyboard reorder keeps focus with the moved question')
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await saved()
+ assert.deepEqual(await faq.locator('[data-faq-item] > summary').allTextContents(),[first.question,second.question])
+ await page.getByRole('button',{name:'Redo',exact:true}).click();await saved()
+ const draft=(await state()).draft,stored=draft.site.pages.find(item=>item.slug===slug)
+ assert.deepEqual(stored.sections[0].blocks[1].items,[second,first])
+ assert.equal(stored.sections[0].blocks[0].items[0].question,'What should I know?','Starter questions survive canvas edits')
+ await page.reload()
+ await faq.locator('[data-faq-editor] > summary').press('Enter')
+ assert.equal(await question(rows.first()).inputValue(),second.question)
+ assert.equal(await rows.first().getByLabel('Answer',{exact:true}).inputValue(),second.answer)
+ await capture('faq-canvas-390')
+ const checkDisclosures=async(target,width,mode)=>{
+  const edited=target.locator('[data-faq-block]').last(),entries=edited.locator('[data-faq-item]')
+  const summaries=entries.locator('summary')
+  assert.deepEqual(await summaries.allTextContents(),[second.question,first.question])
+  assert.equal(await edited.locator('[data-faq-editor]').count(),0)
+  await summaries.first().focus()
+  for(const [index,item] of [second,first].entries()){
+   const entry=entries.nth(index),answer=entry.locator('p')
+   assert.equal(await summaries.nth(index).evaluate(node=>node===document.activeElement),true)
+   assert.equal(await answer.isVisible(),false)
+   await target.keyboard.press(index===0?'Enter':'Space')
+   assert.equal(await entry.getAttribute('open'),'')
+   assert.equal(await answer.isVisible(),true)
+   assert.equal(await answer.textContent(),item.answer)
+   await target.keyboard.press(index===0?'Space':'Enter')
+   assert.equal(await answer.isVisible(),false)
+   await target.keyboard.press('Tab')
+  }
+  assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,`FAQ ${mode} fits at ${width}`)
+ }
+ for(const width of [390,1440]){
+  await page.setViewportSize({width,height:1000})
+  await page.goto(origin+'/preview/'+draft.id+'/'+slug)
+  await checkDisclosures(page,width,'preview')
+ }
+ await page.goto(origin+'/app?page='+slug)
+ await Promise.all([
+  page.waitForResponse(response=>new URL(response.url()).pathname==='/app/publish'&&response.status()===303),
+  page.getByRole('button',{name:'Approve & publish',exact:true}).click(),
+ ])
+ assert.equal((await state()).live.id,draft.id)
+ const visitor=await browser.newContext()
+ try{
+  const live=await visitor.newPage()
+  for(const width of [390,1440]){
+   await live.setViewportSize({width,height:1000})
+   await live.goto(origin+'/site/'+slug)
+   await checkDisclosures(live,width,'live')
+  }
+ }finally{await visitor.close()}
+ console.log('FAQ canvas, draft preview and live keyboard disclosure passed at 390 and 1440.')
+}
 try{
  await fixture.bootstrap(context);await page.goto(origin+'/setup');await page.getByRole('checkbox').check();await Promise.all([page.waitForURL('**/app'),page.getByRole('button',{name:'Finish setup'}).click()])
+ if(!process.env.PANE_GALLERY_ONLY)await faqJourney()
  await page.addInitScript(()=>{addEventListener('message',event=>{if(event.data?.syntheticCode)window.syntheticCode={...event.data,origin:event.origin};if(event.data?.syntheticGoal){sessionStorage.setItem('syntheticGoal',JSON.stringify(event.data.syntheticGoal));sessionStorage.setItem('syntheticGoals',JSON.stringify([...(JSON.parse(sessionStorage.getItem('syntheticGoals')??'[]')),event.data.syntheticGoal]))}})})
  await runMediaLibraryJourney({browser,folder})
  if(!process.env.PANE_CANVAS_ONLY)await galleryBrandJourney({page,context,origin,state,call,saved,folder})

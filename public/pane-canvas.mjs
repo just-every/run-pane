@@ -4,7 +4,7 @@ import {galleryEditor} from './pane-gallery-editor.mjs'
 import {syncReadingOrder} from './pane-reading-order.mjs'
 import {readImage,prepareImage} from './pane-image.mjs'
 import {richText,richMarkup} from './pane-rich.mjs'
-import {layoutRules,layoutMarkup} from './pane-layout.mjs'
+import {faqText,layoutRules,layoutMarkup} from './pane-layout.mjs'
 const editor=document.querySelector('[data-layout-editor]'),form=editor.querySelector('form'),field=form.querySelector('[data-layout-state]'),canvas=editor.querySelector('[data-layout-canvas]'),content=canvas.querySelector('.public-content')
 let sections=JSON.parse(field.value),sectionId=sections[0].id,blockId,dragged,selection
 const sectionFields=['kind','ratio','gap','paddingTop','paddingBottom','height','background'],numeric=['gap','paddingTop','paddingBottom','column','span','row','order']
@@ -18,6 +18,7 @@ function arrangeSection(section){section.phone={gap:section.gap,paddingTop:secti
 const mobileBlock=(section,item)=>({column:1,span:12,row:section.blocks.indexOf(item)+1,order:item.order,align:item.align,vertical:item.vertical,...item.phone})
 const identity=()=>crypto.randomUUID()
 const newBlock=()=>({id:identity(),kind:'text',text:'New text',column:1,span:12,row:1,order:0,align:'left',vertical:'start'})
+const newQuestion=()=>({question:'New question',answer:'Add an answer here.'})
 function selectedParagraph(node){
  const range=selection&&node?.contains(selection.commonAncestorContainer)?selection:null
  const anchor=range?.startContainer,element=anchor?.nodeType===1?anchor:anchor?.parentElement
@@ -42,9 +43,34 @@ function settings(){
  for(const button of form.querySelectorAll('[data-text-command]'))button.disabled=!['text','quote'].includes(block()?.kind)
  for(const item of sections){const node=canvas.querySelector(`[data-section="${item.id}"]`);node?.toggleAttribute('data-phone-override',!!item.phone);for(const text of item.blocks)canvas.querySelector(`[data-block="${text.id}"]`)?.toggleAttribute('data-phone-override',!!text.phone)}
  form.querySelector('[data-device-status]').textContent=isPhone()?'Phone settings are independent. Outlined selections with a phone override keep their layout when desktop changes.':'Desktop and tablet use desktop settings. Phone overrides are preserved.'
- form.querySelector('[data-layout-selection]').textContent=((block()??current()).phone?'Phone override · ':'')+(blockId?(block()?.format==='div'?'Text block selected. Place the caret in a paragraph to align it independently.':'Text block selected. Edit text on the page or change its layout.'):'Section selected. Drag it or use Move earlier and Move later.')
+ const message=block()?.kind==='accordion'?'FAQ block selected. Use Edit questions in the canvas.':block()?.format==='div'?'Text block selected. Place the caret in a paragraph to align it independently.':'Text block selected. Edit text on the page or change its layout.'
+ form.querySelector('[data-layout-selection]').textContent=((block()??current()).phone?'Phone override · ':'')+(blockId?message:'Section selected. Drag it or use Move earlier and Move later.')
+}
+function mountFaqEditor(node,items,open){
+ node.draggable=true
+ node.insertAdjacentHTML('beforeend',`<details data-faq-editor${open?' open':''}><summary>Edit questions</summary>
+  ${items.map((_,index)=>`<fieldset data-faq-row="${index}">
+   <legend>Question ${index+1}</legend>
+   <label>Question<input data-faq-field="question" required maxlength="20000"></label>
+   <label>Answer<textarea data-faq-field="answer" rows="3" maxlength="20000"></textarea></label>
+   <div class="canvas-actions">
+    <button type="button" class="secondary" data-faq-action="up"${index===0?' disabled':''}>Move question up</button>
+    <button type="button" class="secondary" data-faq-action="down"${index===items.length-1?' disabled':''}>Move question down</button>
+    <button type="button" class="secondary" data-faq-action="remove"${items.length===1?' disabled':''}>Remove question</button>
+   </div>
+   <p data-faq-status role="status"></p>
+  </fieldset>`).join('')}
+  <button type="button" class="secondary" data-faq-action="add">Add question</button>
+ </details>`)
+ for(const input of node.querySelectorAll('[data-faq-field]'))input.value=items[Number(input.closest('[data-faq-row]').dataset.faqRow)][input.dataset.faqField]
+}
+function focusFaqQuestion(index){
+ const panel=canvas.querySelector(`[data-block="${blockId}"] [data-faq-editor]`)
+ panel.open=true
+ panel.querySelector(`[data-faq-row="${index}"] [data-faq-field="question"]`).focus()
 }
 function render(){
+ const openFaqs=new Set([...content.querySelectorAll('[data-faq-editor][open]')].map(panel=>panel.parentElement.dataset.block))
  const style=content.querySelector('style[data-pane-layout]'),sheet=style.sheet
  while(sheet.cssRules.length)sheet.deleteRule(0)
  for(const rule of layoutRules(sections))sheet.insertRule(rule,sheet.cssRules.length)
@@ -52,7 +78,8 @@ function render(){
  content.insertAdjacentHTML('beforeend',layoutMarkup(sections,undefined,galleries?.media()??JSON.parse(form.querySelector('[data-media-state]').value)))
  for(const section of content.querySelectorAll('[data-section]')){section.draggable=true;section.tabIndex=0;section.setAttribute('aria-label','Section '+(sections.findIndex(item=>item.id===section.dataset.section)+1))}
  for(const node of content.querySelectorAll('[data-image-block],[data-gallery],[data-video-block],[data-button-block],[data-quote-block]')){node.tabIndex=0;node.setAttribute('aria-label',node.hasAttribute('data-gallery')?'Gallery block':'Image block')}
- for(const node of content.querySelectorAll('[data-block]:not([data-image-block]):not([data-gallery]):not([data-video-block]):not([data-button-block]):not([data-quote-block]),[data-block-text]')){node.contentEditable='true';node.draggable=true;node.setAttribute('role','textbox');node.setAttribute('aria-label','Block text');node.setAttribute('aria-multiline','true')}
+ for(const node of content.querySelectorAll('[data-block]:not([data-image-block],[data-gallery],[data-video-block],[data-button-block],[data-quote-block],[data-faq-block]),[data-block-text]')){node.contentEditable='true';node.draggable=true;node.setAttribute('role','textbox');node.setAttribute('aria-label','Block text');node.setAttribute('aria-multiline','true')}
+ for(const section of sections)for(const item of section.blocks)if(item.kind==='accordion')mountFaqEditor(content.querySelector(`[data-block="${item.id}"]`),item.items,openFaqs.has(item.id))
  for(const node of content.querySelectorAll('[data-quote-block]'))node.draggable=true
  for(const button of content.querySelectorAll('[data-gallery-open]')){button.removeAttribute('data-gallery-open');button.dataset.tip='Select image';button.setAttribute('aria-label','Select '+button.getAttribute('aria-label').replace(/^Enlarge /,''))}
  syncReadingOrder(content);settings()
@@ -60,6 +87,40 @@ function render(){
 function commit(redraw=true){field.value=JSON.stringify(sections);field.dispatchEvent(new Event('input',{bubbles:true}));if(redraw)render()}
 canvas.addEventListener('click',event=>{const section=event.target.closest('[data-section]');if(!section)return;sectionId=section.dataset.section;blockId=event.target.closest('[data-block]')?.dataset.block;const item=event.target.closest('[data-gallery-index]');if(item)galleries?.select(Number(item.dataset.galleryIndex));settings()})
 canvas.addEventListener('focusin',event=>{const section=event.target.closest('[data-section]');if(!section)return;sectionId=section.dataset.section;blockId=event.target.closest('[data-block]')?.dataset.block;settings()})
+canvas.addEventListener('input',event=>{
+ const input=event.target
+ if(!input.dataset.faqField)return
+ const row=input.closest('[data-faq-row]'),index=Number(row.dataset.faqRow)
+ const question=row.querySelector('[data-faq-field="question"]').value.normalize('NFC').trim()
+ const answer=row.querySelector('[data-faq-field="answer"]').value.normalize('NFC').trim()
+ row.querySelector('[data-faq-status]').textContent=question?'':'Enter a question to save this item.'
+ if(!question)return
+ const selected=block()
+ selected.items[index]={question,answer}
+ selected.text=faqText(selected.items)
+ const disclosure=input.closest('[data-faq-block]').querySelectorAll('[data-faq-item]')[index]
+ disclosure.querySelector('summary').textContent=question
+ disclosure.querySelector('p').textContent=answer
+ commit(false)
+})
+canvas.addEventListener('click',event=>{
+ const action=event.target.dataset.faqAction
+ if(!action)return
+ const selected=block(),items=selected.items
+ let index
+ if(action==='add'){
+  index=items.length
+  items.push(newQuestion())
+ }else{
+  const from=Number(event.target.closest('[data-faq-row]').dataset.faqRow)
+  const [item]=items.splice(from,1)
+  index=action==='remove'?Math.min(from,items.length-1):from+(action==='up'?-1:1)
+  if(action!=='remove')items.splice(index,0,item)
+ }
+ selected.text=faqText(items)
+ commit()
+ focusFaqQuestion(index)
+})
 // Only these semantic nodes cross the authoring boundary. Pasted scripts and
 // active content are discarded, including their text; attributes never survive.
 function readRich(root){
@@ -208,9 +269,19 @@ form.addEventListener('click',event=>{
  const action=event.target.dataset.layoutAction;if(!action)return
  let section=current(),selected=block(),items=selected?section.blocks:sections,index=items.indexOf(selected??section)
  if(action==='add-section'){const added={id:identity(),kind:'text',ratio:'1:1',gap:24,paddingTop:32,paddingBottom:32,blocks:[newBlock()]};sections.push(added);sectionId=added.id;blockId=undefined}
- if(action==='add-block'){const added=newBlock();added.row=Math.max(...section.blocks.map(block=>block.row))+1;section.blocks.push(added);blockId=added.id}
+ if(action==='add-block'||action==='add-faq'){
+  const added=newBlock()
+  if(action==='add-faq'){
+   const items=[newQuestion()]
+   Object.assign(added,{kind:'accordion',items,text:faqText(items)})
+  }
+  added.row=Math.max(...section.blocks.map(block=>block.row))+1;section.blocks.push(added);blockId=added.id
+  commit()
+  if(action==='add-faq')focusFaqQuestion(0)
+  return
+ }
  if(action==='duplicate'){const copy=structuredClone(selected??section);copy.id=identity();if(selected)copy.row=Math.max(...section.blocks.map(block=>block.row))+1;if(!selected)copy.blocks=copy.blocks.map(block=>({...block,id:identity()}));items.splice(index+1,0,copy);if(selected)blockId=copy.id;else sectionId=copy.id}
- if(action==='delete'){if(items.length===1){form.querySelector('[data-layout-selection]').textContent='Keep at least one section and one text block.';return}items.splice(index,1);sectionId=sections[0].id;blockId=undefined}
+ if(action==='delete'){if(items.length===1){form.querySelector('[data-layout-selection]').textContent='Keep at least one section and one block.';return}items.splice(index,1);sectionId=sections[0].id;blockId=undefined}
  if(isPhone()&&(action==='up'||action==='down')){
   if(!selected){form.querySelector('[data-layout-selection]').textContent='Select a block to arrange its phone order.';return}
   arrangeSection(section);const sorted=[...section.blocks].sort((a,b)=>mobileBlock(section,a).row-mobileBlock(section,b).row),at=sorted.indexOf(selected),destination=Math.max(0,Math.min(sorted.length-1,at+(action==='up'?-1:1)))
