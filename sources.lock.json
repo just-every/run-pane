@@ -4132,7 +4132,7 @@
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "23b6f0464026a19677591350d1a1d03ef790c3fcc1caaaba64c5634c14623ec5",
+      "sha256": "04d335dadb77e22cf64a8855ba116b5a378b6cbe1dc559a57416223b3caa8dff",
       "executable": false
     },
     "tests/post-fixture.mjs": {

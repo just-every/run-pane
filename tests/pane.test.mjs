@@ -2449,7 +2449,7 @@ test('STYLE-003 previews a template switch, keeps live content and URLs, and res
   assert.equal((await get(preview(prior.id,'home'),'')).status,303)
   assert.equal((await post('/api/pane/templates/switch',{base:prior.id,template},'')).status,401)
   assert.equal((await post('/api/pane/templates/switch',{base:prior.id,template},cookie,{Origin:'https://elsewhere.invalid'})).status,403)
-  const issued=await result(await post('/api/pane/tokens/create',{name:'Template switch restriction',scopes:['draft:write'],days:1}))
+  const issued=await result(await post('/api/pane/tokens/create',{name:'Template switch restriction',scopes:['draft:write','imports:write'],days:1}))
   assert.equal((await post('/api/pane/templates/switch',{base:prior.id,template},'',{Authorization:'Bearer '+issued.token})).status,403)
   assert.equal((await post('/api/pane/prepare',{base:prior.id,site:{...prior.site,template}},'',{Authorization:'Bearer '+issued.token})).status,403)
   assert.equal((await post('/api/pane/templates/switch',{base:prior.id,template:'unknown'})).status,400)
@@ -2500,8 +2500,11 @@ test('STYLE-003 previews a template switch, keeps live content and URLs, and res
   assert.deepEqual(switched.site.pages[0].sections.at(-1),prior.site.pages[0].sections.at(-1),'The unplaced image section keeps its layout and content')
   assert.equal(switched.site.pages[1].sections[0].background,undefined,'The intro still inherits its background')
   assert.equal(switched.site.pages[0].sections[0].background,prior.site.pages[0].sections[0].background)
-  const importPreview=await result(await post('/api/pane/import/dry-run',{source:JSON.stringify(switched.site)}))
+  const importSource={schemaVersion:1,...switched.site}
+  const importPreview=await result(await post('/api/pane/import/dry-run',{source:JSON.stringify(importSource)}))
   assert.deepEqual(importPreview.site,switched.site,'Native site JSON keeps the design and its content through the importer')
+  const {template:ignoredTemplate,templateDesign:ignoredDesign,...oldClientSite}=importSource
+  assert.equal((await post('/api/pane/import/dry-run',{source:JSON.stringify(oldClientSite)},'',{Authorization:'Bearer '+issued.token})).status,403,'A scoped import cannot clear the design')
   assert.equal((await state()).live.id,prior.id)
   assert.equal((await post('/api/pane/templates/switch',{base:draft.id,template})).status,409,'Replaying the save does not create another revision')
 
@@ -2535,5 +2538,8 @@ test('STYLE-003 previews a template switch, keeps live content and URLs, and res
   assert.doesNotMatch(await liveHome(),/data-template-variant=/,'Rollback restores a legacy template without applying new styling')
   assert.match(await liveHome(),/\[data-block="home-heading"\]\{[^}]*text-align:left/)
   await verifyLiveContent()
+  const oldClientEdit=await result(await post('/api/pane/prepare',{base:switched.id,site:{...oldClientSite,description:'An edit from an older client.'}},'',{Authorization:'Bearer '+issued.token}))
+  assert.equal(oldClientEdit.site.template,template)
+  assert.equal(oldClientEdit.site.templateDesign,true,'Older editing clients keep the selected design when they omit template fields')
  }finally{await app.mf.dispose()}
 })
