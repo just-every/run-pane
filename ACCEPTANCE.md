@@ -883,7 +883,7 @@ Core · target · **done**
 **Acceptance.**
 1. Publish a site with hidden, protected and noindex pages, validate the sitemap, and see only public indexable URLs listed; edit `robots.txt` and see it served.
 
-**Evidence.** `tests/search.test.mjs` — “SEO-003: the sitemap lists live posts and collection items through publication and rollback” (valid XML, canonical URLs, last-modified dates and draft, hidden, protected and noindex exclusions), “SEO-001 SEO-003 SEO-004: search drafts, index output, page editing and rollback use the published revision” (editable robots rules and sitemap HEAD); `scripts/search-journey.mjs` — “Search journey”
+**Evidence.** `tests/search.test.mjs` — “SEO-003: the sitemap lists live posts and collection items through publication and rollback” (valid XML, canonical URLs for posts and items with or without templates, last-modified dates, installation isolation, and draft, hidden, protected, noindex and redirect exclusions), “SEO-001 SEO-003 SEO-004: search drafts, index output, page editing and rollback use the published revision” (editable robots rules and sitemap HEAD); `scripts/search-journey.mjs` — “Search journey”
 **Gap.** None.
 
 #### SEO-004 — Canonical URLs and indexing controls

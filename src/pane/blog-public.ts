@@ -1,4 +1,5 @@
 import {commentMarkup} from './comments'
+import {isProtected} from './access'
 import type {Bindings} from '../auth.server'
 import {preparedImageResponse} from './image-response'
 import {layoutMarkup} from '../../public/pane-layout.mjs'
@@ -8,7 +9,7 @@ import {escape,when} from './ui/kit'
 import {localAt} from './schedule-time'
 import {bodyLinkResolver,blogPostPath} from './post-links'
 import {embedMarkup,pageEmbedOrigins} from './embeds'
-import {libraryDownload} from './library-files'
+import {libraryDownload,libraryFilePrefix} from './library-files'
 import type {Site} from './model'
 
 const zone=(site:Site)=>site.automations?.timeZone??'America/New_York'
@@ -43,7 +44,7 @@ function rss(site:Site,blog:NonNullable<Site['blogs']>[number],posts:Published[]
 export async function blogResponse(request:Request,site:Site,env:Bindings):Promise<Response|null>{
  const url=new URL(request.url),path=decodeURIComponent(url.pathname),head=request.method==='HEAD'
  if(!['GET','HEAD'].includes(request.method))return null
- if(path.startsWith('/site/files/'))return libraryDownload(site,path.slice('/site/files/'.length),head)
+ if(path.startsWith(libraryFilePrefix))return libraryDownload(site,path.slice(libraryFilePrefix.length),head)
  const blog=site.blogs?.find(blog=>path==='/site/'+blog.prefix||path.startsWith('/site/'+blog.prefix+'/'))
  if(!blog)return null
  const prefix='/site/'+blog.prefix,tail=path.slice(prefix.length).replace(/^\//,''),posts=(site.blogPosts??[]).filter(post=>post.blog===blog.id).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt)||a.id.localeCompare(b.id))
@@ -58,8 +59,10 @@ export async function blogResponse(request:Request,site:Site,env:Bindings):Promi
    markup+=`<aside class="public-site"><div class="public-shell">${shareLinks(url.origin,path,post.content.title)}<p><a href="${prefix}">Back to ${escape(blog.title)}</a></p></div></aside>`
    markup+=await commentMarkup(env,site,post.id)
    response=await document(post.content.title+' · '+site.name,markup,'site',pageEmbedOrigins(content),undefined,site.locale?.locale)
-   const headers=new Headers(response.headers),canonical=absolute(url.origin,path),image=post.featuredImage?.src
+   const origin=new URL(env.AUTH_ORIGIN).origin
+   const headers=new Headers(response.headers),canonical=absolute(origin,blogPostPath(site,post)),image=post.featuredImage?.src
    headers.set('cache-control','private, no-store')
+   if(post.content.search?.noindex||post.content.hidden||isProtected(site,post.content)||url.origin!==origin||env.RER_DEV_ORIGIN)headers.set('x-robots-tag','noindex, nofollow')
    const policy=headers.get('content-security-policy')??''
    headers.set('content-security-policy',policy.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com").replace("connect-src 'self'","connect-src 'self' https://challenges.cloudflare.com").replace(/frame-src ([^;]*)/,(_all,orig)=>'frame-src '+orig+' https://challenges.cloudflare.com')+(policy.includes('frame-src ')?'':'; frame-src https://challenges.cloudflare.com'))
    const body=(await response.text()).replace('</head>',`<link rel="canonical" href="${escape(canonical)}"><meta property="og:type" content="article"><meta property="og:title" content="${escape(post.content.title)}"><meta property="og:description" content="${escape(post.excerpt)}"><meta property="og:url" content="${escape(canonical)}">${image?`<meta property="og:image" content="${escape(absolute(url.origin,path+'?featured=1'))}">`:''}</head>`)

@@ -5,6 +5,7 @@ import { capabilities } from './roles'
 import { activePages, homeSlug, pagePath } from './pages'
 import { blogPostPath } from './post-links'
 import { collectionItemPath } from './collection-page'
+import { libraryFilePrefix } from './library-files'
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
 import { prepare, revision } from './content'
 import type { Revision } from './model'
@@ -22,23 +23,26 @@ const text = (body: string, type: string, status = 200) => new Response(body, {s
 function sitemap(live: Revision, origin: string): string {
  const site = live.site
  const urls: string[] = []
- const entry = (path: string, lastmod = live.created_at) =>
-  `<url><loc>${escape(origin + path)}</loc><lastmod>${escape(lastmod)}</lastmod></url>`
+ const redirects = new Set(site.redirects?.map(redirect => redirect.from))
+ const add = (path: string, lastmod = live.created_at) => {
+  if (!redirects.has(path)) urls.push(`<url><loc>${escape(origin + path)}</loc><lastmod>${escape(lastmod)}</lastmod></url>`)
+ }
  if (!isProtected(site)) {
   for (const page of activePages(site)) {
    if (!page.hidden && page.slug !== site.notFound && !page.search?.noindex && !isProtected(site, page)) {
-    urls.push(entry(pagePath(site, page.slug)))
+    add(pagePath(site, page.slug))
    }
   }
-  const redirects = new Set(site.redirects?.map(redirect => redirect.from))
   for (const post of site.blogPosts ?? []) {
    const {content} = post
    if (content.hidden || content.deleted || content.search?.noindex || isProtected(site, content)) continue
    const path = blogPostPath(site, post)
-   if (!redirects.has(path)) urls.push(entry(path, post.updatedAt))
+   if (path.startsWith(libraryFilePrefix)) continue
+   const updated = Date.parse(post.updatedAt)
+   add(path, Number.isFinite(updated) ? new Date(updated).toISOString() : live.created_at)
   }
   for (const collection of site.collections ?? []) {
-   for (const item of collection.items) urls.push(entry(collectionItemPath(collection, item)))
+   for (const item of collection.items) add(collectionItemPath(collection, item))
   }
  }
  return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`

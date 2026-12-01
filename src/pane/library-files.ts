@@ -39,6 +39,8 @@ export function publicLibraryFiles(site:Site):LibraryFile[]{
  const ids=new Set(pages.flatMap(page=>postFiles(site,page).map(file=>file.id)))
  return (site.libraryFiles??[]).filter(file=>ids.has(file.id))
 }
+export const libraryFilePrefix='/site/files/'
+
 export function libraryDownload(site:Site,id:string,head:boolean):Response {
  const file=publicLibraryFiles(site).find(file=>file.id===id)
  if(!file)return new Response(null,{status:404})
