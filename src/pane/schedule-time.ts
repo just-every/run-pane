@@ -18,7 +18,7 @@ export function localAt(at: number, zone: string): string {
  const p = parts(at,zone), pad = (v:number) => String(v).padStart(2,'0')
  return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`
 }
-export function localInstant(value: unknown, zone: string): number {
+function localCandidates(value: unknown, zone: string): number[] {
  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw Error('Schedule times need a local date and time, YYYY-MM-DDTHH:mm.')
  const [year,month,day,hour,minute] = value.split(/[-T:]/).map(Number)
  const naive = Date.UTC(year,month-1,day,hour,minute)
@@ -28,9 +28,26 @@ export function localInstant(value: unknown, zone: string): number {
   const at = naive + delta*3_600_000, p = parts(at,zone)
   offsets.add(Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)-at)
  }
- const matches = [...offsets].map(offset => naive-offset).filter(at => localAt(at,zone) === value)
+ return [...offsets].map(offset => naive-offset).sort((a,b)=>a-b)
+}
+export function localInstant(value: unknown, zone: string): number {
+ const matches = localCandidates(value,zone).filter(at => localAt(at,zone) === value)
  if (matches.length !== 1) throw Error(`${value} is ${matches.length ? 'ambiguous because the clock repeats' : 'not a real local time because the clock advances'} in ${zone}. Choose a time outside the daylight-saving transition, such as 03:00.`)
  return matches[0]
+}
+
+/** Use the first instant of a civil day, even when its midnight repeats or is skipped. */
+export function localDayStart(date:string,zone:string):number {
+ const midnight=date+'T00:00',candidates=localCandidates(midnight,zone)
+ const exact=candidates.find(at=>localAt(at,zone)===midnight)
+ if(exact!==undefined)return exact
+ let before=candidates[0],after=candidates.at(-1)!
+ while(after-before>1){
+  const middle=Math.floor((before+after)/2)
+  if(localAt(middle,zone).slice(0,10)<date)before=middle
+  else after=middle
+ }
+ return after
 }
 /** Preserve the original day, clamping only the individual shorter month. */
 export function addMonths(start: string, months: number): string {

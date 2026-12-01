@@ -2,13 +2,15 @@ import type {Dashboard} from '../model'
 import type {CollectionEventTime,Collection,CollectionField,CollectionItem,CollectionRichText} from '../collection-types'
 import type {ImageContent} from '../images'
 import {escape,hidden,key,form} from './kit'
-import {timeZoneOptions} from './schedule-settings'
+import {collectionItemPath} from '../collection-page'
 import {eventTimeField} from '../event-time'
+import {timeZoneOptions} from './schedule-settings'
 import {collectionTemplateEditor} from './collection-template'
 
 const fieldTypes={text:'Text',richText:'Rich description',image:'Image',number:'Number',price:'Price in USD',date:'Date',link:'Link',reference:'Related item',option:'Option',eventTime:'Event dates and times'} as const
 const url=(collection:string,item?:string)=>'/app/collections?collection='+encodeURIComponent(collection)+(item?'&item='+encodeURIComponent(item):'')
 const text=(value:unknown)=>typeof value==='string'||typeof value==='number'?String(value):''
+const eventZones=['UTC',...Intl.supportedValuesOf('timeZone')]
 
 function schemaField(field:CollectionField|undefined,collections:Collection[],collectionId:string):string {
  const type=field?.type??'text'
@@ -22,7 +24,9 @@ function eventTimeEditor(field:CollectionField,value:CollectionEventTime|undefin
   const input=(label:string,value:string|undefined)=>`<label>${label}<input type="${type}" required value="${escape(active?value??'':'')}"></label>`
   return `<fieldset ${dates?'data-event-dates':'data-event-hours'}${active?'':' disabled hidden'}>${input(dates?'First day':'Starts at',value?.start)}${input(dates?'Last day (included)':'Ends at',value?.end)}</fieldset>`
  }
- return `<fieldset data-event-time="${escape(field.id)}"><legend>${escape(field.label)}</legend><label>Event duration<select data-event-mode><option value="timed">Has start and end times</option><option value="all-day"${allDay?' selected':''}>All day</option></select></label><label>Event time zone<select data-event-zone>${timeZoneOptions(value?.timeZone??defaultZone)}</select></label>${controls(false)}${controls(true)}</fieldset>`
+ const zone=value?.timeZone??defaultZone
+ const options=eventZones.includes(zone)?eventZones:[zone,...eventZones]
+ return `<fieldset data-event-time="${escape(field.id)}"><legend>${escape(field.label)}</legend><label>Event duration<select data-event-mode><option value="timed">Has start and end times</option><option value="all-day"${allDay?' selected':''}>All day</option></select></label><label>Event time zone<select data-event-zone>${options.map(option=>`<option value="${escape(option)}"${option===zone?' selected':''}>${escape(option.replaceAll('_',' '))}</option>`).join('')}</select></label>${controls(false)}${controls(true)}</fieldset>`
 }
 
 function itemField(field:CollectionField,item:CollectionItem|undefined,collections:Collection[],collectionId:string,itemId:string,defaultZone:string):string {
@@ -60,9 +64,9 @@ export function collectionsEditor(data:Dashboard,collectionId?:string,itemId?:st
  const calendarLink=liveCollection&&eventTimeField(liveCollection)?`<a class="text-link" href="/site/${escape(liveCollection.prefix)}">Open live calendar</a>`:''
  const defaultZone=revision.site.automations?.timeZone??'America/Chicago'
  const items=collection?`<section aria-labelledby="collection-items-title"><h2 id="collection-items-title">${escape(collection.title)}</h2><p class="actions"><a class="text-link" href="${escape(url(id,'new'))}">${eventCollection?'Add event':'Add item'}</a>${calendarLink}<a class="text-link" href="/app/content/trash?kind=item&collection=${encodeURIComponent(id)}">Item trash</a></p><ul data-collection-item-list>${collection.items.map(item=>`<li data-collection-item="${escape(item.id)}"><a href="${escape(url(id,item.id))}">${escape(item.title)}</a></li>`).join('')}</ul>${collection.items.length?'':'<p data-collection-empty>No items yet. Create the first item below.</p>'}</section><form class="edit-form" method="post" action="/app/collections/items/save" data-collection-item-form>${key()}${hidden('base',revision.id)}${hidden('collection',id)}${hidden('id',selectedId)}<h2>${item?'Edit item':'New item'}</h2><label>Item title<input name="title" required maxlength="120" value="${escape(item?.title??'')}"></label><label>Item URL<input name="slug" required maxlength="240" value="${escape(item?.slug??'')}"></label><textarea name="values" data-item-values hidden>${escape(JSON.stringify(item?.values??{}))}</textarea>${collection.fields.map(field=>itemField(field,item,collections,id,selectedId,defaultZone)).join('')}<button type="submit" class="secondary">Save item draft</button><p data-collection-status role="status"></p></form>`:''
- const approved=item&&liveCollection?.items.some(candidate=>candidate.id===item.id)
+ const approved=item&&liveCollection?.items.find(candidate=>candidate.id===item.id)
  const preview=item?`<a class="text-link" href="/preview/${encodeURIComponent(revision.id)}/${escape(collection!.prefix)}/${escape(item.slug)}">Preview item draft</a>`:''
- const actions=item?`<div class="actions">${approved?`<a class="text-link" href="/site/${escape(collection!.prefix)}/${escape(item!.slug)}">Open live item</a>`:''}<a class="text-link" href="/app/content/history?kind=item&collection=${encodeURIComponent(id)}&id=${encodeURIComponent(item.id)}">Item history</a>${form('/app/content/delete',hidden('base',revision.id)+hidden('kind','item')+hidden('collection',id)+hidden('id',item.id),'Move item to trash','secondary')}${data.role==='owner'?form('/app/collections/items/publish',hidden('base',revision.id)+hidden('collection',id)+hidden('id',item.id),'Approve and publish item','secondary'):''}</div>`:''
+ const actions=item?`<div class="actions">${approved&&liveCollection?`<a class="text-link" href="${escape(collectionItemPath(liveCollection,approved))}">Open live item</a>`:''}<a class="text-link" href="/app/content/history?kind=item&collection=${encodeURIComponent(id)}&id=${encodeURIComponent(item.id)}">Item history</a>${form('/app/content/delete',hidden('base',revision.id)+hidden('kind','item')+hidden('collection',id)+hidden('id',item.id),'Move item to trash','secondary')}${data.role==='owner'?form('/app/collections/items/publish',hidden('base',revision.id)+hidden('collection',id)+hidden('id',item.id),'Approve and publish item','secondary'):''}</div>`:''
  const itemSchedule=data.schedules?.items.filter(entry=>entry.collection===id&&entry.item===item?.id).at(-1)
  const schedule=item&&data.role==='owner'?`<details><summary>Publication settings</summary>${itemSchedule?`<p role="status">${escape(itemSchedule.state)} for ${escape(itemSchedule.occurrence)} (${escape(itemSchedule.timeZone)}). Source <code>${escape(itemSchedule.source.slice(0,8))}</code>.</p>`:''}<form class="edit-form content-schedule" method="post" action="/app/collections/items/schedule">${key()}${hidden('base',revision.id)}${hidden('collection',id)}${hidden('id',item.id)}<label>Item publication time zone<select name="timeZone" aria-label="Item publication time zone">${timeZoneOptions(itemSchedule?.timeZone??revision.site.automations?.timeZone??'America/Chicago')}</select></label><label>Publish item at<input type="datetime-local" name="start" required value="${escape(itemSchedule?.occurrence??'')}"></label><label>Unpublish item at (optional)<input type="datetime-local" name="end" value="${escape(itemSchedule?.end??'')}"></label><button class="secondary">Save unapproved item schedule</button><button class="secondary" name="approve" value="yes">Approve item schedule</button><button class="secondary" name="cancel" value="yes" formnovalidate>Cancel item schedule</button></form><p>Only this saved version is approved. Later drafts stay private. Execution and failures appear in Sites.</p></details>`:''
  const starters=collectionId?'':form('/app/collections/starters',hidden('base',revision.id),'Add starter collections','secondary')

@@ -74,6 +74,44 @@ test('documented WXR inventories 100 posts and 50 comments by state while applyi
  await ok(await call('undo',{job:job.id}))
 })
 
+test('native site JSON inventories events and rechecks every stored item field',async()=>{
+ const site=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
+ const path='/site/workshops',itemPath=path+'/open-studio'
+ site.pages[0].links=[{label:'Workshops',url:path},{label:'Open studio',url:itemPath}]
+ const item={id:'open-studio',slug:'open-studio',title:'Open studio',values:{
+  when:{allDay:false,start:'2026-10-25T00:30',end:'2026-10-25T02:30',timeZone:'Europe/London'},
+  description:{body:'Meet the artists.'},location:'North studio',price:12.5,capacity:'Twenty people',registration:'https://example.test/book',
+ }}
+ site.collections=[{id:'workshops',title:'Workshops',prefix:'workshops',fields:[
+  {id:'when',type:'eventTime',label:'Event dates and times',required:true},{id:'description',type:'richText',label:'Description'},
+  {id:'location',type:'text',label:'Location'},{id:'price',type:'price',label:'Price'},
+  {id:'capacity',type:'text',label:'Capacity'},{id:'registration',type:'link',label:'Register'},
+ ],items:[item]}]
+ const source=JSON.stringify(site),before=await data(),plan=await ok(await call('dry-run',{source}))
+ assert.deepEqual(plan.report.counts.event,{source:1,planned:1,applied:null,exceptions:0})
+ assert.equal(plan.report.inventory.find(entry=>entry.kind==='event').target,itemPath)
+ assert.deepEqual(await data(),before)
+ const job=await ok(await call('apply',{source,fingerprint:plan.fingerprint})),state=await data()
+ assert.deepEqual(job.report.counts.event,{source:1,planned:1,applied:1,exceptions:0})
+ assert.deepEqual(job.report.failures,[])
+ assert.deepEqual(state.draft.site.collections,site.collections)
+ assert.equal(state.live,before.live)
+ const drifted=structuredClone(state.draft.site)
+ delete drifted.collections[0].items[0].values.capacity
+ const replace=value=>f.db.prepare('UPDATE pane_revisions SET site=? WHERE id=?').bind(JSON.stringify(value),state.draft.id).run()
+ try{
+  await replace(drifted)
+  const mismatch=await ok(await call('dry-run',{job:job.id}))
+  assert.equal(mismatch.report.ok,false)
+  assert.ok(mismatch.report.failures.some(issue=>issue.id==='event:workshops:open-studio'&&issue.check==='fields'))
+ }finally{
+  await replace(state.draft.site)
+  await ok(await call('undo',{job:job.id}))
+ }
+ const undone=await ok(await call('dry-run',{job:job.id}))
+ assert.equal(undone.report.counts.event.applied,0)
+})
+
 test('captured Wix sitemap and RSS preserve the source inventory and explicitly report unverified live crawl',async()=>{
  const capture=await readFile('fixtures/imports/wix.json','utf8'),plan=await ok(await call('dry-run',{source:capture})),r=plan.report
  assert.equal(r.counts.page.source,3);assert.equal(r.counts.page.planned,2);assert.equal(r.counts.post.source,1)

@@ -1,4 +1,7 @@
 import { activePages, pagePath } from './pages'
+import { collectionItemPage, collectionItemPath } from './collection-page'
+import type { Collection, CollectionItem } from './collection-types'
+import { eventTimeField } from './event-time'
 import { htmlFidelity } from './import-html'
 import { publicPage } from './public-view'
 import type { Site } from './model'
@@ -6,7 +9,7 @@ import type { Site } from './model'
 export const importKinds = ['page','post','comment','collection-item','event','gallery','media','product','form','author','taxonomy','menu','unsupported'] as const
 export type ImportKind = typeof importKinds[number]
 export type Fidelity = { text: string; links: string[]; headings: string[]; lists: string[]; images: string[]; buttons: string[]; formatting: string[]; unresolved?: string[]; anchors?: string[] }
-export type InventoryItem = { id: string; kind: ImportKind; title: string; oldUrl?: string; targetSlug?: string; state?: string; reason?: string; destination?: string; fidelity?: Fidelity; fields?: Record<string,string> }
+export type InventoryItem = { id: string; kind: ImportKind; title: string; oldUrl?: string; targetSlug?: string; targetEvent?: {collection:string;item:string}; state?: string; reason?: string; destination?: string; fidelity?: Fidelity; fields?: Record<string,string> }
 export type ImportDocument = { site: Site | null; items: InventoryItem[]; format: string; origin?: string; crawl?: {origin:string;verifiedAt:string} }
 export type ImportIssue = { id: string; check: string; reason: string }
 export type MigrationReport = {
@@ -17,6 +20,11 @@ export type MigrationReport = {
 }
 const anchorName=(hash:string)=>{try{return decodeURIComponent(hash.slice(1))}catch{return ''}}
 const normalizeText = (value: string) => value.normalize('NFC').replace(/\s+/g,' ').trim()
+function eventRecord(site:Site|null|undefined,target:NonNullable<InventoryItem['targetEvent']>){
+ const collection=site?.collections?.find(entry=>entry.id===target.collection)
+ const item=collection?.items.find(entry=>entry.id===target.item)
+ if(collection&&item&&eventTimeField(collection))return {path:collectionItemPath(collection,item),collection,item}
+}
 
 /** A report describes only observed writes. Unsupported source items stay in custody,
  * never become invented posts, media downloads or successful provider deliveries. */
@@ -27,7 +35,27 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
  const renderedPages=new Map(actual?activePages(actual).map(page=>[page.slug,htmlFidelity(publicPage(actual,page.slug,'live',true,true),'https://destination.invalid',true,input.format==='static-site-json-v1'&&!page.importedHtml)]):[])
  const counts: MigrationReport['counts'] = Object.fromEntries([...importKinds,'comment:approved','comment:pending','comment:spam','comment:other'].map(kind=>[kind,{source:0,planned:0,applied:phase==='preflight'?null:0,exceptions:0}]))
  const failures: ImportIssue[]=[]
+ const calendarPaths=new Set<string>(),eventPages=new Map<string,{collection:Collection;item:CollectionItem}>()
+ if(actual&&input.format==='static-site-json-v1')for(const collection of actual.collections??[])if(eventTimeField(collection)){
+  calendarPaths.add('/site/'+collection.prefix)
+  for(const item of collection.items)eventPages.set(collectionItemPath(collection,item),{collection,item})
+ }
  const inventory=input.items.map(item=>{
+  if(item.kind==='event'&&item.targetEvent){
+   const wanted=eventRecord(expected,item.targetEvent),found=eventRecord(actual,item.targetEvent)
+   const count=counts.event
+   count.source++
+   if(wanted)count.planned++
+   else count.exceptions++
+   if(phase==='applied'&&wanted){
+    if(!found)failures.push({id:item.id,check:'inventory',reason:'Planned event is absent from the imported draft.'})
+    else{
+     count.applied=(count.applied??0)+1
+     if(found.path!==wanted.path||JSON.stringify(found.item)!==JSON.stringify(wanted.item)||JSON.stringify(found.collection.fields)!==JSON.stringify(wanted.collection.fields)||JSON.stringify(found.collection.template)!==JSON.stringify(wanted.collection.template))failures.push({id:item.id,check:'fields',reason:'Stored event fields or route differ from the reviewed snapshot.'})
+    }
+   }
+   return {...item,target:wanted?.path??null}
+  }
   const target=item.kind==='page'&&item.targetSlug&&planned.has(item.targetSlug)?pagePath(expected!,item.targetSlug):null
   const applied=phase==='applied'&&!!item.targetSlug&&observed.has(item.targetSlug)&&!!target
   const buckets=[counts[item.kind],...(item.kind==='comment'?[counts['comment:'+(['approved','pending','spam'].includes(item.state??'')?item.state:'other')]]:[])]
@@ -72,8 +100,16 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
     try{url=new URL(link,new URL(item.oldUrl??'/',input.origin??'https://source.invalid'))}catch{fail('link','Invalid source destination: '+link);continue}
     const nativeLink=input.format==='static-site-json-v1'&&(/^\/site(?:[/?#]|$)/.test(link)||url.origin==='https://source.invalid'&&/^\/site(?:[/?#]|$)/.test(url.pathname))
     if(nativeLink){
-     if(!actual||!activePages(actual).some(page=>pagePath(actual,page.slug)===url.pathname))fail('link','Dangling internal target: '+link)
-     else if(url.hash&&!renderedPages.get(activePages(actual!).find(page=>pagePath(actual!,page.slug)===url.pathname)!.slug)?.anchors?.includes(anchorName(url.hash)))fail('anchor','The target section anchor could not be preserved: '+link)
+     const page=actual&&activePages(actual).find(page=>pagePath(actual,page.slug)===url.pathname),event=eventPages.get(url.pathname)
+     if(!page&&!event&&!calendarPaths.has(url.pathname))fail('link','Dangling internal target: '+link)
+     else if(url.hash){
+      let rendered=page&&renderedPages.get(page.slug)
+      if(event&&actual){
+       const details=collectionItemPage(actual,event.collection,event.item)
+       rendered=htmlFidelity(publicPage({...actual,pages:[...actual.pages,details]},details.slug,'live',true,true),'https://destination.invalid',true)
+      }
+      if(!rendered?.anchors?.includes(anchorName(url.hash)))fail('anchor','The target section anchor could not be preserved: '+link)
+     }
      continue
     }
     const internal=input.origin?url.origin===input.origin:url.origin==='https://source.invalid'

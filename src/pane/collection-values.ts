@@ -1,8 +1,7 @@
 import {safeBodyHref} from '../../public/pane-body-links.mjs'
 import {normalizeImage} from './images'
 import {normalizeSections,sectionText} from './sections'
-import {eventBounds} from './event-time'
-import {normalizeTimeZone} from './schedule-time'
+import {eventBounds,normalizeEventTimeZone} from './event-time'
 import type {CollectionEventTime,CollectionField,CollectionRichText} from './collection-types'
 
 export function collectionObject(value:unknown,label:string):Record<string,unknown>{
@@ -43,7 +42,7 @@ function eventTime(value:unknown):CollectionEventTime{
  if(typeof allDay!=='boolean'||typeof start!=='string'||typeof end!=='string')throw Error('Choose an event start and end and whether it is all day.')
  if(allDay){calendarDate(start);calendarDate(end)}
  if(allDay&&end<start)throw Error('The last day must be on or after the first day.')
- const timing={allDay,start,end,timeZone:normalizeTimeZone(input.timeZone)}
+ const timing={allDay,start,end,timeZone:normalizeEventTimeZone(input.timeZone)}
  const bounds=eventBounds(timing)
  if(bounds.end<=bounds.start)throw Error('The event end must be after its start.')
  return timing
