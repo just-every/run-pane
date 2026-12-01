@@ -121,8 +121,11 @@ export async function archiveTransportJourney({browser=false,folder}={}){
   assert.equal(accepted.status,303)
   assert.equal(accepted.headers.get('location'),form.redirect)
   const filter=new URLSearchParams({form:form.id,field:'deployment_stage',answer})
-  const csvPath='/app/submissions/export?'+filter
-  const csv=async(cookie)=>(await app.request(csvPath,{headers:{Cookie:cookie}})).text()
+  const csv=async(cookie)=>{
+   const response=await app.request('/app/submissions/export',{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:filter})
+   assert.equal(response.status,200)
+   return response.text()
+  }
   const beforeCsv=await csv(owner.cookie)
   assert.match(beforeCsv,/field:deployment_stage/)
   assert.ok(beforeCsv.includes(submissionId)&&beforeCsv.includes(answer))

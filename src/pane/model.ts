@@ -5,6 +5,7 @@ export type Revision = { id: string; site: Site; hash: string; created_at: strin
 export type Dashboard = {
  submissionForms?:{id:string;name:string}[];
  submissionFilter?:import('./submission-export').SubmissionFilter;
+ submissionFilterError?:string;
  postDestinations?:{id:string;slug:string;title:string}[];
  rejectedContent?: import('./rejected-content').RejectedContent[];
  spamRetention?: boolean;

@@ -25,6 +25,27 @@ before(async()=>{
 })
 after(async()=>{await f?.mf.dispose()})
 
+test('reviewed Atlas site import retains every supplied form and reports unmapped form properties',async()=>{
+ const original=JSON.parse(await readFile('examples/atlas-robotics/site.json','utf8'))
+ const input=structuredClone(original)
+ input.forms[0].externalFormId='source-form'
+ input.forms[0].fields[2].externalFieldId='source-field'
+ const source=JSON.stringify(input)
+ const plan=await ok(await call('dry-run',{source}))
+ assert.deepEqual(plan.report.inventory.filter(item=>item.kind==='unsupported').map(item=>item.id).sort(),['forms[0].externalFormId','forms[0].fields[2].externalFieldId'])
+ const before=await data()
+ const applied=await ok(await call('apply',{source,fingerprint:plan.fingerprint}))
+ const after=await data(),site=after.draft.site
+ assert.equal(after.live,before.live)
+ assert.equal(after.draft.id,applied.report.revision)
+ assert.equal(site.styles.primary,original.styles.primary)
+ assert.deepEqual(site.locale,original.locale)
+ assert.equal(site.pages.find(page=>page.slug==='contact').formId,original.forms[0].id)
+ assert.equal(site.pages.find(page=>page.slug==='deployment-next-steps').search.noindex,true)
+ assert.deepEqual(site.forms,original.forms.map(form=>({...form,fields:form.fields.map(field=>({...field,error:''}))})))
+ await ok(await call('undo',{job:applied.id}))
+})
+
 test('migration preflight reports complete typed inventory, exceptions, old URLs, form destinations and history without writes',async()=>{
  const before=await data(),plan=await ok(await call('dry-run',{source}))
  assert.deepEqual(await data(),before)

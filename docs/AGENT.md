@@ -24,8 +24,10 @@ The [Atlas Robotics example](../examples/atlas-robotics/site.json) also sets
 public style, form fields and a confirmation route. Use examples on a fresh
 installation. For edits to an existing installation, read `draft.site` from
 `status` through a native owner session and preserve settings and pages you
-are keeping. Pass the current revision as `base` alongside `site` in
-`POST /api/pane/prepare` to reject concurrent edits. Keep snapshots private
+are keeping. Pass `--base ID` to `prepare` with the `draft.id` from that same
+`status` response. If someone has since saved a draft, compare their changes
+before retrying. The direct API takes `base` alongside `site` in
+`POST /api/pane/prepare`. Keep snapshots private
 because they can include drafts and private settings stored in revisions.
 Use a [native archive](BACKUP-RESTORE.md) for a restorable installation backup.
 

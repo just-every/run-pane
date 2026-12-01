@@ -43,15 +43,16 @@ function submissionTools(data: Dashboard): string {
  const options = data.submissionForms.map(form => `<option value="${escape(form.id)}"${form.id === filter.form ? ' selected' : ''}>${escape(form.name)} · ${escape(form.id)}</option>`).join('')
  const fields = filter.field ? hidden('form', filter.form) + hidden('field', filter.field) + hidden('answer', filter.answer) : ''
  return `<section class="card submission-export" aria-label="Submission export">
- <details${filter.form ? ' open' : ''}><summary>Find submissions</summary>
- <form method="get" action="/app/inquiries" class="edit-form">
+ <details${filter.form || data.submissionFilterError ? ' open' : ''}><summary>Find submissions</summary>
+ <form method="post" action="/app/inquiries" class="edit-form" autocomplete="off">
+ ${data.submissionFilterError ? `<p class="field-error" role="alert">${escape(data.submissionFilterError)}</p>` : ''}
  <label>Find by form<select name="form"><option value="">All forms</option>${options}</select></label>
  <label>Field key<input name="field" value="${escape(filter.field)}" maxlength="40" aria-describedby="submission-search-help"></label>
- <label>Exact answer<input name="answer" value="${escape(filter.answer)}" maxlength="2000" aria-describedby="submission-search-help"></label>
- <p id="submission-search-help" class="help">Choose a form to search by a field key and exact answer. Find keys in Form settings or in CSV columns starting with field:.</p>
+ <label>Exact answer<textarea name="answer" rows="2" maxlength="5000" aria-describedby="submission-search-help">${escape(filter.answer)}</textarea></label>
+ <p id="submission-search-help" class="help">Choose a form to search by field key and exact answer. If you enter a key and leave the answer blank, Pane finds empty answers. Find keys in Form settings or in CSV columns starting with field:.</p>
  <div class="form-actions"><button type="submit" class="secondary">Find submissions</button><a href="/app/inquiries">Clear filters</a></div>
  </form></details>
- <details><summary>Download submissions</summary><form method="get" action="/app/submissions/export" class="edit-form">
+ <details><summary>Download submissions</summary><form method="post" action="/app/submissions/export" class="edit-form">
  ${filter.field ? fields + '<p class="help">Uses the current form and exact answer filter.</p>' : `<label>Form<select name="form" aria-label="Form" required>${options}</select></label>`}
  <label>From date (UTC)<input type="date" name="from"></label><label>Through date (UTC)<input type="date" name="to"></label>
  <p class="help">Includes matching structured submissions beyond the latest 100. Dates include the whole day in UTC. Earlier unstructured inquiries remain in installation archives.</p>

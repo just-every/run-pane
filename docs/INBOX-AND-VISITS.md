@@ -49,13 +49,15 @@ them. Vane is cookie-free and counts page views and conversion goals. Google
 Analytics shows visitors a choice, loads only after they choose **Allow
 analytics**, and sends page views and goals. Visitors who send Global Privacy
 Control or Do Not Track get neither. Clear a field and publish to disconnect.
+
 ## Find and export structured submissions
 
 Open **Inquiries** and expand **Find submissions**. Choose a form to see its
 latest submissions. For a category or other typed answer, enter its field key
 and the exact saved answer as well. The comparison is case-sensitive and
 matches the captured receipt, including answers from earlier form versions.
-The form filter runs before the 100-message display limit.
+Enter a field key with an empty answer to find unanswered fields. The form
+filter runs before the 100-message display limit.
 
 Expand **Download submissions** to download that form as CSV. When an exact
 answer filter is active, the download uses it too. Optional UTC dates select

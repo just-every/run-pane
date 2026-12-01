@@ -2,7 +2,7 @@ import {adobeResponse} from './adobe-fonts'
 import {siteStyleCss} from './site-styles'
 import {layoutCss} from '../../public/pane-layout.mjs'
 import {fontResponse} from './fonts'
-import {submissionCsv,submissionFilter,submissionForms} from './submission-export'
+import {submissionCsv,submissionFilter,submissionForms,type SubmissionFilter} from './submission-export'
 import {collectionPrivateResponse} from './collection-handlers'
 import {collectionPages} from './collection-page'
 import {contentTrash,contentHistory,deleteContent,restoreContent} from './lifecycle-store'
@@ -25,7 +25,7 @@ import {proposeAi,decideAi} from './ai'
 import {canvasEditor} from './ui/canvas'
 import { parseImportDocument } from './import-formats'
 import { createComponent } from './components'
-import { normalizeForms, privateFile } from './forms'
+import { boundedForm, normalizeForms, privateFile } from './forms'
 import { accessFromForm,isProtected } from './access'
 import { changeRejected } from './rejected-content'
 import { requestPageReview, publishPage } from './page-review'
@@ -84,7 +84,15 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
     return document('Media library',shell(data,'pages',mediaLibrary(data)))
    }
   }
-  if(request.method==='GET'&&['/app/submissions/export','/api/pane/submissions/export'].includes(path))return await submissionCsv(env.DB,url.searchParams)
+  const submissionPost=request.method==='POST'&&['/app/inquiries','/app/submissions/export'].includes(path)
+  let submissionInput:FormData|undefined
+  if(submissionPost){
+   if(!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))return json({error:'Use URL-encoded submission filters.'},415)
+   try{submissionInput=await boundedForm(request,65536)}
+   catch{return json({error:'Submission filters exceed the input limit or contain invalid form data.'},413)}
+  }
+  if((path==='/app/submissions/export'&&(request.method==='GET'||submissionPost))||
+   (path==='/api/pane/submissions/export'&&request.method==='GET'))return await submissionCsv(env.DB,submissionInput??url.searchParams)
   const collectionReply=await collectionPrivateResponse(request,env,actor,!!scopes);if(collectionReply)return collectionReply
   if(request.method==='GET'&&['/app/content/trash','/api/pane/content/trash','/app/content/history','/api/pane/content/history'].includes(path)){
    const query=Object.fromEntries(url.searchParams),kind=query.kind??(caps.includes('pages:write')?'page':'post')
@@ -169,9 +177,14 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    const rows=await activity(env.DB)
    return new Response(JSON.stringify(rows),{headers:{'content-type':'application/json','cache-control':'no-store',...(path.endsWith('/export')?{'content-disposition':'attachment; filename="pane-activity.json"'}:{})}})
   }
-  if(request.method==='GET') {
-   const filter=path==='/app/inquiries'?submissionFilter(url.searchParams):undefined
-   const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id,filter),caps,actor)
+  if(request.method==='GET'||submissionPost) {
+   let filter:SubmissionFilter|undefined,filterError:string|undefined
+   if(path==='/app/inquiries'){
+    try{filter=submissionFilter(submissionInput??url.searchParams)}
+    catch(error){filterError=(error as Error).message;filter=submissionFilter(new URLSearchParams())}
+   }
+   const dashboard=await dashboardData(env.DB,actor.displayName,actor.role,actor.id,filter)
+   const data=permittedDashboard(dashboard,caps,actor)
    if(env.PANE_LIVE&&owner){const review=await env.PANE_LIVE.get(env.PANE_LIVE.idFromName('published-site')).fetch('https://pane.internal/review');Object.assign(data,await review.json())}
    if(path==='/app/templates'){if(!owner&&actor.role!=='admin')return json({error:'Native owner or admin only.'},403);return document('Templates',shell(data,'sites',templateCatalog(data)))}
    if(path==='/app/canvas')return adobeResponse(await document('Visual canvas',canvasEditor(data,url.searchParams.get('page')??''),'site'),data.draft?.site.styles)
@@ -179,8 +192,9 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    if(api)return json(scopes?{role:actor.role,draft:data.draft?{id:data.draft.id}:null,live:data.live?{id:data.live.id}:null}:{...data,activity:undefined})
    if(!screens[path])return json({error:'Not found.'},404)
    if(filter){
-    data.submissionForms=await submissionForms(env.DB,data.live?.site)
+    data.submissionForms=await submissionForms(env.DB,dashboard.live?.site)
     data.submissionFilter=filter
+    data.submissionFilterError=filterError
    }
    data.notice=url.searchParams.get('notice')??undefined
    return adobeResponse(await document(screens[path][1],workspace(data,path,url.searchParams.get('page')??''),'app',undefined,undefined,data.locale),path==='/app'?data.draft?.site.styles:undefined)

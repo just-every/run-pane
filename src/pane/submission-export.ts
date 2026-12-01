@@ -5,17 +5,20 @@ import type { MarketingConsent } from './marketing-consent'
 export type Submission = {formId:string;formName:string;page:string;fields:{key:string;label:string;type:string;value:string}[]}
 export type SubmissionFilter = {form:string;field:string;answer:string}
 
-export function submissionFilter(query:URLSearchParams):SubmissionFilter {
- const form=query.get('form')??'',field=(query.get('field')??'').trim(),answer=(query.get('answer')??'').trim()
+export function submissionFilter(query:URLSearchParams|FormData):SubmissionFilter {
+ const form=String(query.get('form')??'')
+ const field=query instanceof FormData?String(query.get('field')??'').trim():''
+ const answer=query instanceof FormData?String(query.get('answer')??'').replace(/\r\n?/g,'\n'):''
  if(form&&form!=='native:contact'&&!/^[a-zA-Z0-9-]{1,80}$/.test(form))throw Error('Choose a valid form.')
- if((field||answer)&&(!form||!/^[a-z][a-z0-9_]{0,39}$/.test(field)||!answer||answer.length>2000))throw Error('Choose a form and enter both a field key and an exact submitted answer (up to 2,000 characters).')
+ if((field||answer)&&(!form||!/^[a-z][a-z0-9_]{0,39}$/.test(field)||answer.length>5000))throw Error('Choose a form and enter a valid field key. An exact answer can have up to 5,000 characters.')
  return {form,field,answer}
 }
 
 // Match the key and value on the same captured field, including after a form edit.
 const matchesSubmission = `m.form_id=? AND (?='' OR EXISTS(
  SELECT 1 FROM json_each(m.submission,'$.fields') AS field
- WHERE json_extract(field.value,'$.key')=? AND json_extract(field.value,'$.value')=?
+ WHERE json_extract(field.value,'$.key')=?
+ AND replace(replace(json_extract(field.value,'$.value'),char(13)||char(10),char(10)),char(13),char(10))=?
  )) AND NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=m.id)`
 
 export function inboxMessages(db:D1Database,filter?:SubmissionFilter) {
@@ -44,8 +47,8 @@ export async function submissionForms(db:D1Database,site?:Site) {
 const day=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value
 // Quote every cell and neutralize spreadsheet formulas, retaining the original stored value.
 const cell=(value:string)=>'"'+(/^[\s]*[=+@-]/.test(value)?"'"+value:value).replaceAll('"','""')+'"'
-export async function submissionCsv(db:D1Database,query:URLSearchParams) {
- const {form,field,answer}=submissionFilter(query),from=query.get('from')??'',to=query.get('to')??''
+export async function submissionCsv(db:D1Database,query:URLSearchParams|FormData) {
+ const {form,field,answer}=submissionFilter(query),from=String(query.get('from')??''),to=String(query.get('to')??'')
  if(!form||from&&!day(from)||to&&!day(to)||from&&to&&from>to)throw Error('Choose a form and a valid date range. Dates include the entire day in UTC.')
  const start=from?from+'T00:00:00.000Z':'',end=to?to+'T23:59:59.999Z':''
  const [records,history,live]=await db.batch<Record<string,string|null>>([
