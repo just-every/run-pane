@@ -3,8 +3,8 @@
 ![Pane](public/brand/mark.svg)
 
 Your website, finally yours. Pane is the free, open source website builder a
-small business runs on its own account. Today it runs a five-page website
-(Home, About, Services, Hours and Contact) with a contact inbox: prepare a
+small business runs on its own account. Start with a five-page website
+(Home, About, Services, Hours and Contact) and an enquiry inbox. Prepare a
 draft, preview every page, publish, and roll back in one step. Pane is free and
 open source under the MIT license. Your installation stores the site and inbox
 in Cloudflare D1. [CONTRACT.md](CONTRACT.md) is the product Pane is being built
@@ -26,6 +26,7 @@ after an hour and sends nothing to anyone. `rer demo` runs the same copy on your
 - [Move in a site](docs/MOVE-IN.md): review a site export and import it as a draft.
 - [Back up and restore](docs/BACKUP-RESTORE.md): keep a private copy of your site and inbox.
 - [Work with your agent](docs/AGENT.md): prepare drafts through the authenticated helper.
+- [Adapt Pane for a business](docs/ADAPT-PANE.md): configure the site, its forms and its reply workflow from one example.
 
 ## Run Pane on your computer
 
@@ -64,13 +65,23 @@ export PATH="$HOME/.rer/pnpm/manual-10.12.4/node_modules/.bin:$HOME/.local/bin:$
 npm exec --yes --package=node@22.20.0 -- rer dev
 ```
 
+If the installed launcher reports `Your application is running locally failed`
+after it has installed dependencies and set up the local owner, resume directly
+with the checkout's pinned runner, keeping the preceding PATH export:
+
+```sh
+npm exec --yes --package=node@22.20.0 -- node node_modules/@runeditrun/rer/bin/rer.mjs dev
+```
+
 `rer dev` installs the pinned dependencies, sets up a fresh local installation and
 prints progress. Allow ten minutes on a fresh computer. A repeated invocation
 resumes the same installation. Open its private `RER_OPEN` link to sign in as the
 local owner, then confirm the owner at **Finish setup**. Keep that link private.
 Development sends no external mail. Stop with `rer dev --stop` before building,
-verification or export. `rer dev --as admin` and `rer dev --as member` provide local
-role journeys; they do not grant access on a hosted install.
+verification or export. If the stop command reports an error, check whether the
+app address still responds and use Ctrl-C in the original terminal if it does.
+`rer dev --as admin` and `rer dev --as member` provide local role journeys.
+Those sessions apply only to the local installation.
 
 For an installation with your real mailbox, run `npx -y @runeditrun/rer setup just-every/run-pane`
 in place of the one line and enter it at the prompt, then `cd run-pane && rer dev`.
@@ -87,8 +98,10 @@ in place of the one line and enter it at the prompt, then `cd run-pane && rer de
    owner chooses **Approve & publish**. Open `/site` to see the live version. Admins may
    prepare and preview; members may read the workspace. Only owners publish,
    roll back or erase inbox messages. `/auth/operators` manages invitations.
-3. Send a message from the live Contact page. Open **Inquiries** at `/app/inquiries`.
-   Messages stay in D1; there is no email forwarding. The visit totals count
+3. Open **Inquiries** at `/app/inquiries`. To send a message from the published
+   Contact page, configure [Turnstile](RUN-LOCALLY.md#contact-form-verification),
+   or run the [offline form check](docs/ADAPT-PANE.md#verify-the-changes).
+   Messages stay in D1. The visit totals count
    page views without cookies or visitor IDs, respect DNT/GPC, and are approximate
    (reloads count; bots can count). No IP address, user agent or referrer is stored.
 4. Prepare a changed draft and preview it. Publish it, then choose **Restore live**

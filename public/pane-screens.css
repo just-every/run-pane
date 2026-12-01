@@ -54,7 +54,8 @@
 .pane .visit-total { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--pn-line); font-weight: 700; }
 
 /* Inquiries: one stream of messages beside a small summary */
-.pane .submission-export { grid-column: 1 / -1; }
+.pane :is(.submission-export, .inquiry-search) { grid-column: 1 / -1; }
+.pane .inquiry-search form { grid-template-columns: minmax(0, 1fr); }
 .pane .submission-export :is(form, label, select, input) { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .pane .submission-export form { grid-template-columns: minmax(0, 1fr); }
 .pane .submission-export select { width: 100%; }

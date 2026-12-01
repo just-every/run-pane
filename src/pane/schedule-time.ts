@@ -1,6 +1,5 @@
 // Local schedule values deliberately have no UTC offset. Resolve them in the
-// owner's US zone and require exactly one instant, including at DST changes.
-const usZones = new Set(`America/New_York America/Detroit America/Kentucky/Louisville America/Louisville America/Kentucky/Monticello America/Indiana/Indianapolis America/Indianapolis America/Indiana/Vincennes America/Indiana/Winamac America/Indiana/Marengo America/Indiana/Petersburg America/Indiana/Vevay America/Chicago America/Indiana/Tell_City America/Indiana/Knox America/Knox_IN America/Menominee America/North_Dakota/Center America/North_Dakota/New_Salem America/North_Dakota/Beulah America/Denver America/Boise America/Phoenix America/Los_Angeles America/Anchorage America/Juneau America/Sitka America/Metlakatla America/Yakutat America/Nome America/Adak America/Atka Pacific/Honolulu Pacific/Johnston America/Puerto_Rico America/St_Thomas America/Virgin Pacific/Guam Pacific/Saipan Pacific/Pago_Pago Pacific/Samoa Pacific/Midway Pacific/Wake US/Eastern US/Central US/Mountain US/Pacific US/Alaska US/Aleutian US/Hawaii US/Arizona US/East-Indiana US/Indiana-Starke US/Michigan US/Samoa`.split(' '))
+// owner's business zone and require exactly one instant, including at DST changes.
 const formatters = new Map<string, Intl.DateTimeFormat>()
 function formatter(zone: string) {
  let value = formatters.get(zone)
@@ -8,8 +7,8 @@ function formatter(zone: string) {
  return value
 }
 export function normalizeTimeZone(value: unknown): string {
- if (typeof value !== 'string' || !usZones.has(value)) throw Error('Choose a US IANA time zone, such as America/Chicago, America/New_York or Pacific/Guam.')
- try { return formatter(value).resolvedOptions().timeZone } catch { throw Error(`The time zone ${value} is unavailable. Choose another US IANA time zone.`) }
+ if (typeof value !== 'string' || value.length > 100 || (value !== 'UTC' && !/^(?:[A-Za-z][A-Za-z0-9_+-]*\/)+[A-Za-z0-9_+-]+$/.test(value))) throw Error('Choose an IANA time zone, such as America/Chicago or Australia/Melbourne.')
+ try { return formatter(value).resolvedOptions().timeZone } catch { throw Error(`The time zone ${value} is unavailable. Choose another IANA time zone.`) }
 }
 function parts(at: number, zone: string): Record<string, number> {
  return Object.fromEntries(formatter(zone).formatToParts(at).filter(part => part.type !== 'literal').map(part => [part.type,Number(part.value)]))

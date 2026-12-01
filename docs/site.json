@@ -14,6 +14,12 @@
           "source": "docs/GETTING-STARTED.md",
           "label": "Getting started",
           "summary": "Launch Pane on your computer and prepare your first pages."
+        },
+        {
+          "slug": "adapt-pane",
+          "source": "docs/ADAPT-PANE.md",
+          "label": "Adapt Pane for a business",
+          "summary": "Configure public branding, enquiry fields and reply windows with a complete example."
         }
       ]
     },

@@ -6,11 +6,18 @@ import { goalReports } from './goal-data'
 import { responseWindow } from './followups'
 import type { Dashboard } from './model'
 import { revision } from './content'
-export async function dashboardData(db:D1Database,name:string,role:string,operatorId?:string):Promise<Dashboard> {
+export async function dashboardData(db:D1Database,name:string,role:string,operatorId?:string,inquiryQuery=''):Promise<Dashboard> {
+ const inbox = inquiryQuery
+  // Typed form intake includes the submitted labels and answers in message.
+  ? db.prepare(`SELECT * FROM pane_messages m
+     WHERE NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=m.id)
+     AND (instr(lower(name),lower(?1)) OR instr(lower(email),lower(?1)) OR instr(lower(message),lower(?1)))
+     ORDER BY created_at DESC,id DESC LIMIT 100`).bind(inquiryQuery)
+  : db.prepare('SELECT * FROM pane_messages ORDER BY created_at DESC LIMIT 100')
  const [revs, live, messages, visits, approvals, imports, operators, traffic, replies] = await Promise.all([
   db.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 50').all(),
   db.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first(),
-  db.prepare('SELECT * FROM pane_messages ORDER BY created_at DESC LIMIT 100').all(),
+  inbox.all(),
   db.prepare('SELECT path,SUM(count) AS count FROM pane_visits GROUP BY path ORDER BY path').all(),
   db.prepare('SELECT * FROM pane_approvals ORDER BY created_at DESC LIMIT 100').all(),
   db.prepare('SELECT id,state,created_at FROM ik_jobs ORDER BY created_at DESC LIMIT 30').all(),

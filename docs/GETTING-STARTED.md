@@ -29,6 +29,8 @@ Pane pins Node 22.20.0 and pnpm 10.12.4. rer selects those versions without
 changing your global Node installation. Supported computers are macOS, Linux
 and Windows with WSL2. A first launch installs and sets up the checkout; allow
 ten minutes. If interrupted, repeat `rer dev` to resume.
+For download or launcher errors in an existing checkout, see the
+[local launch fallback](../README.md#run-pane-on-your-computer).
 
 The terminal prints `RER_READY` with the app address and a private `RER_OPEN`
 link. Open the latter on the same computer to sign in as the local owner.
@@ -64,7 +66,10 @@ Pane documentation site.
 
 Before the first publish, the public website says it is getting ready. The
 Contact page accepts messages only on the live website; the preview form is
-disabled. Messages appear in **Inquiries** in your workspace.
+disabled. Configure [Turnstile](../RUN-LOCALLY.md#contact-form-verification)
+to accept live messages. They appear in **Inquiries** in your workspace.
+For a local test without provider credentials, run the
+[offline form check](ADAPT-PANE.md#verify-the-changes).
 
 ## Stop and return later
 

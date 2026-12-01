@@ -162,7 +162,7 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
     const page=site.pages.find(page=>page.slug===slug)
     return new Response(siteStyleCss(site.styles,url.pathname)+(page?.sections?layoutCss(page.sections):''),{headers:{'content-type':'text/css; charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff'}})
    }
-   return adobeResponse(await document('Preview',publicPage(site,slug,'preview',false,false,undefined,undefined,url.pathname),'site'),site.styles)
+   return adobeResponse(await document('Preview',publicPage(site,slug,'preview',false,false,undefined,undefined,url.pathname),'site',undefined,undefined,site.locale?.locale),site.styles)
   }
   if(request.method==='GET' && ['/api/pane/activity','/api/pane/activity/export'].includes(path)) {
    if(!owner)return json({error:'Owner only.'},403)
@@ -170,14 +170,18 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    return new Response(JSON.stringify(rows),{headers:{'content-type':'application/json','cache-control':'no-store',...(path.endsWith('/export')?{'content-disposition':'attachment; filename="pane-activity.json"'}:{})}})
   }
   if(request.method==='GET') {
-   const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id),caps,actor)
+   const inquiryQuery=path==='/app/inquiries'?(url.searchParams.get('q')??'').trim().slice(0,200):''
+   const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id,inquiryQuery),caps,actor)
    if(env.PANE_LIVE&&owner){const review=await env.PANE_LIVE.get(env.PANE_LIVE.idFromName('published-site')).fetch('https://pane.internal/review');Object.assign(data,await review.json())}
    if(path==='/app/templates'){if(!owner&&actor.role!=='admin')return json({error:'Native owner or admin only.'},403);return document('Templates',shell(data,'sites',templateCatalog(data)))}
    if(path==='/app/canvas')return adobeResponse(await document('Visual canvas',canvasEditor(data,url.searchParams.get('page')??''),'site'),data.draft?.site.styles)
    if(api&&path!=='/api/pane')return json({error:'Not found.'},404)
    if(api)return json(scopes?{role:actor.role,draft:data.draft?{id:data.draft.id}:null,live:data.live?{id:data.live.id}:null}:{...data,activity:undefined})
    if(!screens[path])return json({error:'Not found.'},404)
-   if(path==='/app/inquiries')data.submissionForms=await submissionForms(env.DB,(data.live??data.draft)?.site)
+   if(path==='/app/inquiries'){
+    data.inquiryQuery=inquiryQuery
+    data.submissionForms=await submissionForms(env.DB,(data.live??data.draft)?.site)
+   }
    data.notice=url.searchParams.get('notice')??undefined
    return adobeResponse(await document(screens[path][1],workspace(data,path,url.searchParams.get('page')??''),'app',undefined,undefined,data.locale),path==='/app'?data.draft?.site.styles:undefined)
   }

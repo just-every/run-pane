@@ -1,21 +1,34 @@
 # Inbox and visits
 
-Visitors read your live website and send messages from its Contact page. You
+Visitors read your live website and send messages from published forms. You
 read those messages and the page visit totals in the Pane workspace.
 
 ## Read contact messages
 
 Open **Inquiries**. Each message shows the sender's name, email address,
-message and receipt time, newest first. The workspace displays the latest 100
-messages. **Visits by page** is on **Sites**.
+message and receipt time, including the labels and answers from reusable forms.
+**Search inquiries** matches a phrase in the sender name, email or message,
+including a choice such as a venue name. It searches older messages too and
+shows up to 100 matches. **Clear search** returns to the usual inbox, which
+shows the latest 100 and groups them by whether they need a reply.
+**Visits by page** is on **Sites**.
 
-Messages are stored in your installation's database. Pane does not forward
-them by email, send new-message notifications or provide a reply button. If you
-want to respond, use the sender's email address in your usual mail application.
+Under **Download submissions**, choose a form and, optionally, a UTC date
+range. The CSV contains every matching structured submission for that form
+and date range. It uses stable field keys in the column names, such as
+`field:venue`. Older messages without structured values are searchable and
+are included in installation archives.
 
-The live Contact form asks for a name, email address and message. A message
-may contain up to 5,000 characters. The draft preview disables this form, so
-send a message from the live Contact page when checking your inbox.
+Messages are stored in your installation's database. Inbox operators can
+mark them replied, booked, closed or spam and use **Reply to enquiry** when
+outbound mail is configured. The reply window defaults to one weekday in US
+Eastern time. A site's published reply window and schedule time zone determine
+the deadline for new enquiries. Local development suppresses outbound mail.
+
+The built-in Contact form asks for a name, email address and message. A
+message may contain up to 5,000 characters. Preview disables submission.
+For live form checks see [Turnstile setup](../RUN-LOCALLY.md#contact-form-verification)
+or the [offline form check](ADAPT-PANE.md#verify-the-changes).
 
 ## Erase a message
 

@@ -1,4 +1,4 @@
-// Inquiries: what the live Contact page has sent, newest first, as one stream.
+// Inquiries from published forms, grouped by whether they need a reply.
 import { consentDetails } from './marketing-consent'
 import { spamReview } from './spam-review'
 import { personPrivacy } from './person-privacy'
@@ -47,8 +47,13 @@ export function inquiries(data: Dashboard): string {
   const list = (title: string, id: string, messages: Dashboard['messages'][number][], empty: string) => `<section aria-labelledby="${id}"><h2 id="${id}" class="queue-title">${title} <span class="pill pill-state">${messages.length}</span></h2>${messages.length ? `<ol class="stream">${messages.map(card).join('')}</ol>` : `<p class="help">${empty}</p>`}</section>`
   const exports=data.submissionForms?`<section class="card submission-export" aria-label="Submission export"><details><summary>Download submissions</summary><form method="get" action="/app/submissions/export" class="edit-form"><label>Form<select name="form" aria-label="Form" required>${data.submissionForms.map(form=>`<option value="${escape(form.id)}">${escape(form.name)} · ${escape(form.id)}</option>`).join('')}</select></label><label>From date (UTC)<input type="date" name="from"></label><label>Through date (UTC)<input type="date" name="to"></label><p class="help">Includes every matching structured submission, beyond the latest 100 shown here. Dates include the whole day in UTC. Earlier unstructured inquiries remain in installation archives.</p><button type="submit" class="secondary">Download CSV</button></form></details></section>`:''
   const spam=spamReview(data)
+  const query=data.inquiryQuery??''
+  const matchCount=data.messages.length
+  const matchNotice=matchCount===100?'Showing latest 100 matches.':matchCount===1?'1 match.':matchCount+' matches.'
+  const search=`<section class="card inquiry-search"><form method="get" action="/app/inquiries" class="edit-form" role="search" aria-label="Inquiries"><label>Search inquiries<input type="search" name="q" maxlength="200" value="${escape(query)}"></label><div class="form-actions"><button type="submit" class="secondary">Search</button>${query?'<a class="text-link" href="/app/inquiries">Clear search</a>':''}</div></form>${query&&matchCount?`<p class="help" role="status">${matchNotice}</p>`:''}</section>`
   const stream = data.messages.length
     ? `<div class="queues">${list('Needs reply', 'queue-open', open, 'Every enquiry has been handled.')}${list('Handled', 'queue-handled', handled, 'Replied, booked, closed and spam enquiries are listed here.')}</div>`
-    : `<div class="card empty empty-inbox"><img src="/brand/mark.svg" alt="" width="96" height="70"><strong>Your inbox is clear</strong><p>Messages submitted through the live contact page will appear here.</p></div>`
-  return `<div class="screen-head"><div><h1>Inquiries</h1><p>Messages from your Contact page. Each one lands here and nowhere else.</p></div></div><div class="inquiries-body">${exports}${stream}${spam}${personPrivacy(data)}<aside class="card summary-card" aria-label="Inbox summary"><dl><div><dt>Needs reply</dt><dd>${open.length}</dd></div><div><dt>Overdue</dt><dd>${overdue}</dd></div><div><dt>This week</dt><dd>${recent}</dd></div><div><dt>All messages</dt><dd>${data.messages.length}</dd></div></dl><p class="help">${icon('contact')}<span>From the form at <a href="/site/contact">/site/contact</a>. Showing the latest 100.</span></p></aside></div>`
+    : query ? '<p class="help" role="status">No inquiries match your search.</p>'
+    : `<div class="card empty empty-inbox"><img src="/brand/mark.svg" alt="" width="96" height="70"><strong>Your inbox is clear</strong><p>Submissions from published forms will appear here.</p></div>`
+  return `<div class="screen-head"><div><h1>Inquiries</h1><p>Messages from your published forms.</p></div></div><div class="inquiries-body">${search}${exports}${stream}${spam}${personPrivacy(data)}<aside class="card summary-card" aria-label="${query?'Search summary':'Inbox summary'}"><dl><div><dt>Needs reply</dt><dd>${open.length}</dd></div><div><dt>Overdue</dt><dd>${overdue}</dd></div><div><dt>This week</dt><dd>${recent}</dd></div><div><dt>${query?'Matches shown':'Messages shown'}</dt><dd>${data.messages.length}</dd></div></dl>${query?'':'<p class="help">Showing the latest 100 inquiries.</p>'}</aside></div>`
 }

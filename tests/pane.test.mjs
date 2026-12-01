@@ -1775,6 +1775,78 @@ function submissionRows(text){
  assert.equal(quoted,false,'CSV quotes are balanced')
  return rows
 }
+test('Harbour & Vine imports a branded venue enquiry, searches it and exports its answer',async()=>{
+ const now=Date.parse('2026-12-04T07:30:00Z') // Friday 6:30 pm in Melbourne.
+ const app=await runtime({now})
+ try {
+  const request=(path,options)=>app.request(path,options)
+  const post=(path,body,cookie='')=>request(path,{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body)})
+  const boot=await post('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Example site owner'})
+  assert.equal(boot.status,303)
+  const cookie=boot.headers.get('set-cookie').split(';')[0]
+  const get=path=>request(path,{headers:{Cookie:cookie}})
+  const setup=await request('/setup',{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})
+  assert.equal(setup.status,303)
+
+  const source=await readFile('examples/harbour-and-vine/site.json','utf8')
+  const checked=await post('/api/pane/import/dry-run',{source},cookie)
+  assert.equal(checked.status,200,await checked.clone().text())
+  const {fingerprint}=await checked.json()
+  const applied=await post('/api/pane/import/apply',{source,fingerprint},cookie)
+  assert.equal(applied.status,200,await applied.clone().text())
+  const {draft,live}=await (await get('/api/pane')).json()
+  assert.equal(live,null)
+  const preview=await (await get('/preview/'+draft.id+'/contact')).text()
+  assert.match(preview,/Harbour &amp; Vine/)
+  assert.match(preview,/lang="en-AU"/)
+  assert.match(preview,/<fieldset disabled>[\s\S]*Preferred venue/)
+  assert.equal((await post('/api/pane/publish',{revision:draft.id},cookie)).status,200)
+  const contact=await (await request('/site/contact')).text()
+  assert.match(contact,/lang="en-AU"/)
+  assert.match(contact,/Send enquiry/)
+  assert.match(contact,/<option>Northcote<\/option>/)
+  assert.match(await (await request('/site/contact?pane-style-css=1&pane-revision='+draft.id)).text(),/#702d46/)
+
+  const send=(id,venue,name)=>request('/site/contact',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},
+   body:new URLSearchParams({idempotency:id,name,email:'guest@example.test',venue,message:'Do you have room for six on Friday?',
+    'cf-turnstile-response':'synthetic-pane-3:'+createHash('sha256').update('contact').digest('hex')})})
+  const northcote=crypto.randomUUID()
+  const invalid=await send(crypto.randomUUID(),'Unknown','Invalid example visitor')
+  assert.equal(invalid.status,400)
+  assert.match(await invalid.text(),/lang="en-AU"/)
+  const accepted=await send(northcote,'Northcote','Northside guest')
+  assert.equal(accepted.status,303,await accepted.clone().text())
+  assert.match(await (await request(accepted.headers.get('location'))).text(),/reply within two weekdays/)
+  assert.equal((await send(crypto.randomUUID(),'Fitzroy','Fitzroy guest')).status,303)
+
+  const dashboard=await (await get('/api/pane')).json()
+  assert.deepEqual(dashboard.replyWindow,{zone:'Australia/Melbourne',days:2})
+  assert.equal(dashboard.messages.find(row=>row.id===northcote).follow_up_at,Date.parse('2026-12-08T07:30:00Z'))
+  assert.match(await (await get('/app/inquiries')).text(),/Preferred venue: Northcote/)
+
+  // Older matches remain discoverable after the ordinary list has filled up.
+  await app.db.prepare(`WITH RECURSIVE newer(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM newer WHERE n<101)
+   INSERT INTO pane_messages(id,name,email,message,created_at)
+   SELECT 'legacy-'||n,'Legacy visitor','legacy@example.test','Unstructured enquiry','2026-12-05T00:00:00.000Z' FROM newer`).run()
+  assert.doesNotMatch(await (await get('/app/inquiries')).text(),/Northside guest/)
+  const results=await get('/app/inquiries?q=northcote'),html=await results.text()
+  assert.equal(results.status,200)
+  assert.equal(results.headers.get('cache-control'),'no-store')
+  assert.match(html,/Northside guest/)
+  assert.doesNotMatch(html,/Fitzroy guest|Legacy visitor/)
+  assert.match(await (await get('/app/inquiries?q=unstructured')).text(),/Legacy visitor/)
+  assert.match(await (await get('/app/inquiries?q=%25')).text(),/No inquiries match your search/)
+  assert.equal((await request('/app/inquiries?q=northcote')).status,303)
+
+  const csv=await get('/app/submissions/export?form=venue-enquiry')
+  assert.equal(csv.status,200)
+  const [header,...rows]=submissionRows(await csv.text())
+  assert.equal(rows.length,2)
+  assert.equal(rows.find(row=>row[0]===northcote)[header.indexOf('field:venue')],'Northcote')
+  assert.equal((await post('/api/pane/messages/erase',{id:northcote},cookie)).status,200)
+  assert.doesNotMatch(await (await get('/app/inquiries?q=northcote')).text(),/Northside guest/)
+ }finally{await app.mf.dispose()}
+})
 test('native submission CSV filters stable forms and inclusive UTC dates beyond the inbox limit without exposing erased or unauthorized records',async()=>{
  let instant=Date.parse('2030-06-19T23:59:59.999Z')
  const {app,call,cookie,site,submit}=await formFixture({now:()=>instant})

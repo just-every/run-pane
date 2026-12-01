@@ -17,7 +17,7 @@ format. See [the complete fixture](../fixtures/static-site.json).
 
 An import creates an unpublished draft; it never changes the live website by
 itself. To remove that imported draft, the operator who applied it can choose
-**Undo import** in Imports. A published revision cannot be undone: publish or
+**Undo import** in **Moves**. A published revision cannot be undone: publish or
 restore another revision first. An import that has changed since application
 is protected by a conflict refusal. Undo retains its source and journal.
 
@@ -48,6 +48,8 @@ title may contain at most 120 characters; the description at most 500; each page
 body at most 20,000. Names, titles and bodies must contain text. The whole source
 is limited to 512,000 UTF-8 bytes. Bodies are plain text; HTML-looking text is
 retained as text and must be rendered through ordinary escaped text nodes.
+For a native snapshot that also imports styles, form fields and business
+settings, see [Adapt Pane for a business](ADAPT-PANE.md).
 
 ## Review, apply and undo
 

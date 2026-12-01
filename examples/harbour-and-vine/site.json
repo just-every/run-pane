@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "name": "Harbour & Vine",
+  "description": "Neighbourhood wine bars and bottle shops in Fitzroy and Northcote, Melbourne.",
+  "styles": {
+    "primary": "#702d46"
+  },
+  "locale": {
+    "locale": "en-AU",
+    "currency": "AUD",
+    "phoneFormat": "international",
+    "addressFormat": "international",
+    "weekStart": 1
+  },
+  "automations": {
+    "timeZone": "Australia/Melbourne",
+    "banners": []
+  },
+  "responseDays": 2,
+  "pages": [
+    {
+      "slug": "home",
+      "title": "Wine bar and bottle shop",
+      "body": "Drop in for a glass, share a few plates or take a bottle home. Find us on Brunswick Street in Fitzroy and High Street in Northcote."
+    },
+    {
+      "slug": "about",
+      "title": "About Harbour & Vine",
+      "body": "We are a small Melbourne team pouring wines from independent Victorian growers alongside bottles from further afield. Ask us what we are drinking this week."
+    },
+    {
+      "slug": "services",
+      "title": "At the bar and to take home",
+      "body": "Walk in for snacks and wines by the glass. Both bottle shops are open during bar hours. Get in touch about group bookings or setting aside a bottle for collection."
+    },
+    {
+      "slug": "hours",
+      "title": "Venues and opening hours",
+      "body": "Fitzroy, Brunswick Street: Wednesday to Friday 4–10 pm, Saturday noon–10 pm, Sunday noon–8 pm. Closed Monday and Tuesday.\n\nNorthcote, High Street: Thursday and Friday 4–10 pm, Saturday noon–10 pm, Sunday noon–8 pm. Closed Monday to Wednesday."
+    },
+    {
+      "slug": "contact",
+      "title": "Get in touch",
+      "body": "Tell us which venue works for you and what you have in mind. For group bookings, include the date and number of guests. A booking is confirmed once you hear back from our team.",
+      "formId": "venue-enquiry"
+    }
+  ],
+  "forms": [
+    {
+      "id": "venue-enquiry",
+      "name": "Venue enquiry",
+      "submit": "Send enquiry",
+      "confirmation": "Thanks for getting in touch. We'll aim to reply within two weekdays.",
+      "fields": [
+        {
+          "key": "name",
+          "type": "text",
+          "label": "Your name",
+          "help": "",
+          "placeholder": "",
+          "required": true
+        },
+        {
+          "key": "email",
+          "type": "email",
+          "label": "Email address",
+          "help": "",
+          "placeholder": "",
+          "required": true
+        },
+        {
+          "key": "venue",
+          "type": "choice",
+          "label": "Preferred venue",
+          "help": "Choose Either venue if you're flexible.",
+          "placeholder": "",
+          "required": true,
+          "options": ["Fitzroy", "Northcote", "Either venue"]
+        },
+        {
+          "key": "message",
+          "type": "text",
+          "label": "How can we help?",
+          "help": "",
+          "placeholder": "",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

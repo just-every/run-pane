@@ -207,6 +207,14 @@ CLI and installer bookkeeping, and generated private settings. It
 keeps source, dependencies, exports and deployment receipts. It refuses active
 operations and ambiguous or linked state.
 
+On Linux, an externally timed-out verification can leave a defunct process
+holding its checkout lease. If the next build reports an active local
+operation, check the named PID with `ps -o pid,stat,comm -p PID`. If its state
+starts with `Z` and no local app, build or verification is still running in
+this checkout, remove the stale lease with
+`rm -- .wrangler/local-operation/active.json` and rerun the command. The lease
+file is separate from the local database and settings.
+
 Local export creates a private archive with an integrity receipt and explicit
 exclusions. Import validates the archive and restores into an empty destination.
 After import, run setup to establish the owner and local configuration. Auth,

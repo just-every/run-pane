@@ -14,9 +14,10 @@ rer dev
   minutes. If the tool times out, run the same `rer dev` again: it resumes.
 - Never run install, setup, reset or deploy for this, and never ask for an
   email, port, password or answers file.
-- Give the owner the `RER_READY` address and the `RER_OPEN` link, and ask
-  nothing. `RER_OPEN` is a credential: share it only with the owner, in this
-  chat.
+- Report the `RER_READY` address. For an owner-requested review link, share
+  the private `RER_OPEN` link only with the owner. Keep command logs private:
+  the runner can also print the same credential on a line beginning
+  `Open your app, already signed in on this computer`.
 - Stop the app with `rer dev --stop`. If a start is refused, the message names
   the cause and the next command: run that command.
 
@@ -106,6 +107,9 @@ Choose and verify the edition UX before changing product functionality. Pane
 includes a website editor, immutable published revisions, forms, a D1 inbox,
 and scheduled jobs. Local development uses native owner/operator sessions and
 suppresses external mail.
+
+Read [Adapt Pane for a business](docs/ADAPT-PANE.md) for public branding,
+typed form fields, inbox search and exports, and per-site reply windows.
 
 When adding private HTTP routes or Start functions, reuse native sessions and
 enforce authorization in every server function handler, including direct
