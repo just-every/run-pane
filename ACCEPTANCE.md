@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 45 | 44 | 132 |
+| Core | 43 | 46 | 43 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 45 | 48 | 136 |
+| Full target | 43 | 46 | 47 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -900,15 +900,15 @@ Core · target · **partial**
 
 #### SEO-005 — Structured data for local businesses
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Pane emits JSON-LD from the site's business facts and collections: LocalBusiness (name, address, phone, opening hours, service area, price range, social profiles as `sameAs`), Service, Article, FAQPage, BreadcrumbList and Event, validated before publication.
 
 **Acceptance.**
 1. Publish a site with hours, services, FAQs and posts, and pass Google's Rich Results Test and the Schema.org validator on each page type.
 
-**Evidence.** None.
-**Gap.** No structured data.
+**Evidence.** `src/pane/structured-data.ts`; `tests/search.test.mjs` — “SEO-005: published FAQ, article and breadcrumb JSON-LD matches the public pages and canonical links”; `src/pane/brand.ts`; `src/pane/collection-template-head.ts`
+**Gap.** Published articles, FAQ layouts and breadcrumb trails emit validated JSON-LD based on visible content. Basic LocalBusiness and collection Service data are also emitted. The full LocalBusiness facts, Event markup and external validator acceptance remain open.
 
 #### SEO-006 — Social preview cards
 

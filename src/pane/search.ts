@@ -5,7 +5,9 @@ import { capabilities } from './roles'
 import { activePages, homeSlug, pagePath } from './pages'
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
 import { prepare, revision } from './content'
-import type { Revision } from './model'
+import type { Page, Revision, Site } from './model'
+import { faqEntries } from './public-view'
+import { allowsStructuredData, breadcrumbData, breadcrumbMarkup, breadcrumbTrail, canonicalUrl, faqData } from './structured-data'
 import { document } from './views'
 import { escape } from './ui/kit'
 import { searchView } from './search-view'
@@ -52,27 +54,54 @@ export async function searchResponse(request: Request, original: Bindings): Prom
  return document('Search settings', searchView(revision(row), origin, url.searchParams.has('saved') ? 'Search draft prepared. Review and publish it from Sites.' : '',caps.includes('settings:write')))
 }
 
-/** Add search metadata only to business documents; workspace output stays separate. */
+/** Draft previews always carry noindex. */
 export async function searchMetadata(request: Request, response: Response, original: Bindings): Promise<Response> {
- const url = new URL(request.url), preview = url.pathname.startsWith('/preview/'), live = url.pathname === '/site' || url.pathname.startsWith('/site/')
- if (preview) { const headers = new Headers(response.headers); headers.set('x-robots-tag', 'noindex, nofollow'); response = new Response(response.body, {status: response.status, headers}) }
- if ((!preview && !live) || request.method !== 'GET' || response.status !== 200 || !response.headers.get('content-type')?.includes('text/html')) return response
- const env = runtimeBindings(original), parts = url.pathname.split('/')
- let draft: Revision | null
- if (preview) { const row = await env.DB.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(parts[2]).first(); draft = row ? revision(row) : null }
- else draft = await liveRevision(env)
- if (!draft) return response
- const page = activePages(draft.site).find(page => page.slug === (preview ? decodeURIComponent(parts.slice(3).join('/')) || homeSlug(draft.site) : decodeURIComponent(parts.slice(2).join('/')) || homeSlug(draft.site)))
- if (!page) return response
- const search = page.search ?? {}, canonical = search.canonical || new URL(pagePath(draft.site,page.slug), original.AUTH_ORIGIN).href
- if(!preview&&response.headers.get('x-robots-tag')?.includes('noindex'))return response
- const noindex = isProtected(draft.site,page) || preview || url.origin !== new URL(env.AUTH_ORIGIN).origin || !!original.RER_DEV_ORIGIN || search.noindex
+ const url = new URL(request.url)
+ if (!url.pathname.startsWith('/preview/')) return response
  const headers = new Headers(response.headers)
- if(draft.site.brand)headers.set('content-security-policy',(headers.get('content-security-policy')??'').replace("img-src 'self'","img-src 'self' data:"))
+ headers.set('x-robots-tag', 'noindex, nofollow')
+ response = new Response(response.body, {status: response.status, headers})
+ if (request.method !== 'GET' || response.status !== 200 || !headers.get('content-type')?.includes('text/html')) return response
+ const parts = url.pathname.split('/')
+ const row = await original.DB.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(parts[2]).first()
+ if (!row) return response
+ const {site} = revision(row)
+ const slug = decodeURIComponent(parts.slice(3).join('/')) || homeSlug(site)
+ const page = activePages(site).find(page => page.slug === slug)
+ return page ? pageHead(response, site, page, url.origin, canonicalUrl(page, original.AUTH_ORIGIN, pagePath(site, page.slug)), true) : response
+}
+
+/** Use the same published revision as the rendered page. */
+export function publishedSearchMetadata(request: Request, response: Response, original: Bindings, site: Site, page: Page): Response {
+ const origin = new URL(request.url).origin, path = pagePath(site, page.slug)
+ const protectedPage = isProtected(site, page)
+ const noindex = protectedPage || !!page.search?.noindex || !!original.RER_DEV_ORIGIN || origin !== new URL(runtimeBindings(original).AUTH_ORIGIN).origin
+ if (protectedPage || request.method === 'HEAD') {
+  const headers = new Headers(response.headers)
+  if (noindex) headers.set('x-robots-tag', 'noindex, nofollow')
+  if (site.brand) allowBrandImages(headers)
+  return new Response(response.body, {status: response.status, headers})
+ }
+ const canonical = canonicalUrl(page, original.AUTH_ORIGIN, path)
+ const eligible = allowsStructuredData(site, page)
+ const trail = eligible ? breadcrumbTrail(site, page, original.AUTH_ORIGIN, path) : []
+ const structured = eligible ? faqData(canonical, faqEntries(page)) + breadcrumbData(trail) : ''
+ return pageHead(response, site, page, origin, canonical, noindex, structured, breadcrumbMarkup(trail))
+}
+
+function allowBrandImages(headers: Headers) {
+ headers.set('content-security-policy', (headers.get('content-security-policy') ?? '').replace("img-src 'self'", "img-src 'self' data:"))
+}
+
+function pageHead(response: Response, site: Site, page: Page, origin: string, canonical: string, noindex: boolean, structured = '', breadcrumbs = '') {
+ const title = page.search?.title || site.name, description = page.search?.description || site.description
+ const headers = new Headers(response.headers)
+ if (site.brand) allowBrandImages(headers)
  if (noindex) headers.set('x-robots-tag', 'noindex, nofollow')
- const title = search.title || draft.site.name
  const updated = new Response(response.body, {status: response.status, headers})
  return new HTMLRewriter().on('title', {element(element) {element.setInnerContent(title)}}).on('head', {element(element) {
-  element.append(`${brandHead(draft!.site,url.origin,title,search.description||draft!.site.description,canonical)}<meta name="description" content="${escape(search.description || draft.site.description)}"><link rel="canonical" href="${escape(canonical)}">${noindex ? '<meta name="robots" content="noindex, nofollow">' : ''}`, {html: true})
+  element.append(`${brandHead(site,origin,title,description,canonical)}<meta name="description" content="${escape(description)}"><link rel="canonical" href="${escape(canonical)}">${noindex ? '<meta name="robots" content="noindex, nofollow">' : ''}${structured}`, {html: true})
+ }}).on('main.public-main > .public-copy', {element(element) {
+  if (breadcrumbs) element.prepend(breadcrumbs, {html: true})
  }}).transform(updated)
 }

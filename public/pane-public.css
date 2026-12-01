@@ -15,6 +15,10 @@
 .pane .public-site .eyebrow { margin-bottom: 14px; color: var(--pn-muted); font-size: 14px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
 .rer-themed .pane .public-main h1 { margin-bottom: 26px; font-size: 64px; font-weight: 900; line-height: 1.02; letter-spacing: var(--pn-track); word-spacing: var(--pn-words); text-wrap: balance; }
 .pane .public-copy { max-width: 700px; }
+.pane .public-breadcrumbs { margin-bottom: 20px; color: var(--pn-muted); font-size: 14px; }
+.pane .public-breadcrumbs ol { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 0; padding: 0; list-style: none; }
+.pane .public-breadcrumbs li { overflow-wrap: anywhere; }
+.pane .public-breadcrumbs li + li { border-inline-start: 1px solid var(--pn-line); padding-inline-start: 10px; }
 .rer-themed .pane .public-description, .pane .public-content { color: var(--pn-body); font-size: 19px; line-height: 1.6; }
 .rer-themed .pane .public-description { margin-bottom: 18px; }
 .rer-themed .pane .public-content p { margin: 0 0 18px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--pn-body); }

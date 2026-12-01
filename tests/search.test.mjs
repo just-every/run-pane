@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
+import { parse } from 'parse5'
 import { runtime, origin, settings } from './runtime.mjs'
 import {postProvider} from './ai-post-proof.mjs'
 import {auditMetadata} from './browser-ai-riders.mjs'
@@ -91,6 +92,139 @@ test('SEO-001 SEO-003 SEO-004: search drafts, index output, page editing and rol
  assert.doesNotMatch(await page('/robots.txt'), /Disallow: \/site\/hours/)
  assert.doesNotMatch(await page('/site/services'), /cedar-street.example\/workshop/)
  assert.equal((await f.request('/site/hours')).headers.get('x-robots-tag'), null)
+})
+
+test('SEO-005: published FAQ, article and breadcrumb JSON-LD matches the public pages and canonical links', async () => {
+ const app = await runtime({isolatedLive: true})
+ const send = (path, body, cookie = '') => app.request(path, {method: 'POST', headers: {Origin: origin, Cookie: cookie, 'Content-Type': 'application/json'}, body: JSON.stringify(body)})
+ const ok = async response => {
+  assert.equal(response.status, 200, await response.clone().text())
+  return response.json()
+ }
+ const descendants = (node, tag) => (node.childNodes ?? []).flatMap(child =>
+  [...(child.tagName === tag ? [child] : []), ...descendants(child, tag)])
+ const attr = (node, name) => node.attrs.find(attribute => attribute.name === name)?.value
+ const text = node => node.value ?? (node.childNodes ?? []).map(text).join('')
+ const schema = (doc, type) => descendants(doc, 'script').filter(node => attr(node, 'type') === 'application/ld+json')
+  .map(node => JSON.parse(text(node))).filter(data => data['@type'] === type)
+ const canonical = doc => attr(descendants(doc, 'link').find(link => attr(link, 'rel') === 'canonical'), 'href')
+ const checkTrail = (doc, names, urls, hrefs) => {
+  const nav = descendants(doc, 'nav').find(node => attr(node, 'aria-label') === 'Breadcrumb')
+  assert.ok(nav, 'The same trail is visible to visitors')
+  const items = descendants(nav, 'li')
+  assert.deepEqual(items.map(text), names)
+  assert.deepEqual(descendants(nav, 'a').map(node => attr(node, 'href')), hrefs)
+  assert.equal(attr(items.at(-1), 'aria-current'), 'page')
+  assert.deepEqual(schema(doc, 'BreadcrumbList'), [{
+   '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+   itemListElement: names.map((name, index) => ({'@type': 'ListItem', position: index + 1, name, item: urls[index]})),
+  }])
+ }
+ const faq = {slug: 'guides/faq', title: 'Repair FAQ', layout: 'faq',
+  body: 'What about brakes & gears?\nBring both wheels.\nTell us if the chain says </script>.\n\nCan I walk in?\nYes, after noon.\n\nAn unanswered question?',
+  search: {title: 'Search title', canonical: 'https://studio.example/repair-faq'}}
+ const staff = {...faq, search: undefined, slug: 'guides/private', title: 'Internal repair FAQ', body: 'What is the staff schedule?\nInternal fixture answer.'}
+ const postPath = '/site/journal/wheel-care', postCanonical = 'https://studio.example/reading/wheel-care'
+ try {
+  const signIn = await send('/auth/bootstrap', {token: settings.SETUP_TOKEN, displayName: 'Fixture owner'})
+  assert.equal(signIn.status, 303)
+  const owner = signIn.headers.get('set-cookie').split(';')[0]
+  const form = (path, body, cookie = owner) => app.request(path, {method: 'POST', headers: {Origin: origin, Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded'}, body: new URLSearchParams(body)})
+  assert.equal((await form('/setup', {confirm: 'yes'})).status, 303)
+  const state = async () => ok(await app.request('/api/pane', {headers: {Cookie: owner}}))
+  const site = structuredClone(fixture)
+  site.pages.push({slug: 'guides', title: 'Repair guides', body: 'How to look after your bike.'}, faq, staff,
+   {slug: 'guides/private/tips', title: 'Public tips', body: 'Pump your tyres regularly.'},
+   {...faq, slug: 'quiet-faq', search: {noindex: true}}, {...faq, slug: 'unlisted-faq', search: undefined, hidden: true})
+  site.blogs = [{id: 'journal', prefix: 'journal', title: 'Workshop journal'}]
+  const prepare = async site => ok(await send('/api/pane/prepare', {site}, owner))
+  const publish = async revision => ok(await send('/api/pane/publish', {revision}, owner))
+  const setAccess = async (base, gateMode) => {
+   const fields = Object.fromEntries(site.pages.map((page, i) => [`page.${i}.mode`, page.slug === staff.slug ? 'password' : 'public']))
+   const response = await form('/app/access', {...fields, base, gateMode, gateTitle: 'Private workshop',
+    [`page.${site.pages.indexOf(staff)}.password`]: 'fixture-page-password', sitePassword: 'fixture-site-password'})
+   assert.equal(response.status, 303, await response.text())
+   const {draft} = await state()
+   await publish(draft.id)
+  }
+  await setAccess((await prepare(site)).id, 'open')
+  const read = async (path, cookie = '', status = 200) => {
+   const response = await app.request(path, {headers: {Cookie: cookie}})
+   assert.equal(response.status, status)
+   return {doc: parse(await response.text()), robots: response.headers.get('x-robots-tag')}
+  }
+  const homeTitle = fixture.pages.find(page => page.slug === 'home').title
+  const {doc} = await read('/site/' + faq.slug)
+  const questions = descendants(doc, 'details').filter(node => descendants(node, 'summary').length && descendants(node, 'p').length)
+  assert.equal(questions.length, 2)
+  assert.equal(canonical(doc), faq.search.canonical)
+  assert.deepEqual(schema(doc, 'FAQPage'), [{
+   '@context': 'https://schema.org', '@type': 'FAQPage', url: canonical(doc),
+   mainEntity: questions.map(question => ({
+    '@type': 'Question', name: text(descendants(question, 'summary')[0]),
+    acceptedAnswer: {'@type': 'Answer', text: descendants(question, 'p').map(text).join('\n')},
+   })),
+  }])
+  assert.match(schema(doc, 'FAQPage')[0].mainEntity[0].acceptedAnswer.text, /<\/script>/)
+  checkTrail(doc, [homeTitle, 'Repair guides', faq.title], [origin + '/site', origin + '/site/guides', canonical(doc)], ['/site', '/site/guides'])
+  const tips = (await read('/site/guides/private/tips')).doc
+  checkTrail(tips, [homeTitle, 'Repair guides', 'Public tips'], [origin + '/site', origin + '/site/guides', canonical(tips)], ['/site', '/site/guides'])
+  for (const slug of [staff.slug, 'quiet-faq', 'unlisted-faq']) {
+   const {doc, robots} = await read('/site/' + slug)
+   assert.deepEqual(schema(doc, 'FAQPage'), [])
+   assert.deepEqual(schema(doc, 'BreadcrumbList'), [])
+   if (slug !== 'unlisted-faq') assert.match(robots, /noindex/)
+   if (slug === staff.slug) assert.doesNotMatch(text(doc), /Internal fixture answer/)
+  }
+  const unlock = async (path, password) => {
+   const response = await form(path + '?unlock=1', {password}, '')
+   assert.equal(response.status, 303)
+   return response.headers.get('set-cookie').split(';')[0]
+  }
+  const unlocked = await read('/site/' + staff.slug, await unlock('/site/' + staff.slug, 'fixture-page-password'))
+  assert.match(text(unlocked.doc), /Internal fixture answer/)
+  assert.match(unlocked.robots, /noindex/)
+  assert.deepEqual(schema(unlocked.doc, 'FAQPage'), [])
+  assert.deepEqual(schema(unlocked.doc, 'BreadcrumbList'), [])
+  const preview = await read(`/preview/${(await state()).draft.id}/${faq.slug}`, owner)
+  assert.match(preview.robots, /noindex/)
+  assert.deepEqual(schema(preview.doc, 'FAQPage'), [])
+  assert.deepEqual(schema(preview.doc, 'BreadcrumbList'), [])
+
+  const saved = await ok(await send('/api/pane/posts/save', {base: (await state()).draft.id, blog: 'journal',
+   byline: 'Taylor & Rivera', authorSlug: 'taylor-rivera', excerpt: 'Index excerpt',
+   content: {slug: 'wheel-care', title: 'Wheel care </script> & repairs', body: 'Check the spokes.', search: {canonical: postCanonical}}}, owner))
+  const {id} = saved.posts[0]
+  const submitted = await ok(await send('/api/pane/posts/submit', {base: saved.base, id}, owner))
+  assert.deepEqual(schema((await read(postPath, '', 404)).doc, 'Article'), [])
+  await ok(await send('/api/pane/posts/publish', {base: submitted.base, id, review: submitted.posts[0].review}, owner))
+  const {doc: article} = await read(postPath)
+  const postTitle = text(descendants(article, 'h1')[0])
+  const byline = descendants(article, 'a').find(node => attr(node, 'href') === '/site/journal/author/taylor-rivera')
+  assert.equal(canonical(article), postCanonical)
+  assert.deepEqual(schema(article, 'Article'), [{
+   '@context': 'https://schema.org', '@type': 'Article', url: canonical(article), mainEntityOfPage: canonical(article),
+   headline: postTitle, datePublished: attr(descendants(article, 'time')[0], 'datetime'),
+   author: {'@type': 'Person', name: text(byline), url: origin + attr(byline, 'href')},
+  }])
+  assert.match(postTitle, /<\/script>/)
+  checkTrail(article, [homeTitle, 'Workshop journal', postTitle], [origin + '/site', origin + '/site/journal', canonical(article)], ['/site', '/site/journal'])
+  const alias = await read('https://alias.example' + postPath)
+  assert.match(alias.robots, /noindex/)
+  assert.equal(canonical(alias.doc), postCanonical)
+  assert.deepEqual(schema(alias.doc, 'Article'), schema(article, 'Article'))
+
+  await setAccess((await state()).draft.id, 'password')
+  const gated = await read(postPath)
+  assert.doesNotMatch(text(gated.doc), /Check the spokes/)
+  assert.match(gated.robots, /noindex/)
+  assert.deepEqual(schema(gated.doc, 'Article'), [])
+  const protectedPost = await read(postPath, await unlock(postPath, 'fixture-site-password'))
+  assert.match(text(protectedPost.doc), /Check the spokes/)
+  assert.match(protectedPost.robots, /noindex/)
+  assert.deepEqual(schema(protectedPost.doc, 'Article'), [])
+  assert.deepEqual(schema(protectedPost.doc, 'BreadcrumbList'), [])
+ } finally { await app.mf.dispose() }
 })
 
 test('search settings enforce native roles and canonical origin through the installed route', async () => {

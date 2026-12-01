@@ -27,6 +27,7 @@ import { slugs, revision } from './content'
 import { document } from './views'
 import { publicPage } from './public-view'
 import { siteSearch } from './site-search'
+import { publishedSearchMetadata } from './search'
 const json = (v:unknown,status=200) => Response.json(v,{status,headers:{'cache-control':'no-store'}})
 const notFound = () => document('Not found','<div class="public-site"><div class="public-shell"><main class="public-main" id="main"><h1>Page not found</h1><p><a href="/site">Back to the home page</a></p></main></div></div>','site').then(r=>new Response(r.body,{status:404,headers:r.headers}))
 const optedOut=(request:Request)=>request.headers.get('DNT')==='1'||request.headers.get('Sec-GPC')==='1'
@@ -71,7 +72,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   return preparedImageResponse(image,url.searchParams.get('width'),request.method==='HEAD')
  }
 
- const blog=await blogResponse(request,site,env);if(blog)return styled(blog)
+ const blog=await blogResponse(request,site,env,original.AUTH_ORIGIN);if(blog)return styled(blog)
 
  if(path==='/site/visit' && request.method==='POST') {
   if(optedOut(request))return new Response(null,{status:204})
@@ -158,8 +159,8 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  if(form||page.kind==='contact'||slug==='contact'){
   const headers=new Headers(response.headers);headers.set('vary','Cookie');headers.set('cache-control','private, no-store');const policy=headers.get('content-security-policy')!
   headers.set('content-security-policy',policy.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com").replace("connect-src 'self'","connect-src 'self' https://challenges.cloudflare.com")+(embed||(!optedOut(request)&&(site.customCode||page.customCode))?' https://challenges.cloudflare.com':'; frame-src https://challenges.cloudflare.com'))
-  return new Response(request.method==='HEAD'?null:response.body,{status:response.status,headers})
+  return publishedSearchMetadata(request,new Response(request.method==='HEAD'?null:response.body,{status:response.status,headers}),original,site,page)
  }
  const privateHeaders=new Headers(response.headers);privateHeaders.set('cache-control','private, no-store');privateHeaders.set('vary','Cookie')
- return new Response(request.method==='HEAD'?null:response.body,{status:response.status,headers:privateHeaders})
+ return publishedSearchMetadata(request,new Response(request.method==='HEAD'?null:response.body,{status:response.status,headers:privateHeaders}),original,site,page)
 }

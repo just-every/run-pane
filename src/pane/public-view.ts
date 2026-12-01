@@ -21,6 +21,14 @@ import { escape, key } from './ui/kit'
 /** Paragraphs are separated by blank lines; line breaks inside one are kept. */
 export const paragraphs = (body: string) => body.split(/\n\s*\n/).map(text => text.trim()).filter(Boolean)
 
+const starterEntries = (body: string) => paragraphs(body).map(paragraph => {
+ const [heading, ...lines] = paragraph.split(/\r?\n/)
+ return {heading, lines}
+})
+
+export const faqEntries = (page: Site['pages'][number]) =>
+ page.layout === 'faq' && !page.importedHtml ? starterEntries(page.body) : []
+
 /**
  * One business page. `live` is the published site at /site; `preview` is a
  * revision at /preview/<id>/<slug> under the draft banner; `frame` is the same
@@ -36,8 +44,8 @@ export function publicPage(site: Site, slug: string, mode: 'live' | 'preview' | 
    return target?pageUrl(target.slug)+url.search+(mode==='frame'&&url.hash?'#pn-imported-'+url.hash.slice(1):url.hash):href
   }}) : (page ? paragraphs(page.body) : []).map(paragraph => `<p>${escape(paragraph)}</p>`).join('')
   if(page?.sections)body=`<style data-pane-layout>${layoutCss(page.sections)}</style>${layoutMarkup(page.sections,mode==='live'?(id:string,width:number)=>pagePath(site,slug)+'?pane-image='+encodeURIComponent(id)+'&width='+width:undefined,site.media,{resolveLink:bodyLinkResolver(site,mode,slug),embedMarkup:embed=>embedMarkup(embed,mode==='live',gpc||quiet)})}`
-  if (page?.layout && !page.importedHtml) body = paragraphs(page.body).map(paragraph => {
-   const [heading,...lines] = paragraph.split('\n'), text = lines.map(line=>`<p>${escape(line)}</p>`).join('')
+  if (page?.layout && !page.importedHtml) body = (page.layout === 'faq' ? faqEntries(page) : starterEntries(page.body)).map(({heading, lines}) => {
+   const text = lines.map(line=>`<p>${escape(line)}</p>`).join('')
    return page.layout === 'faq' ? `<details><summary>${escape(heading)}</summary>${text}</details>` : `<section><h2>${escape(heading)}</h2>${text}</section>`
   }).join('')
   const form=typedForm(site,slug)
