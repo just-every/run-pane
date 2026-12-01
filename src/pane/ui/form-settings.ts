@@ -4,7 +4,7 @@ import { escape,key,hidden } from './kit'
 function routingSettings(form:SiteForm,assignees:Dashboard['assignees']){
  const rule=form.routing
  return `<fieldset data-routing><legend>Conditional routing</legend>
- <p class="help">After publishing, matching answers assign an enquiry and set its follow-up in business days. Answers must match exactly, including capitalization.</p>
+ <p class="help">After publishing, matching answers assign an enquiry and set its follow-up in business days. Match capitalization and use “yes” for a checked box. If the assignee becomes unavailable, the enquiry uses the standard follow-up.</p>
  <label>Match field<select name="routingField"><option value="">No routing rule</option>${form.fields.filter(field=>field.type!=='file').map(field=>`<option value="${escape(field.key)}"${rule?.field===field.key?' selected':''}>${escape(field.label)}</option>`).join('')}</select></label>
  <label>Exact answer<textarea name="routingAnswer" maxlength="2000" rows="2">${escape(rule?.answer??'')}</textarea></label>
  <label>Assign matching enquiries to<select name="routingAssignee"><option value="">Choose an owner or admin</option>${rule&&!assignees.some(person=>person.id===rule.assignee)?`<option value="${escape(rule.assignee)}" selected>Previous assignee unavailable</option>`:''}${assignees.map(person=>`<option value="${escape(person.id)}"${rule?.assignee===person.id?' selected':''}>${escape(person.name)}</option>`).join('')}</select></label>

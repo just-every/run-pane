@@ -191,11 +191,15 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
   let result:unknown,notice='Saved.',back='/app'
   const lifecycleAction=['/api/pane/content/delete','/app/content/delete','/api/pane/content/restore','/app/content/restore'].includes(path)
   if(!lifecycleAction&&(!routeCapability(path,'POST')||!caps.includes(routeCapability(path,'POST')!)))return json({error:'Your role cannot perform this action.'},403)
-  if((!owner||scopes)&&['/api/pane/import/dry-run','/api/pane/import/apply','/app/import/dry-run','/app/import/apply'].includes(path)&&input.source){
+  if(['import/dry-run','import/apply'].includes(action)&&input.source){
    const imported=parseImportDocument(typeof input.source==='string'?input.source:JSON.stringify(input.source)).site
-   const currentStyles=await env.DB.prepare('SELECT site FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first<{site:string}>()
-   if(JSON.stringify(imported?.styles??null)!==JSON.stringify(currentStyles?JSON.parse(currentStyles.site).styles??null:null))return json({error:'Only the native owner changes site styles, including imports.'},403)
-   if(imported?.customCode||imported?.pages.some(page=>page.customCode))return json({error:'Only a native owner authors custom code, including imports.'},403)
+   if(!owner||scopes){
+    const currentStyles=await env.DB.prepare('SELECT site FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first<{site:string}>()
+    if(JSON.stringify(imported?.styles??null)!==JSON.stringify(currentStyles?JSON.parse(currentStyles.site).styles??null:null))return json({error:'Only the native owner changes site styles, including imports.'},403)
+    if(imported?.customCode||imported?.pages.some(page=>page.customCode))return json({error:'Only a native owner authors custom code, including imports.'},403)
+    if(imported?.forms?.some(form=>form.routing))return json({error:'Only the native owner can import form routing rules.'},403)
+   }
+   for(const form of imported?.forms??[])if(form.routing)await requireInquiryAssignee(env.DB,form.routing.assignee)
   }
   if(action==='library'){
    return json(await changeLibrary(env.DB,actor.id,input))
@@ -337,16 +341,24 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    if((!owner||scopes)&&JSON.stringify(proposed.styles??null)!==JSON.stringify(previousAccess?.styles??null))return json({error:'Only the native owner changes site styles.'},403)
    if((!owner||scopes)&&(JSON.stringify(proposed.customCode??null)!==JSON.stringify(previousAccess?.customCode??null)||proposed.pages.some(page=>JSON.stringify(page.customCode??null)!==JSON.stringify(previousAccess?.pages.find(old=>(old.id??old.slug)===(page.id??page.slug))?.customCode??null))))return json({error:'Only the owner authors custom code.'},403)
    if(!owner&&(JSON.stringify(proposed.forms??null)!==JSON.stringify(previousAccess?.forms??null)||JSON.stringify(proposed.access??null)!==JSON.stringify(previousAccess?.access??null)||proposed.pages.some(page=>JSON.stringify(page.access??null)!==JSON.stringify(previousAccess?.pages.find(old=>(old.id??old.slug)===(page.id??page.slug))?.access??null))))return json({error:'Only the owner changes access.'},403)
+   const previousRules=new Map((previousAccess?.forms??[]).filter(form=>form.routing).map(form=>[form.id,form.routing]))
    for(const form of proposed.forms??[]){
-    if(form.routing&&form.routing.assignee!==previousAccess?.forms?.find(saved=>saved.id===form.id)?.routing?.assignee)await requireInquiryAssignee(env.DB,form.routing.assignee)
+    const previousRule=previousRules.get(form.id)
+    if(JSON.stringify(form.routing)!==JSON.stringify(previousRule)){
+     if(!owner||scopes)return json({error:'Only the native owner can change form routing rules.'},403)
+     if(form.routing)await requireInquiryAssignee(env.DB,form.routing.assignee)
+    }
+    previousRules.delete(form.id)
    }
+   if((!owner||scopes)&&previousRules.size)return json({error:'Only the native owner can remove form routing rules.'},403)
    if(!caps.includes('settings:write')){
     const latest=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
     const current=latest?revision(latest).site:null
     if(latest&&input.base!==latest.id)throw new DraftConflict(latest?revision(latest):null)
     for(const key of ['posts','blogs','libraryFiles','brand','promotion','locale','automations','goals','analyticsCampaigns','analytics','responseDays','robots'] as const)if(JSON.stringify(proposed[key]??null)!==JSON.stringify(current?.[key]??null))return json({error:'Only owners and admins can change business settings.'},403)
    }
-   result=await prepare(env.DB,actor.id,proposed, action==='autosave' ? String(input.base??'') : typeof input.base==='string' ? input.base : undefined)
+   const expectedBase=action==='autosave'?String(input.base??''):typeof input.base==='string'?input.base:(!owner||scopes)?String(currentAccess?.id??''):undefined
+   result=await prepare(env.DB,actor.id,proposed,expectedBase)
    if(action==='autosave')return json(visibleRevision(result as import('./model').Revision,caps,actor))
    notice='Draft prepared. Preview it before publishing.'
    if(typeof input.slug==='string')back='/app?page='+encodeURIComponent(input.slug)

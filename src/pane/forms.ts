@@ -7,6 +7,7 @@ type FormRouting={field:string;answer:string;assignee:string;days:number}
 export type SiteForm={id:string;name:string;submit:string;confirmation:string;redirect?:string;fields:FormField[];routing?:FormRouting}
 export type Upload={id:string;name:string;type:string;size:number;hash:string;chunks:string[]}
 export type FormState={values:Record<string,string>;errors:Record<string,string>}
+export const routingAnswer = (value:string) => value.trim().replace(/\r\n?/g,'\n')
 function answerError(field:FormField,value:string) {
  if(!value)return field.required?'Complete this required field.':undefined
  if(value.length>(field.type==='address'?500:field.type==='text'?2000:254))return 'Shorten this answer.'
@@ -22,7 +23,7 @@ function normalizeRouting(value:unknown,fields:FormField[]):FormRouting|undefine
  const {field,answer,assignee,days}=value as Partial<FormRouting>
  const source=fields.find(candidate=>candidate.key===field&&candidate.type!=='file')
  if(!source)throw Error('Choose an answer field from this form for routing.')
- const match=typeof answer==='string'?answer.trim():''
+ const match=typeof answer==='string'?routingAnswer(answer):''
  if(!match||answerError(source,match))throw Error('Enter an exact answer valid for the routing field.')
  if(typeof assignee!=='string'||!assignee.trim()||assignee.length>100)throw Error('Choose an enquiry assignee.')
  if(typeof days!=='number'||!Number.isInteger(days)||days<1||days>10)throw Error('Set the follow-up within 1 to 10 business days.')

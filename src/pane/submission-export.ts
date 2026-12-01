@@ -1,5 +1,5 @@
 import type { Site } from './model'
-import type { SiteForm, Upload } from './forms'
+import { routingAnswer, type SiteForm, type Upload } from './forms'
 import type { MarketingConsent } from './marketing-consent'
 import { followUpDue, responseWindow } from './followups'
 import { addBusinessDays } from './schedule-time'
@@ -15,7 +15,7 @@ export function submissionRecord(form:SiteForm|undefined,page:string,values:Reco
 /** Resolve the published rule against the validated answers at receipt time. */
 export function enquiryFollowUp(site:Site,form:SiteForm|undefined,submission:Submission,received:number):EnquiryFollowUp {
  const followUp=followUpDue(site,received),rule=form?.routing
- if(!rule||!submission.fields.some(field=>field.key===rule.field&&field.value===rule.answer))return {followUp}
+ if(!rule||!submission.fields.some(field=>field.key===rule.field&&routingAnswer(field.value)===routingAnswer(rule.answer)))return {followUp}
  return {followUp,routing:{assignee:rule.assignee,due:addBusinessDays(received,rule.days,responseWindow(site).zone)}}
 }
 /** The original receipt, structured values and inbox copy commit atomically. */

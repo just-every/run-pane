@@ -1782,7 +1782,7 @@ test('published form routing assigns matching enquiries and keeps their original
     routingField:'service',routingAnswer:'Repair',routingAssignee:people.admin,routingDays:'2',...changes,
    })})
    const publish=async revision=>assert.equal((await call('/api/pane/publish',{revision},cookie)).status,200)
-   const send=async (id,name,service='Repair')=>assert.equal((await submit('contact',{name,service},undefined,id)).status,303)
+   const send=async (id,name,service='Repair',changes={})=>assert.equal((await submit('contact',{name,service,...changes},undefined,id)).status,303)
    const flush=async()=>{
     if(!isolatedLive)return
     const worker=await app.mf.getWorker()
@@ -1826,8 +1826,86 @@ test('published form routing assigns matching enquiries and keeps their original
    assert.match(matchedCard,/Owner Routing admin/)
    assert.match(matchedCard,/Reply by /)
    assert.match(matchedCard,/value="2027-03-16T15:00"/)
+
+   if(!isolatedLive){
+    const archive=await exportData(app.db),destination=await runtime()
+    try{
+     assert.equal((await restore(destination.db,archive)).phase,'complete')
+     const restored=await destination.db.prepare('SELECT assignee,follow_up_at,submission FROM pane_messages WHERE id=?').bind(matching).first()
+     assert.deepEqual(restored,await app.db.prepare('SELECT assignee,follow_up_at,submission FROM pane_messages WHERE id=?').bind(matching).first())
+     const restoredSite=JSON.parse(await destination.db.prepare('SELECT site FROM pane_revisions WHERE id=?').bind(routed.id).first('site'))
+     assert.deepEqual(restoredSite.forms[0].routing,routed.site.forms[0].routing)
+     assert.equal(await destination.db.prepare('SELECT status FROM oa_operators WHERE id=?').bind(people.admin).first('status'),'active')
+    }finally{await destination.mf.dispose()}
+   }
+
+   const fallback=crypto.randomUUID()
+   await publish(routed.id)
+   if(isolatedLive)await send(fallback,'Assignee deactivated before delivery')
+   await app.db.prepare("UPDATE oa_operators SET status='inactive' WHERE id=?").bind(people.admin).run()
+   if(!isolatedLive)await send(fallback,'Assignee deactivated before submission')
+   await flush()
+   const fallbackReceipt=(await read()).messages.find(row=>row.id===fallback)
+   assert.deepEqual([fallbackReceipt.assignee,fallbackReceipt.follow_up_at],[null,defaultDue])
+
+   const multiline=crypto.randomUUID(),latest=(await read()).draft
+   assert.equal((await save(latest.id,{routingField:'address',routingAnswer:'120 Oak Street\nSuite 2',routingAssignee:people.owner})).status,303)
+   await publish((await read()).draft.id)
+   await send(multiline,'Multiline answer','Repair',{address:'120 Oak Street\r\nSuite 2'})
+   await flush()
+   const addressReceipt=(await read()).messages.find(row=>row.id===multiline)
+   assert.deepEqual([addressReceipt.assignee,addressReceipt.follow_up_at],[people.owner,matchedDue])
+   assert.equal(JSON.parse(addressReceipt.submission).fields.find(field=>field.key==='address').value,'120 Oak Street\r\nSuite 2')
   }finally{await app.mf.dispose()}
  })
+})
+test('only a native owner can write form rules through draft and import routes',async()=>{
+ const {app,cookie,call,site,draft}=await formFixture()
+ try{
+  const get=async()=> (await app.request('/api/pane',{headers:{Cookie:cookie}})).json()
+  const owner=(await get()).assignees.find(person=>person.role==='owner').id
+  const form={...site.forms[0],routing:{field:'service',answer:'Repair',assignee:owner,days:2}}
+  const routed={...site,forms:[form]}
+  const issued=await call('/api/pane/tokens/create',{name:'Routing review',scopes:['draft:write','imports:write']},cookie)
+  assert.equal(issued.status,200)
+  const {token}=await issued.json()
+  const scoped=(path,body)=>app.request(path,{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)})
+
+  let invitation
+  const auth=createOperatorAuth({db:app.db,config:{...settings,origin,local:true},clientIp:()=>'127.0.0.1',mailSender:{send:async message=>{invitation=message;return {status:'accepted',provider:'test-network-edge',providerMessageId:null}}}})
+  await auth.invite(new Request(origin+'/auth/invite',{method:'POST',headers:{Host:new URL(origin).host,Origin:origin,Cookie:cookie}}),{email:'import-admin@example.test',displayName:'Import admin',role:'admin'})
+  const confirmed=await call('/auth/confirm',{token:new URL(invitation.text.match(/http:\/\/[^\s]+/)[0]).searchParams.get('token')})
+  assert.equal(confirmed.status,303)
+  const adminCookie=confirmed.headers.get('set-cookie').split(';')[0]
+  const source=JSON.stringify(routed)
+
+  assert.equal((await scoped('/api/pane/prepare',{site:routed,base:draft.id})).status,403)
+  const plan=await call('/api/pane/import/dry-run',{source},cookie)
+  assert.equal(plan.status,200)
+  const review=await plan.json()
+  assert.deepEqual(review.site.forms[0].routing,form.routing)
+  for(const path of ['/api/pane/import/dry-run','/api/pane/import/apply']){
+   const body={source,fingerprint:review.fingerprint}
+   assert.equal((await scoped(path,body)).status,403)
+   assert.equal((await call(path,body,adminCookie)).status,403)
+  }
+  assert.equal((await get()).draft.id,draft.id)
+
+  const unmapped=structuredClone(routed)
+  unmapped.forms[0].routing.assignee='different-installation'
+  const refused=await call('/api/pane/import/dry-run',{source:JSON.stringify(unmapped)},cookie)
+  assert.equal(refused.status,400)
+  assert.match(await refused.text(),/active owner or admin/)
+
+  const applied=await call('/api/pane/import/apply',{source,fingerprint:review.fingerprint},cookie)
+  assert.equal(applied.status,200)
+  const imported=(await get()).draft
+  assert.deepEqual(imported.site.forms[0].routing,form.routing)
+  assert.equal((await scoped('/api/pane/autosave',{base:imported.id,site})).status,403)
+  const safeEdit={...imported.site,description:'Updated workspace description'}
+  assert.equal((await scoped('/api/pane/prepare',{base:imported.id,site:safeEdit})).status,200)
+  assert.deepEqual((await get()).draft.site.forms[0].routing,form.routing)
+ }finally{await app.mf.dispose()}
 })
 // An independent CSV reader checks embedded newlines and escaped quote fidelity.
 function submissionRows(text){
