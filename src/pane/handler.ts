@@ -9,7 +9,7 @@ import {contentTrash,contentHistory,deleteContent,restoreContent} from './lifecy
 import {trashScreen,historyScreen} from './ui/lifecycle'
 import {exportCommentWxr,planCommentTransfer,applyCommentTransfer,transferForm,transferReview} from './comment-transfer'
 import {commentAction,commentSettingsMarkup,moderationMarkup,authorCommentMarkup,commentList} from './comments'
-import {templateSite} from './templates'
+import {guidedTemplateSite,templateSite} from './templates'
 import {templateCatalog} from './ui/templates'
 import {savePageSchedule} from './page-schedules'
 import {schedulePost} from './post-schedules'
@@ -270,11 +270,21 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    if(!result)return json({error:'Not found.'},404)
    if(typeof result==='object'&&'revision' in result)result={...result,revision:!editor?postView(result.revision as import('./model').Revision,actor.id,false):visibleRevision(result.revision as import('./model').Revision,caps,actor)}
    return json(result)
-  }else if(action==='templates/start'){
+  }else if(action==='templates/start'||action==='templates/guided'){
    if((!owner&&actor.role!=='admin')||scopes)return json({error:'Native owner or admin only.'},403)
-   const site=templateSite(input.template,input.name)
+   const guided=action==='templates/guided'
+   let site
+   try {
+    site=guided?guidedTemplateSite(input):templateSite(input.template,input.name)
+   } catch(error) {
+    if(!guided||api||!formData||!(error instanceof Error))throw error
+    const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id),caps,actor)
+    const page=await document('Templates',shell(data,'sites',templateCatalog(data,input,error.message)))
+    return new Response(page.body,{status:400,headers:page.headers})
+   }
    // Empty-base compare is atomic: two template choices cannot overwrite one another.
-   result=await prepare(env.DB,actor.id,site,'');notice='Template saved as an unpublished draft. Edit every page before publishing.';back='/app'
+   result=await prepare(env.DB,actor.id,site,'')
+   notice=guided?'Your private draft is ready to edit and preview.':'Template saved as an unpublished draft. Edit every page before publishing.'
   }else if(action==='component-create'){
    const row=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
    if(!row)throw Error('Prepare a site first.')

@@ -3520,7 +3520,7 @@
       "executable": false
     },
     "src/pane/handler.ts": {
-      "sha256": "6de5217d01cbe6a842b149383429b3c13703b3543787fdbe728fbe3c3c2fe611",
+      "sha256": "2ac06592099313cb9a1aa8222d801bc6e26efc3c34e5fb6182eb8811589f33b5",
       "executable": false
     },
     "src/pane/image-response.ts": {
@@ -3716,7 +3716,7 @@
       "executable": false
     },
     "src/pane/roles.ts": {
-      "sha256": "2dfb069ba5023d34acb8dbe14dbf4354576b819761996b55a69ae39186a3c313",
+      "sha256": "4ff978502279fc51fd9db94afc00e294615ae3b48220fe4d018bbdc700a3b7a0",
       "executable": false
     },
     "src/pane/schedule-time.ts": {
@@ -3771,8 +3771,12 @@
       "sha256": "d11e8452b6f5fd48b16eb303b463896d6b5fdf8afd48eb7870b7998b9796f6f8",
       "executable": false
     },
+    "src/pane/template-photo.png": {
+      "sha256": "bf62db8d0177256b8250c456f384c7784759520773dc4db2722a1148e4e60f26",
+      "executable": false
+    },
     "src/pane/templates.ts": {
-      "sha256": "aef65cf119194ccc80839bb376fb107ea9ffcfcfebecaed056d20c2bc0a9a61d",
+      "sha256": "a251dea852d59ebcc827394813f5d4c4a476860db1d2a20b79cfbbb872f6edd0",
       "executable": false
     },
     "src/pane/ui/access-settings.ts": {
@@ -3832,7 +3836,7 @@
       "executable": false
     },
     "src/pane/ui/editor.ts": {
-      "sha256": "11ef6c7ff2958cff3780c0c4dd10b5e84a038a9bace76ba8afa97f7aca2317bb",
+      "sha256": "5458fec2c95e6b00e8de81c28b8709f6b28777821aea287508418cacf26de808",
       "executable": false
     },
     "src/pane/ui/form-settings.ts": {
@@ -3908,7 +3912,7 @@
       "executable": false
     },
     "src/pane/ui/schedule-settings.ts": {
-      "sha256": "0613314aff45500c63bae532a4af00b6d0225b4c5debb00de97308b0dab254cf",
+      "sha256": "7944a80b7ebb558871c13607915273cb1f83819ece0e73a58960894e81ba2efa",
       "executable": false
     },
     "src/pane/ui/schedule-status.ts": {
@@ -3936,7 +3940,7 @@
       "executable": false
     },
     "src/pane/ui/templates.ts": {
-      "sha256": "1abc35913a9e3c9a466c63acd4af31268479092a111038e8e37a9ae7fd52c2a9",
+      "sha256": "2713b433e7716d91c7cbe391e2f47c5f5893c6e921f2f729cfb985de446be153",
       "executable": false
     },
     "src/pane/ui/traffic-settings.ts": {
