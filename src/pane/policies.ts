@@ -1,6 +1,7 @@
 import type { Bindings } from '../auth.server'
 import type { Page, Site } from './model'
 import { activePages } from './pages'
+import { formNotificationProvider } from './form-notifications'
 export const policyKinds=['privacy','terms','accessibility'] as const
 export type PolicyKind=typeof policyKinds[number]
 /** Inventory is derived from the revision being published, never an invented service list. */
@@ -12,6 +13,11 @@ export function policyStarters(site:Site,env:Bindings,commentsEnabled=false):Sit
  if(contact||commentsEnabled)services.push('Cloudflare Turnstile: essential spam verification when a visitor sends a form. Cloudflare receives technical browser information to verify the request.')
  if(contact&&activePages(site).some(page=>page.acknowledgment)&&!['development',''].includes(env.MAIL_PROVIDER??''))services.push('Email delivery through '+env.MAIL_PROVIDER+' for owner-approved acknowledgments.')
  const typed=(site.forms??[]).filter(form=>activePages(site).some(page=>page.formId===form.id))
+ const notificationProvider=formNotificationProvider(env)
+ const builtinContact=activePages(site).some(page=>!page.formId&&(page.kind==='contact'||page.slug==='contact'))
+ if(notificationProvider&&(typed.some(form=>form.notificationRecipients?.length)||(builtinContact&&site.contactNotificationRecipients?.length))){
+  services.push('Email delivery through '+notificationProvider+' for form notifications. If the visitor supplies an email address, it is shared as the reply address with the provider and the named recipients. The notification includes a private inbox link.')
+ }
  const collection=[...typed.map(form=>'The '+form.name+' form collects '+form.fields.map(field=>field.label+' ('+field.type+')').join(', ')+'. Submitted PDF files are private to permitted inbox readers and included in owner privacy export, erasure and installation archives.'),contact?'The contact form stores the name, email address and message the visitor submits.':'No contact form is published in this revision.','Pane counts visits and configured goals in aggregate, without visitor cookies or identifiers. Global Privacy Control and Do Not Track prevent optional analytics and goal collection.','External-content and analytics choices are stored in the browser and can be withdrawn. Rejected form content retention is off by default. If the owner opts in, rejected names, email addresses and messages stay in owner-only review for 30 days, or until an explicitly placed legal hold is released. Rejection metadata (form, reason and time) is counted separately. Rescue sends no automatic reply. The owner can export or erase a person’s matched records; legal holds must be released before erasure. Rejected content is excluded from installation archives.']
  if(typed.some(form=>form.fields.some(field=>['email-consent','sms-consent'].includes(field.type))))collection.push('Offered email and SMS marketing choices are separate and optional. Pane keeps affirmative and unchecked choices, exact published wording, server acceptance time, page and enquiry identity with the enquiry. These records are included in person exports, erasure and installation archives. Recording a choice does not subscribe the visitor or initiate marketing delivery.');
  if(commentsEnabled){collection.push('Blog comments store the submitted name, email, optional website and comment. Cookie-free post likes are aggregate counts; a temporary keyed request digest limits repeated clicks and is not linked to an email address. Only approved names and text appear publicly; commenter email addresses remain private. The owner can export and erase comments through a person privacy request.');if(!['development',''].includes(env.MAIL_PROVIDER??''))services.push('Email delivery through '+env.MAIL_PROVIDER+' for private moderation review links to owners, admins and comment moderators.')}

@@ -170,27 +170,30 @@ export class PaneLive extends DurableObject<Bindings>{
   }
   if(path==='/drain'){
    const db=auditedDatabase(this.env.DB,null,'enquiry.delivery')
-   const queued=await this.ctx.blockConcurrencyWhile(async()=>{
-    const messages=await storage.list<QueuedEnquiry>({prefix:'message:',limit:100})
-    for(const message of messages.values()){
+   const env={...this.env,DB:db}
+   const queued=await storage.list<QueuedEnquiry>({prefix:'message:',limit:100})
+   let drained=0
+   for(const key of queued.keys()){
+    const message=await this.ctx.blockConcurrencyWhile(async()=>{
+     const message=await storage.get<QueuedEnquiry>(key)
+     if(!message)return
      const uploads=await Promise.all((message.uploads??[]).map(async file=>({...file,chunks:[...(await storage.list<string>({prefix:'file:'+file.id+':'})).entries()].sort(([a],[b])=>Number(a.split(':').at(-1))-Number(b.split(':').at(-1))).map(([,value])=>value)})))
      const [stored]=await db.batch([enquiryStatement(db,message),...uploadStatements(db,message.id,message.message,uploads)])
      if(stored.meta.changes)for(const goal of message.goals)await recordGoal(db,goal.id,goal.page,message.dimensions)
-    }
-    // Per-minute counters are operational state; keep only the current window.
-    const current='rate:'+new Date().toISOString().slice(0,16)
-    for(const key of (await storage.list({prefix:'rate:'})).keys())if(!key.startsWith(current))await storage.delete(key)
-    return messages
-   })
-   const env={...this.env,DB:db}
-   for(const [key,message] of queued){
+     return message
+    })
+    if(!message)continue
     // Live reads and intake can continue while the shared mail adapter waits on a provider.
     await Promise.all([deliverAcknowledgment(env,message.id),deliverFormNotifications(env,message.id)])
-    // D1 primary-key and erasure fences make a crash before this deletion safe.
-    await storage.delete(key)
-    for(const file of message.uploads??[])for(const chunk of (await storage.list({prefix:'file:'+file.id+':'})).keys())await storage.delete(chunk)
+    const chunks=await Promise.all((message.uploads??[]).map(async file=>[...(await storage.list({prefix:'file:'+file.id+':'})).keys()]))
+    // Remove custody together. The receipt key stays to fence all replays.
+    await storage.delete([key,...chunks.flat()])
+    drained++
    }
-   return Response.json({drained:queued.size})
+   // Per-minute counters are operational state; keep only the current window.
+   const current='rate:'+new Date().toISOString().slice(0,16)
+   for(const key of (await storage.list({prefix:'rate:'})).keys())if(!key.startsWith(current))await storage.delete(key)
+   return Response.json({drained})
   }
   return new Response(null,{status:404})
  }

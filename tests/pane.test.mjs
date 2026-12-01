@@ -378,7 +378,8 @@ test('published forms retain each recipient’s notification outcome through pro
    const payload = await request.json()
    assert.equal(payload.personalizations[0].to.length, 1)
    const recipient = payload.personalizations[0].to[0].email
-   deliveries.push({recipient, replyTo: payload.reply_to, deliveryId: payload.custom_args.rer_delivery_id})
+   assert.doesNotMatch(JSON.stringify(payload.content), /Please repair my dining table|visitor@example\.test/)
+   deliveries.push({recipient, replyTo: payload.reply_to, deliveryId: payload.custom_args.rer_delivery_id, text: payload.content[0].value})
    return new Response(null, {status: recipient === 'former@example.test' ? 400 : 202, headers: {'x-message-id': 'synthetic-pane-2'}})
   }})
   let cookie = ''
@@ -443,15 +444,83 @@ test('published forms retain each recipient’s notification outcome through pro
    assert.match(inquiry, /former@example\.test · <strong>Failed<\/strong>/)
    assert.deepEqual(deliveries.map(({recipient}) => recipient).sort(), ['former@example.test', 'intake@example.test'])
    assert.ok(deliveries.every(delivery => delivery.replyTo.email === 'visitor@example.test'))
+   assert.ok(deliveries.every(delivery => delivery.text.includes(hosted+'/app/inquiries#inquiry-'+id)))
    assert.equal(new Set(deliveries.map(delivery => delivery.deliveryId)).size, 2)
+   const found = await post('/api/pane/privacy/find', {email: 'visitor@example.test'})
+   assert.equal(found.status, 200)
+   assert.deepEqual((await found.json()).downstream.map(({service, kind, messageId, recipient, status}) =>
+    [service, kind, messageId, recipient, status]), [
+    ['sendgrid', 'form notification', id, 'intake@example.test', 'accepted'],
+    ['sendgrid', 'form notification', id, 'former@example.test', 'failed'],
+   ])
 
    assert.equal((await submit('about', id)).status, 303)
    assert.equal((await submit('contact', crypto.randomUUID())).status, 303)
    assert.equal((await submit('about', crypto.randomUUID())).status, 303)
    if (isolatedLive) { await tick(); await tick() }
    assert.deepEqual(deliveries.map(({recipient}) => recipient).sort(), ['contact@example.test', 'former@example.test', 'intake@example.test', 'later@example.test'])
+   if (!isolatedLive) {
+    const live = (await dashboard()).live
+    const archive = await exportData(app.db)
+    const destination = await runtime()
+    try {
+     assert.equal((await restore(destination.db, archive)).phase, 'complete')
+     const restored = await destination.db.prepare('SELECT notifications FROM pane_messages WHERE id=?').bind(id).first()
+     assert.equal(restored.notifications, stored[0].notifications)
+     const restoredLive = await destination.db.prepare('SELECT site FROM pane_revisions WHERE id=?').bind(live.id).first()
+     assert.deepEqual(JSON.parse(restoredLive.site), live.site)
+    } finally { await destination.mf.dispose() }
+
+    const generated = await post('/api/pane/policies/generate', {base: (await dashboard()).draft.id})
+    assert.equal(generated.status, 200)
+    const policy = (await generated.json()).site.pages.find(page => page.slug === 'privacy-policy').body
+    assert.match(policy, /Email delivery through sendgrid for form notifications/)
+    assert.doesNotMatch(policy, /contact@example\.test|later@example\.test/)
+
+    const source = JSON.stringify({schemaVersion: 1, ...live.site})
+    const plan = await post('/api/pane/import/dry-run', {source})
+    assert.equal(plan.status, 200)
+    const {fingerprint, site: planned, report} = await plan.json()
+    const destinations = report.inventory.filter(item => item.id.startsWith('notification-')).map(item => item.destination)
+    assert.deepEqual(destinations, ['contact@example.test', 'later@example.test'])
+    assert.equal(planned.contactNotificationRecipients, undefined)
+    assert.equal(planned.forms[0].notificationRecipients, undefined)
+    assert.equal((await post('/api/pane/import/apply', {source, fingerprint})).status, 200)
+    const imported = (await dashboard()).draft
+    assert.deepEqual(imported.site, planned)
+    assert.equal((await post('/api/pane/publish', {revision: imported.id})).status, 200)
+    assert.equal((await submit('about', crypto.randomUUID())).status, 303)
+    assert.equal((await submit('contact', crypto.randomUUID())).status, 303)
+    assert.equal(deliveries.length, 4, 'Publishing moved content cannot send to source recipients')
+   }
   } finally { await app.mf.dispose() }
  }
+})
+
+test('a form notification shows why managed mail cannot send with Reply-To', async () => {
+ const outbound = []
+ const {app, call, cookie, site, draft, submit} = await formFixture({
+  bindings: {AUTH_ORIGIN: 'https://pane.example.test', AUTH_LOCAL: 'false', MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: 'https://relay.example.test/send', MAIL_API_KEY: 'synthetic-pane-relay'},
+  observeOutbound: request => outbound.push(new URL(request.url).hostname),
+ })
+ try {
+  site.forms[0].notificationRecipients = ['studio@example.test']
+  const revised = await call('/api/pane/prepare', {site, base: draft.id}, cookie)
+  assert.equal(revised.status, 200)
+  assert.equal((await call('/api/pane/publish', {revision: (await revised.json()).id}, cookie)).status, 200)
+  const id = crypto.randomUUID()
+  for (let attempt = 0; attempt < 2; attempt++) {
+   assert.equal((await submit('contact', {}, undefined, id)).status, 303)
+  }
+  assert.deepEqual(outbound.filter(host => host !== 'challenges.cloudflare.com'), [])
+  const message = await app.db.prepare('SELECT message, notifications FROM pane_messages WHERE id=?').bind(id).first()
+  assert.match(message.message, /Please repair my chair/)
+  assert.deepEqual(JSON.parse(message.notifications), [
+   {recipient: 'studio@example.test', status: 'failed', reason: 'relay_without_reply_to'},
+  ])
+  const inbox = await app.request('https://pane.example.test/app/inquiries', {headers: {Cookie: cookie}})
+  assert.match(await inbox.text(), /studio@example\.test · <strong>Failed<\/strong> · Managed RER mail cannot set Reply-To/)
+ } finally { await app.mf.dispose() }
 })
 
 test('one visitor\'s burst of enquiries is refused without blocking other visitors, and retried enquiries are not charged again',async()=>{
@@ -1812,18 +1881,20 @@ const marketingFields=[
  {key:'sms_marketing',type:'sms-consent',label:'Send me studio updates by text.',help:'Message and data rates may apply.',placeholder:'',required:false,business:'Cedar Street Studio',frequency:'Up to four messages per month'},
 ]
 async function formFixture({marketing=false,...options}={}){
- const app=await runtime(options),call=(path,body,cookie='')=>app.request(path,{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body)})
+ const app=await runtime(options),siteOrigin=options.bindings?.AUTH_ORIGIN??origin
+ const request=(path,init)=>app.request(siteOrigin+path,init)
+ const call=(path,body,cookie='')=>request(path,{method:'POST',headers:{Origin:siteOrigin,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body)})
  const signed=await call('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Forms owner'}),cookie=signed.headers.get('set-cookie').split(';')[0]
- await app.request('/setup',{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})
+ await request('/setup',{method:'POST',headers:{Origin:siteOrigin,Cookie:cookie,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})
  const site=structuredClone(fixture);site.forms=[structuredClone(quoteDefinition)];if(marketing)site.forms[0].fields.push(...structuredClone(marketingFields));site.pages[1].formId=quoteDefinition.id;site.pages[4].formId=quoteDefinition.id
  const draft=await (await call('/api/pane/prepare',{site},cookie)).json();assert.ok(draft.id)
  assert.equal((await call('/api/pane/publish',{revision:draft.id},cookie)).status,200)
  const submit=async(slug='contact',changes={},file,id=crypto.randomUUID(),proof=true)=>{
   const fields=new FormData();for(const [key,value] of Object.entries({idempotency:id,name:'Synthetic visitor',email:'synthetic-pane-61@example.test',phone:'312 555 0123',address:'Workshop',service:'Repair',date:'2030-06-20',consent:'yes',message:'Please repair my chair.',...changes}))fields.set(key,value)
-  if(marketing&&!Object.hasOwn(changes,'consent_schema'))fields.set('consent_schema',(await (await app.request('/site/'+slug)).text()).match(/name="consent_schema" value="([^"]+)"/)[1])
+  if(marketing&&!Object.hasOwn(changes,'consent_schema'))fields.set('consent_schema',(await (await request('/site/'+slug)).text()).match(/name="consent_schema" value="([^"]+)"/)[1])
   if(proof)fields.set('cf-turnstile-response','synthetic-pane-3:'+createHash('sha256').update(slug).digest('hex'))
   if(file)fields.set('file',file,'project.pdf')
-  return app.request('/site/'+slug,{method:'POST',headers:{Origin:origin},body:fields})
+  return request('/site/'+slug,{method:'POST',headers:{Origin:siteOrigin},body:fields})
  }
  return {app,call,cookie,site,draft,submit}
 }

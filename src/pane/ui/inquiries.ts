@@ -4,7 +4,7 @@ import { spamReview } from './spam-review'
 import { personPrivacy } from './person-privacy'
 import { can } from '../roles'
 import type { Dashboard } from '../model'
-import type { FormNotification, NotificationStatus } from '../form-notifications'
+import { readFormNotifications, type NotificationStatus } from '../form-notifications'
 import { inquiryStatuses } from '../followups'
 import { localAt } from '../schedule-time'
 import { escape, icon, initials, key, hidden, form, when } from './kit'
@@ -48,10 +48,10 @@ const notificationStatus: Record<NotificationStatus, string> = {
 }
 
 function notifications(value?: string | null): string {
- if (!value) return ''
- const entries: FormNotification[] = JSON.parse(value)
+ const entries = readFormNotifications(value)
+ if (!entries.length) return ''
  return `<h3>Form notifications</h3><ul aria-label="Form notifications">${entries.map(entry =>
-  `<li>${escape(entry.recipient)} · <strong>${notificationStatus[entry.status]}</strong>${entry.provider ? ` · ${escape(entry.provider)}` : ''}</li>`
+  `<li>${escape(entry.recipient)} · <strong>${notificationStatus[entry.status]}</strong>${entry.provider ? ` · ${escape(entry.provider)}` : ''}${entry.reason === 'relay_without_reply_to' ? ' · Managed RER mail cannot set Reply-To. Choose a supported provider in the installation mail settings.' : entry.reason === 'mail_unavailable' ? ' · Configure an installation mail provider to send notifications.' : ''}</li>`
  ).join('')}</ul>`
 }
 
@@ -68,5 +68,5 @@ export function inquiries(data: Dashboard): string {
   const stream = data.messages.length
     ? `<div class="queues">${list('Needs reply', 'queue-open', open, 'Every enquiry has been handled.')}${list('Handled', 'queue-handled', handled, 'Replied, booked, closed and spam enquiries are listed here.')}</div>`
     : `<div class="card empty empty-inbox"><img src="/brand/mark.svg" alt="" width="96" height="70"><strong>Your inbox is clear</strong><p>Messages submitted through your live website forms will appear here.</p></div>`
-  return `<div class="screen-head"><div><h1>Inquiries</h1><p>Read submissions from your website forms and check their email notification status.</p></div></div><div class="inquiries-body">${exports}${stream}${spam}${personPrivacy(data)}<aside class="card summary-card" aria-label="Inbox summary"><dl><div><dt>Needs reply</dt><dd>${open.length}</dd></div><div><dt>Overdue</dt><dd>${overdue}</dd></div><div><dt>This week</dt><dd>${recent}</dd></div><div><dt>All messages</dt><dd>${data.messages.length}</dd></div></dl><p class="help">${icon('contact')}<span>From the form at <a href="/site/contact">/site/contact</a>. Showing the latest 100.</span></p></aside></div>`
+  return `<div class="screen-head"><div><h1>Inquiries</h1><p>Read submissions from your website forms and check their email notification status.</p></div></div><div class="inquiries-body">${exports}${stream}${spam}${personPrivacy(data)}<aside class="card summary-card" aria-label="Inbox summary"><dl><div><dt>Needs reply</dt><dd>${open.length}</dd></div><div><dt>Overdue</dt><dd>${overdue}</dd></div><div><dt>This week</dt><dd>${recent}</dd></div><div><dt>All messages</dt><dd>${data.messages.length}</dd></div></dl><p class="help">${icon('contact')}<span>Showing the latest 100 inquiries from all website forms.</span></p></aside></div>`
 }

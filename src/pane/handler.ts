@@ -353,7 +353,9 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
     if(latest&&input.base!==latest.id)throw new DraftConflict(latest?revision(latest):null)
     for(const key of ['posts','blogs','libraryFiles','brand','promotion','locale','automations','goals','analyticsCampaigns','analytics','responseDays','robots'] as const)if(JSON.stringify(proposed[key]??null)!==JSON.stringify(current?.[key]??null))return json({error:'Only owners and admins can change business settings.'},403)
    }
-   result=await prepare(env.DB,actor.id,proposed, action==='autosave' ? String(input.base??'') : typeof input.base==='string' ? input.base : undefined)
+   const expectedBase=action==='autosave' ? String(input.base??'') : typeof input.base==='string' ? input.base : undefined
+   const checkedBase=!owner||scopes ? String(currentAccess?.id??'') : undefined
+   result=await prepare(env.DB,actor.id,proposed,expectedBase??checkedBase)
    if(action==='autosave')return json(visibleRevision(result as import('./model').Revision,caps,actor))
    notice='Draft prepared. Preview it before publishing.'
    if(typeof input.slug==='string')back='/app?page='+encodeURIComponent(input.slug)

@@ -1007,7 +1007,7 @@ Core · target · **partial** · Cites BASE-MAIL-001 · Register R-4
 1. Submit a form three times, sending its notification once through each of the installation relay, a Google Workspace test account and a Microsoft 365 test account, and see each notification accepted by its provider with Reply-To set; reply from the inbox and see the reply recorded on the enquiry; a failed send is shown as failed, with the enquiry kept.
 
 **Evidence.** `tests/pane.test.mjs` — “published forms retain each recipient’s notification outcome through provider rejection and replay”; `scripts/forms-journey.mjs` — “Typed form browser journey”; inbox reply history in `src/pane/inquiry-replies.ts`.
-**Gap.** The managed RER relay does not support Reply-To. Google Workspace and Microsoft 365 delivery and live tenant receipts remain outstanding.
+**Gap.** Installation archives preserve published recipients and outcomes. Site JSON moves list source recipients as exceptions and require the destination owner to set addresses explicitly. The SendGrid Worker proof uses a fake provider edge. Managed RER mail cannot set Reply-To and is shown as a configuration failure. Google Workspace and Microsoft 365 delivery and live tenant receipts remain outstanding.
 
 #### FORM-004 — Automatic acknowledgment to the sender
 

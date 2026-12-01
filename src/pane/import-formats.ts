@@ -70,7 +70,18 @@ function wordpress(source:string):ImportDocument{
  return finish('wordpress-wxr',text(channel.title)||'Imported WordPress site',text(channel.description).slice(0,500),pages,items,origin)
 }
 function staticJson(raw:any):ImportDocument{
- const site=normalizeSite(raw),origin=originUrl(raw.migration?.origin),items:InventoryItem[]=site.pages.map((page,index)=>({id:'page-'+index,kind:'page',title:page.title,...(!page.deleted?{targetSlug:page.slug}:{reason:'Deleted source page is retained in trash, not an active page.'}),oldUrl:sourceUrl(raw.pages[index].oldUrl,origin)??pagePath(site,page.slug),fidelity:page.importedHtml?htmlFidelity(page.importedHtml,'https://source.invalid'):{text:page.body,links:page.links?.map(link=>link.url)??[],headings:[],lists:[],images:[],buttons:[],formatting:[]}}))
+ const {contactNotificationRecipients,...site}=normalizeSite(raw)
+ const origin=originUrl(raw.migration?.origin),items:InventoryItem[]=site.pages.map((page,index)=>({id:'page-'+index,kind:'page',title:page.title,...(!page.deleted?{targetSlug:page.slug}:{reason:'Deleted source page is retained in trash, not an active page.'}),oldUrl:sourceUrl(raw.pages[index].oldUrl,origin)??pagePath(site,page.slug),fidelity:page.importedHtml?htmlFidelity(page.importedHtml,'https://source.invalid'):{text:page.body,links:page.links?.map(link=>link.url)??[],headings:[],lists:[],images:[],buttons:[],formatting:[]}}))
+ // A content move cannot carry the previous site's authority to email recipients.
+ const reportRecipients=(id:string,name:string,recipients?:string[])=>{
+  if(recipients?.length)items.push({id:'notification-'+id,kind:'unsupported',title:name+' notification recipients',
+   destination:recipients.join(', '),reason:'Email addresses stay in the report. The owner can set recipients for this site in Form settings.'})
+ }
+ reportRecipients('native:contact','Built-in contact form',contactNotificationRecipients)
+ if(site.forms)site.forms=site.forms.map(({notificationRecipients,...form})=>{
+  reportRecipients(form.id,form.name,notificationRecipients)
+  return form
+ })
  if(raw.migration!==undefined&&(!raw.migration||typeof raw.migration!=='object'||Array.isArray(raw.migration)))throw Error('Migration inventory must be an object.')
  const inventory=raw.migration?.items??[]
  if(!Array.isArray(inventory)||inventory.length>2000)throw Error('Migration inventory needs at most 2,000 items.')
@@ -81,7 +92,7 @@ function staticJson(raw:any):ImportDocument{
   items.push(item)
  }
  // Fields the native normalizer does not keep must be named, never silently lost.
- const known=new Set(['schemaVersion','migration',...Object.keys(site)])
+ const known=new Set(['schemaVersion','migration','contactNotificationRecipients',...Object.keys(site)])
  for(const key of Object.keys(raw))if(!known.has(key))items.push({id:'field-'+key,kind:'unsupported',title:key,reason:'No site-field mapping for '+key+'.'})
  for(const [index,page] of raw.pages.entries())for(const key of Object.keys(page))if(key!=='oldUrl'&&!(key in site.pages[index]))items.push({id:'page-'+index+'-'+key,kind:'unsupported',title:page.title+' / '+key,reason:'No active page-field mapping for '+key+'.'})
  return {site,items,format:'static-site-json-v1',...(origin?{origin}:{})}
