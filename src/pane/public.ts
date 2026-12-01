@@ -1,6 +1,6 @@
 import {styleResponse} from './style-response'
 import {fontResponse} from './fonts'
-import {submissionRecord,enquiryStatement,type Submission} from './submission-export'
+import {submissionRecord,storeEnquiry,type Submission} from './submission-export'
 import {marketingConsent} from './marketing-consent'
 import {collectionResponse} from './collection-public'
 import {submitComment,likePost} from './comments'
@@ -9,7 +9,7 @@ import {tags,tagSource,tagSources} from './tags'
 import {blogResponse} from './blog-public'
 import {blogPostPath} from './post-links'
 import { customCodeSource, codeConfirmation } from './custom-code'
-import { typedForm,validateForm,boundedForm,uploadStatements,type Upload } from './forms'
+import { typedForm,validateForm,boundedForm,type Upload } from './forms'
 import { accessResponse, pageRules } from './access'
 import { promotionMarkup } from './promotions'
 import { liveCall, liveSnapshot } from './outage'
@@ -126,16 +126,13 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
    if(input&&typeof input==='object'&&!Array.isArray(input))attribution=input
   }catch{}
   const dimensions=optedOut(request)?undefined:visitDimensions(request,attribution,site.analyticsCampaigns)
-  const goals=dimensions?(site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug):[]
-  const enquiry={id,name,email,message,submission,consent,received:receivedAt,acknowledgment,followUp:followUpDue(site,received),source:attribution?dimensions?.source:null}
+  const goals=dimensions?(site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug).map(goal=>({id:goal.id,page:slug})):[]
+  const enquiry={id,name,email,message,submission,consent,received:receivedAt,acknowledgment,followUp:followUpDue(site,received),source:attribution?dimensions?.source:null,goals,dimensions}
   if(env.PANE_LIVE){
-   await liveCall(env,'/accept',{...enquiry,goals:goals.map(goal=>({id:goal.id,page:slug})),dimensions,uploads})
+   await liveCall(env,'/accept',{...enquiry,uploads})
    return new Response(null,{status:303,headers:{location:codeConfirmation(site,slug,form?.redirect)}})
   }
-  const messageStatement=enquiryStatement(env.DB,enquiry)
-  const [stored]=await env.DB.batch([messageStatement,...uploadStatements(env.DB,id,message,uploads)])
-  // A goal counts once per stored message, from the submitting page view's own attribution; never for opt-outs.
-  if(stored.meta.changes&&dimensions)for(const goal of goals)await recordGoal(env.DB,goal.id,slug,dimensions,receivedAt.slice(0,10))
+  await storeEnquiry(env.DB,enquiry,uploads)
   await deliverAcknowledgment(env,id)
   return new Response(null,{status:303,headers:{location:codeConfirmation(site,slug,form?.redirect)}})
  }

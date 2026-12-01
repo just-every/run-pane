@@ -686,7 +686,7 @@ test('STATS-004: the first local business day sends one monthly owner report mat
   const text = mail.content.find(part => part.type === 'text/plain').value
   const html = mail.content.find(part => part.type === 'text/html').value
   assert.match(text, /Visits: 20\nTop pages: home \(15\), contact \(5\)/)
-  assert.match(text, /Bookings by source: Email \(1\), Social \(1\).*External bookings unavailable/)
+  assert.match(text, /Bookings by source: Email \(1\), Social \(1\).*External bookings and older bookings without dates are unavailable/)
   assert.match(text, /Unanswered enquiries: 1\nSearch clicks: Unavailable/)
   assert.match(text, /Open site problems: 1 from live site checks/)
   assert.match(text, /https:\/\/pane\.example\.test\/app\/sites#monthly-report/)
@@ -705,9 +705,98 @@ test('STATS-004: the first local business day sends one monthly owner report mat
   await tick(clock + 86_400_000)
   assert.equal(mails.length, 1)
   assert.deepEqual(await dashboard(), report, 'Later changes never rewrite the mailed figures')
+
+  const archived = await exportData(app.db)
+  const otherOrigin = 'https://another-pane.example.test'
+  const other = await runtime({
+   now: clock,
+   bindings: {AUTH_ORIGIN: otherOrigin, AUTH_LOCAL: 'false', OWNER_EMAIL: 'another-owner@example.test', MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: 'synthetic-pane-1', MAIL_FROM: 'studio@example.test'},
+   outboundService: async request => {
+    assert.equal(request.url, 'https://api.sendgrid.com/v3/mail/send')
+    mails.push(await request.json())
+    return new Response(null, {status: 202})
+   },
+  })
+  const destination = await runtime()
+  try {
+   assert.equal((await other.request(otherOrigin + '/api/pane', {headers: {Cookie: cookie}})).status, 401)
+   const otherBootstrap = await other.request(otherOrigin + '/auth/bootstrap', {
+    method: 'POST', headers: {Origin: otherOrigin, 'Content-Type': 'application/json'},
+    body: JSON.stringify({token: settings.SETUP_TOKEN, displayName: 'Another owner'}),
+   })
+   assert.equal(otherBootstrap.status, 303, await otherBootstrap.text())
+   const otherCookie = otherBootstrap.headers.get('set-cookie').split(';')[0]
+   const otherWorker = await other.mf.getWorker()
+   assert.equal((await otherWorker.scheduled({scheduledTime: new Date(clock), cron: '* * * * *'})).outcome, 'ok')
+   assert.equal(mails.length, 2)
+   assert.deepEqual(mails[1].personalizations[0].to, [{email: 'another-owner@example.test'}])
+   assert.notEqual(mails[1].custom_args.rer_delivery_id, mail.custom_args.rer_delivery_id)
+   const otherReport = await (await other.request(otherOrigin + '/api/pane', {headers: {Cookie: otherCookie}})).json()
+   assert.equal(otherReport.monthlyReport.visits, 0)
+   assert.deepEqual(otherReport.monthlyReport.enquiriesBySource, [])
+
+   assert.equal((await restore(destination.db, archived)).phase, 'complete')
+   for (const query of ['SELECT * FROM pane_monthly_reports', 'SELECT * FROM pane_messages ORDER BY id']) {
+    assert.deepEqual((await destination.db.prepare(query).all()).results, (await app.db.prepare(query).all()).results)
+   }
+   const restoredWorker = await destination.mf.getWorker()
+   assert.equal((await restoredWorker.scheduled({scheduledTime: new Date(clock), cron: '* * * * *'})).outcome, 'ok')
+   assert.equal((await destination.db.prepare('SELECT delivery FROM pane_monthly_reports').first()).delivery, 'accepted')
+  } finally {
+   await Promise.all([destination.mf.dispose(), other.mf.dispose()])
+  }
+
   cookie = ''
   assert.equal((await get('/api/pane')).status, 401)
   assert.equal((await get('/app/sites')).status, 303)
+ } finally { await app.mf.dispose() }
+})
+
+test('STATS-004: queued receipts and goal counts recover together before the monthly snapshot', async () => {
+ const clock = Date.parse('2026-11-02T05:00:00Z')
+ const app = await runtime({isolatedLive: true, now: clock})
+ try {
+  const bootstrap = await app.request('/auth/bootstrap', {
+   method: 'POST', headers: {Origin: origin, 'Content-Type': 'application/json'},
+   body: JSON.stringify({token: settings.SETUP_TOKEN, displayName: 'Report owner'}),
+  })
+  assert.equal(bootstrap.status, 303, await bootstrap.text())
+  const cookie = bootstrap.headers.get('set-cookie').split(';')[0]
+  const post = (path, body) => app.request(path, {method: 'POST', headers: {Cookie: cookie, Origin: origin, 'Content-Type': 'application/json'}, body: JSON.stringify(body)})
+  const prepared = await post('/api/pane/prepare', {site: {...fixture, goals: [{name: 'Quote request', type: 'form', page: 'contact'}]}})
+  assert.equal(prepared.status, 200, await prepared.clone().text())
+  const published = await post('/api/pane/publish', {revision: (await prepared.json()).id})
+  assert.equal(published.status, 200, await published.text())
+
+  const namespace = await app.mf.getDurableObjectNamespace('PANE_LIVE')
+  const inbox = namespace.get(namespace.idFromName('published-site'))
+  for (let index = 0; index < 101; index++) {
+   const response = await inbox.fetch('https://pane.internal/accept', {method: 'POST', body: JSON.stringify({
+    id: `synthetic-queued-${index}`, name: 'Queued visitor', email: 'queued@example.test', message: 'Queued through an outage',
+    received: '2026-10-31T23:59:59.999Z', followUp: clock + 86_400_000, source: 'Email',
+    goals: [{id: 'quote-request', page: 'contact'}],
+    dimensions: {source: 'Email', referrer: '', medium: 'email', campaignSource: '', device: 'unknown', country: '', region: '', campaign: ''},
+   })})
+   assert.equal(response.status, 200)
+  }
+  const worker = await app.mf.getWorker()
+  const tick = minutes => worker.scheduled({scheduledTime: new Date(clock + minutes * 60_000), cron: '* * * * *'})
+  const count = table => app.db.prepare(`SELECT count(*) AS total FROM ${table}`).first('total')
+  await app.db.prepare('ALTER TABLE pane_goals RENAME TO unavailable_goals').run()
+  assert.equal((await tick(0)).outcome, 'exception')
+  assert.equal(await count('pane_messages'), 0)
+  assert.equal(await count('pane_monthly_reports'), 0)
+  await app.db.prepare('ALTER TABLE unavailable_goals RENAME TO pane_goals').run()
+  assert.equal((await tick(1)).outcome, 'ok')
+  assert.equal(await count('pane_messages'), 100)
+  assert.equal(await count('pane_monthly_reports'), 0)
+  assert.equal((await tick(2)).outcome, 'ok')
+  assert.equal((await tick(3)).outcome, 'ok')
+  assert.equal(await count('pane_messages'), 101)
+  assert.equal(await count('pane_monthly_reports'), 1)
+  const {monthlyReport} = await (await app.request('/api/pane', {headers: {Cookie: cookie}})).json()
+  assert.deepEqual(monthlyReport.enquiriesBySource, [{label: 'Email', count: 101}])
+  assert.equal(monthlyReport.formGoalCompletions, 101)
  } finally { await app.mf.dispose() }
 })
 

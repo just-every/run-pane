@@ -1195,8 +1195,8 @@ Core · target · **partial**
 **Acceptance.**
 1. Advance the clock to a month boundary and see the report accepted by the mail provider with figures that match the dashboard.
 
-**Evidence.** `tests/pane.test.mjs` — “STATS-004: the first local business day sends one monthly owner report matching the dashboard”
-**Gap.** One saved snapshot drives the native owner dashboard and email. It covers prior-month visits, top pages, enquiry and inbox booking sources, tracked form goals, unanswered enquiries and live site checks. Search clicks, external bookings and external site monitoring are marked unavailable pending SEO-007, LINK-001 and AUTO-004.
+**Evidence.** `tests/pane.test.mjs` — “STATS-004: the first local business day sends one monthly owner report matching the dashboard”, “STATS-004: queued receipts and goal counts recover together before the monthly snapshot”
+**Gap.** One saved snapshot drives the native owner dashboard and email. It covers prior-month visits, top pages, enquiry and dated inbox booking sources, tracked form goals, unanswered enquiries and live site checks. Older bookings without dates are unavailable. Search clicks, external bookings and external site monitoring are marked unavailable pending SEO-007, LINK-001 and AUTO-004.
 
 #### STATS-005 — Meta Pixel and Google Ads conversion tracking
 

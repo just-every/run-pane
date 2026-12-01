@@ -1,4 +1,4 @@
-import type { Bindings } from '../auth.server'
+import { operatorAuth, type Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
 import { accessibilityFindings } from './accessibility'
 import { responseWindow } from './followups'
@@ -74,16 +74,16 @@ export function reportMetrics(report: ReportSnapshot): [string, string][] {
     ['Visits', format(report.visits)],
     ['Top pages', breakdown(report.topPages, 'No visits recorded')],
     ['Enquiries by source', breakdown(report.enquiriesBySource, 'No enquiries received')],
-    ['Bookings by source', breakdown(report.bookingsBySource, 'No enquiries marked booked') + ' in the Pane inbox. External bookings unavailable.'],
+    ['Bookings by source', breakdown(report.bookingsBySource, 'None recorded') + '. Includes dated Pane inbox bookings. External bookings and older bookings without dates are unavailable.'],
     ['Completions for current form goals', report.formGoalCompletions === null ? 'Unavailable (no published form goals)' : format(report.formGoalCompletions)],
     ['Unanswered enquiries', format(report.unansweredEnquiries)],
-    ['Search clicks', 'Unavailable (Search Console is not connected)'],
+    ['Search clicks', 'Unavailable (Search Console integration is unavailable)'],
     ['Open site problems', report.openSiteProblems === null ? 'Unavailable (no live site)'
       : `${format(report.openSiteProblems)} from live site checks. External monitoring unavailable.`],
   ]
 }
 
-async function deliver(env: Bindings, report: ReportSnapshot, email: string): Promise<Delivery> {
+async function deliver(env: Bindings, report: ReportSnapshot): Promise<Delivery> {
   const sender = operatorMail(env)
   if (!sender || !env.MAIL_FROM?.trim() || env.MAIL_PROVIDER === 'none') return 'unavailable'
   const subject = `Monthly owner report · ${reportMonth(report.month)}`
@@ -91,8 +91,11 @@ async function deliver(env: Bindings, report: ReportSnapshot, email: string): Pr
   const metrics = reportMetrics(report)
   const text = [subject, 'Reporting period uses UTC dates.', ...metrics.map(([label, value]) => `${label}: ${value}`), '', `Open the report: ${href}`].join('\n')
   const html = `<h1>${escape(subject)}</h1><p>Reporting period uses UTC dates.</p><dl>${metrics.map(([label, value]) => `<dt>${escape(label)}</dt><dd>${escape(value)}</dd>`).join('')}</dl><p><a href="${escape(href)}">Open the report</a></p>`
+  // Resolve the native owner after claiming the snapshot, including after a handover.
+  const owner = await operatorAuth(env).accounts.owner()
+  if (!owner) return 'unavailable'
   try {
-    const result = await sender.send({ deliveryId: `pane-monthly-report:${report.month}`, from: env.MAIL_FROM, to: [email], subject, text, html, headers: {} })
+    const result = await sender.send({ deliveryId: `pane-monthly-report:${owner.id}:${report.month}`, from: env.MAIL_FROM, to: [owner.email], subject, text, html, headers: {} })
     if (result.status === 'accepted') return 'accepted'
     if (result.status === 'development') return 'suppressed'
     if (result.status === 'uncertain') return 'uncertain'
@@ -117,12 +120,12 @@ export async function runMonthlyReport(env: Bindings, now: number) {
   const month = days.from.slice(0, 7)
   if (await db.prepare('SELECT 1 FROM pane_monthly_reports WHERE month=?').bind(month).first()) return
   const report = await snapshot(db, site, days)
-  const owner = await db.prepare("SELECT email FROM oa_operators WHERE role='owner' AND status='active' ORDER BY created_at,id LIMIT 1").first<string>('email')
-  if (!owner) return
-  const claim = await db.prepare("INSERT INTO pane_monthly_reports(month,snapshot,delivery) VALUES(?,?,'sending') ON CONFLICT(month) DO NOTHING")
+  const claim = await db.prepare(`INSERT INTO pane_monthly_reports(month,snapshot,delivery)
+    SELECT ?,?,'sending' WHERE EXISTS(SELECT 1 FROM oa_operators WHERE role='owner' AND status='active')
+    ON CONFLICT(month) DO NOTHING`)
     .bind(month, JSON.stringify(report)).run()
   if (!claim.meta.changes) return
   // As with enquiry acknowledgments, an ambiguous send is never replayed.
-  const delivery = await deliver(env, report, owner)
+  const delivery = await deliver(env, report)
   await db.prepare("UPDATE pane_monthly_reports SET delivery=? WHERE month=? AND delivery='sending'").bind(delivery, month).run()
 }

@@ -50,12 +50,17 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     const pageSweep=await Promise.allSettled([env.PANE_LIVE?liveCall(bindings,'/page-schedules',{now:controller.scheduledTime}):runPageSchedules(bindings.DB,controller.scheduledTime,'page:'+controller.scheduledTime)])
     const itemSweep=await Promise.allSettled([env.PANE_LIVE?liveCall(bindings,'/item-schedules',{now:controller.scheduledTime}):runItemSchedules(bindings.DB,controller.scheduledTime)])
     // One failing sweep must not stop the other.
-    const sweeps=await Promise.allSettled([sendCommentDigests(bindings,controller.scheduledTime),expireRejected(bindings.DB,controller.scheduledTime),runSchedules(bindings.DB,controller.scheduledTime),runFollowUps(bindings,controller.scheduledTime),...(env.PANE_LIVE?[liveCall(bindings,'/drain',{})]:[])])
+    const [inboxSweep,...sweeps]=await Promise.allSettled([
+      env.PANE_LIVE?liveCall(bindings,'/drain',{}):Promise.resolve({pending:false}),
+      sendCommentDigests(bindings,controller.scheduledTime),expireRejected(bindings.DB,controller.scheduledTime),
+      runSchedules(bindings.DB,controller.scheduledTime),runFollowUps(bindings,controller.scheduledTime),
+    ])
     // Reconcile banners before surfacing failures from any independent sweep.
     const bannerSweep=await Promise.allSettled([...(env.PANE_LIVE?[(async()=>{const row=await env.DB.prepare('SELECT live FROM pane_state WHERE id=1').first<{live:string}>();await liveCall(bindings,'/banners',{banners:row?await activeBanners(env.DB,row.live):[]})})()]:[])])
-    // Report after the inbox drain so recovered receipts can contribute.
-    const reportSweep=await Promise.allSettled([runMonthlyReport(bindings,controller.scheduledTime)])
-    for(const sweep of [...postSweep,...pageSweep,...itemSweep,...sweeps,...bannerSweep,...reportSweep]) if(sweep.status==='rejected') throw sweep.reason
+    // Freeze the monthly figures only after pending enquiry receipts have drained.
+    const reportSweep=inboxSweep.status==='fulfilled'&&!inboxSweep.value.pending
+      ? await Promise.allSettled([runMonthlyReport(bindings,controller.scheduledTime)]) : []
+    for(const sweep of [...postSweep,...pageSweep,...itemSweep,...sweeps,inboxSweep,...bannerSweep,...reportSweep]) if(sweep.status==='rejected') throw sweep.reason
   },
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
