@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 48 | 41 | 132 |
+| Core | 43 | 49 | 40 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 48 | 45 | 136 |
+| Full target | 43 | 49 | 44 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -960,15 +960,15 @@ Core · target · **done**
 
 #### SEO-010 — Multilingual sites with per-language URLs
 
-Core · target · **missing** · Cites BASE-AGENT-006, BASE-AGENT-007 · Rules D-1
+Core · target · **partial** · Cites BASE-AGENT-006, BASE-AGENT-007 · Rules D-1
 
 **Requirement.** The owner adds languages to the site (Spanish first for US businesses). Each page, post, collection item, menu, form label and search title has a version per language, drafted by `AI-002` or written by hand, with native publication decided by its publisher and an agent publication decided by company policy for external and live; a missing translation is listed rather than falling back silently. Each language has its own URL prefix (for example `/es/servicios`), pages carry `hreflang` alternates and `x-default`, the sitemap lists every language version, and a language switcher in the header goes to the same page in the other language.
 
 **Acceptance.**
 1. Add Spanish to a five-page site, translate three pages and leave two untranslated; see the untranslated pages listed, publish, and open `/es/` pages through the switcher; read reciprocal `hreflang` and `x-default` tags on each translated page, see them in the sitemap, and see a crawl of the live site report no `hreflang` errors (missing return links, invalid language codes or alternates that do not answer 200).
 
-**Evidence.** None.
-**Gap.** No languages or translated pages.
+**Evidence.** `tests/search.test.mjs` — “SEO-010: editors pair Spanish drafts and published pages have reciprocal language links”; `scripts/archive-transport-journey.mjs` — “BACKUP-001 transport”
+**Gap.** Editors can pair native English and Spanish pages, see missing translations, and save the links independently of search settings. Site approval or individual approval of a Spanish page linked to a live English page exposes its Spanish URL, a reciprocal header switcher, and reciprocal sitemap and page metadata with `x-default` for indexable pairs. Individual approval checks the reviewed pairing and leaves unrelated translations private. Native translation links survive reviewed static-site move-in and installation archive restore. Remaining scope includes additional languages, versions of posts, collection items, menus and form labels, agent publication under company policy, and a crawl of a deployed site.
 
 ### Forms and enquiries
 

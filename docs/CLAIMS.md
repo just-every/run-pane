@@ -16,7 +16,7 @@ A claim is done when every clause behind it is done, missing when every one is m
 | 8 | Twelve interview answers produce a complete eight-page studio draft with verified Google and Strap facts. | `AGENT-001` missing; `AI-001` partial | partial |
 | 9 | Every fact is sourced and confirmed; placeholder photos are marked and replaceable. | `AGENT-001` missing; `AI-001` partial; `MEDIA-001` partial | partial |
 | 10 | Build a services page from hero, columns, gallery, booking, form and FAQ blocks. | `PAGE-002` partial; `PAGE-012` done; `PAGE-014` partial; `LINK-001` missing; `FORM-001` done | partial |
-| 11 | Arrange a separate phone layout, review from a phone and publish English and Spanish. | `PAGE-005` done; `PAGE-007` partial; `ROLE-002` missing; `SEO-010` missing; `MOBILE-001` partial | partial |
+| 11 | Arrange a separate phone layout, review from a phone and publish English and Spanish. | `PAGE-005` done; `PAGE-007` partial; `ROLE-002` missing; `SEO-010` partial; `MOBILE-001` partial | partial |
 | 12 | Migration keeps pages, posts, comment state/threading, events, galleries, media and form fields/recipients. | `IMPORT-002` partial; `IMPORT-005` done; `CMS-010` partial; `CMS-009` missing | partial |
 | 13 | Past submissions are imported without resending; subscribers move with suppression. | `IMPORT-007` missing | missing |
 | 14 | Shop products hand off to Stall; existing Acuity scheduling is kept. | `IMPORT-002` partial; `LINK-001` missing; `LINK-002` missing | partial |

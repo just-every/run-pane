@@ -33,6 +33,7 @@ import { normalizeAcknowledgment } from './acknowledgment'
 import { normalizeEmbed } from './embeds'
 import { analyticsFromForm, normalizeAnalytics } from './analytics'
 import type { Site, Revision } from './model'
+import { normalizePageTranslations } from './page-translations'
 import { normalizeSearch, normalizeRobots } from './search-settings'
 // The five pages are a starter template; published snapshots have no fixed inventory.
 export const slugs = ['home','about','services','hours','contact']
@@ -67,6 +68,8 @@ export function normalizeSite(value: unknown): Site {
  if(input.collections!==undefined)site.collections=normalizeCollections(input.collections)
  else if(input.template||pages.some(page=>page.layout))site.collections=normalizeCollections(collectionStarters(undefined,(site.blogs??[]).map(blog=>blog.prefix)))
  collectionIntegrity(site)
+ const pageTranslations = normalizePageTranslations(site,input.pageTranslations)
+ if (pageTranslations.length) site.pageTranslations = pageTranslations
  const routes = new Set(activePages(site).map(page => pagePath(site,page.slug)))
  for (const redirect of site.redirects ?? []) if (routes.has(redirect.from) || ['/site/search','/site/visit'].includes(redirect.from)) throw Error(`Redirect ${redirect.from} would replace an existing page or service.`)
  for(const page of site.pages)for(const section of page.sections??[])for(const block of section.blocks)for(const item of block.gallery?.items??[])if(!site.media?.some(asset=>asset.id===item.asset))throw Error('Gallery image is missing from the library.')

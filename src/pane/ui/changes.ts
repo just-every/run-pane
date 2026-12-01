@@ -1,4 +1,5 @@
-import { homeSlug } from '../pages'
+import { translationSource } from '../page-translations'
+import { homeSlug, pageId } from '../pages'
 // What a draft changes against the live site, page by page and paragraph by
 // paragraph (by position), so the editor marks exactly what publishing changes.
 import type { Page, Site } from '../model'
@@ -8,7 +9,7 @@ import { normalizeSearch } from '../search-settings'
 export type Mark = 'same' | 'changed' | 'new'
 export type PageChange = { styles?:boolean; changed: boolean; title: boolean; search: boolean; embed: boolean; acknowledgment: boolean; analytics: boolean; structure: boolean; marks: Mark[]; removed: number }
 
-export function pageChange(draft: Page, live: Page | undefined): PageChange {
+export function pageChange(draft: Page, live: Page | undefined, translationChanged = false): PageChange {
   const after = paragraphs(draft.body)
   if (!live) return { changed: true, title: true, search: false, embed: false, acknowledgment: false, analytics: false, structure:true, marks: after.map(() => 'new'), removed: 0 }
   const before = paragraphs(live.body)
@@ -16,7 +17,7 @@ export function pageChange(draft: Page, live: Page | undefined): PageChange {
   const removed = Math.max(0, before.length - after.length), title = draft.title !== live.title
   const search = JSON.stringify(normalizeSearch(draft.search ?? {})) !== JSON.stringify(normalizeSearch(live.search ?? {}))
   const embed = JSON.stringify(draft.embed) !== JSON.stringify(live.embed)
-  const structure = JSON.stringify([draft.slug,draft.folder,draft.hidden,draft.deleted,draft.searchBox,draft.links,draft.layout,draft.business,draft.access,draft.formId,draft.sections,draft.customCode]) !== JSON.stringify([live.slug,live.folder,live.hidden,live.deleted,live.searchBox,live.links,live.layout,live.business,live.access,live.formId,live.sections,live.customCode])
+  const structure = translationChanged || JSON.stringify([draft.slug,draft.folder,draft.hidden,draft.deleted,draft.searchBox,draft.links,draft.layout,draft.business,draft.access,draft.formId,draft.sections,draft.customCode]) !== JSON.stringify([live.slug,live.folder,live.hidden,live.deleted,live.searchBox,live.links,live.layout,live.business,live.access,live.formId,live.sections,live.customCode])
   const acknowledgment = JSON.stringify(draft.acknowledgment) !== JSON.stringify(live.acknowledgment)
   return { structure,search, embed, acknowledgment, analytics: false, changed: structure || acknowledgment || embed || search || title || removed > 0 || marks.some(mark => mark !== 'same'), title, marks, removed }
 }
@@ -24,7 +25,7 @@ export function pageChange(draft: Page, live: Page | undefined): PageChange {
 /** Every page's change, keyed by slug; all unchanged when the draft is the live site. */
 export function siteChanges(draft: Site | undefined, live: Site | undefined, same: boolean): Record<string, PageChange> {
   const stylesChanged=!same&&JSON.stringify(draft?.styles??null)!==JSON.stringify(live?.styles??null)
-  return Object.fromEntries((draft?.pages ?? []).map(page => [page.slug, {...pageChange(page, same ? page : live?.pages.find(candidate => (candidate.id ?? candidate.slug) === (page.id ?? page.slug))), ...(stylesChanged?{styles:true,changed:true}:{}), ...(page.slug === homeSlug(draft!) && !same && JSON.stringify([draft?.media,draft?.brand,draft?.forms,draft?.access,draft?.locale,draft?.navigation,draft?.socials,draft?.home,draft?.notFound,draft?.folders,draft?.redirects,draft?.pages.map(p=>p.id ?? p.slug)]) !== JSON.stringify([live?.media,live?.brand,live?.forms,live?.access,live?.locale,live?.navigation,live?.socials,live?.home,live?.notFound,live?.folders,live?.redirects,live?.pages.map(p=>p.id ?? p.slug)]) ? {structure:true,changed:true} : {}), ...(page.slug === homeSlug(draft!) && JSON.stringify(draft?.analyticsCampaigns ?? []) !== JSON.stringify(live?.analyticsCampaigns ?? []) ? {analytics: true, changed: true} : {})}]))
+  return Object.fromEntries((draft?.pages ?? []).map(page => [page.slug, {...pageChange(page, same ? page : live?.pages.find(candidate => pageId(candidate) === pageId(page)), !same && translationSource(draft,pageId(page)) !== translationSource(live,pageId(page))), ...(stylesChanged?{styles:true,changed:true}:{}), ...(page.slug === homeSlug(draft!) && !same && JSON.stringify([draft?.media,draft?.brand,draft?.forms,draft?.access,draft?.locale,draft?.navigation,draft?.socials,draft?.home,draft?.notFound,draft?.folders,draft?.redirects,draft?.pages.map(p=>p.id ?? p.slug)]) !== JSON.stringify([live?.media,live?.brand,live?.forms,live?.access,live?.locale,live?.navigation,live?.socials,live?.home,live?.notFound,live?.folders,live?.redirects,live?.pages.map(p=>p.id ?? p.slug)]) ? {structure:true,changed:true} : {}), ...(page.slug === homeSlug(draft!) && JSON.stringify(draft?.analyticsCampaigns ?? []) !== JSON.stringify(live?.analyticsCampaigns ?? []) ? {analytics: true, changed: true} : {})}]))
 }
 
 /** "the title and 2 paragraphs": what one page's change touches, for a sentence. */

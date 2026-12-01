@@ -85,7 +85,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
       return searchMetadata(request, pane, env)
     }
     const website = await publicResponse(request, env)
-    if (website) return searchMetadata(request, website, env)
+    if (website) return website
     // The installed variant: the Lobby at / and the public claim state it reads.
     // Local dev serves the saved origin's data at its own port (RER_DEV_ORIGIN).
     const state = await setupStateResponse(request, runtimeBindings(env))
