@@ -162,7 +162,7 @@ test('SEO-010: editors pair Spanish drafts and published pages have reciprocal l
    prepared = await latest()
   }
   const searchPage = await html('/app/search',editor)
-  assert.match(searchPage, /<select name="services\.spanish">.*<option value="spanish-services">Reparaciones \(\/site\/es\/servicios\/reparaciones\)<\/option>/)
+  assert.match(searchPage, /<label for="translation-services">Spanish page for [^<]+<\/label><select id="translation-services" name="services\.spanish">.*<option value="spanish-services">Reparaciones \(\/site\/es\/servicios\/reparaciones\)<\/option>/)
   assert.match(searchPage, /<button type="submit">Save translation links<\/button>/)
   await ok(await savePairs(prepared.id,{'services.spanish':'other-company-page'}),400)
   await ok(await savePairs(prepared.id,{'services.spanish':'spanish-home','home.spanish':'spanish-home'}),400)

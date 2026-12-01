@@ -780,7 +780,7 @@
       "executable": false
     },
     "public/pane-search.css": {
-      "sha256": "da96a822e786ad51f93e513942e95a51c73ee8e682ed97b1b1d783ef9dc4882d",
+      "sha256": "d03f2dd9e43de4b21ff09ebefe51beeca486bae9d48b0097779a277c9a14f49a",
       "executable": false
     },
     "public/pane-site-styles.mjs": {
@@ -3744,7 +3744,7 @@
       "executable": false
     },
     "src/pane/search-view.ts": {
-      "sha256": "8764edc1d659cdd96a566084ec7ebf6ac9d1502f0d1d898e69384414ba4b9d68",
+      "sha256": "ee2ecbdb04b6ba1806a2ffe4b236603df2ea315324be70da4d57ace8b33a8b4d",
       "executable": false
     },
     "src/pane/search.ts": {
@@ -3836,7 +3836,7 @@
       "executable": false
     },
     "src/pane/ui/editor.ts": {
-      "sha256": "8a21e1f2e70ca8662ae4c1b4baf5715c816f1c818b49be76609058e03e2dbc6e",
+      "sha256": "bdb1906b768d5d8ba6ded600b159b24bde7497b7dd5cc8c8be1acb404aedb642",
       "executable": false
     },
     "src/pane/ui/form-settings.ts": {
@@ -4156,7 +4156,7 @@
       "executable": false
     },
     "tests/search.test.mjs": {
-      "sha256": "9cb548307c2bb37b5d00488df6046574910c339560e7449d26b6e80691b03298",
+      "sha256": "abf1e43f0475227bec17b54d5b6ae0282d7857a57f4364ca8f84c3efe43de5a1",
       "executable": false
     },
     "tsconfig.json": {

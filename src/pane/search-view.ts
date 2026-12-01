@@ -9,10 +9,18 @@ function translationSettings(draft: Revision): string {
  const {english, spanish} = translationPages(site)
  const paired = new Map(site.pageTranslations?.map(pair => [pair.english,pair.spanish]))
  const missing = english.filter(page => !paired.has(pageId(page)))
- return `<section class="card" aria-labelledby="translation-settings"><h2 id="translation-settings">English and Spanish pages</h2>
+ const selectors = spanish.length ? english.map(page => {
+  const id = pageId(page), slug = escape(page.slug)
+  const options = spanish.map(translation => {
+   const translationId = pageId(translation)
+   return `<option value="${escape(translationId)}"${paired.get(id)===translationId?' selected':''}>${escape(translation.title)} (${escape(pagePath(site,translation.slug))})</option>`
+  }).join('')
+  return `<div class="field"><label for="translation-${slug}">Spanish page for ${escape(page.title)}</label><select id="translation-${slug}" name="${slug}.spanish"><option value="">No Spanish page linked</option>${options}</select></div>`
+ }).join('') : ''
+ return `<section class="card translation-settings" aria-labelledby="translation-settings"><h2 id="translation-settings">English and Spanish pages</h2>
  <p>Create a Spanish page with an address such as <code>es/servicios</code> in <a href="/app">Pages</a>, or use Translate this page in AI help. Both pages must be visible in Pages to appear in the language switcher. Publish the site from Sites, or send the Spanish page for individual review after the English page is live.</p>
  <h3>Missing Spanish translations</h3>${missing.length ? `<ul aria-label="Missing Spanish translations">${missing.map(page => `<li><a href="/app?page=${encodeURIComponent(page.slug)}">${escape(page.title)}</a></li>`).join('')}</ul>` : '<p>Every English page has a Spanish draft linked.</p>'}
- ${spanish.length && english.length ? `<form method="post" action="/app/search" class="edit-form">${key()}${hidden('base',draft.id)}${hidden('translations','yes')}${english.map(page => `<label>Spanish page for ${escape(page.title)}<select name="${escape(page.slug)}.spanish"><option value="">No Spanish page linked</option>${spanish.map(translation => `<option value="${escape(pageId(translation))}"${paired.get(pageId(page))===pageId(translation)?' selected':''}>${escape(translation.title)} (${escape(pagePath(site,translation.slug))})</option>`).join('')}</select></label>`).join('')}<button type="submit">Save translation links</button></form>` : ''}
+ ${selectors ? `<form method="post" action="/app/search" class="edit-form">${key()}${hidden('base',draft.id)}${hidden('translations','yes')}${selectors}<button type="submit">Save translation links</button></form>` : ''}
  </section>`
 }
 

@@ -71,7 +71,8 @@ function alertCard(data: Dashboard, page: Page, change: PageChange, canPreview: 
   const published = data.approvals.find(approval => approval.revision === data.live!.id)?.created_at ?? data.live.created_at
   const id=pageId(page), status=pageStatus(data,id)
   const request=matchingPageRequest(data,id)
-  const english=activePages(site).find(candidate=>pageId(candidate)===translationSource(site,id))
+  const englishId=translationSource(site,id)
+  const english=activePages(site).find(candidate=>pageId(candidate)===englishId)
   const translation=english ? `<p>Spanish translation of ${escape(english.title)} <code>${escape(pagePath(site,english.slug))}</code></p>` : translationSource(data.live.site,id) ? '<p>This draft removes the link to its English page.</p>' : ''
   const fields=hidden('base',draft.id)+hidden('page',id)+hidden('slug',page.slug)
   const review=canPreview?form('/app/page-request-review',fields,'Send page for review','secondary'):''
