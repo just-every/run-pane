@@ -6,7 +6,7 @@ import type { Site } from './model'
 export const importKinds = ['page','post','comment','collection-item','event','gallery','media','product','form','author','taxonomy','menu','unsupported'] as const
 export type ImportKind = typeof importKinds[number]
 export type Fidelity = { text: string; links: string[]; headings: string[]; lists: string[]; images: string[]; buttons: string[]; formatting: string[]; unresolved?: string[]; anchors?: string[] }
-export type InventoryItem = { id: string; kind: ImportKind; title: string; oldUrl?: string; targetSlug?: string; state?: string; reason?: string; destination?: string; fidelity?: Fidelity; fields?: Record<string,string> }
+export type InventoryItem = { id: string; kind: ImportKind; title: string; oldUrl?: string; aliases?: string[]; targetSlug?: string; state?: string; reason?: string; destination?: string; fidelity?: Fidelity; fields?: Record<string,string>; bodyOnly?: boolean }
 export type ImportDocument = { site: Site | null; items: InventoryItem[]; format: string; origin?: string; crawl?: {origin:string;verifiedAt:string} }
 export type ImportIssue = { id: string; check: string; reason: string }
 export type MigrationReport = {
@@ -17,6 +17,26 @@ export type MigrationReport = {
 }
 const anchorName=(hash:string)=>{try{return decodeURIComponent(hash.slice(1))}catch{return ''}}
 const normalizeText = (value: string) => value.normalize('NFC').replace(/\s+/g,' ').trim()
+
+export const squarespaceFormat = 'squarespace-snapshot-v1'
+export function squarespacePageKey(url: URL): string {
+ return url.origin + (url.pathname.replace(/\/+$/, '') || '/') + url.search
+}
+
+export function mappedImportPage(items: InventoryItem[], url: URL, format: string): InventoryItem | undefined {
+ const address = url.href.split('#')[0]
+ if (format !== squarespaceFormat) return items.find(item => item.targetSlug && item.oldUrl === address)
+
+ const key = squarespacePageKey(url)
+ const match = items.find(item => item.targetSlug && [item.oldUrl, ...(item.aliases ?? [])].some(old => old && squarespacePageKey(new URL(old)) === key))
+ if (match || !url.search) return match
+ const page = new URL(url)
+ page.search = ''
+ return mappedImportPage(items, page, format)
+}
+
+export const mappedImportPath = (site: Site, item: InventoryItem, url: URL, format: string) =>
+ pagePath(site, item.targetSlug!) + (format === squarespaceFormat ? url.search : '') + url.hash
 
 /** A report describes only observed writes. Unsupported source items stay in custody,
  * never become invented posts, media downloads or successful provider deliveries. */
@@ -48,14 +68,14 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
      const rendered=renderedPages.get(found.slug)!
      if(item.fidelity&&normalizeText(rendered.text)!==normalizeText(item.fidelity.text))fail('rendered-text','The rendered draft text differs from the source after whitespace normalization.')
      if(input.format!=='static-site-json-v1'){
-      if(input.format==='wordpress-wxr')fail('rendered-document-text','Full-page text cannot be compared: the export supplies body content without a published-page capture.')
+      if(input.format==='wordpress-wxr'||item.bodyOnly)fail('rendered-document-text','Full-page text cannot be compared: the export supplies body content without a published-page capture.')
       else if(item.fidelity&&normalizeText(htmlFidelity(publicPage(actual!,found.slug,'live',true,true),'https://destination.invalid').text)!==normalizeText(item.fidelity.text))fail('rendered-document-text','The complete new page text differs from the captured page, including native navigation and page framing. Review the whole page before publishing.')
      }
      const sourceLinks=item.fidelity?.links??[]
      for(const href of sourceLinks){
       const sourceUrl=new URL(href,new URL(item.oldUrl??'/',input.origin??'https://source.invalid'))
-      const mapped=input.items.find(candidate=>candidate.oldUrl===sourceUrl.href.split('#')[0]&&candidate.targetSlug)
-      const expectedLink=input.origin&&sourceUrl.origin===input.origin&&mapped?new URL(pagePath(expected!,mapped.targetSlug!)+sourceUrl.hash,'https://destination.invalid').href:new URL(href,'https://destination.invalid').href
+      const mapped=mappedImportPage(input.items,sourceUrl,input.format)
+      const expectedLink=input.origin&&sourceUrl.origin===input.origin&&mapped?new URL(mappedImportPath(expected!,mapped,sourceUrl,input.format),'https://destination.invalid').href:new URL(href,'https://destination.invalid').href
       if(!rendered.links.includes(expectedLink))fail('rendered-link','The rendered draft is missing the source destination: '+href)
      }
      if(item.fidelity?.headings.length&&JSON.stringify(rendered.headings)!==JSON.stringify(item.fidelity.headings))fail('rendered-heading','The rendered draft has different heading levels or text.')
@@ -78,7 +98,7 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
     }
     const internal=input.origin?url.origin===input.origin:url.origin==='https://source.invalid'
     if(internal){
-     const mapped=input.items.find(candidate=>{if(!candidate.oldUrl||!candidate.targetSlug)return false;const sourceUrl=new URL(candidate.oldUrl,input.origin??'https://source.invalid');return sourceUrl.origin===url.origin&&sourceUrl.pathname===url.pathname&&sourceUrl.search===url.search})
+     const mapped=input.format===squarespaceFormat?mappedImportPage(input.items,url,input.format):input.items.find(candidate=>{if(!candidate.oldUrl||!candidate.targetSlug)return false;const sourceUrl=new URL(candidate.oldUrl,input.origin??'https://source.invalid');return sourceUrl.origin===url.origin&&sourceUrl.pathname===url.pathname&&sourceUrl.search===url.search})
      if(!mapped?.targetSlug||!observed.has(mapped.targetSlug))fail('link','Dangling internal target: '+url.href)
      else if(url.hash&&!renderedPages.get(mapped.targetSlug)?.anchors?.includes(anchorName(url.hash)))fail('anchor','The target section anchor could not be preserved: '+url.href)
     }
@@ -88,7 +108,7 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
     for(const href of item.fidelity?.links??[]){
      const url=new URL(href,new URL(item.oldUrl??'/',input.origin??'https://source.invalid'))
      let expectedLink=href
-     if(input.origin&&url.origin===input.origin){const mapped=input.items.find(candidate=>candidate.oldUrl===url.href.split('#')[0]&&candidate.targetSlug);if(mapped)expectedLink=pagePath(expected!,mapped.targetSlug!)+url.hash}
+     if(input.origin&&url.origin===input.origin){const mapped=mappedImportPage(input.items,url,input.format);if(mapped)expectedLink=mappedImportPath(expected!,mapped,url,input.format)}
      if(!found?.links?.some(link=>link.url===expectedLink))fail('link','Source destination is not present in the stored page: '+href)
     }
    }

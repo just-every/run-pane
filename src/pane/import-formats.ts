@@ -1,10 +1,10 @@
 import { assertNoCredentials } from '../modules/import-kit/src/provenance/identity.ts'
 import { XMLParser, XMLValidator } from 'fast-xml-parser'
 import { importedBody, importedText } from './import-body'
-import { htmlFidelity, htmlForms } from './import-html'
+import { htmlFidelity, htmlForms, squarespaceBody } from './import-html'
 import { normalizeSite } from './content'
-import { pagePath, cleanSlug } from './pages'
-import { importKinds, type ImportDocument, type InventoryItem, type ImportKind } from './import-report'
+import { cleanSlug, pagePath } from './pages'
+import { importKinds, mappedImportPage, mappedImportPath, squarespaceFormat, squarespacePageKey, type ImportDocument, type InventoryItem, type ImportKind } from './import-report'
 import type { Site, Page } from './model'
 
 const text=(v:unknown)=>typeof v==='string'?v:''
@@ -24,6 +24,8 @@ function sourceUrl(value:unknown,origin?:string):string|undefined{
  return u.href
 }
 function originUrl(value:unknown):string|undefined{return sourceUrl(value)?new URL(String(value)).origin:undefined}
+const capturePath = (url: string) => new URL(url).pathname.replace(/^\/+|\/+$/g,'') || 'home'
+
 function fillPage(item:InventoryItem,slug:string,body:string,pages:Page[],html?:string){
  try{cleanSlug(slug);if(pages.some(page=>page.slug===slug))throw Error('Duplicate page address.');if(!item.title.trim()||!body.trim())throw Error('A page needs a title and visible text.');if(item.title.length>120||body.length>20000)throw Error('Page exceeds native title/body limits.');pages.push({slug,title:item.title,body,...(html!==undefined?{importedHtml:html}:{})});item.targetSlug=slug}catch(error){item.reason=(error as Error).message}
 }
@@ -34,7 +36,7 @@ function finish(format:string,name:string,description:string,pages:Page[],items:
   if(source!==undefined){
    const html=importedBody(source,{base:item.oldUrl??origin,retainMedia:true,link:href=>{
     let url:URL;try{url=new URL(href)}catch{return undefined}
-    if(origin&&url.origin===origin){const mapped=items.find(candidate=>candidate.oldUrl===url.href.split('#')[0]&&candidate.targetSlug);return mapped?pagePath(site!,mapped.targetSlug!)+url.hash:undefined}
+    if(origin&&url.origin===origin){const mapped=mappedImportPage(items,url,format);return mapped?mappedImportPath(site!,mapped,url,format):undefined}
     return href
    }})
    page.importedHtml=html;page.body=importedText(html)
@@ -46,28 +48,82 @@ function finish(format:string,name:string,description:string,pages:Page[],items:
  if(site){site.pages=site.pages.filter(page=>items.some(item=>item.targetSlug===page.slug));if(!site.pages.length)site=null}
  return {site:site?normalizeSite(site):null,items,format,...(origin?{origin}:{})}
 }
-function wordpress(source:string):ImportDocument{
+function wxrChannel(source:string) {
  const channel=xml(source)?.rss?.channel
  if(!channel||!['1.2','1.1','1.0'].includes(text(channel['wp:wxr_version']).trim()))throw Error('Expected a WordPress WXR export.')
- const origin=originUrl(channel['wp:base_site_url']??channel.link),items:InventoryItem[]=[],pages:Page[]=[]
+ return channel
+}
+
+type CapturedDocument = { url: string; title: string; html: string; kind: 'page'|'post'|'collection-item'|'event'|'gallery' }
+
+function squarespacePage(item: InventoryItem, html: string, base: string, captured: boolean, items: InventoryItem[], pages: Page[], slug: string): string {
+ if (!captured) item.bodyOnly = true
+ try {
+  if (html.length > 100000) throw Error('Captured HTML exceeds the structured page limit.')
+  const body = squarespaceBody(html, captured)
+  for (const [index, block] of body.blocks.entries()) {
+   items.push({id:item.id+'-block-'+index,kind:'unsupported',title:`${block} block on ${item.title}`,oldUrl:item.oldUrl,
+    reason:`Squarespace ${block} blocks have no supported page mapping. The original block stays in the retained source.`})
+  }
+  const bodyText = importedText(importedBody(body.html, {base, retainMedia:true}))
+  item.fidelity = htmlFidelity(body.html, base)
+  fillPage(item, slug, bodyText, pages, body.html)
+  return body.sourceHtml
+ } catch (error) {
+  item.reason = (error as Error).message
+  return ''
+ }
+}
+
+function wxrInventory(channel: any, origin: string | undefined, capture?: Map<string,CapturedDocument>) {
+ const items:InventoryItem[]=[],pages:Page[]=[]
  for(const [index,entry] of array(channel.item).entries()){
   const type=text(entry['wp:post_type']),kind:ImportKind=type==='page'?'page':type==='post'?'post':type==='attachment'?'media':type==='nav_menu_item'?'menu':'unsupported'
-  const oldUrl=sourceUrl(kind==='media'?(entry['wp:attachment_url']??entry.link):entry.link,origin),html=text(entry['content:encoded']),fidelity=htmlFidelity(html,oldUrl??origin??'https://source.invalid')
-  const item:InventoryItem={id:'wxr-'+(text(entry['wp:post_id'])||index),kind,title:text(entry.title)||type,...(oldUrl?{oldUrl}:{}),fidelity,...(kind!=='page'?{reason:reasons[kind]??'Unsupported WordPress post type: '+type}:{})}
-  if(kind==='page')fillPage(item,text(entry['wp:post_name']),fidelity.text,pages,html)
+  const slug = text(entry['wp:post_name'])
+  const oldUrl = sourceUrl(kind==='media'?(entry['wp:attachment_url']??entry.link):entry.link,origin)
+  const key = capture && oldUrl && !['media','menu'].includes(kind) ? squarespacePageKey(new URL(oldUrl)) : undefined
+  const published = key ? capture!.get(key) : undefined
+  if (published) capture!.delete(key!)
+  const base = published?.url ?? oldUrl ?? origin ?? 'https://source.invalid'
+  const html = published?.html ?? text(entry['content:encoded'])
+  const item:InventoryItem={id:'wxr-'+(text(entry['wp:post_id'])||index),kind,title:text(entry.title)||published?.title||type,...(oldUrl?{oldUrl}:{}),...(kind!=='page'?{reason:reasons[kind]??'Unsupported WordPress post type: '+type}:{})}
+  if (published && published.url !== oldUrl) item.aliases = [published.url]
+  let formHtml = html
+  if (capture && kind === 'page' && oldUrl && new URL(oldUrl).origin !== origin) {
+   item.reason = 'This XML page URL is outside the captured source origin.'
+  } else if (capture && kind === 'page' && (!published || published.kind === 'page')) {
+   formHtml = squarespacePage(item, html, base, Boolean(published), items, pages, oldUrl ? capturePath(oldUrl) : slug)
+  } else {
+   item.fidelity = htmlFidelity(html, base)
+   if (published && kind === 'page') {
+    item.kind = published.kind
+    item.reason = reasons[published.kind]
+   } else if (kind === 'page') fillPage(item,slug,item.fidelity.text,pages,html)
+  }
   if(/\[[a-z][\w-]*(?:[\s\]]|\/)/i.test(html))items.push({id:item.id+'-shortcodes',kind:'unsupported',title:item.title,reason:'WordPress shortcodes/plugin blocks are retained as source text, not executed.'})
   items.push(item)
-  for(const [n,action] of htmlForms(html,oldUrl??origin??'https://source.invalid').entries())items.push({id:item.id+'-form-'+n,kind:'form',title:'Form on '+item.title,...(oldUrl?{oldUrl}:{}),destination:action,reason:reasons.form})
+  for(const [n,action] of htmlForms(formHtml,base).entries())items.push({id:item.id+'-form-'+n,kind:'form',title:'Form on '+item.title,...(oldUrl?{oldUrl}:{}),destination:action,reason:reasons.form})
   for(const [n,comment] of array(entry['wp:comment']).entries()){
    const state=({'1':'approved','0':'pending',spam:'spam'} as Record<string,string>)[text(comment['wp:comment_approved'])]??'other'
    items.push({id:item.id+'-comment-'+(text(comment['wp:comment_id'])||n),kind:'comment',title:'Comment on '+item.title,state,reason:reasons.comment,fields:{id:text(comment['wp:comment_id']),key:text(comment['pane:comment_key']),parent:text(comment['wp:comment_parent'])||'0',post:item.id,date:text(comment['wp:comment_date_gmt']),name:text(comment['wp:comment_author']),email:text(comment['wp:comment_author_email']),website:text(comment['wp:comment_author_url']),body:text(comment['wp:comment_content'])}})
   }
-  for(const [n,reason] of (fidelity.unresolved??[]).entries())items.push({id:item.id+'-reference-'+n,kind:reason.startsWith('Invalid image')||reason==='Image has no source URL.'?'media':'unsupported',title:'Unresolved reference on '+item.title,reason})
-  for(const [n,url] of fidelity.images.entries())items.push({id:item.id+'-image-'+n,kind:'media',title:'Inline image',oldUrl:url,reason:reasons.media})
+  addReferences(item, items, 'Inline image')
  }
  for(const [n,author] of array(channel['wp:author']).entries())items.push({id:'author-'+n,kind:'author',title:text(author['wp:author_display_name'])||text(author['wp:author_login']),reason:reasons.author})
  for(const key of ['wp:category','wp:tag','wp:term'])for(const [n,term] of array(channel[key]).entries())items.push({id:key+'-'+n,kind:'taxonomy',title:text(term['wp:cat_name']??term['wp:tag_name']??term['wp:term_name']),reason:reasons.taxonomy})
+ return {items, pages}
+}
+
+function wordpress(source:string):ImportDocument{
+ const channel = wxrChannel(source)
+ const origin = originUrl(channel['wp:base_site_url'] ?? channel.link)
+ const {pages, items} = wxrInventory(channel, origin)
  return finish('wordpress-wxr',text(channel.title)||'Imported WordPress site',text(channel.description).slice(0,500),pages,items,origin)
+}
+
+function addReferences(item: InventoryItem, items: InventoryItem[], imageTitle: string) {
+ for(const [n,reason] of (item.fidelity?.unresolved??[]).entries())items.push({id:item.id+'-reference-'+n,kind:reason.startsWith('Invalid image')||reason==='Image has no source URL.'?'media':'unsupported',title:'Unresolved reference on '+item.title,reason})
+ for(const [n,image] of (item.fidelity?.images??[]).entries())items.push({id:item.id+'-image-'+n,kind:'media',title:imageTitle,oldUrl:image,reason:reasons.media})
 }
 function staticJson(raw:any):ImportDocument{
  const site=normalizeSite(raw),origin=originUrl(raw.migration?.origin),items:InventoryItem[]=site.pages.map((page,index)=>({id:'page-'+index,kind:'page',title:page.title,...(!page.deleted?{targetSlug:page.slug}:{reason:'Deleted source page is retained in trash, not an active page.'}),oldUrl:sourceUrl(raw.pages[index].oldUrl,origin)??pagePath(site,page.slug),fidelity:page.importedHtml?htmlFidelity(page.importedHtml,'https://source.invalid'):{text:page.body,links:page.links?.map(link=>link.url)??[],headings:[],lists:[],images:[],buttons:[],formatting:[]}}))
@@ -87,31 +143,89 @@ function staticJson(raw:any):ImportDocument{
  return {site,items,format:'static-site-json-v1',...(origin?{origin}:{})}
 }
 /** Exported HTML/sitemap/RSS captures are data, never authority to crawl a host. */
+function readSitemap(source: unknown, origin: string): Set<string> {
+ if (typeof source !== 'string') throw Error('Sitemap must be XML text.')
+ const parsed = xml(source)
+ if (parsed.sitemapindex) throw Error('Capture a flattened URL sitemap, including all child sitemaps.')
+ if (!parsed.urlset) throw Error('Expected a URL sitemap.')
+ const locations = array(parsed.urlset.url).flatMap(node => node && typeof node === 'object' ? array(node.loc).filter(v => typeof v === 'string') : [])
+ return new Set(locations.map(value => sourceUrl(value, origin)!))
+}
+
+function readCapturedDocument(doc: any, origin: string): CapturedDocument {
+ const url = sourceUrl(doc?.url, origin)
+ if (!url || new URL(url).origin !== origin || new URL(url).hash || typeof doc.html !== 'string') throw Error('Each captured document needs unique same-origin URL and HTML text.')
+ if (doc.kind !== undefined && !['page','post','collection-item','event','gallery'].includes(doc.kind)) throw Error('Captured content kind must be page, post, collection-item, event or gallery.')
+ return {url, title:text(doc.title), html:doc.html, kind:doc.kind ?? 'page'}
+}
+
+function squarespace(raw: any): ImportDocument {
+ if (typeof raw.exportXml !== 'string') throw Error('A Squarespace move needs a WXR XML export and a published-site capture.')
+ const channel = wxrChannel(raw.exportXml)
+ const origin = originUrl(raw.origin)
+ if (!origin || !Array.isArray(raw.documents) || raw.documents.length > 1000) throw Error('A Squarespace capture needs its source origin and at most 1,000 captured documents.')
+ const exportOrigin = originUrl(channel['wp:base_site_url'] ?? channel.link)
+ if (exportOrigin && exportOrigin !== origin) throw Error('The Squarespace export and capture must use the same source origin.')
+ const sitemap = readSitemap(raw.sitemap, origin)
+ const capture = new Map<string,CapturedDocument>()
+ for (const rawDocument of raw.documents) {
+  const document = readCapturedDocument(rawDocument, origin)
+  const key = squarespacePageKey(new URL(document.url))
+  if (capture.has(key)) throw Error('Each Squarespace capture needs a unique page URL.')
+  capture.set(key, document)
+ }
+ const {items, pages} = wxrInventory(channel, origin, capture)
+ for (const [index, document] of [...capture.values()].entries()) {
+  const {url, html, kind} = document
+  const item: InventoryItem = {id:'document-'+index, kind, title:document.title || capturePath(url), oldUrl:url}
+  const formHtml = kind === 'page' ? squarespacePage(item, html, url, true, items, pages, capturePath(url)) : html
+  if (kind !== 'page') {
+   item.reason = reasons[kind]
+   item.fidelity = htmlFidelity(html, url)
+  }
+  items.push(item)
+  addReferences(item, items, 'Source image')
+  for (const [n, action] of htmlForms(formHtml, url).entries()) items.push({id:item.id+'-form-'+n,kind:'form',title:'Form on '+item.title,oldUrl:url,destination:action,reason:reasons.form})
+ }
+ const pageAddresses = new Map<string,InventoryItem>()
+ for (const item of items) if (['page','post','collection-item','event','gallery'].includes(item.kind)) {
+  for (const url of [item.oldUrl, ...(item.aliases ?? [])]) if (url) {
+   const key = squarespacePageKey(new URL(url))
+   if (!pageAddresses.has(key) || item.targetSlug) pageAddresses.set(key, item)
+  }
+ }
+ for (const url of sitemap) {
+  const address = new URL(url)
+  if (address.origin !== origin || address.hash) throw Error('Squarespace sitemap URLs must be on the capture origin and have no fragment.')
+  const item = pageAddresses.get(squarespacePageKey(address))
+  if (!item) items.push({id:'missing-'+items.length,kind:'page',title:url,oldUrl:url,reason:'Sitemap URL has no captured HTML or matching XML entry.'})
+  else if (item.oldUrl !== url && !item.aliases?.includes(url)) (item.aliases ??= []).push(url)
+ }
+ items.push({id:'crawl-authority',kind:'unsupported',title:'Live crawl and domain-control proof',reason:'This upload is an offline capture. Ownership has not been verified, and the live site has not been crawled.'})
+ return finish(squarespaceFormat,text(channel.title).trim().slice(0,120)||'Imported Squarespace site',text(channel.description).slice(0,500),pages,items,origin)
+}
+
+/** Exported HTML/sitemap/RSS captures are data, never authority to crawl a host. */
 function snapshot(raw:any):ImportDocument {
  if(!['wix-snapshot-v1','webflow-snapshot-v1','framer-snapshot-v1','durable-snapshot-v1'].includes(raw.format))throw Error('Unsupported import snapshot format.')
  const origin=originUrl(raw.origin)
  if(!origin||!Array.isArray(raw.documents)||raw.documents.length>1000)throw Error('A snapshot needs its source origin and at most 1,000 captured documents.')
- const items:InventoryItem[]=[],pages:Page[]=[],sitemap=new Set<string>(),posts=new Set<string>()
- const locations=(value:any):string[]=>array(value).flatMap(node=>node&&typeof node==='object'?array(node.loc).filter(v=>typeof v==='string'):[])
- if(raw.sitemap!==undefined){if(typeof raw.sitemap!=='string')throw Error('Sitemap must be XML text.');const parsed=xml(raw.sitemap);if(parsed.sitemapindex)throw Error('Capture a flattened URL sitemap, including all child sitemaps.');if(!parsed.urlset)throw Error('Expected a URL sitemap.');for(const value of locations(parsed.urlset.url))sitemap.add(sourceUrl(value,origin)!)}
+ const items:InventoryItem[]=[],pages:Page[]=[],sitemap=raw.sitemap===undefined?new Set<string>():readSitemap(raw.sitemap,origin),posts=new Set<string>()
  if(raw.rss!==undefined){if(typeof raw.rss!=='string')throw Error('RSS must be XML text.');const channel=xml(raw.rss)?.rss?.channel;if(!channel)throw Error('Expected an RSS channel.');for(const post of array(channel.item)){const url=sourceUrl(post.link,origin);if(!url)throw Error('Each RSS item needs a URL.');posts.add(url)}}
  const seen=new Set<string>()
- for(const [index,doc] of raw.documents.entries()){
-  const url=sourceUrl(doc?.url,origin)
-  if(!url||new URL(url).origin!==origin||new URL(url).hash||seen.has(url)||typeof doc.html!=='string')throw Error('Each captured document needs unique same-origin URL and HTML text.')
+ for(const [index,rawDocument] of raw.documents.entries()){
+  const doc=readCapturedDocument(rawDocument,origin),url=doc.url
+  if(seen.has(url))throw Error('Each captured document needs unique same-origin URL and HTML text.')
   seen.add(url)
   const fidelity=htmlFidelity(doc.html,url)
-  if(doc.kind!==undefined&&!['page','post','collection-item','event','gallery'].includes(doc.kind))throw Error('Captured content kind must be page, post, collection-item, event or gallery.')
-  const kind:ImportKind=posts.has(url)?'post':doc.kind??'page'
-  const item:InventoryItem={id:'document-'+index,kind,title:text(doc.title)||'Imported page',oldUrl:url,fidelity}
+  const kind:ImportKind=posts.has(url)?'post':doc.kind
+  const item:InventoryItem={id:'document-'+index,kind,title:doc.title||'Imported page',oldUrl:url,fidelity}
   if(kind!=='page')item.reason=reasons[kind]
   else {
-   const path=new URL(url).pathname.replace(/^\/+|\/+$/g,'')||'home'
-   fillPage(item,path,fidelity.text,pages,doc.html)
+   fillPage(item,capturePath(url),fidelity.text,pages,doc.html)
   }
   items.push(item)
-  for(const [n,reason] of (fidelity.unresolved??[]).entries())items.push({id:item.id+'-reference-'+n,kind:reason.startsWith('Invalid image')||reason==='Image has no source URL.'?'media':'unsupported',title:'Unresolved reference on '+item.title,reason})
-  for(const [n,image] of fidelity.images.entries())items.push({id:item.id+'-image-'+n,kind:'media',title:'Source image',oldUrl:image,reason:reasons.media})
+  addReferences(item, items, 'Source image')
   for(const [n,action] of htmlForms(doc.html,url).entries())items.push({id:item.id+'-form-'+n,kind:'form',title:'Form on '+item.title,oldUrl:url,destination:action,reason:reasons.form})
  }
  for(const url of new Set([...sitemap,...posts]))if(!seen.has(url))items.push({id:'missing-'+items.length,kind:posts.has(url)?'post':'page',title:url,oldUrl:url,reason:(posts.has(url)?'RSS post has no captured HTML; '+reasons.post:'Sitemap URL has no captured HTML.')+(typeof raw.captureFailures?.[url]==='string'?' '+raw.captureFailures[url]:'')})
@@ -154,6 +268,7 @@ export function parseImportDocument(source:string):ImportDocument{
  if(source.trimStart().startsWith('<'))return wordpress(source)
  let raw:any;try{raw=JSON.parse(source)}catch{throw Error('Move-in expects a JSON site object or a WordPress WXR XML export.')}
  assertNoCredentials(raw)
+ if(raw?.format===squarespaceFormat)return squarespace(raw)
  if(raw?.format)return snapshot(raw)
  if(raw?.schemaVersion!==1)throw Error('Expected static-site-json-v1 with schemaVersion 1.')
  return staticJson(raw)

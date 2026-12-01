@@ -1,5 +1,43 @@
-import { parse } from 'parse5'
+import { parse, serialize, type DefaultTreeAdapterTypes } from 'parse5'
 import type { Fidelity } from './import-report'
+
+type HtmlNode = DefaultTreeAdapterTypes.Node
+type HtmlElement = DefaultTreeAdapterTypes.Element
+const semanticSquarespaceBlocks = new Set(['html', 'text', 'markdown', 'button', 'quote', 'horizontalrule', 'spacer', 'image'])
+
+/** Select the captured page body and remove provider blocks without a semantic mapping. */
+export function squarespaceBody(html: string, captured: boolean) {
+ const document = parse(html)
+ const attribute = (node: HtmlElement, name: string) => node.attrs.find(entry => entry.name === name)?.value
+ const find = (node: HtmlNode, predicate: (element: HtmlElement) => boolean): HtmlElement | undefined => {
+  if ('tagName' in node && predicate(node)) return node
+  if ('childNodes' in node) for (const child of node.childNodes) {
+   const match = find(child, predicate)
+   if (match) return match
+  }
+ }
+ const body = find(document, node => node.tagName === 'body')!
+ const main = captured ? find(body, node => node.tagName === 'main' || attribute(node, 'role') === 'main') ?? find(body, node => attribute(node, 'id') === 'page') : undefined
+ const root = main ?? body
+ const sourceHtml = serialize(root)
+ const blocks: string[] = []
+ const keep = (node: HtmlNode): boolean => {
+  if ('tagName' in node) {
+   if (attribute(node, 'hidden') !== undefined) return true
+   const classes = attribute(node, 'class')?.split(/\s+/) ?? []
+   const kind = classes.map(value => /^sqs-block-([a-z0-9-]+)$/i.exec(value)?.[1]).find(Boolean)
+   const type = kind ?? (classes.includes('sqs-block') ? attribute(node, 'data-block-type') ?? 'unknown' : undefined)
+   if (type && type !== 'content' && !semanticSquarespaceBlocks.has(type.toLowerCase())) {
+    blocks.push(type)
+    return false
+   }
+  }
+  if ('childNodes' in node) node.childNodes = node.childNodes.filter(keep)
+  return true
+ }
+ keep(root)
+ return { html: serialize(root), sourceHtml, blocks }
+}
 
 export function htmlFidelity(html:string,base:string,contentOnly=false,directParagraphs=false):Fidelity{
  const document=parse(html),result:Fidelity={text:'',links:[],headings:[],lists:[],images:[],buttons:[],formatting:[],unresolved:[]}
