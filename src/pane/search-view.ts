@@ -8,18 +8,18 @@ import { socialNetworks } from './search-settings'
 function socialControls(draft: Revision, page: Page) {
  const {site} = draft, defaults = socialDefaults(site, page), imagePath = socialPreviewImagePath(draft.id)
  const labels = {og: 'Open Graph', x: 'X'}
- return `<details class="search-social" data-social-settings data-page-title="${escape(defaults.title)}" data-page-description="${escape(defaults.description)}" data-brand-image="${site.brand?.social ? escape(imagePath) : ''}">
+ return `<details class="search-social" data-social-settings data-page-title="${escape(defaults.title)}" data-page-description="${escape(defaults.description)}" data-brand-image="${site.brand?.social ? escape(imagePath) : ''}" data-brand-alt="${escape(site.name)}">
  <summary>Social cards</summary><p>Clear a field to use its default. Images come from the media library.</p>
  ${socialNetworks.map(network => {
   const name = labels[network], prefix = `${page.slug}.${network}`, settings = page.search?.social?.[network], card = socialCard(site, page, network)
-  const options = (site.media ?? []).map(asset => `<option value="${escape(asset.id)}"${settings?.image === asset.id ? ' selected' : ''}>${escape(asset.name)}</option>`).join('')
+  const options = (site.media ?? []).map(asset => `<option value="${escape(asset.id)}" data-alt="${escape(asset.image.alt)}"${settings?.image === asset.id ? ' selected' : ''}>${escape(asset.name)}</option>`).join('')
   const image = card.image ? socialPreviewImagePath(draft.id, settings?.image) : undefined
   return `<fieldset data-social-card><legend>${name}</legend>
    <label>${name} title<input data-social-title name="${prefix}.title" maxlength="120" value="${escape(settings?.title)}"></label>
    <label>${name} description<textarea data-social-description name="${prefix}.description" maxlength="500" rows="3">${escape(settings?.description)}</textarea></label>
-   <label>${name} image<select data-social-image name="${prefix}.image"><option value="">${site.brand?.social ? 'Use brand social image' : 'No brand social image'}</option>${options}</select></label>
+   <div class="field"><label for="${prefix}.image">${name} image</label><select id="${prefix}.image" data-social-image name="${prefix}.image"><option value="">${site.brand?.social ? 'Use brand social image' : 'No brand social image'}</option>${options}</select></div>
    <section class="search-social-preview" aria-label="${name} preview">
-    <img data-card-image data-image-path="${escape(imagePath)}" alt="" loading="lazy"${image ? ` src="${escape(image)}"` : ' hidden'}>
+    <img data-card-image data-image-path="${escape(imagePath)}" alt="${escape(card.image?.alt)}" loading="lazy"${image ? ` src="${escape(image)}"` : ' hidden'}>
     <div><strong data-card-title>${escape(card.title)}</strong><p data-card-description>${escape(card.description)}</p></div>
    </section>
   </fieldset>`

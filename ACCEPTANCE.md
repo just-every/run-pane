@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 45 | 44 | 132 |
+| Core | 43 | 46 | 43 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 45 | 48 | 136 |
+| Full target | 43 | 46 | 47 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -912,15 +912,15 @@ Core · target · **missing**
 
 #### SEO-006 — Social preview cards
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Every page has Open Graph and X card title, description and image, defaulting from the page and brand kit (`STYLE-004`), with a preview in the editor.
 
 **Acceptance.**
 1. Share a page URL into the Facebook Sharing Debugger and an X card validator and see the chosen title, description and image.
 
-**Evidence.** None.
-**Gap.** No social metadata.
+**Evidence.** `tests/search.test.mjs` — “only approved page social cards and their chosen images are publicly served”; `scripts/search-journey.mjs` — live Open Graph and X previews, saved drafts, approval and matching public tags and image bytes.
+**Gap.** Native page controls and page and brand defaults are covered locally. Facebook Sharing Debugger and X card validator receipts remain unverified.
 
 #### SEO-007 — Google Search Console and Bing Webmaster Tools
 

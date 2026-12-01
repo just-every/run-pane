@@ -52,7 +52,15 @@ try {
  const defaultChecks = page.getByRole('region', {name: 'Search checks', exact: true})
  const defaultFix = defaultChecks.getByRole('link', {name: 'Review search title for ' + fixture.pages.find(p => p.slug === 'home').title, exact: true})
  assert.match(await defaultFix.locator('xpath=ancestor::li[1]').innerText(), /\/site\/about/, 'SEO-009: site-default metadata reports duplicate peers, rather than treating unset overrides as missing')
- const checksSite = {...fixture, description: '', pages: fixture.pages.map(p => ({...p, search: {
+ const socialImages = await Promise.all(['public/brand/icon-192.png', 'public/brand/icon-512.png', 'public/apple-touch-icon.png'].map(path => readFile(path)))
+ const raster = bytes => ({src: 'data:image/png;base64,' + bytes.toString('base64'), width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20)})
+ const imageChoices = [
+  {id: 'og-workshop', name: 'Workshop photo', label: 'Open Graph', prefix: 'og', title: 'Visit the workshop & meet the team', description: 'See how we bring well-loved furniture back to life.'},
+  {id: 'x-workshop', name: 'Workbench photo', label: 'X', prefix: 'twitter', title: 'From the workbench', description: 'A look at what we are making this week.'},
+ ]
+ const checksSite = {...fixture, description: '', brand: {social: raster(socialImages[0])},
+  media: imageChoices.map(({id, name}, index) => ({id, name, image: {...raster(socialImages[index + 1]), alt: name, decorative: false}})),
+  pages: fixture.pages.map(p => ({...p, search: {
   title: p.slug === 'home' ? 'Repair & care' : p.slug === 'about' ? 'ＲＥＰＡＩＲ  &   CARE' : 'Search title for ' + p.slug,
   description: p.slug === 'home' ? 'Repairs  & care' : p.slug === 'about' ? 'REPAIRS & CARE' : p.slug === 'hours' ? '' : 'Description for ' + p.slug,
   noindex: p.slug === 'contact',
@@ -106,8 +114,34 @@ try {
  await page.getByLabel('Canonical URL for ' + serviceTitle, {exact: true}).fill('https://cedar-street.example/workshop')
  await page.getByLabel('Keep ' + hoursTitle + ' out of search results', {exact: true}).check()
  await page.getByLabel('robots.txt', {exact: true}).fill('User-agent: *\nDisallow: /site/hours\n')
+ const serviceSection = page.locator('[data-search-page]').filter({has: page.getByRole('heading', {name: serviceTitle, exact: true})})
+ const oldPublic = await (await fetch(origin + '/site/services')).text()
+ await serviceSection.getByText('Social cards', {exact: true}).click()
+ const liveCards = []
+ for (const [index, choice] of imageChoices.entries()) {
+  const preview = serviceSection.getByRole('region', {name: choice.label + ' preview', exact: true})
+  const title = preview.locator('[data-card-title]'), description = preview.locator('[data-card-description]')
+  assert.equal(await title.innerText(), 'Furniture repairs & handmade commissions', 'SEO-006: inherited text updates before saving')
+  await serviceSection.getByLabel(choice.label + ' title', {exact: true}).fill(choice.title)
+  await serviceSection.getByLabel(choice.label + ' description', {exact: true}).fill(choice.description)
+  await serviceSection.getByLabel(choice.label + ' image', {exact: true}).selectOption(choice.id)
+  const image = preview.locator('img')
+  await image.scrollIntoViewIfNeeded()
+  await image.evaluate(node => node.decode())
+  const source = await image.getAttribute('src')
+  assert.deepEqual(await (await page.request.get(origin + source)).body(), socialImages[index + 1], 'SEO-006: live preview displays the selected image')
+  liveCards.push({title: await title.innerText(), description: await description.innerText()})
+  assert.deepEqual(liveCards[index], {title: choice.title, description: choice.description})
+ }
  await capture('settings-edited')
  await submit('Prepare search draft', '/app/search'); await capture('settings-saved')
+ assert.equal(await (await fetch(origin + '/site/services')).text(), oldPublic, 'SEO-006: saving the editor leaves the public page unchanged')
+ await serviceSection.getByText('Social cards', {exact: true}).click()
+ for (const [index, choice] of imageChoices.entries()) {
+  const preview = serviceSection.getByRole('region', {name: choice.label + ' preview', exact: true})
+  assert.equal(await preview.locator('[data-card-title]').innerText(), liveCards[index].title, 'SEO-006: saved preview survives reopening')
+  assert.equal(await serviceSection.getByLabel(choice.label + ' image', {exact: true}).inputValue(), choice.id)
+ }
  const preview = page.locator(`[aria-label="Search preview for ${serviceTitle}"]`)
  assert.equal(await preview.getByRole('heading').innerText(), 'Furniture repairs & handmade commissions', 'SEO-001: saved search preview')
  await page.getByRole('link', {name: 'Back to Sites'}).click(); await capture('sites-search-draft')
@@ -117,6 +151,14 @@ try {
  assert.equal(await page.title(), 'Furniture repairs & handmade commissions' + (fixtureRuntime ? '' : ' Dev'), 'SEO-001: published title under the local Dev entry')
  assert.equal(await page.locator('meta[name=description]').getAttribute('content'), 'Furniture repairs and custom pieces made in our neighborhood workshop.')
  assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'), 'https://cedar-street.example/workshop', 'SEO-004: canonical')
+ for (const [index, choice] of imageChoices.entries()) {
+  const meta = field => page.locator(`meta[${choice.prefix === 'og' ? 'property' : 'name'}="${choice.prefix}:${field}"]`).getAttribute('content')
+  assert.deepEqual({title: await meta('title'), description: await meta('description')}, liveCards[index], 'SEO-006: published metadata matches the live preview')
+  const image = await fetch(await meta('image'))
+  assert.equal(image.status, 200)
+  assert.equal(image.headers.get('content-type'), 'image/png')
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), socialImages[index + 1], 'SEO-006: signed-out crawlers receive the selected image')
+ }
  await page.goto(origin + '/site/hours'); await capture('published-noindex')
  assert.match(await page.locator('meta[name=robots]').getAttribute('content'), /noindex/, 'SEO-004: noindex')
  const sitemap = await (await page.request.get(origin + '/sitemap.xml')).text()
@@ -164,4 +206,5 @@ try {
  assert.match(await page.getByRole('status').innerText(), /No pages found/, 'CMS-008: rollback restores search')
  console.log('CMS-008 live-page search passed at 1440 and 390: navigation, normalized query, keyboard result, unpublished exclusion, publication and rollback.')
  console.log('SEO-009 checks/fix links and SEO-001/003/004 browser path passed at 1440 and 390: Sites, saved search preview, publication, canonical/noindex, sitemap and robots.')
+ console.log('SEO-006 live Open Graph and X previews match the approved metadata and public images.')
 } finally {await browser.close(); if (process.env.PANE_SEARCH_FIXTURE) await fixtureRuntime.stop()}

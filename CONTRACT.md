@@ -1578,8 +1578,8 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 11 | 5 | 0 | 16 |
-| Target and push further | 32 | 40 | 48 | 120 |
-| All | 43 | 45 | 48 | 136 |
+| Target and push further | 32 | 41 | 47 | 120 |
+| All | 43 | 46 | 47 | 136 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -1653,7 +1653,7 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | `SEO-003` | Automatic sitemap and robots.txt | target | partial | `src/pane/search.ts`; `src/pane/search-settings.ts`; `src/pane/search-view.ts`; `tests/search.test.mjs`; `scripts/search-journey.mjs` | Published revisions generate sitemap.xml with last-modified dates and noindex exclusions, and editable robots.txt; drafts never change either and rollback restores them. Hidden/protected pages and post/item URLs await PAGE-001, PAGE-011 and CMS-001 to CMS-004. |
 | `SEO-004` | Canonical URLs and indexing controls | target | partial | `src/pane/search.ts`; `src/pane/search-settings.ts`; `src/pane/search-view.ts`; `tests/search.test.mjs`; `scripts/search-journey.mjs` | Current pages have canonical URLs, custom canonical overrides and noindex controls; draft previews and development-origin pages send noindex. Primary custom-domain routing and www/apex acceptance await DOMAIN-001. |
 | `SEO-005` | Structured data for local businesses | target | missing |  | No structured data. |
-| `SEO-006` | Social preview cards | target | missing |  | No social metadata. |
+| `SEO-006` | Social preview cards | target | partial | `tests/search.test.mjs` — “only approved page social cards and their chosen images are publicly served”; `scripts/search-journey.mjs` — live Open Graph and X previews, saved drafts, approval and matching public tags and image bytes. | Native page controls and page and brand defaults are covered locally. Facebook Sharing Debugger and X card validator receipts remain unverified. |
 | `SEO-007` | Google Search Console and Bing Webmaster Tools | target | missing |  | No search console connection. |
 | `SEO-008` | Google Business Profile consistency | target | missing |  | No Google Business Profile connection. |
 | `SEO-009` | Per-page search checks | target | done | `scripts/search-journey.mjs` — “Search journey”; `scripts/components-code-journey.mjs` — “Gallery, brand and content checks” |  |

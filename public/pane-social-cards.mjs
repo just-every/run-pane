@@ -18,6 +18,7 @@ for (const settings of document.querySelectorAll('[data-social-settings]')) {
    url.searchParams.set('image', 'asset:' + image.value)
    const source = image.value ? url.pathname + url.search : settings.dataset.brandImage
    previewImage.hidden = !source
+   previewImage.alt = image.value ? image.selectedOptions[0].dataset.alt : source ? settings.dataset.brandAlt : ''
    if (source) previewImage.src = source
    else previewImage.removeAttribute('src')
   }

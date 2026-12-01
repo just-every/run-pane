@@ -108,6 +108,69 @@ test('search settings enforce native roles and canonical origin through the inst
  assert.equal((await dashboard()).draft.id, latest)
 })
 
+test('SEO-006: only approved page social cards and their chosen images are publicly served', async () => {
+ const brandPng = await readFile('public/brand/icon-192.png')
+ const pagePng = await readFile('public/brand/icon-512.png')
+ const prepared = png => ({src: 'data:image/png;base64,' + png.toString('base64'), width: png.readUInt32BE(16), height: png.readUInt32BE(20)})
+ const site = {...fixture, brand: {social: prepared(brandPng)}, media: [
+  {id: 'workshop-social', name: 'Workshop photo', image: {...prepared(pagePng), alt: 'Inside the workshop', decorative: false}},
+ ]}
+ const seeded = await post('/api/pane/prepare', {site})
+ assert.equal(seeded.status, 200)
+ const live = await seeded.json()
+ assert.equal((await post('/api/pane/publish', {revision: live.id})).status, 200)
+ const readPublic = async path => {
+  const response = await f.request(path)
+  assert.equal(response.status, 200)
+  return response.text()
+ }
+ const card = (html, prefix) => {
+  const attr = prefix === 'og' ? 'property' : 'name'
+  return Object.fromEntries(['title', 'description', 'image'].map(field => {
+   const tags = [...html.matchAll(new RegExp(`<meta ${attr}="${prefix}:${field}" content="([^"]*)">`, 'g'))]
+   assert.equal(tags.length, 1, `${prefix}:${field} is emitted once`)
+   return [field, tags[0][1].replace(/&amp;/g, '&')]
+  }))
+ }
+ const servicePath = '/site/services', otherPath = '/site/about'
+ const baseline = card(await readPublic(servicePath), 'og')
+ const otherDefault = card(await readPublic(otherPath), 'og')
+ assert.equal(otherDefault.title, fixture.pages.find(page => page.slug === 'about').title)
+ assert.equal(otherDefault.description, fixture.description)
+ const fields = {'services.og.title': 'Workshop visit', 'services.og.description': 'Come see the workbench.',
+  'services.og.image': 'workshop-social', 'services.x.title': 'A day in the workshop'}
+ assert.equal((await save(live.id, {...fields, 'services.og.image': 'missing-image'})).status, 400)
+ assert.equal((await save(live.id, fields)).status, 303)
+ const draft = (await dashboard()).draft
+ const draftImage = `/app/search?revision=${draft.id}&image=asset%3Aworkshop-social`
+ assert.equal((await f.request(draftImage)).status, 303, 'Draft image requires a native session')
+ assert.deepEqual(Buffer.from(await (await f.request(draftImage, {headers: {Cookie: owner}})).arrayBuffer()), pagePng)
+ const upcomingImage = `${servicePath}?pane-social=og&pane-revision=${draft.id}`
+ assert.equal((await f.request(upcomingImage)).status, 404, 'Guessing a draft revision does not expose its image')
+ assert.deepEqual(card(await readPublic(servicePath), 'og'), baseline)
+ assert.equal((await post('/api/pane/publish', {revision: draft.id})).status, 200)
+ const html = await readPublic(servicePath)
+ const graph = card(html, 'og'), x = card(html, 'twitter')
+ assert.deepEqual(graph, {title: 'Workshop visit', description: 'Come see the workbench.', image: origin + upcomingImage})
+ assert.equal(x.title, 'A day in the workshop')
+ assert.equal(x.description, baseline.description)
+ for (const [url, bytes] of [[graph.image, pagePng], [x.image, brandPng]]) {
+  const image = await f.request(url)
+  assert.equal(image.headers.get('content-type'), 'image/png')
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), bytes)
+  const head = await f.request(url, {method: 'HEAD'})
+  assert.equal(head.status, 200)
+  assert.equal((await head.arrayBuffer()).byteLength, 0)
+ }
+ const other = card(await readPublic(otherPath), 'og')
+ assert.equal(other.title, otherDefault.title)
+ assert.equal(other.description, otherDefault.description)
+ assert.deepEqual(Buffer.from(await (await f.request(other.image)).arrayBuffer()), brandPng)
+ assert.equal((await post('/api/pane/rollback', {revision: live.id})).status, 200)
+ assert.equal((await f.request(graph.image)).status, 404)
+ assert.deepEqual(card(await readPublic(servicePath), 'og'), baseline)
+})
+
 
 test('CMS-008: visitors search published pages, follow results, and never find unpublished edits', async () => {
  const site = structuredClone(fixture)
