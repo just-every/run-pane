@@ -36,8 +36,8 @@ import { liveCall } from './outage'
 import { capabilities, permittedDashboard, visibleRevision, routeCapability, assignRoles, inviteRoles } from './roles'
 import { apiIdentity, createToken } from './api-tokens'
 import { activity, erasePerson } from './audit'
-import { markReviewed } from './schedules'
-import { activePages, homeSlug } from './pages'
+import { changeHolidayClosure, holidayHoursPage, markReviewed } from './schedules'
+import { activePages, homeSlug, pageId } from './pages'
 import { wireDatabase } from '@runeditrun/rer/internal/modules/d1-transport/index.mjs'
 import { erasureStatements, invalidateTransfersStatements } from '@runeditrun/rer/internal/modules/portability/journal.mjs'
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
@@ -322,7 +322,20 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    await env.DB.prepare('UPDATE pane_api_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE id=?').bind(Date.now(),String(input.id??'')).run();result={revoked:true}
   } else if(action==='prepare'||action==='autosave') {
    const currentAccess=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
-   const previousAccess=currentAccess?revision(currentAccess).site:null
+   const current=currentAccess?revision(currentAccess):null,previousAccess=current?.site??null
+   if(action==='prepare'&&formData&&input.holidayClosure!==undefined){
+    if(!owner||scopes)return json({error:'Native owner only.'},403)
+    if(!current||current.id!==input.base)throw new DraftConflict(current)
+    const remove=input.holidayClosure!=='confirm'
+    const date=remove?input.holidayClosure:input.holidayClosureDate
+    const target=remove?current.site.automations?.closures?.find(closure=>closure.date===date)?.page:undefined
+    const hours=remove?activePages(current.site).find(page=>pageId(page)===target):holidayHoursPage(current.site)
+    if(!hours)throw Error('Choose an existing hours page for the holiday closure.')
+    const site=changeHolidayClosure(current.site,hours,date,remove,input['automation.timeZone'])
+    const draft=await prepare(env.DB,actor.id,site,current.id)
+    const location='/preview/'+encodeURIComponent(draft.id)+'/'+hours.slug.split('/').map(encodeURIComponent).join('/')
+    return new Response(null,{status:303,headers:{location,'cache-control':'no-store'}})
+   }
    if((!caps.includes('collections:write')||scopes)&&input.site?.collections!==undefined&&JSON.stringify(input.site.collections)!==JSON.stringify(previousAccess?.collections))return json({error:'Your grants do not allow collection draft changes.'},403)
    if((!caps.includes('collections:write')||scopes)&&input.site)input.site={...input.site,collections:previousAccess?.collections}
    if(!owner&&actor.role!=='admin'&&input.site?.posts!==undefined)return json({error:'Your role cannot change posts.'},403)

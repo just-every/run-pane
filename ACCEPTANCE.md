@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 45 | 44 | 132 |
+| Core | 43 | 46 | 43 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 45 | 48 | 136 |
+| Full target | 43 | 46 | 47 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -1621,15 +1621,15 @@ Core · push-further · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 
 #### AGENT-002 — Keep business facts current across the site
 
-Core · push-further · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-009, BASE-AGENT-011 · Rules D-1
+Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-009, BASE-AGENT-011 · Rules D-1
 
 **Requirement.** Compares revisions, collections, Google Business Profile, Orbit, Dial and schedules for stale hours and holiday hours, changed services and prices, departed staff, expired seasonal promotions and pages unreviewed for six months. One change set contains only affected pages, items, redirects and structured data, with reasons and sources. Price or offer changes carry commitment; publication carries external and live. The company's policy decides them even when publishing is delegated.
 
 **Acceptance.**
 1. Under the held company policy, change an Orbit service price and profile holiday hours, inspect one sourced draft changing only the affected page, item and structured data, and complete its policy decision.
 
-**Evidence.** None.
-**Gap.** No fact watching.
+**Evidence.** `scripts/scheduling-journey.mjs` — “Business-local scheduling journey” (one owner-confirmed date creates a private Hours exception and matching site banner; owner approval releases both for the business-local date and regular hours return the next day).
+**Gap.** Automated fact monitoring, comparison with Google Business Profile, Orbit and Dial, and the sourced change set under company policy remain open.
 
 #### AGENT-003 — Prove every enquiry reaches a person
 

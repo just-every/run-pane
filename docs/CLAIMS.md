@@ -32,6 +32,6 @@ A claim is done when every clause behind it is done, missing when every one is m
 | 24 | Run it on your own computer and Cloudflare account. | `DEPLOY-001` partial; `HOST-005` missing | partial |
 | 25 | Pane updates verify the release signature and site health, with no plugins to maintain. | `HOST-003` missing | missing |
 | 26 | The launched site's sitemap is sent to Google Search Console and Bing. | `SEO-007` missing | missing |
-| 27 | Correct the Google profile's opening hours and keep site holiday hours and banners current from confirmed business facts. | `SEO-008` missing; `AGENT-002` missing | missing |
+| 27 | Correct the Google profile's opening hours and keep site holiday hours and banners current from confirmed business facts. | `SEO-008` missing; `AGENT-002` partial | partial |
 
-Claims: 27; 0 done, 19 partial, 8 missing.
+Claims: 27; 0 done, 20 partial, 7 missing.

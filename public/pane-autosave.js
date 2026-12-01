@@ -1,6 +1,6 @@
 // Drafts use the same native session, origin checks and immutable revisions as Prepare.
 for (const form of document.querySelectorAll('form[data-autosave]')) {
- const fields = [...form.querySelectorAll('input[name]:not([type=hidden]), textarea[name], select[name]')]
+ const fields = [...form.querySelectorAll('input[name]:not([type=hidden], [data-confirm-only]), textarea[name], select[name]')]
  const state = () => Object.fromEntries(fields.map(field => [field.name, field.value]))
  const signature = value => JSON.stringify(value)
  const status = form.querySelector('[data-save-status]'), conflict = form.querySelector('[data-conflict]')
@@ -86,7 +86,7 @@ for (const form of document.querySelectorAll('form[data-autosave]')) {
  form.addEventListener('submit', async event => {
   clearTimeout(timer)
   if (blocked) { event.preventDefault(); conflict.scrollIntoView({block: 'nearest'}); return }
-  if (pending || signature(state()) !== saved) { event.preventDefault(); await save(); if (!blocked && signature(state()) === saved) form.requestSubmit() }
+  if (pending || signature(state()) !== saved) { event.preventDefault(); await save(); if (!blocked && signature(state()) === saved) form.requestSubmit(event.submitter ?? undefined) }
  })
  // Navigation waits for a durable draft. A failed save leaves the fields available.
  document.addEventListener('click', async event => {

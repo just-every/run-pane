@@ -5,7 +5,8 @@ import type { Page, Revision, Site } from './model'
 import { activePages, pageId } from './pages'
 import { addMonths, localAt, localInstant, normalizeTimeZone } from './schedule-time'
 
-export type Automations = {timeZone:string;banners:{id:string;text:string;start:string;end:string}[];review?:{start:string;months:number}}
+type HolidayClosure = {date:string;page:string}
+export type Automations = {timeZone:string;banners:{id:string;text:string;start:string;end:string}[];review?:{start:string;months:number};closures?:HolidayClosure[]}
 type ReminderPage = {id:string;title:string;slug:string}
 type ReminderRow = {id:string;revision:string;occurrence:string;occurrence_at:number;time_zone:string;data:string}
 type History = {id:string;revision:string;rule:string;occurrence:string;kind:string;timeZone:string;executedAt:number;detail?:string}
@@ -26,10 +27,58 @@ export function normalizeAutomations(value: unknown): Automations | undefined {
   return {id:banner.id,text:banner.text.normalize('NFC').trim(),start:banner.start,end:banner.end}
  })
  if (new Set(banners.map(banner => banner.id)).size !== banners.length) throw Error('Banner identities must be unique.')
- if (input.review === undefined) return {timeZone,banners}
+ const schedules:Automations = {timeZone,banners}
+ if (input.closures !== undefined) {
+  if (!Array.isArray(input.closures) || input.closures.length > 40) throw Error('Provide up to 40 holiday closures.')
+  const closures = input.closures.map(closure => {
+   if (!closure || typeof closure.page !== 'string' || !closure.page || closure.page.length > 240) throw Error('Choose a page for the holiday closure.')
+   return {date:closureDate(closure.date),page:closure.page}
+  }).sort((first,second) => first.date.localeCompare(second.date))
+  if (new Set(closures.map(closure => closure.date)).size !== closures.length) throw Error('Confirm each closure date once.')
+  if (closures.length) schedules.closures = closures
+ }
+ if (input.review === undefined) return schedules
  if (!input.review || !Number.isInteger(input.review.months) || input.review.months < 1 || input.review.months > 12) throw Error('Review reminders must repeat every 1 to 12 months.')
  localInstant(input.review.start,timeZone)
- return {timeZone,banners,review:{start:input.review.start,months:input.review.months}}
+ return {...schedules,review:{start:input.review.start,months:input.review.months}}
+}
+
+function closureDate(value:unknown):string {
+ if (typeof value === 'string' && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) {
+  const day = new Date(`${value}T00:00:00Z`)
+  if (Number.isFinite(day.getTime()) && day.toISOString().slice(0,10) === value) return value
+ }
+ throw Error('Choose a valid calendar date for the holiday closure.')
+}
+
+export function holidayHoursPage(site:Site):Page|undefined {
+ const pages = activePages(site)
+ return pages.find(page => pageId(page) === 'hours' || page.slug === 'hours')
+  ?? pages.find(page => pageId(page) === 'visit-us' || page.slug === 'visit-us')
+  ?? pages.find(page => page.business?.hours.some(Boolean))
+}
+
+export function changeHolidayClosure(site:Site, page:Page, value:unknown, remove:boolean, zone:unknown):Site {
+ const date = closureDate(value), schedules = site.automations ?? {timeZone:'America/Chicago',banners:[]}
+ const timeZone = zone === undefined ? schedules.timeZone : normalizeTimeZone(zone)
+ const closures = (schedules.closures ?? []).filter(closure => closure.date !== date)
+ if (!remove) closures.push({date,page:pageId(page)})
+ return {...site,automations:{...schedules,timeZone,closures}}
+}
+
+export function activeHolidayClosure(site:Site, now:number):HolidayClosure|undefined {
+ const schedules = site.automations
+ if (!schedules?.closures?.length) return
+ const today = localAt(now,schedules.timeZone).slice(0,10)
+ return schedules.closures.find(closure => closure.date === today && activePages(site).some(page => pageId(page) === closure.page))
+}
+
+export function holidayClosureLabel(site:Site, date:string):string {
+ return new Intl.DateTimeFormat(site.locale?.locale ?? 'en-US',{dateStyle:'long',timeZone:'UTC'}).format(new Date(`${date}T00:00:00Z`))
+}
+
+export function holidayClosureBanner(site:Site, date:string):string {
+ return `${site.name} is closed on ${holidayClosureLabel(site,date)}.`
 }
 const settings = (site?: Site) => site ? normalizeAutomations((site as Site & {automations?:unknown}).automations) : undefined
 const trustedTime = (now:number) => { if (!Number.isSafeInteger(now) || now < 0 || !Number.isFinite(new Date(now).getTime())) throw Error('The scheduler needs a valid trusted event timestamp.'); return now }

@@ -1578,8 +1578,8 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 11 | 5 | 0 | 16 |
-| Target and push further | 32 | 40 | 48 | 120 |
-| All | 43 | 45 | 48 | 136 |
+| Target and push further | 32 | 41 | 47 | 120 |
+| All | 43 | 46 | 47 | 136 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -1708,7 +1708,7 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | `AI-006` | Assistance decisions and durable history | target | partial | `scripts/ai-journey.mjs` — “AI-003 and AI-002 browser journey”; `scripts/ai-journey.mjs` — “editorInitiation”; `scripts/ai-riders.mjs` — “riderProof” | The cited native editor and provider-fake journeys show the held functional workflow and retained input/history riders. Missing journey: the same AI-006 job through the shared agent registry under the all-autonomous and held company policies, without a hard-coded native-only decision gate. |
 | `AI-004` | AI collection and bulk content operations | target | missing |  | No collection or bulk AI operations. |
 | `AGENT-001` | Interview the owner and build from verified facts | push-further | missing |  | No agent; the interview, fact store and sourcing do not exist. |
-| `AGENT-002` | Keep business facts current across the site | push-further | missing |  | No fact watching. |
+| `AGENT-002` | Keep business facts current across the site | push-further | partial | `scripts/scheduling-journey.mjs` — “Business-local scheduling journey” (one owner-confirmed date creates a private Hours exception and matching site banner; owner approval releases both for the business-local date and regular hours return the next day). | Automated fact monitoring, comparison with Google Business Profile, Orbit and Dial, and the sourced change set under company policy remain open. |
 | `AGENT-003` | Prove every enquiry reaches a person | push-further | missing |  | Enquiries reach the workspace inbox (`INBOX-001`) but nothing checks delivery; no agent. |
 | `AGENT-004` | Recover lost search traffic and broken paths | push-further | missing |  | No search data or link checks. |
 | `AGENT-005` | Measure changes against real leads and bookings | push-further | missing |  | Revisions and day counts exist but no conversion data or experiments. |

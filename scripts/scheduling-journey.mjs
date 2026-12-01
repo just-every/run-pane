@@ -17,6 +17,73 @@ async function capture(name,width){await page.screenshot({path:resolve(folder,`$
 async function tooltip(){await page.evaluate(()=>{document.activeElement?.blur();window.scrollTo({top:0,behavior:'instant'})});await page.mouse.move(0,500);const account=page.locator('[data-tip="Account and team"]');await account.hover();await page.getByRole('tooltip').getByText('Account and team',{exact:true}).waitFor();await page.mouse.move(0,500);await page.keyboard.press('Escape');await account.focus();await page.keyboard.press('Tab');await page.keyboard.press('Shift+Tab');await page.getByRole('tooltip').getByText('Account and team',{exact:true}).waitFor();await page.keyboard.press('Escape')}
 async function accessible(selector){await page.evaluate(await readFile('node_modules/axe-core/axe.min.js','utf8'));assert.deepEqual(await page.evaluate(async selector=> (await axe.run(selector?document.querySelector(selector):document)).violations,selector),[],'Scheduled publication controls pass axe')}
 async function tick(iso){await fixture.advance(iso)}
+
+async function holidayClosureJourney(source){
+ const baseline=structuredClone(source),hours=baseline.pages.find(page=>page.slug==='hours')
+ hours.body='See our regular opening hours below.'
+ hours.business={hours:['','','','','','09:00-17:00','10:00-14:00'],prices:[],phone:'',street:'',city:'',region:'',postal:'',country:''}
+ baseline.automations={timeZone:'America/Denver',banners:[]}
+ const initial=await (await post('/api/pane/prepare',{site:baseline})).json()
+ assert.equal((await post('/api/pane/publish',{revision:initial.id})).status(),200)
+ await page.goto(origin+'/app');await page.getByText('Schedules',{exact:true}).click()
+ const controls=page.locator('[data-schedule-settings]')
+ await controls.getByLabel('Closure date',{exact:true}).fill('2026-10-02')
+ assert.equal((await dashboard()).draft.id,initial.id,'Filling the date does not confirm the closure')
+ const confirmation=page.waitForResponse(response=>response.url()===origin+'/app/prepare'&&response.request().method()==='POST')
+ await controls.getByRole('button',{name:'Confirm closure and review draft'}).click()
+ assert.equal((await confirmation).status(),303)
+ await page.waitForURL('**/preview/*/hours')
+ const banner='Cedar Street Studio is closed on October 2, 2026.'
+ const preview=page.getByRole('region',{name:'Holiday hours'})
+ await preview.getByText('Closed October 2, 2026',{exact:true}).waitFor()
+ await preview.getByText(`Scheduled banner: ${banner}`,{exact:true}).waitFor()
+ const draft=(await dashboard()).draft
+ assert.deepEqual(draft.site.automations.closures,[{date:'2026-10-02',page:'hours'}])
+ assert.deepEqual(draft.site.pages,initial.site.pages,'The closure preserves the regular weekly schedule and page content')
+ assert.equal(draft.id,page.url().split('/').at(-2))
+ assert.equal((await dashboard()).live.id,initial.id)
+ for(const width of [1440,390]){
+  await page.setViewportSize({width,height:1000});await capture('holiday-closure-draft',width)
+ }
+
+ const visitor=await browser.newContext()
+ try {
+  const response=await visitor.request.get(page.url(),{maxRedirects:0})
+  assert.equal(response.status(),303,'The closure preview requires sign-in')
+  const publicHours=await visitor.newPage()
+  const openHours=()=>publicHours.goto(origin+'/site/hours')
+  const exception=publicHours.getByRole('region',{name:'Holiday hours'})
+  const announcement=publicHours.getByRole('complementary',{name:'Announcements'}).getByText(banner,{exact:true})
+  const business=publicHours.getByRole('region',{name:'Business details'})
+
+  process.env.PANE_BROWSER_NOW='2026-10-02T06:00:00Z' // Midnight Friday in Denver.
+  await openHours()
+  assert.equal(await exception.count(),0)
+  assert.equal(await announcement.count(),0)
+  await business.getByText('9:00 AM – 5:00 PM',{exact:true}).waitFor()
+  await page.getByRole('link',{name:'Back to workspace'}).click()
+  await page.getByRole('button',{name:'Approve & publish',exact:true}).click()
+  await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.has('notice'))
+  assert.equal((await dashboard()).live.id,draft.id)
+  await openHours()
+  await exception.getByText('Closed October 2, 2026',{exact:true}).waitFor()
+  await announcement.waitFor()
+  await business.getByText('Closed today',{exact:true}).waitFor()
+  assert.equal(await business.getByText('9:00 AM – 5:00 PM',{exact:true}).count(),0)
+  const home=await (await visitor.request.get(origin+'/site')).text()
+  assert.ok(home.includes(banner))
+  assert.ok(!home.includes('aria-label="Holiday hours"'))
+
+  process.env.PANE_BROWSER_NOW='2026-10-03T05:59:00Z' // Still Friday in Denver, already Saturday in UTC.
+  await openHours();await announcement.waitFor();await exception.waitFor()
+  process.env.PANE_BROWSER_NOW='2026-10-03T06:00:00Z'
+  await openHours()
+  assert.equal(await announcement.count(),0)
+  assert.equal(await exception.count(),0)
+  await business.getByText('9:00 AM – 5:00 PM',{exact:true}).waitFor()
+  await business.getByText('10:00 AM – 2:00 PM',{exact:true}).waitFor()
+ } finally {await visitor.close()}
+}
 try {
  await fixture.bootstrap(context);await page.goto(origin+'/setup');await page.getByRole('checkbox').check()
  await Promise.all([page.waitForURL('**/app'),page.getByRole('button',{name:'Finish setup'}).click()])
@@ -192,6 +259,7 @@ try {
   for(const text of ['£125.50','+1 303 555 0123','80202 Denver'])assert.ok((await page.locator('.public-content').innerText()).includes(text),text)
   assert.equal(await page.locator('table thead th').first().innerText(),'Mo');await capture('changed-business-formats',width)
  }
- console.log('Business-local scheduling journey passed: reviewed posts, selected pages and collection items publish at Chicago 9 AM, expire locally, retain private work, flag unapproved schedules and record execution; promotion DST, reminders, axe and tooltips; screens at 1440 and 390.')
+ await holidayClosureJourney(source)
+ console.log('Business-local scheduling journey passed: reviewed posts, selected pages and collection items publish at Chicago 9 AM, expire locally, retain private work, flag unapproved schedules and record execution; one holiday confirmation drafts the hours and banner together, requires approval and restores regular hours at local midnight; promotion DST, reminders, axe and tooltips; screens at 1440 and 390.')
 } catch(error){await page.screenshot({path:resolve(folder,'failure.png'),fullPage:true});throw error}
 finally {await browser.close();await fixture.stop()}
