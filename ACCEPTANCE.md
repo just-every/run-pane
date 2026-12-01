@@ -1457,8 +1457,8 @@ Core · target · **partial**
 **Acceptance.**
 1. Run the full browser journey at 390 wide, including the target editor, approvals and inbox replies, with no overflow and a passing accessibility run.
 
-**Evidence.** `scripts/browser-journey.mjs`
-**Gap.** The current workspace is checked for overflow at 390 wide; the target editor, inbox replies and approvals on a phone are not built.
+**Evidence.** `scripts/browser-journey.mjs` (workspace overflow at 390 wide); `scripts/device-journey.mjs` — “Device canvas journey” (touch-only cross-section block move as an editor at 390 wide, saved draft reload, preview and live order after owner approval)
+**Gap.** Cross-section moves use the existing draft and approval flow. The full 390-wide workspace journey against the target editor, inbox replies and accessibility criteria remains open.
 
 #### MOBILE-002 — Native iOS and Android owner app
 

@@ -6,7 +6,8 @@ import {readImage,prepareImage} from './pane-image.mjs'
 import {richText,richMarkup} from './pane-rich.mjs'
 import {layoutRules,layoutMarkup} from './pane-layout.mjs'
 const editor=document.querySelector('[data-layout-editor]'),form=editor.querySelector('form'),field=form.querySelector('[data-layout-state]'),canvas=editor.querySelector('[data-layout-canvas]'),content=canvas.querySelector('.public-content')
-let sections=JSON.parse(field.value),sectionId=sections[0].id,blockId,dragged,selection
+const moveButton=editor.querySelector('[data-move-block]'),moveStatus=editor.querySelector('[data-move-status]')
+let sections=JSON.parse(field.value),sectionId=sections[0].id,blockId,dragged,selection,moving=false
 const sectionFields=['kind','ratio','gap','paddingTop','paddingBottom','height','background'],numeric=['gap','paddingTop','paddingBottom','column','span','row','order']
 const current=()=>sections.find(section=>section.id===sectionId)??sections[0]
 const block=()=>current().blocks.find(block=>block.id===blockId)
@@ -27,6 +28,7 @@ function selectedParagraph(node){
 let galleries,bodyControls
 function settings(){
  galleries?.refresh();bodyControls?.refresh()
+ moveButton.disabled=!block()
  const image=block()?.image,panel=form.querySelector('[data-image-settings]');panel.hidden=!image
  if(image){form.querySelector('[data-image-alt]').value=image.alt??'';form.querySelector('[data-image-decorative]').checked=image.decorative;form.querySelector('[data-image-alt]').disabled=image.decorative;form.querySelector('[data-image-status]').textContent=!image.decorative&&!image.alt?.trim()?'Add alternative text or mark this image decorative before publishing.':'Image description is ready.'}
  if(image){form.querySelector('[data-image-rotation]').value=image.rotation??0;const crop=image.crop??{ratio:'original',width:4,height:3,x:50,y:50};for(const input of form.querySelectorAll('[data-image-crop]')){const key=input.dataset.imageCrop;input.value=crop[key];input.disabled=['width','height'].includes(key)&&crop.ratio!=='free'}}
@@ -57,9 +59,65 @@ function render(){
  for(const button of content.querySelectorAll('[data-gallery-open]')){button.removeAttribute('data-gallery-open');button.dataset.tip='Select image';button.setAttribute('aria-label','Select '+button.getAttribute('aria-label').replace(/^Enlarge /,''))}
  syncReadingOrder(content);settings()
 }
-function commit(redraw=true){field.value=JSON.stringify(sections);field.dispatchEvent(new Event('input',{bubbles:true}));if(redraw)render()}
-canvas.addEventListener('click',event=>{const section=event.target.closest('[data-section]');if(!section)return;sectionId=section.dataset.section;blockId=event.target.closest('[data-block]')?.dataset.block;const item=event.target.closest('[data-gallery-index]');if(item)galleries?.select(Number(item.dataset.galleryIndex));settings()})
-canvas.addEventListener('focusin',event=>{const section=event.target.closest('[data-section]');if(!section)return;sectionId=section.dataset.section;blockId=event.target.closest('[data-block]')?.dataset.block;settings()})
+function commit(redraw=true){if(moving)setMoveMode(false);field.value=JSON.stringify(sections);field.dispatchEvent(new Event('input',{bubbles:true}));if(redraw)render()}
+canvas.addEventListener('click',event=>{
+ const section=event.target.closest('[data-section]');if(!section)return
+ if(moving){event.preventDefault();chooseMoveDestination(section,event.target.closest('[data-block]'));return}
+ moveStatus.textContent=''
+ sectionId=section.dataset.section;blockId=event.target.closest('[data-block]')?.dataset.block
+ const item=event.target.closest('[data-gallery-index]');if(item)galleries?.select(Number(item.dataset.galleryIndex));settings()
+})
+canvas.addEventListener('focusin',event=>{const section=event.target.closest('[data-section]');if(moving||!section)return;sectionId=section.dataset.section;blockId=event.target.closest('[data-block]')?.dataset.block;settings()})
+canvas.addEventListener('pointerdown',event=>{
+ // A destination tap should not set a caret or open the phone keyboard.
+ if(moving&&event.target.closest('[data-section]'))event.preventDefault()
+})
+editor.addEventListener('keydown',event=>{
+ if(!moving)return
+ if(event.key==='Escape'){event.preventDefault();setMoveMode(false,'Move canceled.');moveButton.focus();return}
+ const section=event.target.closest('[data-section]')
+ if(event.key==='Enter'&&section){event.preventDefault();chooseMoveDestination(section,event.target.closest('[data-block]'))}
+})
+moveButton.addEventListener('click',()=>{
+ if(moving){setMoveMode(false,'Move canceled.');return}
+ if(current().blocks.length===1){moveStatus.textContent='Keep at least one block in the source section.';return}
+ if(sections.length===1){moveStatus.textContent='Add another section before moving a block.';return}
+ setMoveMode(true,'Tap a block in a highlighted section to move before it, or tap the section to move to its end. You can also focus a destination and press Enter. This changes all layouts.')
+})
+function setMoveMode(active,message=''){
+ moving=active
+ moveButton.textContent=active?'Cancel move':'Move to another section'
+ moveStatus.textContent=message
+ for(const node of canvas.querySelectorAll('[data-section]')){
+  const target=sections.find(section=>section.id===node.dataset.section)
+  node.toggleAttribute('data-move-target',active&&target!==current()&&target.blocks.length<100)
+ }
+}
+function moveBlock(from,to,moved,before){
+ from.blocks.splice(from.blocks.indexOf(moved),1)
+ const index=before?to.blocks.indexOf(before):to.blocks.length
+ to.blocks.splice(index,0,moved)
+ to.blocks.forEach((item,index)=>item.row=index+1)
+ sectionId=to.id;blockId=moved.id
+}
+function chooseMoveDestination(sectionNode,blockNode){
+ const from=current(),to=sections.find(section=>section.id===sectionNode.dataset.section)
+ if(to===from){moveStatus.textContent='Choose a destination in another section.';return}
+ if(to.blocks.length>=100){moveStatus.textContent='That section is full. Choose another section.';return}
+ const moved=block(),before=to.blocks.find(item=>item.id===blockNode?.dataset.block)
+ // Keep the destination's phone reading order when it already has arranged rows.
+ const phoneOrder=moved.phone?.row!==undefined||to.blocks.some(item=>item.phone?.row!==undefined)
+  ?[...to.blocks].sort((a,b)=>{const first=mobileBlock(to,a),second=mobileBlock(to,b);return first.row-second.row||first.column-second.column})
+  :null
+ moveBlock(from,to,moved,before)
+ if(phoneOrder){
+  phoneOrder.splice(before?phoneOrder.indexOf(before):phoneOrder.length,0,moved)
+  phoneOrder.forEach((item,index)=>item.phone={...item.phone,row:index+1})
+ }
+ setMoveMode(false,'Block moved to section '+(sections.indexOf(to)+1)+'.')
+ commit()
+ moveButton.focus({preventScroll:true})
+}
 // Only these semantic nodes cross the authoring boundary. Pasted scripts and
 // active content are discarded, including their text; attributes never survive.
 function readRich(root){
@@ -222,7 +280,7 @@ form.addEventListener('click',event=>{
  if(action==='reset'){if(selected)Object.assign(selected,{column:1,span:12,row:1,order:0,align:'left',vertical:'start'});else{Object.assign(section,{kind:'text',ratio:'1:1',gap:24,paddingTop:32,paddingBottom:32,height:'auto'});delete section.background}}
  commit()
 })
-canvas.addEventListener('dragstart',event=>{const section=event.target.closest('[data-section]');if(!section)return;dragged={section:section.dataset.section,block:event.target.closest('[data-block]')?.dataset.block};event.dataTransfer.setData('text/plain',JSON.stringify(dragged));event.stopPropagation()})
+canvas.addEventListener('dragstart',event=>{if(moving){event.preventDefault();return}const section=event.target.closest('[data-section]');if(!section)return;dragged={section:section.dataset.section,block:event.target.closest('[data-block]')?.dataset.block};event.dataTransfer.setData('text/plain',JSON.stringify(dragged));event.stopPropagation()})
 canvas.addEventListener('dragover',event=>{if(event.target.closest('[data-section]'))event.preventDefault()})
 canvas.addEventListener('drop',event=>{
  event.preventDefault();const target=event.target.closest('[data-section]');if(!target||!dragged)return
@@ -234,11 +292,16 @@ canvas.addEventListener('drop',event=>{
   if(moved===targetBlock)return
   sorted.splice(sorted.indexOf(moved),1);sorted.splice(sorted.indexOf(targetBlock),0,moved);sorted.forEach((item,index)=>item.phone={...mobileBlock(to,item),row:index+1});sectionId=to.id;blockId=moved.id;dragged=undefined;commit();return
  }
- if(dragged.block){if(from!==to&&from.blocks.length===1)return;const moved=from.blocks.find(block=>block.id===dragged.block),next=event.target.closest('[data-block]')?.dataset.block;if(next===moved.id)return;from.blocks.splice(from.blocks.indexOf(moved),1);const index=to.blocks.findIndex(block=>block.id===next);to.blocks.splice(index<0?to.blocks.length:index,0,moved);to.blocks.forEach((block,index)=>block.row=index+1);sectionId=to.id;blockId=moved.id}
+ if(dragged.block){
+  if(from!==to&&(from.blocks.length===1||to.blocks.length>=100))return
+  const moved=from.blocks.find(block=>block.id===dragged.block),before=to.blocks.find(block=>block.id===event.target.closest('[data-block]')?.dataset.block)
+  if(!moved||before===moved)return
+  moveBlock(from,to,moved,before)
+ }
  else{sections.splice(sections.indexOf(from),1);sections.splice(sections.indexOf(to),0,from);sectionId=from.id;blockId=undefined}
  dragged=undefined;commit()
 })
-form.addEventListener('draftrestore',()=>{sections=JSON.parse(field.value);if(!sections.some(section=>section.id===sectionId))sectionId=sections[0].id;if(!current().blocks.some(block=>block.id===blockId))blockId=undefined;render()})
+form.addEventListener('draftrestore',()=>{setMoveMode(false);sections=JSON.parse(field.value);if(!sections.some(section=>section.id===sectionId))sectionId=sections[0].id;if(!current().blocks.some(block=>block.id===blockId))blockId=undefined;render()})
 form.querySelector('[data-image-upload]').addEventListener('change',async event=>{
  const file=event.target.files?.[0];if(!file)return
  try{const image=await readImage(file),added={...newBlock(),kind:'image',image,text:'',row:Math.max(...current().blocks.map(item=>item.row))+1};current().blocks.push(added);blockId=added.id;commit()}

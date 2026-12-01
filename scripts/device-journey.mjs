@@ -6,11 +6,11 @@ const fixture=await import('../tests/browser-runtime.mjs'),origin=fixture.origin
 const folder=resolve(process.env.PANE_SCREENSHOTS??'./test-results/devices')
 await mkdir(folder,{recursive:true})
 const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']})
-const context=await browser.newContext(),page=await context.newPage()
+const context=await browser.newContext({hasTouch:true}),page=await context.newPage()
 const errors=[];page.on('pageerror',error=>errors.push(error.message))
 const state=async()=>(await context.request.get(origin+'/api/pane')).json()
 const call=async(path,data)=>{const response=await context.request.post(origin+path,{headers:{Origin:origin},data});assert.equal(response.status(),200,await response.text());return response.json()}
-const saved=async()=>{await page.waitForFunction(()=>document.querySelector('[data-save-status]')?.textContent==='Draft saved. Not published.');await page.waitForTimeout(80)}
+const saved=async(tab=page)=>{await tab.waitForFunction(()=>document.querySelector('[data-save-status]')?.textContent==='Draft saved. Not published.');await tab.waitForTimeout(80)}
 const field=label=>page.getByLabel(label,{exact:true})
 const selectBlock=id=>page.locator(`[data-block="${id}"]`).click()
 const selectSection=id=>page.locator(`[data-section="${id}"]`).focus()
@@ -18,7 +18,8 @@ const block=(id,text,column,span,row)=>({id,kind:'text',text,column,span,row,ord
 const site={name:'Riverbend Workshop',description:'Practical repairs and thoughtful craft.',pages:[{slug:'home',title:'Repairs that last',body:'Furniture repairs\n\nRestore a favourite chair or table with our experienced local team.\n\nVisit our workshop',sections:[{id:'services',kind:'columns',ratio:'2:1',gap:24,paddingTop:64,paddingBottom:64,blocks:[block('heading','Furniture repairs',1,8,1),block('detail','Restore a favourite chair or table with our experienced local team.',9,4,1)]},{id:'visit',kind:'text',ratio:'1:1',gap:24,paddingTop:32,paddingBottom:32,blocks:[block('invitation','Visit our workshop',1,12,1)]}]}]}
 async function boxes(){return page.locator('[data-block]').evaluateAll(nodes=>{const root=nodes[0].closest('.public-content').getBoundingClientRect();return nodes.filter(node=>node.getClientRects().length).map(node=>{const b=node.getBoundingClientRect();return {id:node.dataset.block,x:b.x-root.x,y:b.y-root.y,width:b.width,height:b.height}})})}
 function equalBoxes(actual,expected,label){assert.equal(actual.length,expected.length,label);for(const box of actual){const other=expected.find(item=>item.id===box.id);assert.ok(other,label+' block identity');for(const key of ['x','y','width','height'])assert.ok(Math.abs(box[key]-other[key])<=2,`${label}: ${box.id} ${key}`)}}
-async function capture(name){await page.screenshot({path:resolve(folder,name+'.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,name+' outer overflow')}
+async function capture(name,tab=page){await tab.screenshot({path:resolve(folder,name+'.png'),fullPage:true});assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,name+' outer overflow')}
+const order=tab=>tab.locator('.public-content [data-section]').evaluateAll(sections=>sections.map(section=>[section.dataset.section,[...section.querySelectorAll('[data-block]')].map(node=>node.dataset.block)]))
 try{
  await fixture.bootstrap(context);await page.goto(origin+'/setup');await page.getByRole('checkbox').check();await Promise.all([page.waitForURL('**/app'),page.getByRole('button',{name:'Finish setup'}).click()])
  for(const width of [1440,390]){
@@ -51,6 +52,74 @@ try{
    await capture('live-'+viewport+'-screen-'+width);await writeFile(resolve(folder,'geometry-'+viewport+'-screen-'+width+'.json'),JSON.stringify({canvas,live},null,2));await page.setViewportSize({width,height:1000});await page.goto(origin+'/app/canvas?page=home');await page.locator('[contenteditable=true]').first().waitFor()
   }
  }
+ const touchSite=structuredClone(site),[services,visit]=touchSite.pages[0].sections
+ services.blocks[0].phone={row:4}
+ visit.blocks[0].phone={row:3}
+ const directions=block('directions','Enter on River Street',1,12,2)
+ visit.blocks.push({...directions,phone:{row:1}})
+ touchSite.pages[0].body+='\n\n'+directions.text
+ const baseline=await call('/api/pane/prepare',{site:touchSite})
+ await call('/api/pane/publish',{revision:baseline.id})
+ const before=[['services',['detail','heading']],['visit',['directions','invitation']]]
+ const after=[['services',['detail']],['visit',['directions','heading','invitation']]]
+
+ const touchContext=await browser.newContext({viewport:{width:390,height:1000},hasTouch:true,isMobile:true})
+ const touch=await touchContext.newPage()
+ touch.on('pageerror',error=>errors.push(error.message))
+ const invitation=await fixture.invitePerson(context,{email:'phone-editor@example.test',displayName:'Phone editor',roles:['editor']})
+ await touch.goto(invitation)
+ await Promise.all([touch.waitForURL(url=>url.pathname==='/app'),touch.getByRole('button',{name:/Confirm/}).tap()])
+ await touch.goto(origin+'/app/canvas?page=home')
+ await touch.locator('[contenteditable=true]').first().waitFor()
+ assert.equal(await touch.evaluate(()=>innerWidth),390,'Touch canvas uses a 390 px viewport')
+ assert.deepEqual(await order(touch),before)
+ const move=touch.getByRole('button',{name:'Move to another section',exact:true})
+ const cancel=touch.getByRole('button',{name:'Cancel move',exact:true})
+ const status=touch.locator('[data-move-status]')
+ await touch.locator('[data-block="directions"]').tap()
+ await move.tap()
+ assert.match(await status.innerText(),/Tap a block/)
+ await cancel.tap()
+ assert.deepEqual(await order(touch),before,'Cancel keeps the original arrangement')
+ assert.equal((await state()).draft.id,baseline.id,'Cancel does not create a draft revision')
+
+ await touch.locator('[data-block="heading"]').tap()
+ await move.tap()
+ assert.equal(await touch.locator('[data-move-target]').getAttribute('data-section'),'visit')
+ await touch.locator('[data-block="detail"]').tap()
+ assert.match(await status.innerText(),/another section/)
+ await touch.locator('[data-block="invitation"]').tap()
+ assert.match(await status.innerText(),/Block moved to section 2/)
+ await saved(touch)
+ const moved=(await state()).draft
+ assert.notEqual(moved.id,baseline.id,'The move creates a saved draft')
+ assert.equal((await state()).live.id,baseline.id,'The move waits for owner approval')
+ await touch.locator('[data-block="detail"]').tap()
+ await move.tap()
+ assert.match(await status.innerText(),/Keep at least one block/)
+ assert.equal((await state()).draft.id,moved.id,'The last block must remain in its section')
+ await touch.reload()
+ await touch.locator('[contenteditable=true]').first().waitFor()
+ assert.deepEqual(await order(touch),after,'Reload retains the cross-section move and phone reading order')
+ await capture('touch-move-reopened',touch)
+
+ await Promise.all([touch.waitForURL(url=>url.pathname==='/app'),touch.getByRole('link',{name:'Back to Pages',exact:true}).tap()])
+ const preview=touch.getByRole('link',{name:'Preview draft',exact:true})
+ const previewPath='/preview/'+moved.id+'/home'
+ assert.equal(await preview.getAttribute('href'),previewPath)
+ await Promise.all([touch.waitForURL(origin+previewPath),preview.tap()])
+ assert.deepEqual(await order(touch),after,'Draft preview shows the moved block before the destination')
+ await capture('touch-move-preview',touch)
+ await touch.goto(origin+'/site')
+ assert.deepEqual(await order(touch),before,'The public page retains its order until the owner approves')
+
+ await page.setViewportSize({width:390,height:1000})
+ await page.goto(origin+'/app')
+ await Promise.all([page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.has('notice')),page.getByRole('button',{name:'Approve & publish',exact:true}).tap()])
+ assert.equal((await state()).live.id,moved.id,'The owner approved the moved revision')
+ await touch.reload()
+ assert.deepEqual(await order(touch),after,'The live phone layout shows the approved order')
+ await capture('touch-move-live',touch)
  assert.deepEqual(errors,[])
- console.log('Device canvas journey passed: real device widths, automatic stacking, independent phone order, move, resize, height, padding, block and section visibility, reset, desktop isolation, reopening, tooltips and two-pixel live parity at both screen widths.')
-}catch(error){console.error('Browser errors',errors);console.error(await page.locator('[data-layout-canvas]').evaluate(node=>({canvas:node.getBoundingClientRect().width,device:document.querySelector('[data-layout-device]').value,rules:[...(document.querySelector('style[data-pane-layout]').sheet?.cssRules??[])].map(r=>r.cssText)})));await page.screenshot({path:resolve(folder,'failure.png'),fullPage:true});throw error}finally{await browser.close();await fixture.stop()}
+ console.log('Device canvas journey passed: real device widths, automatic stacking, independent phone order, move, resize, height, padding, block and section visibility, reset, desktop isolation, reopening, tooltips, two-pixel live parity, and a 390 px touch move through draft reload, preview and owner approval.')
+}catch(error){console.error('Browser errors',errors);console.error(await page.evaluate(()=>({canvas:document.querySelector('[data-layout-canvas]')?.getBoundingClientRect().width,device:document.querySelector('[data-layout-device]')?.value,rules:[...(document.querySelector('style[data-pane-layout]')?.sheet?.cssRules??[])].map(r=>r.cssText)})));await page.screenshot({path:resolve(folder,'failure.png'),fullPage:true});throw error}finally{await browser.close();await fixture.stop()}

@@ -293,6 +293,8 @@
 .pane .canvas-rich-tools button{flex:0 0 auto;max-width:100%}
 
 .pane .canvas-scroll{max-width:100%;overflow:auto}.pane [data-layout-canvas]{min-width:0;margin-inline:auto}.pane .canvas-devices{display:grid;gap:8px;margin-bottom:16px;max-width:36rem}.pane .canvas-devices select{min-height:44px}.pane [data-layout-canvas] [data-phone-override]{outline:2px dotted var(--pn-action);outline-offset:2px}.pane [data-layout-canvas] [data-selected]{outline-style:dashed}
+.pane .canvas-move{display:grid;justify-items:start;gap:8px}.pane .canvas-move button{min-height:44px}.pane .canvas-move p{margin:0}
+.pane [data-layout-canvas] [data-move-target]{outline:2px solid var(--pn-action);outline-offset:-2px}.pane [data-layout-canvas] [data-move-target],.pane [data-layout-canvas] [data-move-target] [data-block]{cursor:pointer}
 .pane [data-image-settings][hidden]{display:none}
 
 /* Preserve the workspace palette with enough contrast for small action text. */
