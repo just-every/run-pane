@@ -1467,6 +1467,10 @@
       "sha256": "3a2d68a1904f1e2858432e3d767488448f039a325697da0afb9b3706ab7715fe",
       "executable": false
     },
+    "scripts/section-background-journey.mjs": {
+      "sha256": "643ea6b96327ce72652954e2f4dcf094cace402bfe6b3369db49055c17688e6c",
+      "executable": false
+    },
     "scripts/styles-journey.mjs": {
       "sha256": "2f5e149cf81a7ac9ef9f9a92863f94f01cea90db326fd12d95bf29d02d95889d",
       "executable": false
