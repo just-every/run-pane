@@ -6,7 +6,7 @@ format. See [the complete fixture](../fixtures/static-site.json).
 ## Move in through the workspace
 
 1. Sign in as an owner or admin and choose **Moves**.
-2. Paste the whole export into **Source JSON** under **Import a site**,
+2. Paste the whole export into **Source export** under **Import a site**,
    including `schemaVersion`, the site name, description and your complete page inventory.
 3. Choose **Check import**. This check creates no draft or import job.
 4. On **Review your move-in**, read every page. **Import identity** shows the
@@ -24,6 +24,33 @@ is protected by a conflict refusal. Undo retains its source and journal.
 The workspace paste importer accepts exports rather than an address or an HTML folder. The authenticated helper can also capture a published site after the explicit DNS proof described below.
 The additional documented WXR and capture formats are described below. For another route, your agent can use
 [the authenticated helper](AGENT.md).
+
+## Move in a Wix CMS collection
+
+1. In the Wix dashboard, open **CMS**, select the live collection for your public
+   pages, then choose **More Actions → Export to CSV → The entire collection**.
+   Choose **Export**, then **Download File**. The CSV needs Wix’s **ID**,
+   **Created Date**, **Updated Date** and **Owner** system columns, plus a
+   **Title** field and a text field named **Body**, **Content** or **Description**
+   (Pane uses the first match in that order). Export only content intended for
+   your site. [Wix export instructions](https://support.wix.com/en/article/cms-formerly-content-manager-exporting-content-from-your-collection)
+2. Open the UTF-8 CSV in a text editor and paste it into **Moves → Source export**.
+   Choose **Check import**. For exact file input, use
+   `node scripts/pane.mjs import-plan --origin INSTALLATION_ORIGIN --session-file PRIVATE_SESSION --input WIX_EXPORT.csv`,
+   then run `import-apply` with the same flags and the reviewed `--fingerprint`.
+3. Review the row exceptions and page addresses, then approve the import. One
+   collection produces one unpublished site draft with editable plain-text
+   pages. It is a new site snapshot. Publish only after checking it in Preview.
+
+Optional **Item slug** or **Slug** sets the Pane address. Otherwise Pane tries
+the Wix item link’s path, then derives an address from the title or item ID.
+Wix **Page Link** or **(Item)** columns can supply old URLs. Metadata such as
+Wix’s UTC timestamps stays in the source report. Pane skips rows with an explicit
+non-published status, missing required values, duplicate IDs or duplicate
+addresses. An import can contain up to 1,000 rows and uses the shared 512,000-byte
+limit. Wix static pages, visual layouts, media, inbox history and live redirects
+are outside this CSV import. The existing site-capture workflow covers published
+HTML pages.
 
 ## Export format
 

@@ -29,7 +29,8 @@ function pageLink(value: string): { oldUrl: string; path: string } | undefined {
 /** Parse the dashboard's CSV directly. The collection supplies the text fields. */
 export function wixCmsCsv(source: string): ImportDocument {
   const [header = [], ...rows] = csvRows(source)
-  const keys = header.map(name => name.trim().toLowerCase())
+  const columns = header.map(name => name.trim())
+  const keys = columns.map(name => name.toLowerCase())
   if (keys.some(key => !key) || new Set(keys).size !== keys.length) {
     throw Error('Wix CMS CSV needs unique, nonempty column names.')
   }
@@ -76,8 +77,13 @@ export function wixCmsCsv(source: string): ImportDocument {
       item.reason = 'Column count differs from the header.'
       continue
     }
-    const fields = Object.fromEntries(keys.map((key, column) => [key, row[column].trim()]))
-    assertNoCredentials(fields)
+    const fields = Object.fromEntries(columns.map((key, column) => [key, row[column].trim()]))
+    try {
+      assertNoCredentials(fields)
+    } catch (error) {
+      if (error instanceof TypeError) throw Error(`Wix CMS CSV row ${rowNumber} contains a malformed URL.`)
+      throw error
+    }
     item.fields = Object.fromEntries(header.map((key, column) => [key, row[column]]))
     const id = row[idColumn].trim()
     const body = row[bodyColumn].trim()

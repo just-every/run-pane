@@ -232,7 +232,7 @@
       "executable": false
     },
     "docs/MOVE-IN.md": {
-      "sha256": "33a73467b81563208b828e3202d673fb0b2a498c17539f446f7fd6fc024770fe",
+      "sha256": "b5bec5f793fe2bd3c24464d1c080b7b0fb226ef738bc189e8e16496daf84892d",
       "executable": false
     },
     "docs/PROVENANCE.md": {
@@ -292,7 +292,7 @@
       "executable": false
     },
     "fixtures/imports/wix-cms-services.csv": {
-      "sha256": "22d599f0155c4576ac3bda5a93099591e77f0aba86db7ae4d2a9b0b2906584de",
+      "sha256": "25662a274bb23438abfce97bffe0ad9eafdb53dacbdd7c73413b09c9d0db81aa",
       "executable": false
     },
     "fixtures/imports/wix.json": {
@@ -1160,7 +1160,7 @@
       "executable": false
     },
     "scripts/browser-journey.mjs": {
-      "sha256": "de63aee5efbb544878a2edfb53aa764fd042323948d9dad850bf19fb939d992c",
+      "sha256": "b5df0df2664e935086c0eb4e2f0a20396cfcccdc6ce08d833bb5569407151910",
       "executable": false
     },
     "scripts/browser-proof.mjs": {
@@ -1388,7 +1388,7 @@
       "executable": false
     },
     "scripts/imports-journey.mjs": {
-      "sha256": "d3bdc1aebbe6c2bcf2960328884457bff9e4f54cc0e7eb145456ebefd54e22e8",
+      "sha256": "ce52f438a6ab1fc4efc97c5741bf5c88db71a17b027cb1a40f2dfaa719bc70f3",
       "executable": false
     },
     "scripts/install.mjs": {
@@ -3572,7 +3572,7 @@
       "executable": false
     },
     "src/pane/import-wix-cms.ts": {
-      "sha256": "c033792da59010ea4a9e10cfc08754618bf92000b27b1e97b96d418186da48f0",
+      "sha256": "49272aeb2f82d662dc13f3514e67a1b412775219bcf5b52d00e306cf71e3e9d9",
       "executable": false
     },
     "src/pane/imports.ts": {
@@ -3888,7 +3888,7 @@
       "executable": false
     },
     "src/pane/ui/moves.ts": {
-      "sha256": "16ced7faa0320452edd6fc107e862765065c012cd8bd42100f3bf6ebf827a6eb",
+      "sha256": "ac38d93e81f2a4ed3043a90d79aa6c8c02bb58984ea411f1541207cc25728c9c",
       "executable": false
     },
     "src/pane/ui/navigation-settings.ts": {
@@ -4140,7 +4140,7 @@
       "executable": false
     },
     "tests/pane-imports.test.mjs": {
-      "sha256": "48da38f270713d9e0f4ec2773bf1bb15aab29ea49d41db9940f7ba06a0f2ad0a",
+      "sha256": "08f853e59989922502ecc3ea83b56bbf14e73853d50a6c08445f9136b659c6a0",
       "executable": false
     },
     "tests/pane.test.mjs": {

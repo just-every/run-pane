@@ -2,7 +2,7 @@ import {test,before,after} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {crawlEdge,sourceOrigin} from './import-crawl-edge.mjs'
-import {runtime,origin,settings} from './runtime.mjs'
+import {runtime,origin,settings,moveInSnapshot} from './runtime.mjs'
 import {createPortability,readArchive} from '@runeditrun/rer/modules/portability'
 import {productPolicy} from '../scripts/pane-policy.mjs'
 import {createOperatorAuth} from '../src/modules/operator-auth/index.mjs'
@@ -262,4 +262,84 @@ test('imported page bodies preserve semantic headings, nested lists, anchors and
  assert.equal(edit.status,400)
  assert.equal((await data()).draft.id,job.report.revision)
  await ok(await call('undo',{job:job.id}))
+})
+
+test('Wix CMS CSV goes through Moves as editable draft pages with an exact, installation-private import job',async()=>{
+ const source=await readFile('fixtures/imports/wix-cms-services.csv','utf8')
+ const before=await data(),custody=await moveInSnapshot(f.db)
+ const moves=await f.request('/app/moves',{headers:{Cookie:owner}})
+ assert.equal(moves.status,200)
+ assert.match(await moves.text(),/Wix CMS CSV/)
+ const review=await f.request('/app/import/dry-run',{method:'POST',headers:{Origin:origin,Cookie:owner,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({source})})
+ assert.equal(review.status,200)
+ assert.match(await review.text(),/Duplicate Wix item ID/)
+ const plan=await ok(await call('dry-run',{source})),report=plan.report
+ assert.equal(report.format,'wix-cms-csv')
+ assert.deepEqual(report.counts.page,{source:17,planned:9,applied:null,exceptions:9})
+ assert.deepEqual(plan.site.pages.map(page=>page.slug),[
+  'home','wheel-basics','services/cafe-glaze-lab','wix-de2c9a4f-2829-4de1-979f-6bd427c00004','kiln-rental','repair-clinic','commissions','studio-notes','check-old-link',
+ ])
+ assert.equal(plan.site.pages[1].body,'Learn the "pull, lift, release" sequence.\nClay and tools are included.')
+ assert.equal(plan.site.pages[2].title,'Café Glaze Lab')
+ assert.equal(plan.site.pages[3].body,'手で作る陶芸のクラス。')
+ const bomPlan=await ok(await call('dry-run',{source:'\uFEFF'+source.replace(/\n/g,'\r\n')}))
+ assert.deepEqual(bomPlan.report.counts,report.counts)
+ assert.equal(bomPlan.site.pages[1].body,plan.site.pages[1].body.replace('\n','\r\n'))
+ const wheel=report.inventory.find(item=>item.targetSlug==='wheel-basics')
+ assert.equal(wheel.oldUrl,'https://cedarclay.example.test/services/wheel-basics')
+ assert.equal(wheel.fields['Updated date'],'2026-11-21T17:08:42.000Z')
+ assert.equal(wheel.fields.Price,'65.00')
+ assert.equal(report.inventory.find(item=>item.targetSlug==='services/cafe-glaze-lab').oldUrl,'/services/cafe-glaze-lab')
+ for(const reason of [/title and body/,/Duplicate Wix item ID/,/Duplicate Pane page address/,/not Published/,/No valid Pane page address/,/Missing Wix item ID/,/Column count differs/]){
+  assert.ok(report.inventory.some(item=>item.target===null&&reason.test(item.reason)),String(reason))
+ }
+ assert.match(report.inventory.find(item=>item.targetSlug==='check-old-link').reason,/link is invalid/)
+
+ const invalidSources=[
+  'Title,Description\nHome,Welcome',
+  source.replace('Created date','Title'),
+  source.replace('unsupported-link','http://['),
+  source.replace('unsupported-link','"unclosed'),
+ ]
+ for(const invalid of invalidSources)assert.equal((await call('dry-run',{source:invalid})).status,400)
+ const unsupported=source.split('\n')[0]+'\n,,,,,,,,,\nNo copy,,no-copy,,Draft,,wix-id,,,'
+ assert.equal((await ok(await call('dry-run',{source:unsupported}))).site,null)
+ assert.deepEqual(await moveInSnapshot(f.db),custody)
+ assert.equal((await call('apply',{source,fingerprint:'unreviewed'})).status,400)
+ assert.equal((await call('apply',{source:source+'\n',fingerprint:plan.fingerprint})).status,400)
+
+ const applied=await f.request('/app/import/apply',{method:'POST',headers:{Origin:origin,Cookie:owner,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({source,fingerprint:plan.fingerprint})})
+ assert.equal(applied.status,303,await applied.clone().text())
+ const imported=await data(),saved=await moveInSnapshot(f.db)
+ const job=await ok(await call('apply',{source,fingerprint:plan.fingerprint}))
+ assert.equal(job.state,'completed')
+ assert.equal(job.report.counts.page.applied,9)
+ assert.equal(job.report.failures.some(issue=>issue.check.startsWith('rendered-')),false,JSON.stringify(job.report.failures))
+ assert.deepEqual(imported.draft.site,plan.site)
+ assert.deepEqual(imported.live,before.live)
+ assert.equal(imported.revisions.length,before.revisions.length+1)
+ assert.deepEqual(await moveInSnapshot(f.db),saved)
+ const preview=await f.request('/preview/'+job.report.revision+'/studio-notes',{headers:{Cookie:owner}})
+ assert.equal(preview.status,200)
+ assert.match(await preview.text(),/example &lt;script&gt; is shown as text/)
+ assert.deepEqual((await ok(await call('dry-run',{job:job.id}))).report,job.report)
+ assert.equal((await call('dry-run',{job:job.id},member)).status,403)
+
+ const other=await runtime({bindings:{OWNER_EMAIL:'other-company@example.test',INSTALLATION_KEY:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex')}})
+ try{
+  const boot=await other.request('/auth/bootstrap',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({token:settings.SETUP_TOKEN,displayName:'Other company'})})
+  assert.equal(boot.status,303)
+  const otherCookie=boot.headers.get('set-cookie').split(';')[0]
+  await other.request('/setup',{method:'POST',headers:{Cookie:otherCookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})
+  const otherCall=(action,body)=>other.request('/api/pane/import/'+action,{method:'POST',headers:{Origin:origin,Cookie:otherCookie,'Content-Type':'application/json'},body:JSON.stringify(body)})
+  const otherBefore=await moveInSnapshot(other.db)
+  assert.notEqual((await ok(await otherCall('dry-run',{source}))).fingerprint,plan.fingerprint)
+  for(const action of ['dry-run','undo'])assert.equal((await otherCall(action,{job:job.id})).status,400)
+  assert.equal((await otherCall('apply',{source,fingerprint:plan.fingerprint})).status,400)
+  assert.deepEqual(await moveInSnapshot(other.db),otherBefore)
+  assert.deepEqual(await moveInSnapshot(f.db),saved)
+ }finally{await other.mf.dispose()}
+
+ await ok(await call('undo',{job:job.id}))
+ assert.equal((await ok(await call('dry-run',{job:job.id}))).report.counts.page.applied,0)
 })
