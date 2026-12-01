@@ -105,6 +105,10 @@ test('search settings enforce native roles and canonical origin through the inst
  const member = confirmed.headers.get('set-cookie').split(';')[0]
  assert.equal((await f.request('/app/search', {headers: {Cookie: member}})).status, 403)
  assert.equal((await save(latest, {'home.title': 'Unauthorized'}, member)).status, 403)
+ assert.equal((await f.request('/app/search/redirect', {
+  method: 'POST', headers: {Cookie: member, Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded'},
+  body: new URLSearchParams({base: latest, 'redirect.from': '/site/old-page', 'redirect.to': '/site'}),
+ })).status, 403)
  assert.equal((await dashboard()).draft.id, latest)
 })
 
@@ -299,7 +303,8 @@ test('AGENT-004: daily broken paths respect opt-outs and a recovery redirect goe
  const retired = '/site/about', unknown = '/site/unlisted'
  const counters = async () => (await app.db.prepare('SELECT * FROM pane_broken_paths ORDER BY day,path').all()).results
  assert.equal((await form('/setup', {confirm: 'yes'})).status, 303)
- const initial = await (await json('/api/pane/prepare', {site: fixture}, cookie)).json()
+ const site = {...fixture, blogs: [{id: 'news', title: 'News', prefix: 'news', comments: false, pageSize: 10}]}
+ const initial = await (await json('/api/pane/prepare', {site}, cookie)).json()
  assert.equal((await app.request(retired)).status, 200, 'An unpublished site serves its getting-ready page')
  assert.equal((await json('/api/pane/publish', {revision: initial.id}, cookie)).status, 200)
  assert.equal((await app.request(retired)).status, 200)
@@ -319,8 +324,10 @@ test('AGENT-004: daily broken paths respect opt-outs and a recovery redirect goe
   app.request(retired, {headers: {'Sec-GPC': '1'}}),
   app.request(retired, {method: 'HEAD'}),
   app.request(unknown),
+  app.request('/site/news?page=2'),
  ])
  for (const response of hits) assert.equal(response.status, 404)
+ assert.equal((await app.request('/site/news')).status, 200, 'Invalid pagination does not make the blog pathname broken')
  assert.match(await hits[0].text(), /Visit the workshop/, 'Custom 404')
  const expected = [
   {day: '2026-10-05', path: unknown, count: 1},
@@ -356,6 +363,28 @@ test('AGENT-004: daily broken paths respect opt-outs and a recovery redirect goe
  assert.equal((await app.request(fixed.headers.get('location'))).status, 200)
  assert.match(await report(), /Redirect is live/)
  assert.deepEqual(await counters(), expected)
+
+ const publishWithSlug = async (sourceSlug, slug) => {
+  const {draft: base} = await current()
+  const pages = base.site.pages.map(page => page.slug === sourceSlug ? {...page, id: page.id ?? page.slug, slug} : page)
+  const response = await json('/api/pane/prepare', {site: {...base.site, pages}, base: base.id}, cookie)
+  assert.equal(response.status, 200, await response.clone().text())
+  const next = await response.json()
+  assert.equal((await json('/api/pane/publish', {revision: next.id}, cookie)).status, 200)
+ }
+ const finding = (html, path) => html.split('<li>').find(row => row.includes(`<code>${path}</code>`))?.split('</li>')[0]
+ now = Date.parse('2026-10-07T00:01:00Z')
+ await publishWithSlug('services', 'unlisted')
+ await publishWithSlug('unlisted', 'services')
+ assert.equal((await app.request(unknown)).status, 404)
+ assert.match(finding(await report(), unknown), /name="redirect.to" value="\/site\/services"/)
+ assert.match(finding(await report('2026-10-06'), unknown), /name="redirect.to" value=""/, 'Later publications cannot explain an older finding')
+
+ now = Date.parse('2026-10-08T00:01:00Z')
+ await publishWithSlug('contact', 'unlisted')
+ await publishWithSlug('unlisted', 'contact')
+ assert.equal((await app.request(unknown)).status, 404)
+ assert.match(finding(await report(), unknown), /name="redirect.to" value=""/, 'A reused URL has no unambiguous moved page')
 })
 
 test('native page references follow renamed URLs and report a deleted destination before publication',async()=>{

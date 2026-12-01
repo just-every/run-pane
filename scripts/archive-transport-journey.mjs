@@ -103,6 +103,13 @@ export async function archiveTransportJourney({browser=false,folder}={}){
   site.name='synthetic-pane-live'
   const first=await owner.call('/api/pane/prepare',{site});await owner.call('/api/pane/publish',{revision:first.id})
   const second=await owner.call('/api/pane/prepare',{site:{...site,name:'synthetic-pane-second'}});await owner.call('/api/pane/publish',{revision:second.id});await owner.call('/api/pane/rollback',{revision:first.id})
+  const broken='/site/synthetic-pane-old-page'
+  assert.equal((await app.request(broken+'?example=omitted')).status,404)
+  assert.equal((await app.request(broken,{headers:{DNT:'1'}})).status,404)
+  const brokenCounts=(await app.db.prepare('SELECT day,path,count FROM pane_broken_paths').all()).results
+  assert.equal(brokenCounts.length,1)
+  assert.match(brokenCounts[0].day,/^\d{4}-\d{2}-\d{2}$/)
+  assert.deepEqual(brokenCounts[0],{day:brokenCounts[0].day,path:broken,count:1})
   const jobs=[]
   for(const [index,undo] of [[1,true],[2,false]]){
    const source=JSON.stringify({...site,name:'synthetic-pane-import-'+index}),plan=await owner.call('/api/pane/import/dry-run',{source})
@@ -123,6 +130,7 @@ export async function archiveTransportJourney({browser=false,folder}={}){
   await command(empty,['import','--input',archive,'--yes'])
   app=await runtime({installation:empty})
   assert.deepEqual(await tables(app.db,historyTable),before,'Every immutable revision, hash, actor, timestamp, approval, live selection and complete import journal survives transport')
+  assert.deepEqual((await app.db.prepare('SELECT day,path,count FROM pane_broken_paths').all()).results,brokenCounts,'Broken path counts survive transport with the exact day, pathname and count')
   assert.equal((await app.request('/api/pane',{headers:{Cookie:oldCookie}})).status,401,'Source sessions do not restore authority')
   assert.equal(await app.db.prepare('SELECT COUNT(*) AS n FROM oa_sessions').first('n'),0)
   const restored=await signIn(app)

@@ -68,7 +68,7 @@ export async function searchResponse(request: Request, original: Bindings): Prom
   if (Number(request.headers.get('content-length') ?? 0) > 40000) return text('Search settings too large.', 'text/plain', 413)
   try {
    const form = await request.formData(), base = String(form.get('base') ?? '')
-   const latest = await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC LIMIT 1').first()
+   const latest = await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
    if (!latest || latest.id !== base) return text('A newer draft exists. Reload search settings before saving.', 'text/plain', 409)
    const draft = revision(latest)
    if(!canSettings&&form.has('robots')&&String(form.get('robots'))!==(draft.site.robots??''))return text('Only owners and admins can change robots rules.','text/plain',403)
@@ -77,7 +77,7 @@ export async function searchResponse(request: Request, original: Bindings): Prom
    return new Response(null, {status: 303, headers: {location: '/app/search?saved=1'}})
   } catch (error) { return text(error instanceof Error ? error.message : 'Invalid search settings.', 'text/plain', 400) }
  }
- const row = await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC LIMIT 1').first()
+ const row = await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
  if (!row) return document('Search settings', '<main id="main" class="public-shell"><h1>Search settings</h1><p><a href="/app">Prepare your first site</a> before editing search settings.</p></main>')
  const draft = revision(row), today = utcDay(), day = url.searchParams.get('day') ?? today
  if (canSettings && (!isUtcDay(day) || day > today)) return text('Choose a valid report day in UTC.', 'text/plain', 400)

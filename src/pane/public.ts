@@ -72,7 +72,8 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   return preparedImageResponse(image,url.searchParams.get('width'),request.method==='HEAD')
  }
 
- const blog=await blogResponse(request,site,env);if(blog)return styled(blog)
+ const blog=await blogResponse(request,site,env)
+ if(blog&&blog!=='invalid-pagination')return styled(blog)
 
  if(path==='/site/visit' && request.method==='POST') {
   if(optedOut(request))return new Response(null,{status:204})
@@ -149,7 +150,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   const missing=site.notFound && activePages(site).find(page=>page.slug===site.notFound)
   const missingGate=missing&&await accessResponse(request,env,site,missing)
   if(missingGate)return missingGate
-  if(request.method==='GET'&&!optedOut(request)&&path.length<=2048&&path!=='/site/visit'&&path!=='/site/visit/goal'){
+  if(request.method==='GET'&&!optedOut(request)&&blog!=='invalid-pagination'&&path.length<=2048&&path!=='/site/visit'&&path!=='/site/visit/goal'){
    // Reporting should not change the public response if the analytics store is unavailable.
    await recordBrokenPath(env.DB,path).catch(()=>{})
   }

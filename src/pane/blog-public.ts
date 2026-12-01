@@ -40,7 +40,7 @@ function rss(site:Site,blog:NonNullable<Site['blogs']>[number],posts:Published[]
  const url=absolute(origin,'/site/'+blog.prefix)
  return '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>'+xml(blog.title)+'</title><link>'+xml(url)+'</link><description>'+xml(site.description)+'</description>'+posts.map(post=>{const href=absolute(origin,blogPostPath(site,post));return '<item><guid isPermaLink="false">'+xml(post.id)+'</guid><title>'+xml(post.content.title)+'</title><link>'+xml(href)+'</link><pubDate>'+new Date(post.publishedAt).toUTCString()+'</pubDate><description>'+xml(bodyMarkup(site,post,origin))+'</description>'+post.categories.map(name=>'<category>'+xml(name)+'</category>').join('')+'</item>'}).join('')+'</channel></rss>'
 }
-export async function blogResponse(request:Request,site:Site,env:Bindings):Promise<Response|null>{
+export async function blogResponse(request:Request,site:Site,env:Bindings):Promise<Response|'invalid-pagination'|null>{
  const url=new URL(request.url),path=decodeURIComponent(url.pathname),head=request.method==='HEAD'
  if(!['GET','HEAD'].includes(request.method))return null
  if(path.startsWith('/site/files/'))return libraryDownload(site,path.slice('/site/files/'.length),head)
@@ -76,7 +76,7 @@ export async function blogResponse(request:Request,site:Site,env:Bindings):Promi
    else if(kind==='archive'&&/^\d{4}-\d{2}$/.test(value)){selected=posts.filter(post=>month(site,post)===value);title=value}
    else if(tail)return null
    const count=selected.length,page=Number(url.searchParams.get('page')??1)
-   if(!Number.isInteger(page)||page<1||page>Math.max(1,Math.ceil(count/blog.pageSize)))return null
+   if(!Number.isInteger(page)||page<1||page>Math.max(1,Math.ceil(count/blog.pageSize)))return 'invalid-pagination'
    const visible=selected.slice((page-1)*blog.pageSize,page*blog.pageSize)
    const items=visible.map(post=>`<article><h2><a href="${escape(blogPostPath(site,post))}">${escape(post.content.title)}</a></h2>${featuredImage(post,blogPostPath(site,post))}<p>${escape(post.excerpt)}</p>${metadata(site,post)}</article>`).join('')||'<p>No published posts yet.</p>'
    const archives=[...new Set(posts.map(post=>month(site,post)))].map(month=>`<a href="${prefix}/archive/${month}">${month}</a>`).join(' · ')

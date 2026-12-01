@@ -34,16 +34,17 @@ export async function brokenPathReport(db: D1Database, day: string, today: strin
  const open = findings.filter(finding => !finding.status)
  if (open.length) {
   const slugs = [...new Set(open.map(finding => decodeURIComponent(finding.path.slice('/site/'.length))))]
-  // Use the most recent published identity at each old slug. Unpublished edits are not evidence of a move.
-  const { results: history } = await db.prepare(`SELECT slug,id FROM (
+  // A day-level count cannot distinguish pages that shared a URL before that day ended.
+  const nextDay = new Date(Date.parse(day) + 86_400_000).toISOString()
+  const { results: history } = await db.prepare(`SELECT slug,min(id) AS id FROM (
     SELECT json_extract(page.value,'$.slug') AS slug,
-           coalesce(json_extract(page.value,'$.id'),json_extract(page.value,'$.slug')) AS id,
-           row_number() OVER (PARTITION BY json_extract(page.value,'$.slug') ORDER BY a.created_at DESC,a.rowid DESC) AS rank
+           coalesce(json_extract(page.value,'$.id'),json_extract(page.value,'$.slug')) AS id
     FROM pane_approvals a JOIN pane_revisions r ON r.id=a.revision
     JOIN json_each(r.site,'$.pages') page
-    WHERE coalesce(json_extract(page.value,'$.deleted'),0)=0
+    WHERE a.created_at<?
+      AND coalesce(json_extract(page.value,'$.deleted'),0)=0
       AND json_extract(page.value,'$.slug') IN (SELECT value FROM json_each(?))
-  ) WHERE rank=1`).bind(JSON.stringify(slugs)).all<{ slug: string; id: string }>()
+  ) GROUP BY slug HAVING count(DISTINCT id)=1`).bind(nextDay, JSON.stringify(slugs)).all<{ slug: string; id: string }>()
   const identities = new Map(history.map(page => [page.slug, page.id]))
   const destinations = new Map(activePages(draft).filter(page => page.slug !== draft.notFound)
    .map(page => [pageId(page), pagePath(draft, page.slug)]))
