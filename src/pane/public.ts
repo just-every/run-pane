@@ -1,6 +1,6 @@
 import {styleResponse} from './style-response'
 import {fontResponse} from './fonts'
-import {submissionRecord,enquiryStatement,type Submission} from './submission-export'
+import {submissionRecord,enquiryWithWebhook,type Submission} from './submission-export'
 import {marketingConsent} from './marketing-consent'
 import {collectionResponse} from './collection-public'
 import {submitComment,likePost} from './comments'
@@ -123,7 +123,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
    await liveCall(env,'/accept',{id,name,email,message,submission,consent,received:new Date(received).toISOString(),acknowledgment:acknowledgment??null,followUp:followUpDue(site,received),goals:optedOut(request)?[]:(site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug).map(goal=>({id:goal.id,page:slug})),dimensions:visitDimensions(request,attribution,site.analyticsCampaigns),uploads})
    return new Response(null,{status:303,headers:{location:codeConfirmation(site,slug,form?.redirect)}})
   }
-  const messageStatement=enquiryStatement(env.DB,{id,name,email,message,submission,consent,received:new Date(received).toISOString(),acknowledgment,followUp:followUpDue(site,received)})
+  const messageStatement=enquiryWithWebhook(env.DB,{id,name,email,message,submission,consent,received:new Date(received).toISOString(),acknowledgment,followUp:followUpDue(site,received)})
   const [stored]=await env.DB.batch([messageStatement,...uploadStatements(env.DB,id,message,uploads)])
   // A goal counts once per stored message, from the submitting page view's own attribution; never for opt-outs.
   const goals=optedOut(request)||!stored.meta.changes ? [] : (site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug)

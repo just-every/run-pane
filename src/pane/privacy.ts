@@ -26,7 +26,10 @@ export async function findPersonData(db:D1Database,email:string,queued:QueuedEnq
  const nativeCredentials=(await db.prepare('SELECT id,operator_id,kind,expires_at,revoked_at FROM oa_credentials WHERE operator_id IN (SELECT value FROM json_each(?))').bind(people).all()).results
  const pending=queued.filter(message=>message.email.trim().toLowerCase()===email)
  const marketingConsents=[...messages.filter(message=>message.marketing_consent).map(message=>JSON.parse(message.marketing_consent) as import('./marketing-consent').MarketingConsent),...pending.flatMap(message=>message.consent?[message.consent]:[])]
- const downstream=messages.flatMap(message=>message.acknowledgment_provider?[{service:String(message.acknowledgment_provider),kind:'acknowledgment',messageId:message.id,status:message.acknowledgment_status,receipt:message.acknowledgment_provider_id??null}]:[])
+ const downstream=messages.flatMap(message=>[
+  ...(message.acknowledgment_provider?[{service:String(message.acknowledgment_provider),kind:'acknowledgment',messageId:message.id,status:message.acknowledgment_status,receipt:message.acknowledgment_provider_id??null}]:[]),
+  ...(message.webhook_host?[{service:String(message.webhook_host),kind:'lead webhook',messageId:message.id,status:message.webhook_status,receipt:message.id}]:[]),
+ ])
  return {version:1,email,comments,rejected,messages,marketingConsents,files,fileChunks,replies,queued:pending,accounts,roles,externalIdentities,credentials,sessions,signInLinks,nativeCredentials,activity,downstream,crmDeliveries:[],notHeld:['Analytics and embed choices are browser-local and are not associated with an email address.','Marketing choices are recorded locally; no subscription or CRM delivery is initiated.'],retainedAfterErasure:['Value-free message replay receipts and portability tombstones.','Anonymized account placeholder and activity metadata.'],canErase:!accounts.some(account=>account.role==='owner')}
 }
 export type PersonPrivacy=Awaited<ReturnType<typeof findPersonData>>

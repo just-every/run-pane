@@ -26,6 +26,7 @@ import {canvasEditor} from './ui/canvas'
 import { parseImportDocument } from './import-formats'
 import { createComponent } from './components'
 import { normalizeForms, privateFile } from './forms'
+import { saveLeadWebhook, webhookFormIds, webhookSettings } from './lead-webhooks'
 import { accessFromForm,isProtected } from './access'
 import { changeRejected } from './rejected-content'
 import { requestPageReview, publishPage } from './page-review'
@@ -178,6 +179,7 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    if(api)return json(scopes?{role:actor.role,draft:data.draft?{id:data.draft.id}:null,live:data.live?{id:data.live.id}:null}:{...data,activity:undefined})
    if(!screens[path])return json({error:'Not found.'},404)
    if(path==='/app/inquiries')data.submissionForms=await submissionForms(env.DB,(data.live??data.draft)?.site)
+   if(path==='/app/sites'&&owner)data.webhookSettings=await webhookSettings(env.DB)
    data.notice=url.searchParams.get('notice')??undefined
    return adobeResponse(await document(screens[path][1],workspace(data,path,url.searchParams.get('page')??''),'app',undefined,undefined,data.locale),path==='/app'?data.draft?.site.styles:undefined)
   }
@@ -286,6 +288,14 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    const site=revision(row).site,id=String(input.formId||crypto.randomUUID())
    const form=normalizeForms([{id,name:input.formName,submit:input.submitLabel,confirmation:input.confirmation,redirect:input.redirect||undefined,fields:JSON.parse(String(input.fields))}])![0]
    result=await prepare(env.DB,actor.id,{...site,forms:[...(site.forms??[]).filter(form=>form.id!==id),form]},String(input.base??''));notice='Form draft saved. Choose its page placements, then publish.';back='/app/sites'
+  }else if(action==='forms/webhook'){
+   if(!owner||scopes)return json({error:'Native owner only.'},403)
+   const [draft,live]=await Promise.all([
+    latestContent(env.DB),
+    env.DB.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first(),
+   ])
+   await saveLeadWebhook(env,actor,input,draft?.site,live?revision(live).site:undefined)
+   notice=input.webhookAction==='disable'?'Webhook disconnected.':'Webhook settings saved.';back='/app/sites'
   }else if(action==='access'){
    if(!owner||scopes)return json({error:'Native owner only.'},403)
    const row=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
@@ -310,7 +320,9 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
   }else if(action==='policies/generate'){
    const row=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
    if(!row)throw Error('Prepare a site first.')
-   result=await prepare(env.DB,actor.id,policyStarters(revision(row).site,env,!!await env.DB.prepare('SELECT 1 FROM pane_comment_settings WHERE enabled=1').first()),String(input.base??''));notice='Policy starters prepared. Review and edit before publishing.';back='/app?page=privacy-policy'
+   const site=revision(row).site, forms=webhookFormIds(site)
+   const hosts=(await webhookSettings(env.DB)).filter(settings=>forms.has(settings.form_id)).map(settings=>settings.host)
+   result=await prepare(env.DB,actor.id,policyStarters(site,env,!!await env.DB.prepare('SELECT 1 FROM pane_comment_settings WHERE enabled=1').first(),hosts),String(input.base??''));notice='Policy starters prepared. Review and edit before publishing.';back='/app?page=privacy-policy'
   }else if(action==='roles/invite') {
    result=await inviteRoles(env,request,actor.id,input)
   } else if(action==='roles/set') {

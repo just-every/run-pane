@@ -1,4 +1,6 @@
-import {createHash,createHmac} from 'node:crypto'
+import {createHash,createHmac,randomBytes} from 'node:crypto'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -1738,6 +1740,130 @@ async function formFixture({marketing=false,...options}={}){
  }
  return {app,call,cookie,site,draft,submit}
 }
+test('signed lead webhooks deliver mapped public enquiries once after two retries and a replay',async t=>{
+ for(const isolatedLive of [false,true])await t.test(isolatedLive?'durable intake after workspace outage':'direct D1 intake',async()=>{
+  const secret=randomBytes(32).toString('hex'),attempts=[]
+  let instant=Date.parse('2030-06-20T12:00:00.000Z'),alwaysFail=false
+  const server=createServer(async(request,response)=>{
+   const chunks=[]
+   for await(const chunk of request)chunks.push(chunk)
+   const body=Buffer.concat(chunks).toString('utf8')
+   const timestamp=request.headers['x-pane-timestamp']
+   const signature='v1='+createHmac('sha256',secret).update(timestamp+'.'+body).digest('hex')
+   attempts.push({body,timestamp,method:request.method,id:request.headers['idempotency-key'],verified:request.headers['x-pane-signature']===signature})
+   response.writeHead(alwaysFail||attempts.length<3?503:204).end()
+  })
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  let app
+  try{
+   const endpoint='https://webhooks.example.com/leads/'+crypto.randomUUID()
+   const {app:fixtureApp,call,cookie,submit}=await formFixture({isolatedLive,now:()=>instant,outboundService:async request=>{
+    const url=new URL(request.url)
+    if(url.hostname==='cloudflare-dns.com')return Response.json({Status:0,Answer:url.searchParams.get('type')==='A'?[{type:1,data:'93.184.216.34'}]:[]})
+    assert.equal(url.href,endpoint)
+    return fetch('http://127.0.0.1:'+server.address().port+'/leads',{method:request.method,headers:request.headers,body:await request.arrayBuffer()})
+   }})
+   app=fixtureApp
+   const read=async path=>await(await app.request(path,{headers:{Cookie:cookie}})).text()
+   const messages=async()=>JSON.parse(await read('/api/pane')).messages
+   const worker=await app.mf.getWorker()
+   const tick=async offset=>{
+    instant+=offset
+    assert.equal((await worker.scheduled({scheduledTime:new Date(instant),cron:'* * * * *'})).outcome,'ok')
+   }
+   const formId=quoteDefinition.id
+   const mapping={formId,webhookVersion:'',webhookEndpoint:endpoint,webhookSecret:secret,webhookMapping:'email = reply_to\nservice = project_type'}
+   const save=(changes={},operator=cookie,requestOrigin=origin)=>app.request('/app/forms/webhook',{
+    method:'POST',headers:{Origin:requestOrigin,Cookie:operator,'Content-Type':'application/x-www-form-urlencoded'},
+    body:new URLSearchParams({...mapping,...changes}),
+   })
+   const settingsBefore=await read('/app/sites')
+   assert.match(settingsBefore,/Signed lead webhooks/)
+   assert.match(settingsBefore,/name="webhookMapping"/)
+   assert.equal((await save({},'')).status,303)
+   assert.equal((await save({},cookie,'https://outside.invalid')).status,403)
+   for(const changes of [
+    {webhookEndpoint:'http://webhooks.example.com/leads'},
+    {webhookEndpoint:'https://127.0.0.1/leads'},
+    {webhookMapping:'file = private_file'},
+    {webhookMapping:'email = lead\nservice = lead'},
+   ])assert.equal((await save(changes)).status,400)
+   const saved=await save()
+   assert.equal(saved.status,303,await saved.text())
+   assert.match(saved.headers.get('location'),/^\/app\/sites/)
+   const settingsAfter=await read('/app/sites')
+   assert.match(settingsAfter,/reply_to/)
+   assert.match(settingsAfter,/webhooks\.example\.com/)
+   assert.ok(!settingsAfter.includes(secret)&&!settingsAfter.includes(endpoint))
+   const version=settingsAfter.match(/name="webhookVersion" value="([^"]+)"/)[1]
+   assert.equal((await save({webhookVersion:version,webhookEndpoint:'',webhookSecret:''})).status,303)
+   assert.equal((await save()).status,400,'An old settings page cannot replace the connection')
+   assert.equal(attempts.length,0,'Saving settings sends no enquiry')
+
+   const id=crypto.randomUUID(),submittedAt=new Date(instant).toISOString()
+   if(isolatedLive)await app.db.prepare('ALTER TABLE pane_messages RENAME TO synthetic_unavailable_messages').run()
+   assert.equal((await submit('contact',{},undefined,id)).status,303)
+   assert.equal((await submit('contact',{service:'New furniture'},undefined,id)).status,303)
+   assert.equal(attempts.length,0,'Submission is independent of the receiver')
+   if(isolatedLive)await app.db.prepare('ALTER TABLE synthetic_unavailable_messages RENAME TO pane_messages').run()
+   else assert.match(await read('/app/inquiries'),/Lead webhook: <strong>Pending<\/strong>/)
+
+   await tick(0)
+   assert.equal(attempts.length,1)
+   assert.match(await read('/app/inquiries'),/Lead webhook: <strong>Retrying<\/strong>/)
+   assert.equal((await messages()).length,1)
+   await tick(59_000)
+   assert.equal(attempts.length,1)
+   await tick(1_000)
+   assert.equal(attempts.length,2)
+   await tick(299_000)
+   assert.equal(attempts.length,2)
+   await tick(1_000)
+   assert.equal(attempts.length,3)
+   assert.equal((await submit('contact',{service:'New furniture'},undefined,id)).status,303)
+   await tick(60_000)
+   assert.equal(attempts.length,3)
+   assert.deepEqual(attempts.map(attempt=>attempt.timestamp),[0,60,360].map(offset=>String(Date.parse(submittedAt)/1000+offset)))
+   for(const attempt of attempts){
+    assert.ok(attempt.verified,'The receiver independently verified the exact raw body')
+    assert.equal(attempt.method,'POST')
+    assert.equal(attempt.id,id)
+    assert.deepEqual(JSON.parse(attempt.body),{id,formId,submittedAt,fields:{reply_to:'synthetic-pane-61@example.test',project_type:'Repair'}})
+   }
+   const stored=await messages()
+   assert.equal(stored.length,1)
+   assert.equal(stored[0].webhook_status,'delivered')
+   assert.equal(stored[0].webhook_attempts,3)
+   assert.match(await read('/app/inquiries'),/Lead webhook: <strong>Delivered<\/strong> · webhooks\.example\.com · 3 attempts/)
+   const found=await call('/api/pane/privacy/find',{email:'synthetic-pane-61@example.test'},cookie)
+   assert.equal(found.status,200)
+   assert.deepEqual((await found.json()).downstream,[{service:'webhooks.example.com',kind:'lead webhook',messageId:id,status:'delivered',receipt:id}])
+
+   alwaysFail=true
+   const unsuccessful=crypto.randomUUID()
+   assert.equal((await submit('about',{},undefined,unsuccessful)).status,303)
+   await tick(0)
+   await tick(60_000)
+   await tick(300_000)
+   await tick(60_000)
+   assert.equal(attempts.length,6)
+   assert.equal((await messages()).find(message=>message.id===unsuccessful).webhook_status,'failed')
+   assert.match(await read('/app/inquiries'),/Lead webhook: <strong>Failed<\/strong>/)
+
+   const disconnected=crypto.randomUUID()
+   assert.equal((await submit('contact',{},undefined,disconnected)).status,303)
+   assert.equal((await save({webhookVersion:version,webhookAction:'disable'})).status,303)
+   await tick(0)
+   assert.equal(attempts.length,6,'A disconnected webhook sends no more data')
+   assert.equal((await messages()).find(message=>message.id===disconnected).webhook_status,isolatedLive?null:'failed')
+  }finally{
+   await app?.mf.dispose()
+   await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()))
+  }
+ })
+})
+
 test('reusable typed forms preserve invalid answers, enforce every field type, accept a private five MB PDF and refuse unsafe files through public doors',async()=>{
  const {app,cookie,submit}=await formFixture()
  try{

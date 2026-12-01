@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 45 | 44 | 132 |
+| Core | 43 | 47 | 42 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 45 | 48 | 136 |
+| Full target | 43 | 47 | 46 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -1023,15 +1023,15 @@ Core · target · **done** · Cites BASE-MAIL-001, BASE-OPS-003 · Rules D-1
 
 #### FORM-005 — Lead routing to Orbit, HubSpot and signed webhooks
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Each form routes submissions to Orbit, HubSpot or a signed HTTPS webhook (Zapier, Crank or the buyer's own endpoint), with field mapping, retries with backoff, and a visible per-submission delivery state (delivered, retrying, failed) that never hides the stored inbox copy.
 
 **Acceptance.**
 1. Route a form to Orbit and to HubSpot test accounts and to a webhook that fails twice then succeeds; see the contact created in each CRM, the webhook signature verify, and the delivery state per submission.
 
-**Evidence.** None.
-**Gap.** Submissions are stored locally only.
+**Evidence.** `tests/pane.test.mjs` — “signed lead webhooks deliver mapped public enquiries once after two retries and a replay” (local receiver verifies HMAC over the raw payload; direct D1 and durable outage intake share idempotent enqueue; inbox states, terminal failure, disconnect and downstream privacy receipt).
+**Gap.** Native owners can configure a signed HTTPS webhook per form, map selected answers and read delivery status in Inquiries. The inbox copy is stored independently. Orbit and HubSpot routing and authorized CRM tenant proof remain open.
 
 #### FORM-006 — Enquiry ownership, status and follow-up
 
@@ -1114,15 +1114,15 @@ Core · target · **missing** · Cites BASE-MAIL-001
 
 #### LINK-004 — Zapier, Crank and outgoing webhooks
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Form submissions, publications and enquiry status changes are available as signed outgoing webhooks and as triggers in published Zapier and Crank apps.
 
 **Acceptance.**
 1. Connect a Zapier test zap and a Crank flow to form submission and publication triggers, fire each, and see the payload arrive signed.
 
-**Evidence.** None.
-**Gap.** No outgoing events.
+**Evidence.** `tests/pane.test.mjs` — “signed lead webhooks deliver mapped public enquiries once after two retries and a replay”
+**Gap.** Signed form submission webhooks are available under FORM-005. Publication and enquiry status events, published Zapier and Crank triggers and their provider journeys remain open.
 
 #### LINK-005 — Connection health panel
 
@@ -1406,7 +1406,7 @@ Core · target · **partial** · Cites BASE-DATA-003, BASE-DATA-006
 1. Submit three forms as one person, run a request by email, export their data, erase it, and see every record gone, the fence in place and the CRM deliveries listed.
 
 **Evidence.** `tests/pane.test.mjs` — “person privacy finds three enquiries, exports portable records, atomically erases and fences old account backups” (email lookup, portable export, guarded all-record erasure, other-person isolation, account/session refusal and old-backup fence); “person erasure includes pending durable enquiries and prevents their recovery delivery” (queued intake and replay fence); `scripts/custody-journey.mjs` — “Custody browser journey” (lookup/export/confirmation/erased inbox at 1440/390)
-**Gap.** Owner-only email lookup/export covers current enquiries, replies, queued intake, account/role/external-identity records, credential-free access metadata and activity. Explicit erasure requires native fresh proof and atomically erases all matched records, anonymizes account/activity references and prevents erased data returning through replay, old archives or transfers. A concurrent new record aborts rather than permitting partial erasure. Pending durable enquiries are included and fenced before deletion; an owner account requires handover first. Existing single-account erasure now carries the same old-archive checkpoint. Browser-local consent choices have no email identifier; recorded acknowledgment mail services are listed for owner follow-up without automatic outbound erasure. Gap: real CRM delivery inventory/receipt proof awaits FORM-005. FORM-001 files, FORM-008 consents, CMS-010 comments and LINK-003 subscribers inherit lookup, export, erasure and backup fencing before shipping.
+**Gap.** Owner-only email lookup/export covers current enquiries, replies, queued intake, account/role/external-identity records, credential-free access metadata and activity. Explicit erasure requires native fresh proof and atomically erases all matched records, anonymizes account/activity references and prevents erased data returning through replay, old archives or transfers. A concurrent new record aborts rather than permitting partial erasure. Pending durable enquiries are included and fenced before deletion; an owner account requires handover first. Existing single-account erasure now carries the same old-archive checkpoint. Browser-local consent choices have no email identifier; acknowledgment mail services and lead webhook receipt states are listed for owner follow-up without automatic outbound erasure. Gap: real CRM delivery inventory/receipt proof awaits FORM-005. FORM-001 files, FORM-008 consents, CMS-010 comments and LINK-003 subscribers inherit lookup, export, erasure and backup fencing before shipping.
 
 #### PRIV-003 — Policy and accessibility statement starters
 
@@ -1420,7 +1420,7 @@ When AI assistance is connected, the actual-service inventory and privacy starte
 1. Connect GA4 and a CRM, generate the privacy policy starter, and see both services named; edit and publish it.
 
 **Evidence.** `tests/pane.test.mjs` — “policy starters name actual services, remain editable drafts and require owner publication” (actual GA4/Vane/form/Turnstile inventory, all three labeled starters, editability, no overwrite and draft isolation); `scripts/custody-journey.mjs` — “Custody browser journey” (generate, edit and publish all three starter pages at 1440/390)
-**Gap.** Privacy, terms and accessibility starters derive from the actual revision and are clearly labeled for owner review, not legal advice. GA4, Vane, connected embed origins, current form fields, Turnstile and applicable acknowledgment relay are named truthfully. Generation never overwrites an existing page and uses the normal immutable draft and owner publication path. Gap: the acceptance journey naming a real connected CRM still requires FORM-005 and an authorized CRM tenant. FORM-005, FORM-008, CMS-010, FORM-001 and LINK-003 must extend the real collection and connection inventory when they add a door. When AI assistance is connected, the actual-service inventory and privacy starter name OpenAI as the AI processor accessed through Base AI and describe the selected page and named image inputs sent only after the owner’s explicit request; pre-request consent copy makes the same disclosure. This addition does not certify provider terms, legal compliance or accessibility.
+**Gap.** Privacy, terms and accessibility starters derive from the actual revision and are clearly labeled for owner review, not legal advice. GA4, Vane, connected embed origins, current form fields, Turnstile, applicable acknowledgment relay and configured lead webhook hosts are named truthfully. Generation never overwrites an existing page and uses the normal immutable draft and owner publication path. Gap: the acceptance journey naming a real connected CRM still requires FORM-005 and an authorized CRM tenant. FORM-005, FORM-008, CMS-010, FORM-001 and LINK-003 must extend the real collection and connection inventory when they add a door. When AI assistance is connected, the actual-service inventory and privacy starter name OpenAI as the AI processor accessed through Base AI and describe the selected page and named image inputs sent only after the owner’s explicit request; pre-request consent copy makes the same disclosure. This addition does not certify provider terms, legal compliance or accessibility.
 
 #### PRIV-004 — Security headers on every page
 

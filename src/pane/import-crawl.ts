@@ -46,6 +46,10 @@ async function dns(name:string,type:'TXT'|'A'|'AAAA') {
  if(answer.Status!==0)throw Error('Public DNS verification did not return a successful answer.')
  return answer.Answer??[]
 }
+export async function requirePublicAddresses(host:string) {
+ const addresses=(await Promise.all([dns(host,'A'),dns(host,'AAAA')])).flat().filter(answer=>answer.type===1||answer.type===28)
+ if(!addresses.length||addresses.some(answer=>!publicAddress(answer.data)))throw Error('Destination DNS must resolve only to public Internet addresses.')
+}
 function parseXml(source:string):any{
  if(/<!DOCTYPE|<!ENTITY/i.test(source)||XMLValidator.validate(source)!==true)throw Error('The source sitemap or RSS is not safe, valid XML.')
  return new XMLParser({ignoreAttributes:false,parseTagValue:false,trimValues:true}).parse(source)
@@ -92,8 +96,7 @@ export async function crawlSource(env:Bindings,actor:{id:string;version:number;r
   const url=local(value)
   if(requests>=maxRequests||Date.now()>deadline)throw Error('Crawl request or time limit reached; this URL was not captured.')
   requests++
-  const addresses=(await Promise.all([dns(host,'A'),dns(host,'AAAA')])).flat().filter(answer=>answer.type===1||answer.type===28)
-  if(!addresses.length||addresses.some(answer=>!publicAddress(answer.data)))throw Error('Source DNS must resolve only to public Internet addresses.')
+  await requirePublicAddresses(host)
   const response=await fetch(url,{method:'GET',headers:{accept:kind==='html'?'text/html':'application/xml, text/xml, application/rss+xml','user-agent':'Pane reviewed site import'},redirect:'manual',credentials:'omit',signal:AbortSignal.timeout(Math.max(1,Math.min(5000,deadline-Date.now())))})
   if(!response.ok){await response.body?.cancel();throw Error('Source returned HTTP '+response.status+'; redirects are not followed.')}
   const contentType=response.headers.get('content-type')??''

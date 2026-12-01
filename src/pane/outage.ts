@@ -1,4 +1,4 @@
-import {enquiryStatement,type Submission} from './submission-export'
+import {enquiryWithWebhook,type Submission} from './submission-export'
 import {publishCollectionItem} from './collection-store'
 import {publishPage} from './page-review'
 import {runItemSchedules} from './item-schedules'
@@ -172,7 +172,7 @@ export class PaneLive extends DurableObject<Bindings>{
    const db=auditedDatabase(this.env.DB,null,'enquiry.delivery')
    for(const [key,message] of queued){
     const uploads=await Promise.all((message.uploads??[]).map(async file=>({...file,chunks:[...(await storage.list<string>({prefix:'file:'+file.id+':'})).entries()].sort(([a],[b])=>Number(a.split(':').at(-1))-Number(b.split(':').at(-1))).map(([,value])=>value)})))
-    const statement=enquiryStatement(db,message)
+    const statement=enquiryWithWebhook(db,message)
     const [stored]=await db.batch([statement,...uploadStatements(db,message.id,message.message,uploads)])
     if(stored.meta.changes)for(const goal of message.goals)await recordGoal(db,goal.id,goal.page,message.dimensions)
     await deliverAcknowledgment({...this.env,DB:db},message.id)

@@ -17,6 +17,27 @@ The live Contact form asks for a name, email address and message. A message
 may contain up to 5,000 characters. The draft preview disables this form, so
 send a message from the live Contact page when checking your inbox.
 
+## Route leads to a webhook
+
+As owner, open **Sites → Form settings → Signed lead webhooks** and choose a
+form. Enter its public HTTPS endpoint and a shared signing secret of 32–256
+characters. Map each answer you want to send on its own line, for example
+`email = reply_to`. Saved settings apply to new live submissions. Uploaded files
+and consent answers stay in Pane.
+
+Pane POSTs JSON with `id`, `formId`, `submittedAt` and the mapped `fields` object.
+At the receiver, verify `X-Pane-Signature` by computing the HMAC-SHA256 of
+`X-Pane-Timestamp` (Unix seconds), a period and the exact raw request body,
+using the shared secret as UTF-8. The header is `v1=` followed by the lowercase
+hex digest. Check timestamp freshness and deduplicate by `Idempotency-Key`,
+which stays the same across attempts. Return a 2xx status to accept the lead.
+
+In **Inquiries**, each routed message shows the webhook state and attempt
+count. Pane retries after one minute and then five minutes. A failed delivery
+still leaves the message in the inbox. Changing or disconnecting a webhook
+stops its pending deliveries. Webhook connections must be re-entered after an
+installation archive restore.
+
 ## Erase a message
 
 Only the owner can erase contact messages. Open **Erase personal data** on the
