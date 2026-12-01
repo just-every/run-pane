@@ -52,7 +52,7 @@ function submissionTools(data: Dashboard): string {
  <div class="form-actions"><button type="submit" class="secondary">Find submissions</button><a href="/app/inquiries">Clear filters</a></div>
  </form></details>
  <details><summary>Download submissions</summary><form method="get" action="/app/submissions/export" class="edit-form">
- ${filter.field ? fields + '<p class="help">Uses the current form and exact answer filter.</p>' : `<label>Form<select name="form" required>${options}</select></label>`}
+ ${filter.field ? fields + '<p class="help">Uses the current form and exact answer filter.</p>' : `<label>Form<select name="form" aria-label="Form" required>${options}</select></label>`}
  <label>From date (UTC)<input type="date" name="from"></label><label>Through date (UTC)<input type="date" name="to"></label>
  <p class="help">Includes matching structured submissions beyond the latest 100. Dates include the whole day in UTC. Earlier unstructured inquiries remain in installation archives.</p>
  <button type="submit" class="secondary">Download CSV</button></form></details></section>`

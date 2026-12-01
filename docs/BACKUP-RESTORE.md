@@ -124,5 +124,7 @@ It never resets or exports your checkout's local data.
 
 This is installation-archive proof. Open-format exports and remote transfer are
 separate capabilities. Durable live snapshots and pending enquiry receipts need
-separate custody; they are not covered by this local archive. Restoring content
-supplies neither outbound-work replay permission nor restored credentials.
+separate custody. An empty live cache can rebuild on the first public read
+from the restored D1 live selection. Drain pending enquiries into D1 before
+export so their receipts and attachments travel with the archive. Restoring
+content supplies neither outbound-work replay permission nor restored credentials.

@@ -184,7 +184,7 @@
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
-      "sha256": "e2602c42c1f0926ca8f706a159d9518277d712540cad026ee583d8c712b33384",
+      "sha256": "6294d738ba09fcfde2d79fb11478c185e57f976feb49d134bbacd66eda80bdf9",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -3856,7 +3856,7 @@
       "executable": false
     },
     "src/pane/ui/inquiries.ts": {
-      "sha256": "a77f1db9773b54260bdb5d76d09cb231c97a87ac9973ab645c9a7545a333b976",
+      "sha256": "18d22ac508127f89023417b4083d546be6144b5c032ab414a8deaa5334c6dd4c",
       "executable": false
     },
     "src/pane/ui/inquiry-settings.ts": {
