@@ -7,7 +7,7 @@ import {revisionForDraft,DraftConflict,revision} from './content'
 import {aiModes,type AiMode,type AiBindings,type Proposal,type Suggestion} from './ai-types'
 import {modelSuggestions} from './ai-model'
 import {detachTarget,imageTargets,requestedImages,nativeLink,replaceText} from './ai-targets'
-import {sectionText} from './sections'
+import {sectionMediaReferences,sectionText} from './sections'
 type Stored={post_id:string|null;status:string;id:string;actor:string;base:string;slug:string;mode:AiMode;suggestions:string;decisions:string|null;accepted_revision:string|null;last_revision:string|null;undone:number;created_at:string}
 async function latest(db:D1Database){const row=await db.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first();return row?revision(row):null}
 async function current(db:D1Database,base:unknown){const row=await latest(db);if(!row||base!==row.id)throw new DraftConflict(row);return row}
@@ -76,7 +76,7 @@ export async function decideAi(env:Bindings,actor:string,input:Record<string,unk
   const local:Site={name:site.name,description:site.description,media:post.media,pages:[post.content]}
   for(const suggestion of accepted)applySuggestion(local,proposal.slug,suggestion)
   if(accepted.some(item=>item.kind!=='translation'))post.state='draft'
-  for(const page of local.pages.slice(1)){const ids=new Set(page.sections?.flatMap(section=>section.blocks.flatMap(block=>block.gallery?.items.map(item=>item.asset)??[]))??[]);site.posts!.push({...post,id:page.id!,state:'draft',content:page,review:undefined,...(local.media?{media:local.media.filter(asset=>ids.has(asset.id))}:{})})}
+  for(const page of local.pages.slice(1)){const ids=new Set(page.sections?.flatMap(sectionMediaReferences).map(item=>item.asset));site.posts!.push({...post,id:page.id!,state:'draft',content:page,review:undefined,...(local.media?{media:local.media.filter(asset=>ids.has(asset.id))}:{})})}
  }else for(const suggestion of accepted)applySuggestion(site,proposal.slug,suggestion)
  if(!accepted.length){
   const result=await env.DB.prepare(`UPDATE pane_ai_proposals SET decisions=? WHERE id=? AND decisions IS NULL AND (SELECT id FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1)=?`).bind(JSON.stringify(decisions),proposal.id,base.id).run()

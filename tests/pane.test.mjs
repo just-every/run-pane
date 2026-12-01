@@ -2188,6 +2188,57 @@ test('image drafts preserve explicit descriptions and publication refuses missin
  }
 })
 
+test('section backgrounds validate company library references and follow the live page gate',async()=>{
+ for(const isolatedLive of [false,true]){
+  const app=await runtime({isolatedLive});let cookie
+  const call=(path,body)=>app.request(path,{method:'POST',headers:{Cookie:cookie??'',Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)})
+  try{
+   cookie=(await call('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Synthetic bakery owner'})).headers.get('set-cookie').split(';')[0]
+   await app.request('/setup',{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})
+   const png=await readFile('public/brand/icon-192.png'),source='data:image/png;base64,'+png.toString('base64')
+   const image={src:source,width:png.readUInt32BE(16),height:png.readUInt32BE(20),decorative:false,original:source}
+   const site=structuredClone(fixture),page=site.pages.find(page=>page.slug==='services')
+   const background={asset:'bakery-library',x:29,y:72,opacity:40}
+   site.media=[{id:background.asset,name:'Bakery photo',image}]
+   page.sections=[{id:'bakery-hero',kind:'text',backgroundImage:background,blocks:[{id:'bakery-hero-text',kind:'text',text:page.body}]}]
+   const getPath=(slug,id='bakery-hero')=>'/site/'+slug+'?pane-image='+encodeURIComponent('section::'+id)+'&width=0'
+   const path=getPath('services')
+   const response=await call('/api/pane/prepare',{site})
+   assert.equal(response.status,200,await response.clone().text())
+   const draft=await response.json()
+   assert.deepEqual(draft.site.pages.find(page=>page.slug==='services').sections[0].backgroundImage,background)
+   for(const fields of [{asset:'other-company-library'},{asset:'https://example.test/photo.png'},{x:101},{y:-1},{opacity:12.5},{url:'https://example.test/photo.png'}]){
+    const invalid=structuredClone(site)
+    Object.assign(invalid.pages.find(page=>page.slug==='services').sections[0].backgroundImage,fields)
+    assert.equal((await call('/api/pane/prepare',{site:invalid,base:draft.id})).status,400)
+   }
+   assert.equal((await app.request(path)).status,404,'Draft library images are private')
+   const usage=await call('/api/pane/library',{base:draft.id,action:'delete',kind:'image',id:background.asset})
+   assert.equal(usage.status,409)
+   assert.deepEqual((await usage.json()).uses.map(use=>use.slug),['services'])
+   assert.equal((await call('/api/pane/publish',{revision:draft.id})).status,200,'A decorative background needs no alternative text')
+   const html=await (await app.request('/site/services')).text()
+   assert.match(html,/--section-focal-point:29% 72%;--section-overlay-opacity:0\.4/)
+   assert.match(html,/data-section-background aria-hidden="true"/)
+   assert.ok(!html.includes(source),'Live markup references the approved display image')
+   const served=await app.request(path)
+   assert.equal(served.headers.get('content-type'),'image/png')
+   assert.deepEqual(Buffer.from(await served.arrayBuffer()),png)
+   assert.equal(served.headers.get('cache-control'),'private, no-store')
+   assert.equal((await app.request(path,{method:'HEAD'})).status,200)
+   assert.equal((await app.request(getPath('about'))).status,404,'The asset is scoped to the placing page')
+   assert.equal((await app.request(getPath('services',background.asset))).status,404,'A library ID cannot be used to fetch an unplaced image')
+
+   page.access={mode:'members'}
+   const protectedDraft=await (await call('/api/pane/prepare',{site,base:draft.id})).json()
+   assert.equal((await call('/api/pane/publish',{revision:protectedDraft.id})).status,200)
+   assert.notEqual((await app.request(path)).headers.get('content-type'),'image/png','Background bytes follow the member gate')
+   assert.equal((await call('/api/pane/publication-revoke',{revision:protectedDraft.id,confirm:'revoke-publication'})).status,200)
+   assert.equal((await app.request(path)).status,404)
+  }finally{await app.mf.dispose()}
+ }
+})
+
 test('gallery publications resolve immutable library images and enforce the page gate and revocation for every rendition',async()=>{
  for(const isolatedLive of [false,true]){
   const app=await runtime({isolatedLive});let cookie

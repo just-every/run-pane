@@ -4,7 +4,7 @@ import {submissionRecord,enquiryStatement,type Submission} from './submission-ex
 import {marketingConsent} from './marketing-consent'
 import {collectionResponse} from './collection-public'
 import {submitComment,likePost} from './comments'
-import {preparedImageResponse} from './image-response'
+import {preparedImageResponse,sectionBackgroundImage} from './image-response'
 import {tags,tagSource,tagSources} from './tags'
 import {blogResponse} from './blog-public'
 import {blogPostPath} from './post-links'
@@ -65,7 +65,9 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  const collection=await collectionResponse(request,site);if(collection)return styled(collection)
  if(url.searchParams.has('pane-image')){
   if(!['GET','HEAD'].includes(request.method)||!page)return new Response(null,{status:404})
-  const [blockId,assetId]=(url.searchParams.get('pane-image')??'').split(':')
+  const selection=url.searchParams.get('pane-image')??''
+  if(selection.startsWith('section::'))return preparedImageResponse(sectionBackgroundImage(site,page,selection.slice('section::'.length)),url.searchParams.get('width'),request.method==='HEAD')
+  const [blockId,assetId]=selection.split(':')
   const block=page.sections?.flatMap(section=>section.blocks).find(block=>block.id===blockId)
   const image=assetId&&block?.gallery?.items.some(item=>item.asset===assetId)?site.media?.find(asset=>asset.id===assetId)?.image:block?.image
   return preparedImageResponse(image,url.searchParams.get('width'),request.method==='HEAD')

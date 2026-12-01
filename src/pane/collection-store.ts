@@ -3,7 +3,7 @@ import {DraftConflict,prepare,revision,normalizeSite,contentHash} from './conten
 import {latestContent,PostDenied} from './posts'
 import {normalizeCollections,upsertCollection,upsertCollectionItem,upsertCollectionTemplate} from './collections'
 import {collectionId} from './collection-values'
-import {normalizeSections,sectionText} from './sections'
+import {normalizeSections,sectionMediaReferences,sectionText} from './sections'
 import {normalizeMedia} from './gallery'
 import {postFiles} from './library-files'
 import {missingBodyLinks,bodyLinkResolver} from './post-links'
@@ -71,9 +71,9 @@ export async function publishCollectionItem(db:D1Database,actorId:string,input:{
   if(field.type!=='richText'||!value)continue
   const rich=value as CollectionRichText,page={slug:item.slug,title:item.title,body:rich.body,sections:rich.sections}
   for(const file of postFiles(source.site,page))fileIds.add(file.id)
-  for(const section of rich.sections??[])for(const block of section.blocks)for(const image of block.gallery?.items??[]){
+  for(const section of rich.sections??[])for(const image of sectionMediaReferences(section)){
    let id=copies.get(image.asset)
-   if(!id){const assetSource=source.site.media?.find(asset=>asset.id===image.asset);if(!assetSource)throw Error('A description gallery image is missing.');id=crypto.randomUUID();copies.set(image.asset,id);media.push({...structuredClone(assetSource),id})}
+   if(!id){const assetSource=source.site.media?.find(asset=>asset.id===image.asset);if(!assetSource)throw Error('A description image is missing from the library.');id=crypto.randomUUID();copies.set(image.asset,id);media.push({...structuredClone(assetSource),id})}
    image.asset=id
   }
   pages.push(page)

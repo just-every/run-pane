@@ -6,6 +6,7 @@ import {richText} from '../../public/pane-rich.mjs'
 /** Revision data for the first native section door. Media and visual controls follow. */
 export type RichNode = {tag:'text';text:string} | {tag:'a';href:string;newTab:boolean;children:RichNode[]} | {tag:'p'|'p-large'|'p-small'|'h1'|'h2'|'h3'|'h4'|'blockquote'|'pre'|'ul'|'ol'|'li'|'strong'|'em'|'u'|'s'|'br';children:RichNode[];align?:'left'|'center'|'right'|'justify'}
 export type PhoneBlock = {column?:number;span?:number;row?:number;order?:number;align?:TextBlock['align'];vertical?:TextBlock['vertical'];hidden?:boolean}
+export type SectionBackground = {asset:string;x:number;y:number;opacity:number}
 export type TextBlock = {
  phone?: PhoneBlock;
  id: string; kind: 'text'|'image'|'gallery'|'quote'|'video'|'button'; caption?:string; attribution?:string; link?:BodyLink; embed?:Embed; gallery?:Gallery; image?:ImageContent; text: string; format?: 'p'|'h1'|'h2'|'h3'|'h4'|'blockquote'|'pre'|'p-large'|'p-small'|'div'; content?: RichNode[];
@@ -16,7 +17,7 @@ export type Section = {
  phone?: {gap?:number;paddingTop?:number;paddingBottom?:number;height?:Section['height'];hidden?:boolean};
  id: string; component?: string; kind: 'text' | 'columns'; ratio: '1:1' | '1:2' | '2:1' | '1:1:1';
  gap: number; paddingTop: number; paddingBottom: number;
- height?: 'auto'|'small'|'medium'|'large'|'full'; background?: string; blocks: TextBlock[];
+ height?: 'auto'|'small'|'medium'|'large'|'full'; background?: string; backgroundImage?: SectionBackground; blocks: TextBlock[];
 }
 const object = (value: unknown): Record<string, unknown> => {
  if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Invalid section or block.')
@@ -31,6 +32,15 @@ const choice = <T extends string>(value: unknown, values: readonly T[], fallback
  if (value === undefined) return fallback
  if (!values.includes(value as T)) throw Error('Unsupported section layout value.')
  return value as T
+}
+function normalizeBackground(value: unknown): SectionBackground {
+ const background=object(value)
+ if(Object.keys(background).some(key=>!['asset','x','y','opacity'].includes(key))||typeof background.asset!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(background.asset))throw Error('Choose a library image for the section background.')
+ return {asset:background.asset,x:number(background.x,0,100,50),y:number(background.y,0,100,50),opacity:number(background.opacity,0,100,0)}
+}
+
+export function sectionMediaReferences(section: Section): {asset:string}[] {
+ return [...(section.backgroundImage?[section.backgroundImage]:[]),...section.blocks.flatMap(block=>block.gallery?.items??[])]
 }
 function phone(value:unknown, block:boolean):Record<string,unknown>|undefined {
  if(value===undefined)return undefined
@@ -86,7 +96,7 @@ export function normalizeSections(value: unknown): Section[] | undefined {
  let characters = 0
  return value.map(raw => {
   const section = object(raw)
-  if (Object.keys(section).some(key => !['phone','id','component','kind','ratio','gap','paddingTop','paddingBottom','background','height','blocks'].includes(key))) throw Error('Unsupported section field.')
+  if (Object.keys(section).some(key => !['phone','id','component','kind','ratio','gap','paddingTop','paddingBottom','background','backgroundImage','height','blocks'].includes(key))) throw Error('Unsupported section field.')
   const id = identity(section.id)
   if(section.component !== undefined && (typeof section.component !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(section.component)))throw Error('Invalid component reference.')
   if (!Array.isArray(section.blocks) || !section.blocks.length || section.blocks.length > 100) throw Error('Provide between 1 and 100 blocks per section.')
@@ -118,7 +128,7 @@ export function normalizeSections(value: unknown): Section[] | undefined {
    if (column + span > 13) throw Error('A block must fit the twelve-column grid.')
    return {...(block.phone===undefined?{}:{phone:phone(block.phone,true)}),id:identity(block.id),kind:block.kind as TextBlock['kind'],...(caption===undefined?{}:{caption}),...(attribution===undefined?{}:{attribution}),...(link?{link}:{}),...(embed?{embed}:{}),...(gallery?{gallery}:{}),...(image?{image}:{}),...(content?{content}:{}),...(block.format===undefined?{}:{format:choice(block.format,['p','h1','h2','h3','h4','blockquote','pre','p-large','p-small','div'] as const,'p')}),text,column,span,row:number(block.row,1,100,1),order:number(block.order,0,100,0),align:choice(block.align,['left','center','right','justify'] as const,'left'),vertical:choice(block.vertical,['start','center','end'] as const,'start')}
   })
-  return {id,...(section.phone===undefined?{}:{phone:phone(section.phone,false)}),...(section.height===undefined?{}:{height:choice(section.height,['auto','small','medium','large','full'] as const,'auto')}),...(section.component ? {component:String(section.component)} : {}),kind:choice(section.kind,['text','columns'] as const,'text'),ratio:choice(section.ratio,['1:1','1:2','2:1','1:1:1'] as const,'1:1'),gap:number(section.gap,0,160,24),paddingTop:number(section.paddingTop,0,240,32),paddingBottom:number(section.paddingBottom,0,240,32),...(section.background === undefined ? {} : {background:String(section.background).toLowerCase()}),blocks}
+  return {id,...(section.phone===undefined?{}:{phone:phone(section.phone,false)}),...(section.height===undefined?{}:{height:choice(section.height,['auto','small','medium','large','full'] as const,'auto')}),...(section.component ? {component:String(section.component)} : {}),kind:choice(section.kind,['text','columns'] as const,'text'),ratio:choice(section.ratio,['1:1','1:2','2:1','1:1:1'] as const,'1:1'),gap:number(section.gap,0,160,24),paddingTop:number(section.paddingTop,0,240,32),paddingBottom:number(section.paddingBottom,0,240,32),...(section.background === undefined ? {} : {background:String(section.background).toLowerCase()}),...(section.backgroundImage===undefined?{}:{backgroundImage:normalizeBackground(section.backgroundImage)}),blocks}
  })
 }
 /** Canonical reading order is the stored order, independent of visual overlap. */

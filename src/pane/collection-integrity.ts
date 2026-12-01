@@ -1,6 +1,7 @@
 import {activePages,pagePath} from './pages'
 import {collectionItemPath,collectionPages} from './collection-page'
 import {missingBodyLinks} from './post-links'
+import {sectionMediaReferences} from './sections'
 import type {Site} from './model'
 
 /** Collections own item URLs, never a sibling blog or an existing page URL. */
@@ -14,6 +15,6 @@ export function collectionIntegrity(site:Site):void{
  for(const redirect of site.redirects??[])if(routes.has(redirect.from))throw Error('A redirect would replace a collection item or page.')
  for(const page of collectionPages(site)){
   const broken=missingBodyLinks(site,page);if(broken.length)throw Error('Review collection description destinations: '+broken.join(', '))
-  for(const section of page.sections??[])for(const block of section.blocks)for(const item of block.gallery?.items??[])if(!site.media?.some(asset=>asset.id===item.asset))throw Error('A collection gallery image is missing from the library.')
+  for(const section of page.sections??[])for(const item of sectionMediaReferences(section))if(!site.media?.some(asset=>asset.id===item.asset))throw Error(item===section.backgroundImage?'A collection section background image is missing from the library.':'A collection gallery image is missing from the library.')
  }
 }
