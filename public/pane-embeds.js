@@ -9,21 +9,7 @@ for (const block of document.querySelectorAll('[data-embed]')) {
  const blocked = privateSignal || booking && navigator.doNotTrack === '1'
  const blockedMessage = booking ? 'Privacy settings keep external content off.' : 'Global Privacy Control keeps external content off.'
  const remember = choice => { try { localStorage.setItem(key, choice) } catch {} }
- function applyConsent(choice) {
-  if (choice === 'allow') {
-   activate()
-   return
-  }
-  slot.replaceChildren()
-  allow.disabled = blocked
-  status.textContent = blocked ? blockedMessage : 'External content is off. No provider is loaded.'
- }
- function choose(choice) {
-  remember(choice)
-  if (booking) bookingConsent.dispatchEvent(new CustomEvent(key, {detail: choice}))
-  else applyConsent(choice)
- }
- function activate() {
+ const activate = () => {
   if (blocked || slot.firstChild) return
   const frame = document.createElement('iframe')
   frame.title = block.dataset.title
@@ -42,6 +28,20 @@ for (const block of document.querySelectorAll('[data-embed]')) {
   allow.disabled = true
   status.textContent = 'External content from ' + origin + ' is enabled. You can turn it off below.'
  }
+ const applyConsent = choice => {
+  if (choice === 'allow') {
+   activate()
+   return
+  }
+  slot.replaceChildren()
+  allow.disabled = blocked
+  status.textContent = blocked ? blockedMessage : 'External content is off. No provider is loaded.'
+ }
+ const setConsent = choice => {
+  remember(choice)
+  if (booking) bookingConsent.dispatchEvent(new CustomEvent(key, {detail: choice}))
+  else applyConsent(choice)
+ }
  allow.disabled = blocked
  if (booking) {
   bookingConsent.addEventListener(key, event => applyConsent(event.detail))
@@ -49,8 +49,8 @@ for (const block of document.querySelectorAll('[data-embed]')) {
    if (event.storageArea === localStorage && (event.key === key || event.key === null)) applyConsent(localStorage.getItem(key))
   })
  }
- allow.addEventListener('click', () => { if (!blocked) choose('allow') })
- deny.addEventListener('click', () => choose('deny'))
+ allow.addEventListener('click', () => { if (!blocked) setConsent('allow') })
+ deny.addEventListener('click', () => setConsent('deny'))
  if (blocked) status.textContent = blockedMessage
  else { try { if (localStorage.getItem(key) === 'allow') activate() } catch {} }
 }

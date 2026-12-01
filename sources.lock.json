@@ -700,7 +700,7 @@
       "executable": false
     },
     "public/pane-embeds.js": {
-      "sha256": "7155b111de94b43b3e34a4fe59105a668e0faef166f3b949575c198ae3f3bf1d",
+      "sha256": "0f9c810e4f689cbaa69e5d24409887fb7504d90cba179274108d4f5cda5fdbaf",
       "executable": false
     },
     "public/pane-forms.js": {
@@ -1168,7 +1168,7 @@
       "executable": false
     },
     "scripts/booking-journey.mjs": {
-      "sha256": "a2eeae55fada06dd39e045f681bbfc1683aa128d055fd9473cd2780ee965888e",
+      "sha256": "dd36ed3865eb8833776970cc4de67c0a978cd127ea6dc5159336c7f5e7a1ce86",
       "executable": false
     },
     "scripts/browser-journey.mjs": {

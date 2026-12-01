@@ -20,6 +20,7 @@ try {
  const state=async()=> (await owner.request.get(origin+'/api/pane')).json()
  const site=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
  site.analyticsCampaigns=[campaign]
+ site.customCode={html:'<p>Studio hours</p>'}
  await fixture.bootstrap(owner)
  await page.goto(origin+'/setup')
  await page.getByRole('checkbox').check()
@@ -99,12 +100,21 @@ try {
   tab.on('request',request=>{if(new URL(request.url()).searchParams.has('pane-booking'))requests.push(request.postDataJSON())})
   const url=origin+path+'?utm_campaign='+encodeURIComponent(approved?campaign.toUpperCase():unapproved)+'&email=discard-this'
   const live=await tab.goto(url)
-  assert.match(live.headers()['content-security-policy'],/frame-src https:\/\/calendly\.com(?:;|$)/)
+  assert.match(live.headers()['content-security-policy'],/frame-src about: https:\/\/calendly\.com(?:;|$)/)
   const bookings=tab.locator('[data-booking]'),booking=bookings.first()
   const allow=booking.getByRole('button',{name:'Allow external content'})
   await expect(allow).toBeEnabled()
   await expect(bookings.locator('iframe')).toHaveCount(0)
   assert.equal(frameLoads,loadsBefore)
+  if(approved){
+   await tab.getByRole('button',{name:'Allow custom code'}).click()
+   const custom=tab.getByRole('region',{name:'Custom code choices'})
+   await expect(custom.getByRole('status')).toContainText('Custom code is on.')
+   await expect(custom.locator('iframe')).toHaveCount(1)
+   await expect(bookings.locator('iframe')).toHaveCount(0)
+   assert.equal(frameLoads,loadsBefore,'Custom code consent does not grant Calendly consent')
+   await tab.getByRole('button',{name:'Keep custom code off'}).click()
+  }
   await booking.getByRole('button',{name:'Keep external content off'}).click()
   assert.equal(frameLoads,loadsBefore)
   await allow.click()
