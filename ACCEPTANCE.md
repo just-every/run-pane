@@ -968,7 +968,7 @@ Core · target · **partial** · Cites BASE-AGENT-006, BASE-AGENT-007 · Rules D
 1. Add Spanish to a five-page site, translate three pages and leave two untranslated; see the untranslated pages listed, publish, and open `/es/` pages through the switcher; read reciprocal `hreflang` and `x-default` tags on each translated page, see them in the sitemap, and see a crawl of the live site report no `hreflang` errors (missing return links, invalid language codes or alternates that do not answer 200).
 
 **Evidence.** `tests/search.test.mjs` — “SEO-010: editors pair Spanish drafts and published pages have reciprocal language links”
-**Gap.** Editors can pair native English and Spanish pages and see missing translations. Whole-site approval exposes Spanish URLs, a reciprocal header switcher, and reciprocal sitemap and page metadata with `x-default`. Remaining scope includes additional languages, versions of posts, collection items, menus and form labels, agent publication under company policy, and a crawl of a deployed site.
+**Gap.** Editors can pair native English and Spanish pages and see missing translations. Site approval or individual approval of a Spanish page linked to a live English page exposes its Spanish URL, a reciprocal header switcher, and reciprocal sitemap and page metadata with `x-default`. Individual approval checks the reviewed pairing and leaves unrelated translations private. Remaining scope includes additional languages, versions of posts, collection items, menus and form labels, agent publication under company policy, and a crawl of a deployed site.
 
 ### Forms and enquiries
 
