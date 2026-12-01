@@ -125,6 +125,9 @@ It never resets or exports your checkout's local data.
 This is installation-archive proof. Open-format exports and remote transfer are
 separate capabilities. Durable live snapshots and pending enquiry receipts need
 separate custody. An empty live cache can rebuild on the first public read
-from the restored D1 live selection. Drain pending enquiries into D1 before
-export so their receipts and attachments travel with the archive. Restoring
+from the restored D1 live selection. If the installation uses durable intake,
+leave it running after intake has stopped so the scheduled drain can write the
+remaining enquiries to D1. Check that the latest expected receipts and
+attachments appear in Inquiries before stopping the app and exporting.
+Keep the original durable storage if delivery is still pending. Restoring
 content supplies neither outbound-work replay permission nor restored credentials.

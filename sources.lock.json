@@ -184,7 +184,7 @@
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
-      "sha256": "6294d738ba09fcfde2d79fb11478c185e57f976feb49d134bbacd66eda80bdf9",
+      "sha256": "7f27521b8eea2807a9f676d25b570b74a0e8832bee4c50905ac7634bec45256f",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -1372,7 +1372,7 @@
       "executable": false
     },
     "scripts/forms-journey.mjs": {
-      "sha256": "f5cdfbfb2965b33f85e5436878cdbade9f399f60fe107278ac77322c5d701a01",
+      "sha256": "33951c5d41d20508de46e5291c5934fa2f5236b49def94a737e441d1459a0624",
       "executable": false
     },
     "scripts/gallery-brand-journey.mjs": {

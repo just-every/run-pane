@@ -106,7 +106,7 @@ try{
  }
  const exports=page.getByRole('region',{name:'Submission export'})
  await exports.getByText('Find submissions',{exact:true}).click()
- await exports.getByLabel('Find by form',{exact:true}).selectOption(exportForms[0].id)
+ await exports.getByRole('combobox',{name:'Find by form',exact:true}).selectOption(exportForms[0].id)
  await exports.getByLabel('Field key',{exact:true}).fill('message')
  await exports.getByLabel('Exact answer',{exact:true}).fill('A comma, a "quote" and a new line')
  await exports.getByRole('button',{name:'Apply filters',exact:true}).click()
