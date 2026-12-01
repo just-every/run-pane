@@ -934,6 +934,15 @@ test('scoped agent tokens intersect native authority and audit allowed, denied, 
  const get=(path,headers={Cookie:cookie??''})=>app.request(path,{headers})
  try {
   cookie=(await call('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Synthetic owner'})).headers.get('set-cookie').split(';')[0]
+  const activity=async()=> (await get('/api/pane/activity')).json()
+  const beforeUnknown=await activity()
+  for(const headers of [{},{Cookie:'synthetic-pane-1=0'},{Authorization:'Bearer '+'synthetic-pane-2'.padEnd(43,'0')},{Authorization:'synthetic-pane-3'}])
+   for(let i=0;i<5;i++)assert.equal((await get('/api/pane',headers)).status,401)
+  assert.equal((await call('/api/pane/prepare',{site:fixture},{Cookie:''})).status,401)
+  const afterUnknown=await activity()
+  assert.deepEqual(afterUnknown.slice(0,beforeUnknown.length),beforeUnknown)
+  assert.deepEqual(afterUnknown.slice(beforeUnknown.length).map(row=>[row.action,row.subject,row.actor]),[['api.GET.200','api:activity','Synthetic owner']],'Only the owner\'s own read is added')
+
   const prepared=await (await call('/api/pane/prepare',{site:fixture})).json()
   assert.equal((await call('/api/pane/tokens/create',{name:'synthetic-pane-1',scopes:['publish']})).status,400)
   const created=await (await call('/api/pane/tokens/create',{name:'synthetic-pane-2',scopes:['pages:read','status:read'],days:1})).json()
@@ -971,21 +980,6 @@ test('scoped agent tokens intersect native authority and audit allowed, denied, 
   const readAudit=await (await get('/api/pane/activity')).json();assert.ok(readAudit.some(row=>row.agent===reader.id&&row.action==='api.GET.200'&&row.subject==='api:collections'));assert.ok(readAudit.some(row=>row.agent===reader.id&&row.action==='api.POST.403'&&row.subject==='api:collections'+'/items/save'))
 
  }finally{await app.mf.dispose()}
-})
-
-test('API calls without a recognized credential add nothing to the activity log',async()=>{
- const app=await runtime()
- try {
-  const cookie=(await app.request('/auth/bootstrap',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({token:settings.SETUP_TOKEN,displayName:'Synthetic owner'})})).headers.get('set-cookie').split(';')[0]
-  const log=async()=> (await app.request('/api/pane/activity',{headers:{Cookie:cookie}})).json()
-  const before=await log()
-  for(const headers of [{},{Cookie:'synthetic-pane-1=0'},{Authorization:'Bearer '+'synthetic-pane-2'.padEnd(43,'0')},{Authorization:'synthetic-pane-3'}])
-   for(let i=0;i<5;i++)assert.equal((await app.request('/api/pane',{headers})).status,401)
-  assert.equal((await app.request('/api/pane/prepare',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({site:fixture})})).status,401)
-  const after=await log()
-  assert.deepEqual(after.slice(0,before.length),before)
-  assert.deepEqual(after.slice(before.length).map(row=>[row.action,row.subject,row.actor]),[['api.GET.200','api:activity','Synthetic owner']],'Only the owner\'s own read is added')
- } finally {await app.mf.dispose()}
 })
 
 test('the real helper uses an authorized admin private session file for status, prepare and import and refuses publication',async()=>{

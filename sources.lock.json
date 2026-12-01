@@ -124,7 +124,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "ffc6efdcf139dade43bea460245d76ab72401d464182e5d515499b181e8f664c",
+      "sha256": "24048bcd01b2b2bcbd4e56a219dae7b358aba152a69ea33798b3933da4f1336b",
       "executable": false
     },
     ".gitignore": {
@@ -508,7 +508,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "8d397fd1c8651868355bced8a087c795e71e46d5a7ac9c9b14e78cb98746cf02",
+      "sha256": "784edbd32e2635dd8885247ed90b9f499bed8ba598d836415925dcd28aa3f33c",
       "executable": false
     },
     "packaging.json": {
@@ -1473,6 +1473,10 @@
     },
     "scripts/templates-journey.mjs": {
       "sha256": "4725408064952ef226a9a1a203c228a2543c835be1d360a1766033d6101fd21d",
+      "executable": false
+    },
+    "scripts/test-budget.mjs": {
+      "sha256": "d1531608907d03aa2a13a32d2b8bf1bdda274de53acf85d24d92bbaf5a3bf3c2",
       "executable": false
     },
     "scripts/traffic-journey.mjs": {
@@ -4076,7 +4080,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "277d4029846dea4e70214f80cfc139766396b787e2acc8be8e5799c37516d3d2",
+      "sha256": "5ee3f04108ed8fc197289c99ecddfd009b9a297174d05e02a5b9bcefb34c56e4",
       "executable": false
     },
     "tests/ai-post-proof.mjs": {
@@ -4132,7 +4136,7 @@
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "35e116bc57b11dd3877df80c10e61d12fcbc7db4aea61d99e18b15e4bb860611",
+      "sha256": "9c62697f9f2063a880727299ef0a03507e2447d8314115ac620379379ed05f3a",
       "executable": false
     },
     "tests/post-fixture.mjs": {

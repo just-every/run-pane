@@ -1,1 +1,1 @@
-{"cap":200,"reason":"First-release public-door integration journeys only."}
+{"cap":200,"count":99,"reason":"Counts the Node integration tests run by pnpm test. Verify runs browser journeys separately."}
