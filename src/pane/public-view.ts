@@ -37,8 +37,9 @@ export function publicPage(site: Site, slug: string, mode: 'live' | 'preview' | 
    return target?pageUrl(target.slug)+url.search+(mode==='frame'&&url.hash?'#pn-imported-'+url.hash.slice(1):url.hash):href
   }}) : (page ? paragraphs(page.body) : []).map(paragraph => `<p>${escape(paragraph)}</p>`).join('')
   const listedCollections=new Set(page?.sections?.flatMap(section=>section.blocks.flatMap(block=>block.collectionList?[block.collectionList.collection]:[])))
-  const previewRoot=mode==='preview'?fontBase?.match(/^\/preview\/[^/]+/)?.[0]:undefined
+  const previewRoot=mode!=='live'?fontBase?.match(/^\/preview\/[^/]+/)?.[0]:undefined
   if(page?.sections)body=`<style data-pane-layout>${layoutCss(page.sections)}</style>${layoutMarkup(page.sections,mode==='live'?(id:string,width:number)=>pagePath(site,slug)+'?pane-image='+encodeURIComponent(id)+'&width='+width:undefined,site.media,{collectionLists:listedCollections.size?collectionListContext(site,listedCollections,previewRoot):undefined,resolveLink:bodyLinkResolver(site,mode,slug),embedMarkup:embed=>embedMarkup(embed,mode==='live',gpc||quiet)})}`
+  if(page?.sections?.some(section=>section.blocks.some(block=>block.collectionList?.visitorFilter)))body+='<script type="module" src="/pane-collection-filter.mjs"></script>'
   if (page?.layout && !page.importedHtml) body = paragraphs(page.body).map(paragraph => {
    const [heading,...lines] = paragraph.split('\n'), text = lines.map(line=>`<p>${escape(line)}</p>`).join('')
    return page.layout === 'faq' ? `<details><summary>${escape(heading)}</summary>${text}</details>` : `<section><h2>${escape(heading)}</h2>${text}</section>`

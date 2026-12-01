@@ -82,7 +82,8 @@ export async function publishCollectionItem(db:D1Database,actorId:string,input:{
  }
  const files=[...(live.site.libraryFiles??[])]
  for(const id of fileIds){const file=source.site.libraryFiles?.find(file=>file.id===id);if(!file)throw Error('A linked PDF is missing.');const approved=files.find(candidate=>candidate.id===id);if(approved&&JSON.stringify(approved)!==JSON.stringify(file))throw Error('Publish shared PDF changes with the whole site.');if(!approved)files.push(file)}
- const approvedCollection={...structuredClone(collection),items:previous?[...previous.items.filter(candidate=>candidate.id!==item.id),item]:[item]}
+ const items=previous?.items??[]
+ const approvedCollection={...structuredClone(collection),items:previousItem?items.map(candidate=>candidate.id===item.id?item:candidate):[...items,item]}
  const collections=normalizeCollections(previous?(live.site.collections??[]).map(candidate=>candidate.id===collection.id?approvedCollection:candidate):[...(live.site.collections??[]),approvedCollection])
  const path='/site/'+collection.prefix+'/'+item.slug,{posts:privatePosts,...publicSite}=live.site
  const selected={...publicSite,collections,media,libraryFiles:files,redirects:restoredRedirects(source.site,live.site,'item',item.id,path,collection.id)}

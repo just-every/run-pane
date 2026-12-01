@@ -37,6 +37,7 @@ export function collectionListEditor(form,{block,section,newBlock,select,commit}
   const collection=findCollection(config.collection),fields=collection?.fields??[]
   options(control('collection'),context.collections.map(item=>[item.id,item.title]),config.collection)
   options(control('filter'),[['','No field filter'],...fields.map(field=>[field.id,field.label])],config.filter?.field??'')
+  options(control('visitorFilter'),[['','No visitor filter'],...fields.filter(field=>field.type==='option').map(field=>[field.id,field.label])],config.visitorFilter??'')
   options(control('sort'),[['','Collection order'],['@title','Item title'],...fields.map(field=>[field.id,field.label])],config.sort?.field??'')
   options(control('dateField'),[['','No date filter'],...fields.filter(field=>field.type==='date').map(field=>[field.id,field.label])],config.date?.field??'')
   filterControl(fields.find(field=>field.id===config.filter?.field),config.filter?.value)
@@ -62,6 +63,7 @@ export function collectionListEditor(form,{block,section,newBlock,select,commit}
   if(key==='layout')config.layout=value
   if(key==='featuredOnly')config.featuredOnly=input.checked
   if(key==='limit'){if(value)config.limit=Number(value);else delete config.limit}
+  if(key==='visitorFilter'){if(value)config.visitorFilter=value;else delete config.visitorFilter}
   if(key==='sort'){if(value)config.sort={field:value,direction:config.sort?.direction??'asc'};else delete config.sort}
   if(key==='direction')config.sort.direction=value
   if(key==='dateField'){if(value)config.date={...config.date,field:value,mode:config.date?.mode??'upcoming'};else delete config.date}

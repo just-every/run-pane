@@ -46,7 +46,7 @@ function item(value:unknown,schema:CollectionSchema):CollectionItem{
   const value=normalizeCollectionValue(field,Object.hasOwn(source,field.id)?source[field.id]:undefined)
   if(value!==undefined)values[field.id]=value
  }
- const normalized={id:collectionId(input.id),slug:cleanSlug(input.slug),title:collectionText(input.title,'Item title',120),...(input.featured===true?{featured:true}:{}),values}
+ const normalized={id:collectionId(input.id),slug:cleanSlug(input.slug),title:collectionText(input.title,'Item title',120),...(typeof input.featured==='boolean'?{featured:input.featured}:{}),values}
  validateTemplateItem(schema,normalized)
  return normalized
 }

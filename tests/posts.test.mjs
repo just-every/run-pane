@@ -740,7 +740,7 @@ test('collection grids and lists follow approved items and the Chicago calendar'
   const html=await response.text()
   const markup=html.match(new RegExp('<div data-block="'+id+'"[^>]*data-collection-block="(list|grid)">(.*?)</div>'))
   assert.ok(markup,'The configured block is served in the page HTML')
-  return {layout:markup[1],links:[...markup[2].matchAll(/<li><a href="([^"]+)">([^<]+)<\/a>/g)].map(([,href,title])=>[href,title]),dates:[...markup[2].matchAll(/datetime="([^"]+)"/g)].map(match=>match[1])}
+  return {layout:markup[1],links:[...markup[2].matchAll(/<li(?: [^>]*)?><a href="([^"]+)">([^<]+)<\/a>/g)].map(([,href,title])=>[href,title]),dates:[...markup[2].matchAll(/datetime="([^"]+)"/g)].map(match=>match[1])}
  }
  const path=(id,title)=>['/site/projects/'+id,title]
  try{
@@ -767,7 +767,7 @@ test('collection grids and lists follow approved items and the Chicago calendar'
   assert.match(await canvas.text(),/Add collection list/)
   const category={field:'category',value:'Furniture'}
   const draftHome=await saveCanvas(initial.id,'home',[block('featured',{layout:'grid',featuredOnly:true,filter:category,sort:{field:'date',direction:'desc'},limit:3})])
-  const draftProjects=await saveCanvas(draftHome.id,'projects',[block('all-projects',{filter:category,sort:{field:'date',direction:'asc'}})])
+  const draftProjects=await saveCanvas(draftHome.id,'projects',[block('all-projects',{visitorFilter:'category'}),block('furniture-projects',{filter:category,sort:{field:'date',direction:'asc'}},2)])
   const dateModes=['upcoming','today','past','next']
   const draftCalendar=await saveCanvas(draftProjects.id,'calendar',dateModes.map((mode,index)=>block(mode,{filter:category,sort:{field:'date',direction:'asc'},date:{field:'date',mode,...(mode==='next'?{days:2}:{})}},index+1)))
   assert.doesNotMatch(await (await get('/site')).text(),/data-collection-block/,'Canvas saves are private until approval')
@@ -779,7 +779,8 @@ test('collection grids and lists follow approved items and the Chicago calendar'
   assert.deepEqual(await read('/site','featured'),{layout:'grid',links:firstGrid,dates:[]})
   const full=await read('/site/projects','all-projects')
   assert.equal(full.layout,'list')
-  assert.deepEqual(full.links.map(([href])=>href),['march-7','march-8','march-9','march-10','march-12','undated'].map(id=>'/site/projects/'+id))
+  assert.deepEqual(full.links.map(([href])=>href),site.collections[0].items.map(item=>'/site/projects/'+item.slug))
+  assert.deepEqual((await read('/site/projects','furniture-projects')).links.map(([href])=>href),['march-7','march-8','march-9','march-10','march-12','undated'].map(id=>'/site/projects/'+id))
   const hrefs=async id=>(await read('/site/calendar',id)).links.map(([href])=>href.split('/').at(-1))
   assert.deepEqual(await hrefs('upcoming'),['march-8','march-9','march-10','march-12'])
   assert.deepEqual(await hrefs('today'),['march-8'])

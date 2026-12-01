@@ -9,6 +9,7 @@ export type PhoneBlock = {column?:number;span?:number;row?:number;order?:number;
 export type CollectionList = {
  collection:string; layout:'list'|'grid'; featuredOnly:boolean; limit?:number;
  filter?:{field:string; value:string|number};
+ visitorFilter?:string;
  sort?:{field:string; direction:'asc'|'desc'};
  date?:{field:string; mode:'upcoming'|'past'|'today'|'next'; days?:number};
 }
@@ -48,10 +49,11 @@ function normalizeCollectionList(value:unknown):CollectionList {
   if(typeof value!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(value)||['__proto__','prototype','constructor'].includes(value))throw Error('Choose a collection or field.')
   return value
  }
- const input=settings(value,['collection','layout','featuredOnly','limit','filter','sort','date'])
+ const input=settings(value,['collection','layout','featuredOnly','limit','filter','visitorFilter','sort','date'])
  if(input.featuredOnly!==undefined&&typeof input.featuredOnly!=='boolean')throw Error('Choose whether to show featured items only.')
  const result:CollectionList={collection:fieldId(input.collection),layout:choice(input.layout,['list','grid'],'list'),featuredOnly:input.featuredOnly===true}
  if(input.limit!==undefined)result.limit=number(input.limit,1,1000,1000)
+ if(input.visitorFilter!==undefined)result.visitorFilter=fieldId(input.visitorFilter)
  if(input.filter!==undefined){
   const filter=settings(input.filter,['field','value'])
   const value=filter.value

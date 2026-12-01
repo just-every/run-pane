@@ -10,6 +10,7 @@ export function collectionListSettings(context:CollectionListContext):string {
  <label><input type="checkbox" data-collection-list-field="featuredOnly">Featured items only</label>
  <label>Filter by field<select data-collection-list-field="filter" aria-label="Filter by field"></select></label>
  <label data-collection-filter-value hidden>Filter value<span></span></label>
+ <label>Visitor filter<select data-collection-list-field="visitorFilter"></select></label>
  <label>Date field<select data-collection-list-field="dateField" aria-label="Date field"></select></label>
  <label data-collection-date-mode hidden>Date filter<select data-collection-list-field="dateMode" aria-label="Date filter"><option value="upcoming">Upcoming only</option><option value="past">Past only</option><option value="today">Today</option><option value="next">Next days (including today)</option></select></label>
  <label data-collection-date-days hidden>Number of days<input type="number" min="1" max="365" step="1" data-collection-list-field="dateDays"></label>

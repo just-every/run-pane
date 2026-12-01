@@ -31,5 +31,5 @@ export function collectionListItems(context,settings){
    return sort.direction==='desc'?-comparison:comparison
   })
  }
- return items.slice(0,limit).map(item=>({title:item.title,href:item.href,date:date?item.values[date.field]:undefined}))
+ return items.slice(0,limit)
 }
