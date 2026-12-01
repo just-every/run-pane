@@ -88,6 +88,26 @@ remains partial until the collection reader exists (CMS-001).
 
 ## Composable team roles
 
+An owner can open **Account and team → Team access** to invite a teammate or
+change an existing member's grants. Choose **Inbox** alone for a dispatcher who
+handles quotes. The invite opens **Inquiries** after native sign-in. The
+dispatcher can download submissions, send replies and own an inquiry. Pages,
+reports, publishing, erasure and team management remain owner or separately
+granted work. Clearing every role on an assigned member removes content access
+on the next request. If that person has pending inquiry assignments, reassign
+them in Inquiries. Unsent reminders fall back to the owner.
+
+Real invitations require configured invitation mail. Locally, after you have
+added the named account, `rer dev --as EMAIL` opens its Pane grants. Run the
+focused Worker test to exercise invitation and sign-in with captured mail.
+
+```sh
+rer build
+node --test --test-name-pattern='^composable Pane roles' tests/pane.test.mjs
+```
+
+The generic `rer dev --as member` persona exercises legacy read-only access.
+
 The owner calls `POST /api/pane/roles/invite` with `email`, `displayName` and a
 nonempty `roles` array. It uses Base's native member invitation and withholds
 its email until Pane grants are saved. No separate sign-in system is created.

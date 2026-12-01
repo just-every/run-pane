@@ -47,6 +47,40 @@ with exit 3 and a message naming the field.
   `rer deploy --site --dry-run` prints the site Worker, custom domains and www
   redirect it would create, with no provider request.
 
+## Recover a managed launch
+
+If the installed launcher ends at **Your application is running locally
+failed (Error)**, inspect the newest `.seed/installer/commands-*/install.log`
+privately. If it shows a successful build and owner claim, run the installed
+checkout's CLI directly. This resumes setup and keeps the saved database.
+
+Make sure `node --version` and `pnpm --version` match `.node-version` and
+`packageManager` in `package.json`. Rer can download its pins successfully
+while a nested command still resolves a different pnpm. On Linux x64, if
+rer has already cached the pins, put both on PATH using a private shim
+directory.
+
+```sh
+mkdir -p "$HOME/.local/pane-pins"
+ln -sfn "$HOME/.rer/pnpm/pnpm-10.12.4/bin/pnpm.cjs" "$HOME/.local/pane-pins/pnpm"
+export PATH="$HOME/.local/pane-pins:$HOME/.rer/node/node-v22.20.0-linux-x64/bin:$PATH"
+node --version
+pnpm --version
+node node_modules/@runeditrun/rer/bin/rer.mjs dev --direct --detach
+```
+
+Use the same checkout CLI and PATH for `dev --stop`. Direct mode serves the
+saved loopback origin. Open the reported `RER_OPEN` link privately and finish
+setup. Keep launch logs private because they can contain that link.
+
+If stop errors and another command reports an active local operation, check
+the saved port and the lock holder PID before touching local state. On Linux,
+`ps -p PID -o pid,ppid,stat,comm` identifies a zombie with a `Z` state.
+With the listener stopped and the process confirmed dead or a zombie, clear
+only the stale `.wrangler/local-operation/active.json` record for that PID.
+Never clear the record of a running process or delete the database to recover
+the lease.
+
 ## Install for a real owner
 
 To install with a real owner mailbox, run the verbs yourself from the runnable

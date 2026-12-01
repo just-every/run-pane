@@ -1068,11 +1068,23 @@ test('composable Pane roles are invited natively and enforced across workspace, 
    {roles:['editor','inbox','reporting'],pages:true,edit:true,inbox:true,reports:true},
   ]
   for(const [index,row] of matrix.entries()){
-   const invitation=await call('/api/pane/roles/invite',{email:`synthetic-pane-${30+index}@example.test`,displayName:'Synthetic '+row.roles.join(' '),roles:row.roles})
-   assert.equal(invitation.status,200,await invitation.clone().text());const person=await invitation.json()
+   const email=`synthetic-pane-${30+index}@example.test`,displayName='Synthetic '+row.roles.join(' ')
+   let person
+   if(row.roles.length===1&&row.inbox){
+    assert.match(await (await get('/app/team')).text(),/Invite a teammate/)
+    const invitation=await app.request(hosted+'/app/roles/invite',{method:'POST',headers:{Cookie:ownerCookie,Origin:hosted,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({email,displayName,roles:'inbox'})})
+    assert.equal(invitation.status,303,await invitation.clone().text())
+    assert.match(invitation.headers.get('location'),/^\/app\/team\?notice=/)
+    const entry=(await (await get('/api/pane/roles')).json()).find(person=>person.display_name===displayName)
+    person={operatorId:entry.id}
+   }else{
+    const invitation=await call('/api/pane/roles/invite',{email,displayName,roles:row.roles})
+    assert.equal(invitation.status,200,await invitation.clone().text());person=await invitation.json()
+   }
    // Delivery happens only after the role assignment exists; inspect that boundary.
    assert.equal((await app.db.prepare('SELECT roles FROM pane_roles WHERE operator_id=?').bind(person.operatorId).first()).roles,JSON.stringify([...row.roles].sort()))
    const cookie=await signInvitation(row.comments?'/app/comments':row.edit?'/app':row.posts?'/app/posts':row.inbox?'/app/inquiries':row.reports?'/app/sites':'/app')
+   assert.equal((await call('/api/pane/messages/update',{id,assignee:person.operatorId})).status,row.inbox?200:400)
    const admission=await (await get('/api/pane/activity')).json()
    assert.ok(admission.some(event=>event.subject==='person:'+person.operatorId&&event.action==='authentication.change'&&event.actor==='Synthetic '+row.roles.join(' ')),'Native confirmation attributes the admitted person')
    const expected=new Map([
@@ -1108,6 +1120,7 @@ test('composable Pane roles are invited natively and enforced across workspace, 
    assert.equal((await app.request(hosted+'/api/pane/pages',{headers:{Authorization:'Bearer '+scoped.token}})).status,row.pages?200:403)
    assert.equal((await app.request(hosted+'/api/pane/collections',{headers:{Authorization:'Bearer '+scoped.token}})).status,row.edit?200:403,'Collection tokens intersect the current native grant')
    assert.equal((await call('/api/pane/roles/set',{operatorId:person.operatorId,roles:[]})).status,200)
+   assert.equal((await call('/api/pane/messages/update',{id,assignee:person.operatorId})).status,400)
    assert.equal((await app.request(hosted+'/api/pane/collections',{headers:{Authorization:'Bearer '+scoped.token}})).status,403,'Collection tokens lose a revoked grant on the next request')
    assert.equal((await get('/app/collections',cookie)).status,403,'Collection screens lose a revoked grant on the next request')
    assert.equal((await app.request(hosted+'/api/pane/pages',{headers:{Authorization:'Bearer '+scoped.token}})).status,403,'Tokens lose revoked Pane capabilities on the next request')
@@ -1339,6 +1352,7 @@ test('published snapshot and queued forms survive missing workspace tables and d
  try{
   const boot=await app.request('/auth/bootstrap',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({token:settings.SETUP_TOKEN,displayName:'Synthetic owner'})})
   const cookie=boot.headers.get('set-cookie').split(';')[0]
+  assert.equal((await app.request('/setup',{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})).status,303)
   const post=(path,body)=>app.request(path,{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body)})
   const site=structuredClone(fixture)
   const prepared=await(await post('/api/pane/prepare',{site})).json()
@@ -1356,11 +1370,18 @@ test('published snapshot and queued forms survive missing workspace tables and d
   assert.equal((await app.db.prepare('SELECT * FROM synthetic_pane_unavailable_messages').all()).results.length,0)
   await app.db.prepare('ALTER TABLE synthetic_pane_unavailable_revisions RENAME TO pane_revisions').run()
   await app.db.prepare('ALTER TABLE synthetic_pane_unavailable_messages RENAME TO pane_messages').run()
+  const backupStatus=()=>app.request('/api/pane/backup/status',{headers:{Cookie:cookie}})
+  assert.equal((await app.request('/api/pane/backup/status')).status,401)
+  assert.deepEqual(await (await backupStatus()).json(),{pendingInquiries:true,d1LiveRevision:prepared.id,durableLiveRevision:prepared.id,durableIntake:true})
+  const backupPage=await app.request('/app/backup',{headers:{Cookie:cookie}})
+  assert.equal(backupPage.status,200)
+  assert.match(await backupPage.text(),/Inquiries are waiting in durable intake/)
   for(let index=0;index<2;index++){
    const event=await(await app.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'* * * * *'});assert.equal(event.outcome,'ok')
    const rows=(await app.db.prepare('SELECT * FROM pane_messages').all()).results
    assert.equal(rows.length,1);assert.equal(rows[0].id,id);assert.equal(rows[0].message,'Queued through the outage')
   }
+  assert.equal((await (await backupStatus()).json()).pendingInquiries,false)
   assert.equal((await send()).status,303)
   await(await app.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'* * * * *'})
   assert.equal((await app.db.prepare('SELECT * FROM pane_messages').all()).results.length,1)

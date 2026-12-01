@@ -46,14 +46,29 @@ async function bootstrap(app){
  assert.equal((await app.request('/setup',{method:'POST',headers:{Cookie:door.cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})).status,303)
  return door
 }
-async function signIn(app){
+async function emailSession(app,requestLink){
  let delivered
  const auth=createOperatorAuth({db:app.db,config:{...settings,origin,local:true},clientIp:()=> '127.0.0.1',mailSender:{send:async message=>{delivered=message;return {status:'accepted',provider:'test-network-edge',providerMessageId:null}}}})
- await auth.requestMagicLink(new Request(origin+'/auth/magic-link',{method:'POST',headers:{Origin:origin,Host:new URL(origin).host}}),{email:settings.OWNER_EMAIL,returnTo:'/app'})
- assert.ok(delivered,'Restored durable owner can request a fresh native sign-in')
+ await requestLink(auth)
+ assert.ok(delivered,'Native sign-in delivers a fresh entry link')
  const token=new URL(delivered.text.match(/http:\/\/[^\s]+/)[0]).searchParams.get('token'),door=native(app)
  const response=await door.post('/auth/confirm',{token});assert.equal(response.status,303)
  door.setCookie(response.headers.get('set-cookie').split(';')[0]);return door
+}
+const dispatcherEmail='dispatcher@northwind.example.test'
+const nativeRequest=(path,cookie='')=>new Request(origin+path,{method:'POST',headers:{Origin:origin,Host:new URL(origin).host,Cookie:cookie}})
+const signIn=(app,email=settings.OWNER_EMAIL)=>emailSession(app,auth=>auth.requestMagicLink(nativeRequest('/auth/magic-link'),{email,returnTo:'/app'}))
+async function checkDispatch(app,dispatcher,flatbed,dryVan){
+ const read=path=>app.request(path,{headers:{Cookie:dispatcher.cookie}})
+ assert.equal((await read('/app')).headers.get('location'),'/app/inquiries')
+ const inbox=await (await read('/app/inquiries')).text()
+ assert.ok(inbox.includes('Equipment needed: Flatbed')&&inbox.includes('Equipment needed: Dry van'))
+ const csv=(await (await read('/app/submissions/export?form=freight-quote')).text()).trim().split('\r\n')
+ assert.match(csv[0],/"field:equipment"/)
+ assert.equal(csv.find(line=>line.includes('"Flatbed"'))?.split(',')[0],JSON.stringify(flatbed))
+ assert.equal(csv.find(line=>line.includes('"Dry van"'))?.split(',')[0],JSON.stringify(dryVan))
+ for(const path of ['/app/sites','/app/team','/app/backup'])assert.equal((await read(path)).status,403,path)
+ assert.equal((await dispatcher.post('/api/pane/publish',{})).status,403)
 }
 async function screens(app,door,folder){
  const {createServer}=await import('node:http'),{extname,sep}=await import('node:path'),{chromium}=await import('@playwright/test')
@@ -81,7 +96,7 @@ async function screens(app,door,folder){
   const split=door.cookie.indexOf('=');await context.addCookies([{name:door.cookie.slice(0,split),value:door.cookie.slice(split+1),url:address}])
   const page=await context.newPage()
   await mkdir(folder,{recursive:true})
-  for(const width of [1440,390])for(const [path,name,text] of [['/app','restored-editor','synthetic-pane-draft'],['/app/moves','restored-journals','Moves'],['/site','restored-live','synthetic-pane-live']]){
+  for(const width of [1440,390])for(const [path,name,text] of [['/app','restored-editor','synthetic-pane-draft'],['/app/moves','restored-journals','Moves'],['/site','restored-live','Northwind Freight']]){
    await page.setViewportSize({width,height:1000});await page.goto(address+path)
    assert.ok((await page.content()).includes(text),name)
    assert.ok(await page.locator('link[rel=stylesheet]').evaluateAll(links=>links.length>0&&links.every(link=>link.sheet)),'Every restored screen loads its stylesheets')
@@ -99,10 +114,32 @@ export async function archiveTransportJourney({browser=false,folder}={}){
   for(const root of [source,empty,occupied])await installation(root)
   await execute('pnpm',['exec','wrangler','d1','migrations','apply','foundation','--local','--persist-to','.wrangler/state','--config','wrangler.jsonc'],{cwd:source,timeout:120000,maxBuffer:2000000,env:installationEnvironment()})
   app=await runtime({installation:source})
-  const owner=await bootstrap(app),site=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
-  site.name='synthetic-pane-live'
-  const first=await owner.call('/api/pane/prepare',{site});await owner.call('/api/pane/publish',{revision:first.id})
-  const second=await owner.call('/api/pane/prepare',{site:{...site,name:'synthetic-pane-second'}});await owner.call('/api/pane/publish',{revision:second.id});await owner.call('/api/pane/rollback',{revision:first.id})
+  const owner=await bootstrap(app),site=JSON.parse(await readFile('examples/northwind-freight/site.json','utf8'))
+  const northwind=await owner.call('/api/pane/prepare',{site})
+  assert.match(await (await app.request('/preview/'+northwind.id+'/contact',{headers:{Cookie:owner.cookie}})).text(),/Equipment needed/)
+  await owner.call('/api/pane/publish',{revision:northwind.id})
+  const contact=await (await app.request('/site/contact')).text()
+  assert.match(contact,/Northwind Freight/)
+  assert.match(contact,/--pn-action:#15575a/)
+  const quote=async equipment=>{
+   const id=crypto.randomUUID(),form=new FormData()
+   for(const [key,value] of Object.entries({idempotency:id,name:'Synthetic shipper',email:'shipper@example.test',equipment,lane:'43215 to 44114','cf-turnstile-response':'synthetic-pane-3'}))form.set(key,value)
+   const response=await app.request('/site/contact',{method:'POST',headers:{Origin:origin},body:form})
+   assert.equal(response.status,303)
+   assert.match(await (await app.request(response.headers.get('location'))).text(),/Expect a reply within two business days/)
+   return id
+  }
+  const flatbed=await quote('Flatbed'),dryVan=await quote('Dry van')
+  assert.deepEqual((await owner.data()).replyWindow,{zone:'America/New_York',days:2})
+  const dispatcher=await emailSession(app,auth=>auth.invite(nativeRequest('/auth/invite',owner.cookie),{email:dispatcherEmail,displayName:'Northwind dispatcher',role:'member',returnTo:'/app'}))
+  const member=(await (await app.request('/api/pane/roles',{headers:{Cookie:owner.cookie}})).json()).find(person=>person.display_name==='Northwind dispatcher')
+  const saveRoles=await app.request('/app/roles/set',{method:'POST',headers:{Cookie:owner.cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({operatorId:member.id,roles:'inbox'})})
+  assert.equal(saveRoles.status,303)
+  assert.equal((await dispatcher.call('/api/pane/messages/update',{id:flatbed,assignee:member.id})).id,flatbed)
+  await checkDispatch(app,dispatcher,flatbed,dryVan)
+  const businessTables=name=>['pane_messages','pane_roles'].includes(name)
+  const business=await tables(app.db,businessTables)
+  const second=await owner.call('/api/pane/prepare',{site:{...site,name:'synthetic-pane-second'}});await owner.call('/api/pane/publish',{revision:second.id});await owner.call('/api/pane/rollback',{revision:northwind.id})
   const jobs=[]
   for(const [index,undo] of [[1,true],[2,false]]){
    const source=JSON.stringify({...site,name:'synthetic-pane-import-'+index}),plan=await owner.call('/api/pane/import/dry-run',{source})
@@ -130,9 +167,12 @@ export async function archiveTransportJourney({browser=false,folder}={}){
   assert.equal((await app.request('/setup',{method:'POST',headers:{Cookie:restored.cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})).status,303)
   const after=await restored.data()
   for(const field of ['revisions','live','draft','approvals','imports','people'])assert.deepEqual(after[field],state[field],'Authenticated restored '+field)
+  assert.deepEqual(await tables(app.db,businessTables),business,'Structured inquiry answers, follow-up timestamps, assignment and role survive transport')
+  assert.equal((await app.request('/app/inquiries',{headers:{Cookie:dispatcher.cookie}})).status,303,'The source dispatcher session is refused on restore')
+  await checkDispatch(app,await signIn(app,dispatcherEmail),flatbed,dryVan)
   for(const job of jobs)assert.deepEqual(await restored.call('/api/pane/import/dry-run',{job:job.id}),job,'Retained import report reopens from its exact original bytes')
   assert.equal((await app.request('/app',{headers:{Cookie:restored.cookie}})).status,200)
-  assert.match(await (await app.request('/site')).text(),/synthetic-pane-live/)
+  assert.match(await (await app.request('/site')).text(),/Northwind Freight/)
   assert.deepEqual(await tables(app.db,historyTable),before,'Reopening never mutates source history')
   if(browser)await screens(app,restored,folder??resolve('./test-results/archive'))
   await app.mf.dispose();app=undefined

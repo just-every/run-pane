@@ -19,6 +19,9 @@ rer dev
   chat.
 - Stop the app with `rer dev --stop`. If a start is refused, the message names
   the cause and the next command: run that command.
+- If the managed launcher fails after database setup, follow the
+  [checkout runner recovery](RUN-LOCALLY.md#recover-a-managed-launch). Keep
+  its credentials in private output.
 
 Without `rer` on PATH, install it once with `npx -y @runeditrun/rer cli install`
 or the installer script: `curl -fsSL https://runeditrun.com/install.sh | sh`.
@@ -131,6 +134,11 @@ schema, UI, framework or infrastructure. Preserve owner requirements and
 applied migration history; choose any integration method and verify the result.
 Roll useful implementations and tests into shared source where that supports
 their maintenance.
+
+For a business installation, follow [the upgrade guide](docs/UPGRADING.md) and
+keep business snapshots and fixtures in a separate directory, as in
+[Northwind Freight](examples/northwind-freight/README.md). Applied migrations
+and the database need their own checks even if the Git merge is clean.
 
 Pinned reference: https://github.com/runeditrun/base/blob/a06bd065124c2b45fa879e62736fb5e1987efdaa/TANSTACK-START-MIGRATION.md
 Native-session/runtime evidence: https://github.com/runeditrun/base/tree/a06bd065124c2b45fa879e62736fb5e1987efdaa/default-seed

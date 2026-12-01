@@ -41,6 +41,11 @@ export class PaneLive extends DurableObject<Bindings>{
    const live=await storage.get<Revision>('live')
    return live?Response.json({...live,banners:await storage.get('banners')??[]}):new Response(null,{status:404})
   }
+  if(path==='/backup-status'&&request.method==='GET'){
+   const pending=(await storage.list({prefix:'message:',limit:1})).size>0
+   const live=await storage.get<Revision>('live')
+   return Response.json({pending,liveRevision:live?.id??null})
+  }
   if(path==='/review'&&request.method==='GET')return Response.json({formRejections:[...(await storage.list<FormRejection>({prefix:'rejection:',reverse:true,limit:100})).values()],formRejectionCount:await storage.get<number>('rejection-count')??0})
   if(request.method!=='POST')return new Response(null,{status:405})
   const input=await request.json() as any

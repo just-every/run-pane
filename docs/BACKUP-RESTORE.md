@@ -6,12 +6,23 @@ operations; remote transfer is unsupported.
 
 ## Make a backup
 
-Stop development or preview so nothing writes while you export:
+Before a final backup, pause submissions and publishing, then open **Sites → Installation
+backup → Check backup status** as the owner. The page reports whether the
+durable intake queue holds inquiries and whether an existing durable live
+snapshot differs from the database selection. The same check is available
+at `GET /api/pane/backup/status` with a native owner session. If inquiries
+are waiting, leave the source running and allow its scheduled drain to
+finish. Confirm the inquiries and any files are in the inbox. If the status
+is unavailable or the live revisions differ, resolve that before relying on
+the archive. The status is a point-in-time check.
+
+Then stop development or preview so nothing writes while you export.
+Create a private directory outside the checkout and keep its path handy.
 
 ```sh
 rer dev --stop
 rer preview --stop
-rer export --output exports/pane.rer
+rer export --output /absolute/private/path/pane.rer
 ```
 
 Choose a new filename for each backup. `exports/` is protected from the app's
@@ -20,15 +31,29 @@ as a private backup directory. Do not put archives in `public/`, source or
 build folders. Copy a verified backup somewhere safe before deleting or
 resetting your installation.
 
-The archive includes site revisions, the live selection, messages, visits,
-approvals, import records and durable owner records. Active sessions, local
-development identities, secrets and transient runtime state are excluded.
-Keep your source and dependencies available separately.
+The archive includes site revisions and their assets, the database's live
+selection, messages and structured answers, private uploads, replies,
+inquiry assignments and follow-up history, visits, approvals, import
+records, and durable operator records and Pane grants. The archive is the
+Pane-to-Pane restore format. To take readable inquiry data to another
+tool, use **Inquiries → Download submissions** once per form, with both
+dates blank. Keep the native archive for historical unstructured messages,
+private file bytes and records outside those CSVs.
+
+Keep the exact source revision, dependency lock and private configuration
+in separate custody. Sessions, local sign-in identities, agent credentials,
+private configuration, AI proposals and history, retained rejected content,
+and transient runtime state are outside the installation archive. Independent
+durable live snapshots and undrained receipts also require separate custody.
+The archived database can seed the live site on a fresh install, subject to
+the publication check above. The [adapter policy](../scripts/pane-policy.mjs)
+lists Pane's table coverage.
 
 ## Restore into an empty installation
 
-Use a destination with the same code and dependencies and no existing local
-data. Do not import over an installation you still need.
+Check out the same source in a separate directory and install its pinned
+dependencies with `rer install`. Import before running setup or dev on the
+destination. Use a different, free port when running it alongside the source.
 
 ```sh
 rer import --input /absolute/private/path/pane.rer --yes
@@ -39,7 +64,10 @@ Import validates the archive and refuses a nonempty destination. `rer dev`
 establishes any missing local setup and opens a fresh owner session. Open its
 private `RER_OPEN` link and confirm the owner again if requested. Saved domain
 and owner records are retained; active sessions and private local settings
-are not restored.
+are not restored. Verify the live site, a known inquiry and its private file
+if present, a CSV download, and both owner and teammate access. An inquiry
+assignee should still have their saved Pane grant and inbox-only landing page.
+If the owner used a custom mailbox, keep it when providing local setup answers.
 
 To deliberately empty an existing destination, first stop it and export any
 data you need. `rer reset --yes` deletes its declared local state and private

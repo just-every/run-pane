@@ -54,6 +54,12 @@
           "source": "docs/BACKUP-RESTORE.md",
           "label": "Back up and restore",
           "summary": "Keep a private copy of your site and inbox, and restore it into an empty installation."
+        },
+        {
+          "slug": "upgrading",
+          "source": "docs/UPGRADING.md",
+          "label": "Upgrade Pane",
+          "summary": "Merge a seed release into your adapted checkout and rehearse the upgrade with restored data."
         }
       ]
     }

@@ -1,12 +1,13 @@
 import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
 import { addBusinessDays, localInstant } from './schedule-time'
+import { operatorCapabilities } from './roles'
 import type { Site } from './model'
 
 export const inquiryStatuses = ['new', 'replied', 'booked', 'closed', 'spam'] as const
 export type InquiryStatus = typeof inquiryStatuses[number]
 type Window = { zone: string; days: number }
-type Operator = { id: string; email: string; display_name: string; role: string }
+type Operator = { id: string; email: string; display_name: string; role: string; roles: string | null }
 type Due = { id: string; name: string; created_at: string; assignee: string | null; follow_up_at: number; reminded_at: number | null }
 type Delivery = 'accepted' | 'suppressed' | 'failed' | 'uncertain'
 
@@ -21,10 +22,11 @@ export function normalizeResponseDays(value: unknown): number | undefined {
  return days === 1 ? undefined : days
 }
 
-const operators = async (db: D1Database) => (await db.prepare("SELECT id,email,display_name,role FROM oa_operators WHERE status='active' ORDER BY created_at,id").all<Operator>()).results
+const operators = async (db: D1Database) => (await db.prepare("SELECT o.id,o.email,o.display_name,o.role,r.roles FROM oa_operators o LEFT JOIN pane_roles r ON r.operator_id=o.id WHERE o.status='active' ORDER BY o.created_at,o.id").all<Operator>()).results
+export const handlesInquiries = (operator: Pick<Operator,'role'|'roles'>) => operatorCapabilities(operator.role,operator.roles).includes('inbox:write')
 const siteOwner = (all: Operator[]) => all.find(operator => operator.role === 'owner')
 
-/** The caller is an owner or admin; enquiries are assigned only to people who can act on them. */
+/** The handler requires inbox write access. An assignee must also be able to act on the inquiry. */
 export async function updateInquiry(db: D1Database, input: Record<string, unknown>, site: Site | null | undefined, now = Date.now()) {
  const id = String(input.id ?? ''), row = await db.prepare('SELECT status FROM pane_messages WHERE id=?').bind(id).first<{status: InquiryStatus}>()
  if (!row) throw Error('Enquiry not found.')
@@ -36,7 +38,7 @@ export async function updateInquiry(db: D1Database, input: Record<string, unknow
  }
  if (input.assignee !== undefined) {
   const assignee = String(input.assignee)
-  if (assignee && !(await operators(db)).some(operator => operator.id === assignee && operator.role !== 'member')) throw Error('Assign an enquiry to an active owner or admin.')
+  if (assignee && !(await operators(db)).some(operator => operator.id === assignee && handlesInquiries(operator))) throw Error('Assign an enquiry to an active person who can manage inquiries.')
   sets.push('assignee=?'); values.push(assignee || null)
  }
  let followUp: number | null | undefined
@@ -86,7 +88,7 @@ export async function runFollowUps(env: Bindings, now: number) {
  for (const row of due) {
   const received = new Date(row.created_at).toUTCString()
   if (row.reminded_at === null) {
-   const to = all.find(operator => operator.id === row.assignee) ?? owner
+   const to = all.find(operator => operator.id === row.assignee && handlesInquiries(operator)) ?? owner
    const claim = await db.prepare("UPDATE pane_messages SET reminded_at=?,reminder_to=?,reminder_status='sending' WHERE id=? AND status='new' AND reminded_at IS NULL").bind(now, to.id, row.id).run()
    if (!claim.meta.changes) continue
    const status = await notify(env, to, row.id, 'reminder', row.name, received)

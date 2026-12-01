@@ -32,7 +32,7 @@ import { requestPageReview, publishPage } from './page-review'
 import { findPersonData,erasePersonData,personEmail } from './privacy'
 import { policyStarters } from './policies'
 import { transferOwnership,revokeContributor } from './ownership'
-import { liveCall } from './outage'
+import { liveCall, liveStore } from './outage'
 import { capabilities, permittedDashboard, visibleRevision, routeCapability, assignRoles, inviteRoles } from './roles'
 import { apiIdentity, createToken } from './api-tokens'
 import { activity, erasePerson } from './audit'
@@ -46,6 +46,7 @@ import { prepare, DraftConflict, revokePublication, publish, revision, normalize
 import { document, screens, workspace } from './views'
 import { publicPage } from './public-view'
 import { shell } from './ui/shell'
+import { teamSettings, type TeamMember } from './ui/team'
 import { moveReview, moveReport } from './ui/moves'
 import { crawlChallenge, crawlSource } from './import-crawl'
 import { planMoveIn, applyMoveIn, undoMoveIn, readMoveInReport } from './imports'
@@ -75,6 +76,24 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    const required=request.method==='GET'?({'/api/pane':'status:read','/api/pane/pages':'pages:read','/api/pane/collections':'collections:read'} as Record<string,string>)[path]:
     path==='/api/pane/prepare'||path==='/api/pane/autosave'?'draft:write':path.startsWith('/api/pane/import/')?'imports:write':undefined
    if(!required||!scopes.includes(required))return json({error:'Token scope refused.'},403)
+  }
+  if(request.method==='GET'&&['/app/backup','/api/pane/backup/status'].includes(path)){
+   if(!owner||scopes)return json({error:'Native owner only.'},403)
+   const persisted=await env.DB.prepare('SELECT live FROM pane_state WHERE id=1').all<{live:string|null}>().catch(()=>null)
+   if(!persisted)return json({error:'Database publication status is unavailable. Check again before taking an archive.'},503)
+   let durable:{pending:boolean;liveRevision:string|null}|null=null
+   if(env.PANE_LIVE){
+    const response=await liveStore(env).fetch('https://pane.internal/backup-status').catch(()=>null)
+    if(!response?.ok)return json({error:'Durable intake status is unavailable. Check again before taking an archive.'},503)
+    durable=await response.json()
+   }
+   const live=persisted.results[0]?.live??null
+   const status={pendingInquiries:durable?.pending??false,d1LiveRevision:live,durableLiveRevision:durable?.liveRevision??null,durableIntake:Boolean(durable)}
+   if(api)return json(status)
+   const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id),caps,actor)
+   const queue=status.pendingInquiries?'Inquiries are waiting in durable intake. Leave the source running until the scheduled drain moves them to the inbox, then refresh.':'No inquiries are waiting in durable intake.'
+   const publication=durable?.liveRevision&&durable.liveRevision!==live?'Durable publication differs from the database. Resolve the difference before relying on an archive.':live?'The database contains the live selection used by an installation archive.':'The database has no published revision.'
+   return document('Backup status',shell(data,'sites',`<section class="card"><h1>Backup status</h1><p>${queue}</p><p>${publication}</p><p>Pause incoming submissions before the final check. Use <code>rer export</code> for a local installation archive.</p><a href="/app/sites">Back to Sites</a></section>`))
   }
   if(['/app/library','/api/pane/library'].includes(path)){
    if(!owner||scopes)return json({error:'Native owner only.'},403)
@@ -141,7 +160,13 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    }
    return json(await aiHistory(env.DB,actor.id,!owner,post))
   }
-  if(request.method==='GET'&&path==='/api/pane/roles')return json((await env.DB.prepare('SELECT o.id,o.display_name,o.role,o.status,r.roles FROM oa_operators o LEFT JOIN pane_roles r ON r.operator_id=o.id ORDER BY o.created_at,o.id').all()).results)
+  if(request.method==='GET'&&['/api/pane/roles','/app/team'].includes(path)){
+   const people=(await env.DB.prepare('SELECT o.id,o.display_name,o.role,o.status,r.roles FROM oa_operators o LEFT JOIN pane_roles r ON r.operator_id=o.id ORDER BY o.created_at,o.id').all<TeamMember>()).results
+   if(api)return json(people)
+   const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id),caps,actor)
+   data.notice=url.searchParams.get('notice')??undefined
+   return document('Team access',shell(data,'sites',teamSettings(people)))
+  }
   if(request.method==='GET'&&path==='/api/pane/tokens'){
    if(!owner)return json({error:'Owner only.'},403)
    return json((await env.DB.prepare('SELECT id,name,operator_id,scopes,created_at,expires_at,revoked_at FROM pane_api_tokens ORDER BY created_at,id').all()).results)
@@ -187,6 +212,7 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
   const input:Record<string,any>=formData?Object.fromEntries(formData):await request.json()
   if(formData&&path.startsWith('/app/comments/')&&formData.has('ids'))input.ids=formData.getAll('ids')
   if(formData&&path==='/app/access')input.members=formData.getAll('members')
+  if(formData&&['/app/roles/invite','/app/roles/set'].includes(path))input.roles=formData.getAll('roles')
   const action=api?path.slice('/api/pane/'.length):path.slice('/app/'.length)
   let result:unknown,notice='Saved.',back='/app'
   const lifecycleAction=['/api/pane/content/delete','/app/content/delete','/api/pane/content/restore','/app/content/restore'].includes(path)
@@ -313,8 +339,10 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    result=await prepare(env.DB,actor.id,policyStarters(revision(row).site,env,!!await env.DB.prepare('SELECT 1 FROM pane_comment_settings WHERE enabled=1').first()),String(input.base??''));notice='Policy starters prepared. Review and edit before publishing.';back='/app?page=privacy-policy'
   }else if(action==='roles/invite') {
    result=await inviteRoles(env,request,actor.id,input)
+   notice='Invitation recorded. Check the member’s status below.';back='/app/team'
   } else if(action==='roles/set') {
    result=await assignRoles(env.DB,actor.id,input)
+   notice='Member roles saved.';back='/app/team'
   } else if(action==='tokens/create') {
    if('kind' in session && ['dev','review'].includes(session.kind))return json({error:'Use a native owner sign-in to create persistent tokens.'},403)
    result=await createToken(env.DB,actor.id,input)

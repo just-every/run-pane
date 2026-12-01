@@ -24,7 +24,7 @@ function switcher(data: Dashboard): string {
 
 function account(data: Dashboard): string {
   const owner = data.role.toLowerCase() === 'owner'
-  return `<details class="account"><summary class="avatar" data-tip="Account and team">${initials(data.name)}<span class="visually-hidden">Account and team</span></summary><div class="popover account-pop"><strong>${escape(data.name)}</strong><span class="role">${escape(data.roleLabel??data.role)}</span><h2>Team</h2><ul>${data.team.map(person => `<li><span class="avatar avatar-sm" aria-hidden="true">${initials(person.name)}</span><span>${escape(person.name)}</span><span class="role">${escape(person.role)}</span></li>`).join('')}</ul>${owner ? '<a class="text-link" href="/auth/settings/identity">Sign-in settings</a>' : ''}</div></details>`
+  return `<details class="account"><summary class="avatar" data-tip="Account and team">${initials(data.name)}<span class="visually-hidden">Account and team</span></summary><div class="popover account-pop"><strong>${escape(data.name)}</strong><span class="role">${escape(data.roleLabel??data.role)}</span><h2>Team</h2><ul>${data.team.map(person => `<li><span class="avatar avatar-sm" aria-hidden="true">${initials(person.name)}</span><span>${escape(person.name)}</span><span class="role">${escape(person.role)}</span></li>`).join('')}</ul>${owner ? '<a class="text-link" href="/app/team">Team access</a><a class="text-link" href="/auth/settings/identity">Sign-in settings</a>' : ''}</div></details>`
 }
 
 export function shell(data: Dashboard, tab: Tab, body: string): string {

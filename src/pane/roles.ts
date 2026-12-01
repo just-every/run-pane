@@ -7,13 +7,17 @@ export type Capability='comments:moderate'|'collections:write'|'ai:write'|'posts
 export const ownerCapabilities:Capability[]=['comments:moderate','collections:write','ai:write','posts:write','settings:write','pages:read','pages:write','inbox:read','inbox:write','reports:read','imports:read','imports:write','publish','erase','audit','team','tokens']
 const grants:Record<PaneRole,Capability[]>={editor:['collections:write','pages:read','pages:write','ai:write'],author:['posts:write','ai:write'],'comment-moderator':['comments:moderate'],inbox:['inbox:read','inbox:write'],reporting:['reports:read']}
 export async function capabilities(db:D1Database,operator:{id:string;role:string}):Promise<Capability[]>{
- if(operator.role==='owner')return [...ownerCapabilities]
- if(operator.role==='admin')return ownerCapabilities.filter(c=>!['publish','erase','audit','team','tokens'].includes(c))
- if(operator.role!=='member')return []
+ if(operator.role!=='member')return operatorCapabilities(operator.role,null)
  const row=await db.prepare('SELECT roles FROM pane_roles WHERE operator_id=?').bind(operator.id).first<{roles:string}>()
+ return operatorCapabilities(operator.role,row?.roles??null)
+}
+export function operatorCapabilities(role:string,assignment:string|null):Capability[]{
+ if(role==='owner')return [...ownerCapabilities]
+ if(role==='admin')return ownerCapabilities.filter(c=>!['publish','erase','audit','team','tokens'].includes(c))
+ if(role!=='member')return []
  // Existing unassigned members retain ACCESS-001's read-only workspace.
- if(!row)return ['pages:read','inbox:read','reports:read','imports:read']
- const roles=JSON.parse(row.roles) as PaneRole[]
+ if(assignment===null)return ['pages:read','inbox:read','reports:read','imports:read']
+ const roles=JSON.parse(assignment) as PaneRole[]
  return [...new Set(roles.flatMap(role=>grants[role]??[]))]
 }
 export async function assignRoles(db:D1Database,actorId:string,input:Record<string,unknown>){
@@ -50,7 +54,7 @@ export function routeCapability(path:string,method:string):Capability|undefined{
  if(['/app/comments','/api/pane/comments'].includes(path)&&method==='GET')return 'comments:moderate'
  if(path.startsWith('/app/comments/')||path.startsWith('/api/pane/comments/'))return ['export','import-review','import-apply','release-import'].includes(path.split('/').at(-1)!)?'erase':path.endsWith('/reply')?'posts:write':path.endsWith('/settings')||path.endsWith('/close')?'settings:write':'comments:moderate'
  if(method==='GET'&&(path.startsWith('/app/files/')||path.startsWith('/api/pane/files/')))return 'inbox:read'
- if(method==='GET')return ({'/api/pane/ai/history':'ai:write','/api/pane/posts':'posts:write','/app/posts':'posts:write','/app/posts/canvas':'posts:write','/api/pane/pages':'pages:read','/api/pane/collections':'pages:read','/api/pane/activity':'audit','/api/pane/activity/export':'audit','/api/pane/roles':'team','/api/pane/tokens':'tokens','/app':'pages:read','/app/templates':'settings:write','/app/canvas':'pages:write','/app/inquiries':'inbox:read','/app/moves':'imports:read','/app/search':'pages:write'} as Record<string,Capability>)[path]
+ if(method==='GET')return ({'/api/pane/ai/history':'ai:write','/api/pane/posts':'posts:write','/app/posts':'posts:write','/app/posts/canvas':'posts:write','/api/pane/pages':'pages:read','/api/pane/collections':'pages:read','/api/pane/activity':'audit','/api/pane/activity/export':'audit','/api/pane/roles':'team','/app/team':'team','/api/pane/tokens':'tokens','/app':'pages:read','/app/templates':'settings:write','/app/canvas':'pages:write','/app/inquiries':'inbox:read','/app/moves':'imports:read','/app/search':'pages:write'} as Record<string,Capability>)[path]
  const action=path.replace(/^\/(api\/pane|app)\//,'')
  if((path.startsWith('/app/spam/')||path.startsWith('/api/pane/spam/'))&&['settings','rescue','purge','hold','release'].includes(action.slice(5)))return 'erase'
  if(path.startsWith('/api/pane/ai/')&&['propose','decide','undo'].includes(path.split('/').at(-1)!))return 'ai:write'

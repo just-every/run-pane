@@ -25,6 +25,8 @@ after an hour and sends nothing to anyone. `rer demo` runs the same copy on your
 - [Inbox and visits](docs/INBOX-AND-VISITS.md): read messages and understand page counts.
 - [Move in a site](docs/MOVE-IN.md): review a site export and import it as a draft.
 - [Back up and restore](docs/BACKUP-RESTORE.md): keep a private copy of your site and inbox.
+- [Upgrade an adapted installation](docs/UPGRADING.md) with a Git merge and a restore rehearsal.
+- [Northwind Freight example](examples/northwind-freight/README.md) uses a branded site, a quote form and limited dispatch access.
 - [Work with your agent](docs/AGENT.md): prepare drafts through the authenticated helper.
 
 ## Run Pane on your computer
@@ -56,6 +58,10 @@ Development sends no external mail. Stop with `rer dev --stop` before building,
 verification or export. `rer dev --as admin` and `rer dev --as member` provide local
 role journeys; they do not grant access on a hosted install.
 
+If the managed launcher fails at **Your application is running locally** after
+building and applying migrations in an existing checkout, see the
+[checkout runner recovery](RUN-LOCALLY.md#recover-a-managed-launch).
+
 For an installation with your real mailbox, run `npx -y @runeditrun/rer setup just-every/run-pane`
 in place of the one line and enter it at the prompt, then `cd run-pane && rer dev`.
 
@@ -70,7 +76,8 @@ in place of the one line and enter it at the prompt, then `cd run-pane && rer de
 2. Prepare a draft, follow its preview link, and inspect all five pages. The
    owner chooses **Approve & publish**. Open `/site` to see the live version. Admins may
    prepare and preview; members may read the workspace. Only owners publish,
-   roll back or erase inbox messages. `/auth/operators` manages invitations.
+   roll back or erase inbox messages. Use **Account and team → Team access**
+   to invite a teammate with specific Pane roles.
 3. Send a message from the live Contact page. Return to the inbox at `/app`.
    Messages stay in D1; there is no email forwarding. The visit totals count
    page views without cookies or visitor IDs, respect DNT/GPC, and are approximate
