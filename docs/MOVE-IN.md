@@ -31,9 +31,11 @@ The additional documented WXR and capture formats are described below. For anoth
    pages, then choose **More Actions → Export to CSV → The entire collection**.
    Choose **Export**, then **Download File**. The CSV needs Wix’s **ID**,
    **Created Date**, **Updated Date** and **Owner** system columns, plus a
-   **Title** field and a text field named **Body**, **Content** or **Description**
-   (Pane uses the first match in that order). Export only content intended for
-   your site. [Wix export instructions](https://support.wix.com/en/article/cms-formerly-content-manager-exporting-content-from-your-collection)
+   **Title** or **Name** field and a text field named **Body**, **Content** or
+   **Description**. Pane uses the first populated field for each row, in the
+   order listed. Choose a collection with content intended for your public
+   site. Review the exported copy before approving, especially if you save
+   changes as drafts in Wix. [Wix export instructions](https://support.wix.com/en/article/cms-formerly-content-manager-exporting-content-from-your-collection)
 2. Open the UTF-8 CSV in a text editor and paste it into **Moves → Source export**.
    Choose **Check import**. For exact file input, use
    `node scripts/pane.mjs import-plan --origin INSTALLATION_ORIGIN --session-file PRIVATE_SESSION --input WIX_EXPORT.csv`,
@@ -44,13 +46,20 @@ The additional documented WXR and capture formats are described below. For anoth
 
 Optional **Item slug** or **Slug** sets the Pane address. Otherwise Pane tries
 the Wix item link’s path, then derives an address from the title or item ID.
-Wix **Page Link** or **(Item)** columns can supply old URLs. Metadata such as
-Wix’s UTC timestamps stays in the source report. Pane skips rows with an explicit
-non-published status, missing required values, duplicate IDs or duplicate
-addresses. An import can contain up to 1,000 rows and uses the shared 512,000-byte
-limit. Wix static pages, visual layouts, media, inbox history and live redirects
-are outside this CSV import. The existing site-capture workflow covers published
-HTML pages.
+Wix **Page Link** or **(Item)** columns can supply the old item URL. Competing
+or shared item URLs and **(List)** and **(Manage Item)** links appear as
+unmapped URLs.
+The report retains every source field, including timestamps, media references
+and any unused copy. Detected HTML rich text becomes editable plain text, with
+the original markup retained in the source field. When the export includes
+a status, Pane accepts **Published** and the older **Visible** status.
+Rows with other explicit statuses, missing required values, duplicate IDs or
+duplicate addresses are listed with reasons. The limit is 1,000 rows and
+512,000 bytes per import. Wix static pages, visual layouts, media, inbox
+history and live redirects are outside this CSV import. The existing
+site-capture workflow covers published HTML pages.
+The [synthetic Wix fixture](../fixtures/imports/wix-cms-services.csv) exercises
+this format with published and draft rows, multiline copy and skipped records.
 
 ## Export format
 

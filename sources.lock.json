@@ -232,7 +232,7 @@
       "executable": false
     },
     "docs/MOVE-IN.md": {
-      "sha256": "b5bec5f793fe2bd3c24464d1c080b7b0fb226ef738bc189e8e16496daf84892d",
+      "sha256": "a75c60102234c434067e824ece501e987f5922ae0b44cec566a88139dfa82087",
       "executable": false
     },
     "docs/PROVENANCE.md": {
@@ -1388,7 +1388,7 @@
       "executable": false
     },
     "scripts/imports-journey.mjs": {
-      "sha256": "ce52f438a6ab1fc4efc97c5741bf5c88db71a17b027cb1a40f2dfaa719bc70f3",
+      "sha256": "af748497e5452debb7aa2a9cabc4da7c226191b667eb600f01e873705fc9a897",
       "executable": false
     },
     "scripts/install.mjs": {
@@ -3548,11 +3548,11 @@
       "executable": false
     },
     "src/pane/import-csv.ts": {
-      "sha256": "439ff547491ea90c8da3f6ddb86930b44722b3b1803b7516da6ea6b5c407186c",
+      "sha256": "2aa158a32c7cdacba309b868368984b62d5d128e1a876b81bce7b0296122bb02",
       "executable": false
     },
     "src/pane/import-formats.ts": {
-      "sha256": "29ee0e4cf93c3545894e229d28d7280e61ed0858beb19b1aa99c2be3f8959837",
+      "sha256": "90f2252ef418a2a888312ceea361e411034b823ebf65b9e48e40f5ca992da4c8",
       "executable": false
     },
     "src/pane/import-html.ts": {
@@ -3572,7 +3572,7 @@
       "executable": false
     },
     "src/pane/import-wix-cms.ts": {
-      "sha256": "49272aeb2f82d662dc13f3514e67a1b412775219bcf5b52d00e306cf71e3e9d9",
+      "sha256": "250f8d5cbccb890adb7f30e4ecb81a90375be253f13c7459f5e12a08cff13aef",
       "executable": false
     },
     "src/pane/imports.ts": {
@@ -3888,7 +3888,7 @@
       "executable": false
     },
     "src/pane/ui/moves.ts": {
-      "sha256": "ac38d93e81f2a4ed3043a90d79aa6c8c02bb58984ea411f1541207cc25728c9c",
+      "sha256": "759893035c145f385ba286cfa8a594f3c6aae90e9f3dd801213bca9a432a8521",
       "executable": false
     },
     "src/pane/ui/navigation-settings.ts": {
@@ -4140,7 +4140,7 @@
       "executable": false
     },
     "tests/pane-imports.test.mjs": {
-      "sha256": "08f853e59989922502ecc3ea83b56bbf14e73853d50a6c08445f9136b659c6a0",
+      "sha256": "90b7325c3686978be4f5c31b86a8ac3fe493fa7750b460dca0027a0da5e7b648",
       "executable": false
     },
     "tests/pane.test.mjs": {

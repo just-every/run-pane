@@ -290,10 +290,13 @@ test('Wix CMS CSV goes through Moves as editable draft pages with an exact, inst
  assert.equal(wheel.fields['Updated date'],'2026-11-21T17:08:42.000Z')
  assert.equal(wheel.fields.Price,'65.00')
  assert.equal(report.inventory.find(item=>item.targetSlug==='services/cafe-glaze-lab').oldUrl,'/services/cafe-glaze-lab')
- for(const reason of [/title and body/,/Duplicate Wix item ID/,/Duplicate Pane page address/,/not Published/,/No valid Pane page address/,/Missing Wix item ID/,/Column count differs/]){
+ for(const reason of [/title and body/,/Duplicate Wix item ID/,/Duplicate Pane page address/,/neither Published nor Visible/,/No valid Pane page address/,/Missing Wix item ID/,/Column count differs/]){
   assert.ok(report.inventory.some(item=>item.target===null&&reason.test(item.reason)),String(reason))
  }
  assert.match(report.inventory.find(item=>item.targetSlug==='check-old-link').reason,/link is invalid/)
+ assert.deepEqual(report.inventory.find(item=>item.reason?.startsWith('Column count differs')).fields,{
+  'Column 1':'Short record','Column 2':'No other columns',
+ })
 
  const invalidSources=[
   'Title,Description\nHome,Welcome',
@@ -303,7 +306,9 @@ test('Wix CMS CSV goes through Moves as editable draft pages with an exact, inst
  ]
  for(const invalid of invalidSources)assert.equal((await call('dry-run',{source:invalid})).status,400)
  const unsupported=source.split('\n')[0]+'\n,,,,,,,,,\nNo copy,,no-copy,,Draft,,wix-id,,,'
- assert.equal((await ok(await call('dry-run',{source:unsupported}))).site,null)
+ const rejected=await ok(await call('dry-run',{source:unsupported}))
+ assert.equal(rejected.site,null)
+ assert.deepEqual(rejected.report.counts.page,{source:2,planned:0,applied:null,exceptions:2})
  assert.deepEqual(await moveInSnapshot(f.db),custody)
  assert.equal((await call('apply',{source,fingerprint:'unreviewed'})).status,400)
  assert.equal((await call('apply',{source:source+'\n',fingerprint:plan.fingerprint})).status,400)
@@ -342,4 +347,38 @@ test('Wix CMS CSV goes through Moves as editable draft pages with an exact, inst
 
  await ok(await call('undo',{job:job.id}))
  assert.equal((await ok(await call('dry-run',{job:job.id}))).report.counts.page.applied,0)
+})
+
+test('Wix CMS previews visible rows with alternate text and accounts for every dynamic page URL',async()=>{
+ const source=[
+  '',
+  'Name,Body,Description,Services (Item),Page Link,Services (List),Services (Manage Item),Status,Image,ID,Created date,Updated date,Owner,Item slug',
+  'Wheel basics,,A first lesson.,/services/wheel-basics,/classes/wheel-basics,/services,/services/edit/wheel-basics,Visible,wix:image://v1/wheel.png,wheel,,,,',
+  'Glaze lab,"<h2>Glazes</h2><p>Choose <a href=""/samples"">a sample</a> &amp; try it.</p>",,/services/glaze,,/services,,Published,,glaze,,,,',
+  'Private lesson,,Hidden lesson.,/services/private,,/services,,Hidden,,private,,,,',
+  'Pickup,Schedule pickup.,,/services/studio,,,,Published,,pickup,,,,pickup',
+  'Open studio,View opening hours.,,/services/studio,,,,Published,,studio,,,,open-studio',
+ ].join('\r\n')
+ const before=await moveInSnapshot(f.db)
+ const {site,report}=await ok(await call('dry-run',{source}))
+ assert.deepEqual(site.pages,[
+  {slug:'wheel-basics',title:'Wheel basics',body:'A first lesson.'},
+  {slug:'services/glaze',title:'Glaze lab',body:'Glazes Choose a sample & try it.'},
+  {slug:'pickup',title:'Pickup',body:'Schedule pickup.'},
+  {slug:'open-studio',title:'Open studio',body:'View opening hours.'},
+ ])
+ assert.deepEqual(report.inventory.filter(item=>item.oldUrl).map(item=>[item.oldUrl,item.target]),[
+  ['/services/glaze','/site/services/glaze'],
+  ['/services/private',null],
+  ['/services/wheel-basics',null],
+  ['/classes/wheel-basics',null],
+  ['/services',null],
+  ['/services/edit/wheel-basics',null],
+  ['/services/studio',null],
+ ])
+ assert.equal(report.inventory.find(item=>item.targetSlug==='wheel-basics').fields.Image,'wix:image://v1/wheel.png')
+ const rich=report.inventory.find(item=>item.targetSlug==='services/glaze')
+ assert.match(rich.reason,/converted to editable plain text/)
+ assert.match(rich.fields.Body,/<a href="\/samples">/)
+ assert.deepEqual(await moveInSnapshot(f.db),before)
 })

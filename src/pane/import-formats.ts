@@ -137,9 +137,9 @@ function snapshot(raw:any):ImportDocument {
 }
 export function parseImportDocument(source:string):ImportDocument{
  if(typeof source!=='string'||new TextEncoder().encode(source).byteLength>512000)throw Error('Move-in accepts an export up to 512,000 bytes.')
- const first=source.trimStart()[0]
+ const start=source.trimStart(),first=start[0]
  if(first==='<')return wordpress(source)
- if(first!=='{'&&first!=='['&&/^[^\r\n]*,/.test(source))return wixCmsCsv(source)
+ if(first!=='{'&&first!=='['&&/^[^\r\n]*,/.test(start))return wixCmsCsv(source)
  let raw:any;try{raw=JSON.parse(source)}catch{throw Error('Move-in expects a JSON site object, WordPress WXR XML or Wix CMS CSV export.')}
  assertNoCredentials(raw)
  if(raw?.format)return snapshot(raw)

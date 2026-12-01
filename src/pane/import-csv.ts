@@ -1,7 +1,13 @@
 /** Quoted CSV fields retain commas, escaped quotes, CRLF and embedded newlines. */
-export function csvRows(source:string):string[][]{
+export function csvRows(source:string, keepEmptyRecords = false):string[][]{
  const rows:string[][]=[];let row:string[]=[],field='',quoted=false,closed=false
- const cell=()=>{row.push(field);field='';closed=false},line=()=>{cell();if(row.some(value=>value!==''))rows.push(row);row=[]}
+ const cell=()=>{row.push(field);field='';closed=false}
+ const line=()=>{
+  const record=keepEmptyRecords&&(row.length>0||closed)
+  cell()
+  if(record||row.some(value=>value!==''))rows.push(row)
+  row=[]
+ }
  source=source.replace(/^\uFEFF/,'')
  for(let i=0;i<source.length;i++){
   const c=source[i]
