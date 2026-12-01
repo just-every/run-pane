@@ -19,8 +19,8 @@ const anchorName=(hash:string)=>{try{return decodeURIComponent(hash.slice(1))}ca
 const normalizeText = (value: string) => value.normalize('NFC').replace(/\s+/g,' ').trim()
 const withoutTrailingSlash = (path: string) => path.replace(/\/+$/, '')
 
-/** Squarespace serves the same page with or without the final slash. Keep the
- * original URLs in the report and match exact addresses before using the alias. */
+/** Keep the original URLs in the report. Match exact addresses before treating
+ * a final slash as an alias for a page in a Squarespace export. */
 export function mappedSourcePage(items: InventoryItem[], url: URL, format: string) {
  const exact = url.href.split('#')[0]
  return items.find(item => item.targetSlug && item.oldUrl === exact) ??

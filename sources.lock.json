@@ -3524,7 +3524,7 @@
       "executable": false
     },
     "src/pane/handler.ts": {
-      "sha256": "aa160971e918bd17919bcd37adab8ea7b5ac35a3d8c1a427317bf3d2ed9bb284",
+      "sha256": "74447f41279169ebaeac43d95c8bf64391d3a672376adc871a3e2d15dfe56a85",
       "executable": false
     },
     "src/pane/image-response.ts": {
@@ -3556,7 +3556,7 @@
       "executable": false
     },
     "src/pane/import-report.ts": {
-      "sha256": "901b9d84da83cdcb370c0b350be316696c3e4609715c4c3c4f9f1c6d7dc68c3f",
+      "sha256": "086bf8c9ab8eb54602448ca39422f90cbb419176caf909935cf892b6de18b014",
       "executable": false
     },
     "src/pane/import-source.ts": {

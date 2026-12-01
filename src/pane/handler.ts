@@ -23,7 +23,7 @@ import {mediaLibrary} from './ui/media-library'
 import {aiHistory,undoAiHistory} from './ai-history'
 import {proposeAi,decideAi} from './ai'
 import {canvasEditor} from './ui/canvas'
-import { moveInSourceLimit, parseImportDocument } from './import-formats'
+import { moveInSourceLimit, parseImportDocument, type WxrFormat } from './import-formats'
 import { createComponent } from './components'
 import { normalizeForms, privateFile } from './forms'
 import { accessFromForm,isProtected } from './access'
@@ -52,7 +52,7 @@ import { planMoveIn, applyMoveIn, undoMoveIn, readMoveInReport } from './imports
 import { replyToInquiry } from './inquiry-replies'
 import { updateInquiry } from './followups'
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'cache-control':'no-store'}})
-async function moveInSubmission(input: Record<string, unknown>, form: FormData | null, action: string) {
+async function moveInSubmission(input: Record<string, unknown>, form: FormData | null, action: string): Promise<{source: string; format?: WxrFormat}> {
  const file = action==='import/dry-run' ? form?.get('sourceFile') : null
  if (file instanceof File && file.name) {
   if (typeof input.source==='string' && input.source.trim()) throw Error('Choose a file or paste an export.')
@@ -60,7 +60,7 @@ async function moveInSubmission(input: Record<string, unknown>, form: FormData |
   let source: string
   try { source = new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer()) }
   catch { throw Error('The export file must be UTF-8 text.') }
-  return {source, format:'squarespace-wxr' as const}
+  return {source, format:'squarespace-wxr'}
  }
  const format = input.sourceFormat
  if (format!==undefined && format!=='' && format!=='squarespace-wxr' && format!=='wordpress-wxr') throw Error('Choose a supported XML export format.')
