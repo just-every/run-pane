@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 45 | 44 | 132 |
+| Core | 43 | 47 | 42 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 45 | 48 | 136 |
+| Full target | 43 | 47 | 46 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -900,15 +900,15 @@ Core · target · **partial**
 
 #### SEO-005 — Structured data for local businesses
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Pane emits JSON-LD from the site's business facts and collections: LocalBusiness (name, address, phone, opening hours, service area, price range, social profiles as `sameAs`), Service, Article, FAQPage, BreadcrumbList and Event, validated before publication.
 
 **Acceptance.**
 1. Publish a site with hours, services, FAQs and posts, and pass Google's Rich Results Test and the Schema.org validator on each page type.
 
-**Evidence.** None.
-**Gap.** No structured data.
+**Evidence.** `tests/pane.test.mjs` — “AI-001: guided business facts stay private until the owner approves an edited draft”; “brand uploads stay draft until approval and publish served icons, social images and profile structured data”
+**Gap.** Approved guided service pages emit Service and Offer data, and the hours page emits LocalBusiness opening hours. Brand settings supply social profiles. Address, phone, service area, price range, Article, FAQPage, BreadcrumbList and Event data and the external validator journey remain open.
 
 #### SEO-006 — Social preview cards
 
@@ -1527,7 +1527,7 @@ Core · target · **missing** · Cites BASE-OPS-003, BASE-OPS-004
 
 #### AI-001 — Draft a whole site from business facts
 
-Core · target · **missing** · Cites BASE-AGENT-006, BASE-AGENT-007 · Rules D-1
+Core · target · **partial** · Cites BASE-AGENT-006, BASE-AGENT-007 · Rules D-1
 
 **Requirement.** From the owner's business facts (name, services, service area, hours, prices, team, tone, photos), Pane drafts a complete site: pages, sections, collections, copy, menus, search titles and structured data, using the owner's photos or clearly marked placeholders. The result is an unpublished draft the owner previews and edits; an agent publication carries external and live, decided by company policy, and no reviews, credentials or prices are invented.
 
@@ -1536,8 +1536,8 @@ Core · target · **missing** · Cites BASE-AGENT-006, BASE-AGENT-007 · Rules D
 2. A check over the draft's text and structured data passes only when: every price, review, staff name, credential, phone number and opening hour in the draft equals an entered fact or is marked as a placeholder; every entered service has its own page or collection item; every entered staff member and review appears; and every image is an owner photo or a marked placeholder.
 3. Publish after edits.
 
-**Evidence.** None.
-**Gap.** Whole-site generation from verified business facts is not implemented; current owner assistance is scoped by AI-002 and AI-003.
+**Evidence.** `tests/pane.test.mjs` — “AI-001: guided business facts stay private until the owner approves an edited draft”
+**Gap.** The business questionnaire creates an editable, unpublished home page, weekly opening hours and one page per confirmed service. It uses the supplied prices, descriptions and service area and adds navigation, search titles and marked photo placeholders. The preview and the owner-approved live pages carry matching Service and Offer data and LocalBusiness opening hours. The full acceptance still needs team and review inputs, tone, owner photo intake during the questionnaire, generated collections and the company-policy path for agent publication.
 
 #### AI-002 — Writing, alt text and translation assist
 

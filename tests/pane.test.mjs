@@ -1199,6 +1199,247 @@ test('an oversized connection callback is refused before its whole body is read'
  const read=Number(response.headers.get('x-test-body-read'));assert.ok(read<64*1024,`Read ${read} bytes of a 1 MiB body`)
 })
 
+test('AI-001: guided business facts stay private until the owner approves an edited draft', async () => {
+ const app = await runtime({isolatedLive: true})
+ const post = (path, fields, cookie = '', requestOrigin = origin) => app.request(path, {
+  method: 'POST', headers: {Cookie: cookie, Origin: requestOrigin, 'Content-Type': 'application/x-www-form-urlencoded'},
+  body: new URLSearchParams(fields), redirect: 'manual',
+ })
+ const get = (path, cookie = '') => app.request(path, {headers: {Cookie: cookie}})
+ const name = 'Fern Harbor Plumbing'
+ const services = [
+  ['Drain clearing', 'Clear blocked kitchen & bathroom drains.', '85.25'],
+  ['Tap repair', 'Repair dripping taps and worn handles.', '49.50'],
+  ['Pipe inspection', 'Inspect accessible supply pipes.', '101.07'],
+  ['Leak tracing', 'Trace leaks around sinks and fixtures.', '120.00'],
+  ['Valve fitting', 'Fit a replacement shutoff valve.', '1000.00'],
+  ['Pressure testing', 'Check water pressure at one fixture.', '0.00'],
+ ]
+ const hours = [
+  ['Sunday', 'Closed'], ['Monday', '07:30-16:15'], ['Tuesday', '08:00-17:45'], ['Wednesday', 'Closed'],
+  ['Thursday', '10:00-18:30'], ['Friday', '08:45-15:00'], ['Saturday', '09:00-12:30'],
+ ]
+ const guided = '/app/templates/guided'
+ const answers = {name, description: 'Plumbing for homes in Fern Harbor.', area: 'Fern Harbor and Wren Point', currency: 'USD', timeZone: 'America/Denver', confirm: 'yes'}
+ for (const [index, [label, description, price]] of services.entries()) {
+  Object.assign(answers, {
+   [`service.${index}.name`]: label, [`service.${index}.description`]: description, [`service.${index}.price`]: price,
+  })
+ }
+ for (const [index, [, answer]] of hours.entries()) answers[`hours.${index}`] = answer
+ try {
+  const bootstrap = await post('/auth/bootstrap', {token: settings.SETUP_TOKEN, displayName: 'Fern Harbor owner'})
+  assert.equal(bootstrap.status, 303)
+  const ownerCookie = bootstrap.headers.get('set-cookie').split(';')[0]
+  assert.equal((await post('/setup', {confirm: 'yes'}, ownerCookie)).status, 303)
+  let delivered
+  const auth = createOperatorAuth({db: app.db, config: {...settings, origin, local: true}, clientIp: () => '127.0.0.1',
+   mailSender: {send: async message => {delivered = message; return {status: 'accepted', provider: 'test-network-edge', providerMessageId: null}}}})
+  const invite = async role => {
+   await auth.invite(new Request(origin + '/auth/invite', {method: 'POST', headers: {Host: new URL(origin).host, Origin: origin, Cookie: ownerCookie}}),
+    {email: `fern-${role}@example.test`, displayName: `Fern Harbor ${role}`, role})
+   const token = new URL(delivered.text.match(/http:\/\/[^\s]+/)[0]).searchParams.get('token')
+   const confirmed = await post('/auth/confirm', {token})
+   assert.equal(confirmed.status, 303)
+   return confirmed.headers.get('set-cookie').split(';')[0]
+  }
+  const adminCookie = await invite('admin'), memberCookie = await invite('member')
+  const status = async () => (await get('/api/pane', ownerCookie)).json()
+
+  assert.match(await (await get('/app', ownerCookie)).text(), /href="\/app\/templates#guided-draft"/)
+  const catalog = await get('/app/templates', adminCookie)
+  assert.equal(catalog.status, 200)
+  const questionnaire = await catalog.text()
+  assert.match(questionnaire, /Draft a site from your business facts/)
+  assert.ok(questionnaire.includes(`action="${guided}"`))
+  assert.match(questionnaire, /name="confirm" value="yes" required/)
+  for (const [index, [day]] of hours.entries()) assert.ok(questionnaire.includes(`${day}<input name="hours.${index}"`))
+
+  assert.equal((await post(guided, answers)).status, 303)
+  assert.equal((await post(guided, answers, memberCookie)).status, 403)
+  assert.equal((await post('/api/pane/templates/guided', answers, memberCookie)).status, 403)
+  assert.equal((await post(guided, answers, adminCookie, 'https://elsewhere.invalid')).status, 403)
+  const unconfirmed = await post(guided, {...answers, confirm: ''}, adminCookie)
+  assert.equal(unconfirmed.status, 400)
+  assert.match(await unconfirmed.text(), /Confirm that the business facts are ready/)
+  const invalid = await post(guided, {...answers, 'hours.1': '18:00-07:00'}, adminCookie)
+  assert.equal(invalid.status, 400)
+  const error = await invalid.text()
+  assert.match(error, /opening and later closing time for Monday/)
+  assert.ok(error.includes(`name="name" value="${name}"`), 'The questionnaire retains answers after validation')
+  assert.equal((await status()).draft, null)
+
+  const submissions = await Promise.all([post(guided, answers, adminCookie), post(guided, answers, adminCookie)])
+  assert.deepEqual(submissions.map(response => response.status).sort(), [303, 409])
+  assert.match(submissions.find(response => response.status === 303).headers.get('location'), /^\/app\?notice=/)
+  const {draft, live, approvals} = await status()
+  assert.equal(live, null)
+  assert.deepEqual(approvals, [])
+  assert.deepEqual(draft.site.pages.map(page => page.title), [name, ...services.map(([label]) => label), 'Hours and service area'])
+  const [homePage, ...remaining] = draft.site.pages
+  const servicePages = remaining.slice(0, -1), hoursPage = remaining.at(-1)
+  assert.deepEqual(draft.site.navigation.main[1].children, servicePages.map(page => ({label: page.title, page: page.slug})))
+  assert.deepEqual(hoursPage.business.hours, hours.map(([, answer]) => answer === 'Closed' ? '' : answer))
+  assert.equal(draft.site.automations.timeZone, answers.timeZone)
+  const currency = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'})
+  const clock = new Intl.DateTimeFormat('en-US', {hour: 'numeric', minute: '2-digit', timeZone: 'UTC'})
+  const preview = page => `/preview/${draft.id}/${page.slug}`
+  const publicPath = page => page === homePage ? '/site' : '/site/' + page.slug
+  const readStructuredData = html => {
+   const script = html.match(/<script type="application\/ld\+json">([^]*?)<\/script>/)
+   assert.ok(script, 'Expected a JSON-LD script on the page')
+   return JSON.parse(script[1])
+  }
+  const openingHours = hours.flatMap(([day, answer]) => {
+   if (answer === 'Closed') return []
+   const [opens, closes] = answer.split('-')
+   return [{'@type': 'OpeningHoursSpecification', dayOfWeek: `https://schema.org/${day}`, opens, closes}]
+  })
+  const assertHours = html => {
+   for (const [day, answer] of hours) {
+    const displayed = answer === 'Closed' ? answer : answer.split('-').map(time => clock.format(new Date(`2000-01-02T${time}:00Z`))).join(' – ')
+    assert.ok(html.includes(`<dt>${day}</dt><dd>${displayed}</dd>`), day)
+   }
+   assert.ok(html.includes(answers.area))
+   const data = readStructuredData(html)
+   assert.equal(data['@type'], 'LocalBusiness')
+   assert.equal(data.name, name)
+   assert.deepEqual(data.openingHoursSpecification, openingHours)
+  }
+  const assertService = (html, page, [label, description, price]) => {
+   const url = origin + publicPath(page)
+   const data = readStructuredData(html)
+   assert.equal(data['@type'], 'Service')
+   assert.equal(data.name, label)
+   assert.equal(data.description, description)
+   assert.equal(data.url, url)
+   assert.equal(data.provider.name, name)
+   assert.equal(data.provider.openingHoursSpecification, undefined)
+   assert.deepEqual(data.offers, [{'@type': 'Offer', name: label, price, priceCurrency: answers.currency, url}])
+  }
+  const previews = new Map()
+  for (const [index, page] of draft.site.pages.entries()) {
+   const signedOut = await get(preview(page))
+   assert.equal(signedOut.status, 303)
+   assert.equal((await get(preview(page), memberCookie)).status, 403)
+   const response = await get(preview(page), ownerCookie)
+   assert.equal(response.status, 200)
+   assert.match(response.headers.get('x-robots-tag'), /noindex/)
+   const html = await response.text()
+   previews.set(page.slug, html)
+   assert.match(html, /Draft preview/)
+   const title = index === 0 ? name : `${page.title} | ${name}`
+   assert.ok(html.includes(`<title>${title}</title>`))
+   if (page === hoursPage) assertHours(html)
+   else assert.match(html, /alt="Photo placeholder"/)
+   const visitor = await get(publicPath(page))
+   assert.equal(visitor.status, servicePages.includes(page) ? 404 : 200)
+   assert.doesNotMatch(await visitor.text(), /Fern Harbor|Photo placeholder|application\/ld\+json/)
+  }
+  for (const [index, [label, description, price]] of services.entries()) {
+   const page = servicePages[index]
+   assert.deepEqual(page.business.prices, [{label, cents: Math.round(Number(price) * 100)}])
+   assert.deepEqual(page.business.hours, Array(7).fill(''))
+   const html = previews.get(page.slug)
+   assert.ok(html.includes(description.replace(/&/g, '&amp;')))
+   assert.ok(html.includes(`<dt>${label}</dt><dd>${currency.format(price)}</dd>`))
+   assertService(html, page, services[index])
+   assert.ok(previews.get(homePage.slug).includes(`href="./${page.slug}">${label}</a>`))
+  }
+  assert.equal((await get('/sitemap.xml')).status, 404)
+  assert.equal(previews.get(homePage.slug).split(`>${answers.description}</p>`).length - 1, 1)
+
+  const editedCopy = 'Plumbing for homes in Fern Harbor and Wren Point.'
+  const homeEditor = await (await get('/app?page=home', adminCookie)).text()
+  assert.ok(homeEditor.includes(`name="description" rows="2" maxlength="500">${answers.description}</textarea>`))
+  const homeEdit = await post('/app/autosave', {base: draft.id, slug: 'home', description: editedCopy}, adminCookie)
+  assert.equal(homeEdit.status, 200, await homeEdit.clone().text())
+  const editedHome = await homeEdit.json()
+  const service = servicePages[0], editedSummary = 'Clear blocked drains in kitchens and bathrooms.'
+  const canvas = await (await get(`/app/canvas?page=${service.slug}`, adminCookie)).text()
+  assert.match(canvas, /data-image-upload/)
+  assert.ok(canvas.includes(currency.format(services[0][2])))
+  const sections = structuredClone(service.sections)
+  sections[0].blocks.find(block => block.id === 'description').text = editedSummary
+  const photo = sections[0].blocks.find(block => block.kind === 'image')
+  const png = await readFile('public/brand/icon-192.png')
+  photo.text = 'Fictional business photo'
+  photo.image = {...photo.image, src: 'data:image/png;base64,' + png.toString('base64'),
+   width: png.readUInt32BE(16), height: png.readUInt32BE(20), alt: photo.text}
+  const serviceEdit = await post('/app/autosave', {base: editedHome.id, slug: service.slug, pageId: service.id, sections: JSON.stringify(sections)}, adminCookie)
+  assert.equal(serviceEdit.status, 200, await serviceEdit.clone().text())
+  const edited = await serviceEdit.json()
+  const editedPreview = await (await get(`/preview/${edited.id}/${service.slug}`, adminCookie)).text()
+  assert.match(editedPreview, /alt="Fictional business photo"/)
+  assertService(editedPreview, service, [service.title, editedSummary, services[0][2]])
+  assert.doesNotMatch(await (await get('/site')).text(), /Fern Harbor/)
+  assert.equal((await post('/app/publish', {revision: edited.id}, adminCookie)).status, 403)
+  assert.equal((await status()).live, null)
+  assert.match(await (await get('/app/sites', ownerCookie)).text(), /Approve &amp; publish/)
+  assert.equal((await post('/app/publish', {revision: edited.id}, ownerCookie)).status, 303)
+  const published = await status()
+  assert.equal(published.live.id, edited.id)
+  assert.deepEqual(published.approvals.map(({revision, action}) => ({revision, action})), [{revision: edited.id, action: 'publish'}])
+
+  const liveHome = await (await get('/site')).text()
+  assert.ok(liveHome.includes(`<p class="public-description">${editedCopy}</p>`))
+  assert.ok(!liveHome.includes(answers.description))
+  assert.match(liveHome, /alt="Photo placeholder"/)
+  assert.equal((await get('/site?pane-image=photo-placeholder&width=0')).headers.get('content-type'), 'image/png')
+  assert.deepEqual(Buffer.from(await (await get(publicPath(service) + '?pane-image=photo-placeholder&width=0')).arrayBuffer()), png)
+  assertHours(await (await get('/site/hours')).text())
+  for (const [index, page] of servicePages.entries()) {
+   assert.ok(liveHome.includes(`href="${publicPath(page)}">${page.title}</a>`))
+   const response = await get(publicPath(page))
+   assert.equal(response.status, 200)
+   const html = await response.text()
+   assert.ok(html.includes(`<title>${page.title} | ${name}</title>`))
+   assert.ok(html.includes(`<dt>${page.title}</dt><dd>${currency.format(services[index][2])}</dd>`))
+   assertService(html, page, index === 0 ? [page.title, editedSummary, services[index][2]] : services[index])
+  }
+  assert.equal((await post(guided, {...answers, name: 'Unrelated Company'}, ownerCookie)).status, 409)
+  assert.equal((await status()).draft.id, edited.id)
+
+  const priceEdit = await post('/app/autosave', {base: edited.id, slug: 'hours', 'page.hours.business.prices': ''}, ownerCookie)
+  assert.equal(priceEdit.status, 200, await priceEdit.clone().text())
+  const afterPriceEdit = await priceEdit.json()
+  assertHours(await (await get(`/preview/${afterPriceEdit.id}/hours`, ownerCookie)).text())
+
+  const blankHours = Object.fromEntries(hours.map((_, index) => [`page.hours.business.hours.${index}`, '']))
+  const close = await post('/app/autosave', {base: afterPriceEdit.id, slug: 'hours', ...blankHours}, ownerCookie)
+  assert.equal(close.status, 200, await close.clone().text())
+  const closed = await close.json()
+  const closedPreview = await (await get(`/preview/${closed.id}/hours`, ownerCookie)).text()
+  for (const [day] of hours) assert.ok(closedPreview.includes(`<dt>${day}</dt><dd>Closed</dd>`))
+  assert.deepEqual(readStructuredData(closedPreview).openingHoursSpecification, [])
+  assertHours(await (await get('/site/hours')).text())
+
+  const removePrice = await post('/app/autosave', {base: closed.id, slug: service.slug, [`page.${service.slug}.business.prices`]: ''}, ownerCookie)
+  assert.equal(removePrice.status, 200, await removePrice.clone().text())
+  const unpriced = await removePrice.json()
+  const unpricedPreview = await (await get(`/preview/${unpriced.id}/${service.slug}`, ownerCookie)).text()
+  assert.equal(readStructuredData(unpricedPreview)['@type'], 'Service')
+  assert.equal(readStructuredData(unpricedPreview).offers, undefined)
+  assertService(await (await get(publicPath(service))).text(), service, [service.title, editedSummary, services[0][2]])
+
+  const destination = await runtime({bindings: {SESSION_SECRET: 'separate-test-installation-'.repeat(4)}})
+  try {
+   const foreignPreview = await destination.request(`/preview/${unpriced.id}/hours`, {headers: {Cookie: ownerCookie}})
+   assert.equal(foreignPreview.status, 303)
+   assert.doesNotMatch(await (await destination.request('/site')).text(), /Fern Harbor/)
+   assert.equal((await restore(destination.db, await exportData(app.db))).phase, 'complete')
+   const snapshots = await destination.db.prepare('SELECT id, site, hash FROM pane_revisions WHERE id IN (?, ?)').bind(edited.id, unpriced.id).all()
+   for (const expected of [edited, unpriced]) {
+    const restored = snapshots.results.find(row => row.id === expected.id)
+    assert.equal(restored.hash, expected.hash)
+    assert.deepEqual(JSON.parse(restored.site), expected.site)
+   }
+   assertHours(await (await destination.request('/site/hours')).text())
+   assertService(await (await destination.request(publicPath(service))).text(), service, [service.title, editedSummary, services[0][2]])
+  } finally { await destination.mf.dispose() }
+ } finally { await app.mf.dispose() }
+})
+
 test('starter layouts and duplicates retain editable content and shared published styles',async()=>{
  const f=await runtime();let owner
  const json=(path,body)=>f.request(path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner??''},body:JSON.stringify(body),redirect:'manual'})

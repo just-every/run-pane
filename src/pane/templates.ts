@@ -1,5 +1,8 @@
-import type { Site } from './model'
-import { sectionText, type Section } from './sections'
+import type { Page, Site } from './model'
+import { businessWeekdays, normalizeBusiness, normalizeLocale, usDefaults } from './locale'
+import { normalizeTimeZone } from './schedule-time'
+import { sectionText, type Section, type TextBlock } from './sections'
+import photoPlaceholder from './template-photo.png?inline'
 
 // Catalog entries describe editable starting content, never customer facts or endorsements.
 export const templateCategories = [
@@ -31,4 +34,87 @@ export function templateSite(id:unknown,name:unknown):Site {
  }
  const pages=['home','services','visit-us'].map(slug=>{const content=sections(slug==='visit-us'?'visit':slug);return {id:slug,slug,title:slug==='home'?template.name:slug==='services'?template.offering:'Visit and contact',body:sectionText(content),sections:content}})
  return {template:template.id,name:name.trim(),description:'Add a short description of your business.',home:'home',pages}
+}
+
+export const guidedServiceLimit = 12
+
+export function guidedTemplateSite(input: Record<string, unknown>): Site {
+ const text = (key: string, label: string, max: number, required = false) => {
+  const value = input[key] ?? ''
+  if (typeof value !== 'string' || value.length > max || /[\u0000-\u001f\u007f]/.test(value) || (required && !value.trim()))
+   throw Error(`${label} needs ${required ? '1–' : 'up to '}${max} characters on one line.`)
+  return value.normalize('NFC').trim()
+ }
+ if (input.confirm !== 'yes') throw Error('Confirm that the business facts are ready to use in the draft.')
+ const name = text('name', 'Business name', 120, true)
+ const description = text('description', 'Business description', 500)
+ const area = text('area', 'Service area', 200)
+ const timeZone = normalizeTimeZone(input.timeZone)
+ const locale = normalizeLocale({...usDefaults, currency: input.currency})
+ const hours = businessWeekdays.map((day, index) => {
+  const answer = text(`hours.${index}`, `${day} hours`, 11, true)
+  if (/^closed$/i.test(answer)) return ''
+  if (!/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(answer) || answer.slice(0, 5) >= answer.slice(6))
+   throw Error(`Enter Closed or an opening and later closing time for ${day}, such as 09:00-17:00.`)
+  return answer
+ })
+ const business = normalizeBusiness({hours, prices: [], phone: '', street: '', city: '', region: '', postal: '', country: ''})!
+ const services = Array.from({length: guidedServiceLimit}, (_, index) => {
+  const prefix = `service.${index}`
+  const label = text(prefix + '.name', `Service ${index + 1} name`, 120, index === 0)
+  const summary = text(prefix + '.description', `Service ${index + 1} description`, 500)
+  const price = text(prefix + '.price', `Service ${index + 1} price`, 10)
+  if (!label && (summary || price)) throw Error(`Enter a name for service ${index + 1}.`)
+  if (label.includes('|')) throw Error(`Remove | from service ${index + 1}'s name so it can be used in the menu.`)
+  if (price && (!/^\d{1,7}(?:\.\d{1,2})?$/.test(price) || Number(price) > 1000000))
+   throw Error(`Enter a price from 0 to 1,000,000 for service ${index + 1}, with up to two decimal places.`)
+  const path = label.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  return {label, summary, price, slug: path ? `service-${index + 1}-${path}` : `service-${index + 1}`}
+ }).filter(service => service.label)
+
+ const position = {column: 1, span: 12, order: 0, align: 'left', vertical: 'start'} as const
+ const paragraph = (id: string, text: string, format: 'p' | 'h2' = 'p'): TextBlock =>
+  ({...position, id, kind: 'text', text, format, row: 1})
+ const link = (id: string, text: string, page: string): TextBlock =>
+  ({...position, id, kind: 'button', text, link: {href: 'page:' + page, newTab: false}, row: 1})
+ const photo: TextBlock = {
+  ...position, id: 'photo-placeholder', kind: 'image', row: 1, text: 'Photo placeholder',
+  image: {src: photoPlaceholder, width: 480, height: 270, alt: 'Photo placeholder', decorative: false},
+ }
+ const section = (id: string, blocks: TextBlock[]): Section => ({
+  id, kind: 'text', ratio: '1:1', gap: 16, paddingTop: 24, paddingBottom: 24,
+  blocks: blocks.map((block, index) => ({...block, row: index + 1})),
+ })
+ const page = (slug: string, title: string, sections: Section[], summary = ''): Page => {
+  const searchTitle = slug === 'home' ? title : `${title} | ${name}`
+  return {id: slug, slug, title, sections, body: sectionText(sections),
+   search: {title: searchTitle.length <= 120 ? searchTitle : title, ...(summary ? {description: summary} : {})}}
+ }
+ const home = page('home', name, [
+  section('intro', [photo]),
+  section('services', [paragraph('services-heading', 'Services', 'h2'),
+   ...services.map((service, index) => link('service-link-' + index, service.label, service.slug))]),
+ ])
+ const hoursPage = page('hours', 'Hours and service area', [section('opening-hours', [
+  ...(area ? [paragraph('service-area-heading', 'Service area', 'h2'), paragraph('service-area', area)] : []),
+  link('hours-home', 'Back to home', 'home'),
+ ])])
+ hoursPage.business = {...business, showHours: true}
+ const servicePages = services.map(({slug, label, summary, price}) => {
+  const servicePage = page(slug, label, [
+   section('service', [...(summary ? [paragraph('description', summary)] : []), photo]),
+   section('hours-link', [link('visit', 'See opening hours', 'hours')]),
+  ], summary)
+  servicePage.kind = 'service'
+  if (price) servicePage.business = {...business, hours: businessWeekdays.map(() => ''),
+   prices: [{label, cents: Math.round(Number(price) * 100)}]}
+  return servicePage
+ })
+ return {name, description, home: 'home', pages: [home, ...servicePages, hoursPage], locale,
+  automations: {timeZone, banners: []},
+  navigation: {
+   main: [{label: 'Home', page: 'home'}, {label: 'Services', children: services.map(service => ({label: service.label, page: service.slug}))}, {label: 'Hours', page: 'hours'}],
+   footer: [{label: 'Hours', page: 'hours'}], details: '', headerSocials: false, footerSocials: false,
+  },
+ }
 }

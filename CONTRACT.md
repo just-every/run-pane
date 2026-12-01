@@ -1578,8 +1578,8 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 11 | 5 | 0 | 16 |
-| Target and push further | 32 | 40 | 48 | 120 |
-| All | 43 | 45 | 48 | 136 |
+| Target and push further | 32 | 42 | 46 | 120 |
+| All | 43 | 47 | 46 | 136 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -1652,7 +1652,7 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | `SEO-002` | Redirect manager and slug-change redirects | target | done | `scripts/redirects-journey.mjs` — “Redirect manager journey”; `tests/search.test.mjs` — “published URL changes offer explicit redirects and each revision owns its exact status and target map” |  |
 | `SEO-003` | Automatic sitemap and robots.txt | target | partial | `src/pane/search.ts`; `src/pane/search-settings.ts`; `src/pane/search-view.ts`; `tests/search.test.mjs`; `scripts/search-journey.mjs` | Published revisions generate sitemap.xml with last-modified dates and noindex exclusions, and editable robots.txt; drafts never change either and rollback restores them. Hidden/protected pages and post/item URLs await PAGE-001, PAGE-011 and CMS-001 to CMS-004. |
 | `SEO-004` | Canonical URLs and indexing controls | target | partial | `src/pane/search.ts`; `src/pane/search-settings.ts`; `src/pane/search-view.ts`; `tests/search.test.mjs`; `scripts/search-journey.mjs` | Current pages have canonical URLs, custom canonical overrides and noindex controls; draft previews and development-origin pages send noindex. Primary custom-domain routing and www/apex acceptance await DOMAIN-001. |
-| `SEO-005` | Structured data for local businesses | target | missing |  | No structured data. |
+| `SEO-005` | Structured data for local businesses | target | partial | `tests/pane.test.mjs` — “AI-001: guided business facts stay private until the owner approves an edited draft”; “brand uploads stay draft until approval and publish served icons, social images and profile structured data” | Approved guided service pages emit Service and Offer data, and the hours page emits LocalBusiness opening hours. Brand settings supply social profiles. Address, phone, service area, price range, Article, FAQPage, BreadcrumbList and Event data and the external validator journey remain open. |
 | `SEO-006` | Social preview cards | target | missing |  | No social metadata. |
 | `SEO-007` | Google Search Console and Bing Webmaster Tools | target | missing |  | No search console connection. |
 | `SEO-008` | Google Business Profile consistency | target | missing |  | No Google Business Profile connection. |
@@ -1701,7 +1701,7 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | `AUTO-002` | Scheduled automations | target | done | `scripts/scheduling-journey.mjs` — “Business-local scheduling journey” |  |
 | `AUTO-003` | Share new posts to social accounts | target | missing |  | No social connections. |
 | `AUTO-004` | Site problem alerts | target | missing |  | No alerts. |
-| `AI-001` | Draft a whole site from business facts | target | missing |  | Whole-site generation from verified business facts is not implemented; current owner assistance is scoped by AI-002 and AI-003. |
+| `AI-001` | Draft a whole site from business facts | target | partial | `tests/pane.test.mjs` — “AI-001: guided business facts stay private until the owner approves an edited draft” | The business questionnaire creates an editable, unpublished home page, weekly opening hours and one page per confirmed service. It uses the supplied prices, descriptions and service area and adds navigation, search titles and marked photo placeholders. The preview and the owner-approved live pages carry matching Service and Offer data and LocalBusiness opening hours. The full acceptance still needs team and review inputs, tone, owner photo intake during the questionnaire, generated collections and the company-policy path for agent publication. |
 | `AI-002` | Writing, alt text and translation assist | target | partial | `scripts/ai-journey.mjs` — “AI-003 and AI-002 browser journey”; `scripts/ai-journey.mjs` — “editorInitiation” | The cited native editor and provider-fake journeys show the held functional workflow and retained input/history riders. Missing journey: the same AI-002 job through the shared agent registry under the all-autonomous and held company policies, without a hard-coded native-only decision gate. |
 | `AI-003` | Search and content suggestions | target | partial | `scripts/ai-journey.mjs` — “AI-003 and AI-002 browser journey” | The cited native editor and provider-fake journeys show the held functional workflow and retained input/history riders. Missing journey: the same AI-003 job through the shared agent registry under the all-autonomous and held company policies, without a hard-coded native-only decision gate. |
 | `AI-005` | Selected assistance inputs and disclosure | target | partial | `scripts/ai-riders.mjs` — “riderProof”; `tests/search.test.mjs` — “native page writers initiate private assistance within their current grant and retain actor-owned decisions”; `tests/search.test.mjs` — “native authors write and submit only own posts and use assistance without exposing other content” | The cited native editor and provider-fake journeys show the held functional workflow and retained input/history riders. Missing journey: the same AI-005 job through the shared agent registry under the all-autonomous and held company policies, without a hard-coded native-only decision gate. |

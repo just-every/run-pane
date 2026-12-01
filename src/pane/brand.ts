@@ -1,4 +1,5 @@
-import type { Site } from './model'
+import { businessWeekdays, usDefaults } from './locale'
+import type { Page, Site } from './model'
 import { normalizeImage, type ImageContent } from './images'
 import { normalizeSocials } from './navigation'
 import { escape } from './ui/kit'
@@ -48,12 +49,30 @@ export function brandSettings(site: BrandSite): string {
  }).join('')}<section aria-label="Social card preview"><h3>Social card preview</h3><div data-brand-card-image>${brand.social ? `<img src="${escape(brand.social.src)}" alt="Social card image" width="280">` : ''}</div><strong>${escape(site.name)}</strong><p>${escape(site.description)}</p></section><p data-brand-status role="status"></p></details><script type="module" src="/pane-brand.mjs"></script>`
 }
 
-export function brandHead(site: BrandSite, origin: string, pageTitle: string, description: string, canonical: string): string {
+export function brandHead(site: BrandSite, origin: string, pageTitle: string, description: string, canonical: string, page?: Page): string {
  const brand = normalizeBrand(site.brand) ?? {}, socials = Object.values(normalizeSocials(site.socials))
  const meta = (attribute: 'name' | 'property', name: string, value: string) => `<meta ${attribute}="${name}" content="${escape(value)}">`
  const asset=(key:keyof Brand)=>new URL('/site?pane-brand='+key,origin).href
- const business = {'@context': 'https://schema.org', '@type': 'LocalBusiness', name: site.name, description: site.description, url: new URL('/site', origin).href, ...(brand.logo ? {logo: asset('logo')} : {}), ...(socials.length ? {sameAs: socials} : {})}
- const json = JSON.stringify(business).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')
+ const context = 'https://schema.org'
+ const openingHours = page?.business?.hours.flatMap((range, index) => {
+  if (!range) return []
+  const [opens, closes] = range.split('-')
+  return [{'@type': 'OpeningHoursSpecification', dayOfWeek: `${context}/${businessWeekdays[index]}`, opens, closes}]
+ })
+ const business = {'@type': 'LocalBusiness', name: site.name, description: site.description, url: new URL('/site', origin).href,
+  ...(brand.logo ? {logo: asset('logo')} : {}), ...(socials.length ? {sameAs: socials} : {}),
+  ...(openingHours && (openingHours.length || page?.business?.showHours) ? {openingHoursSpecification: openingHours} : {})}
+ const offers = page?.business?.prices.map(({label, cents}) => ({
+  '@type': 'Offer', name: label, price: (cents / 100).toFixed(2), priceCurrency: site.locale?.currency ?? usDefaults.currency, url: canonical,
+ }))
+ const serviceDescription = page?.kind === 'service' && (page.sections
+  ? page.sections.flatMap(section => section.blocks).find(block => block.kind === 'text')?.text
+  : page.body)
+ const data = page?.kind === 'service'
+  ? {'@type': 'Service', name: page.title, url: canonical, provider: business,
+   ...(serviceDescription ? {description: serviceDescription} : {}), ...(offers?.length ? {offers} : {})}
+  : business
+ const json = JSON.stringify({'@context': context, ...data}).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')
  return (brand.favicon ? `<link rel="icon" type="image/png" href="${escape(asset('favicon'))}"><link rel="apple-touch-icon" href="${escape(asset('favicon'))}">` : '')
   + meta('property', 'og:type', 'website') + meta('property', 'og:site_name', site.name) + meta('property', 'og:title', pageTitle) + meta('property', 'og:description', description) + meta('property', 'og:url', canonical)
   + meta('name', 'twitter:card', brand.social ? 'summary_large_image' : 'summary') + meta('name', 'twitter:title', pageTitle) + meta('name', 'twitter:description', description)

@@ -12,7 +12,7 @@ const businessZones = [
 ]
 
 export function timeZoneOptions(zone:string):string {
- const zones=businessZones.some(([value])=>value===zone)?businessZones:[[zone,zone],...businessZones]
+ const zones=!zone||businessZones.some(([value])=>value===zone)?businessZones:[[zone,zone],...businessZones]
  return zones.map(([value,label])=>`<option value="${escape(value)}"${value===zone?' selected':''}>${escape(label)} (${escape(value)})</option>`).join('')
 }
 
