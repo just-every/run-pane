@@ -9,8 +9,8 @@ import {contentTrash,contentHistory,deleteContent,restoreContent} from './lifecy
 import {trashScreen,historyScreen} from './ui/lifecycle'
 import {exportCommentWxr,planCommentTransfer,applyCommentTransfer,transferForm,transferReview} from './comment-transfer'
 import {commentAction,commentSettingsMarkup,moderationMarkup,authorCommentMarkup,commentList} from './comments'
-import {templateSite} from './templates'
-import {templateCatalog} from './ui/templates'
+import {templateReviewPath,templateSite,templateSwitch} from './templates'
+import {templateCatalog,templateReview} from './ui/templates'
 import {savePageSchedule} from './page-schedules'
 import {schedulePost} from './post-schedules'
 import {latestContent,ownPost,postView,PostDenied,savePost,publishPost} from './posts'
@@ -52,6 +52,11 @@ import { planMoveIn, applyMoveIn, undoMoveIn, readMoveInReport } from './imports
 import { replyToInquiry } from './inquiry-replies'
 import { updateInquiry } from './followups'
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'cache-control':'no-store'}})
+function templateBase(latest: Awaited<ReturnType<typeof latestContent>>, base: unknown) {
+ if (!latest) throw Error('Prepare a site first.')
+ if (latest.id !== base) throw new DraftConflict(latest)
+ return latest
+}
 export async function paneResponse(request:Request,original:Bindings):Promise<Response|null> {
  const url=new URL(request.url),path=url.pathname,api=path==='/api/pane'||path.startsWith('/api/pane/'),preview=path.startsWith('/preview/')
  if(path!=='/app'&&!path.startsWith('/app/')&&!api&&!preview)return null
@@ -152,9 +157,22 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
   }
   if(preview) {
    if(!editor)return json({error:'An owner or admin must preview.'},403)
-   const [, ,id,...parts]=path.split('/'),row=await env.DB.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(id).first()
-   if(!row)return json({error:'Preview not found.'},404)
-   const site=revision(row).site,slug=parts.length ? decodeURIComponent(parts.join('/')) : homeSlug(site)!
+   const [, ,id,...parts]=path.split('/')
+   let site: import('./model').Site, reviewPath: string | undefined
+   if(id==='template-switch'){
+    if(!owner||scopes)return json({error:'Native owner only.'},403)
+    if(request.method!=='GET'&&request.method!=='HEAD')return json({error:'Method not allowed.'},405)
+    if(parts.length!==3)return json({error:'Preview not found.'},404)
+    const [base,template]=parts.splice(0,2),current=templateBase(await latestContent(env.DB),base)
+    const candidate=templateSwitch(current.site,template)
+    site=candidate.site
+    reviewPath=templateReviewPath(current.id,candidate.template.id)
+   }else{
+    const row=await env.DB.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(id).first()
+    if(!row)return json({error:'Preview not found.'},404)
+    site=revision(row).site
+   }
+   const slug=parts.length ? decodeURIComponent(parts.join('/')) : homeSlug(site)!
    site.pages=[...site.pages,...collectionPages(site)]
    if(!activePages(site).some(page=>page.slug===slug))return json({error:'Preview not found.'},404)
    if(url.searchParams.has('pane-font'))return fontResponse(site.styles?.fonts,url.searchParams.get('pane-font'),request.method)
@@ -162,7 +180,7 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
     const page=site.pages.find(page=>page.slug===slug)
     return new Response(siteStyleCss(site.styles,url.pathname)+(page?.sections?layoutCss(page.sections):''),{headers:{'content-type':'text/css; charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff'}})
    }
-   return adobeResponse(await document('Preview',publicPage(site,slug,'preview',false,false,undefined,undefined,url.pathname),'site'),site.styles)
+   return adobeResponse(await document('Preview',publicPage(site,slug,'preview',false,false,undefined,undefined,url.pathname,reviewPath),'site'),site.styles)
   }
   if(request.method==='GET' && ['/api/pane/activity','/api/pane/activity/export'].includes(path)) {
    if(!owner)return json({error:'Owner only.'},403)
@@ -170,8 +188,13 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    return new Response(JSON.stringify(rows),{headers:{'content-type':'application/json','cache-control':'no-store',...(path.endsWith('/export')?{'content-disposition':'attachment; filename="pane-activity.json"'}:{})}})
   }
   if(request.method==='GET') {
+   if(path==='/app/templates/review'&&!owner)return json({error:'Native owner only.'},403)
    const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id),caps,actor)
    if(env.PANE_LIVE&&owner){const review=await env.PANE_LIVE.get(env.PANE_LIVE.idFromName('published-site')).fetch('https://pane.internal/review');Object.assign(data,await review.json())}
+   if(path==='/app/templates/review'){
+    const base=templateBase(data.draft??data.live,url.searchParams.get('base'))
+    return document('Review template switch',shell(data,'sites',templateReview(base,templateSwitch(base.site,url.searchParams.get('template')))))
+   }
    if(path==='/app/templates'){if(!owner&&actor.role!=='admin')return json({error:'Native owner or admin only.'},403);return document('Templates',shell(data,'sites',templateCatalog(data)))}
    if(path==='/app/canvas')return adobeResponse(await document('Visual canvas',canvasEditor(data,url.searchParams.get('page')??''),'site'),data.draft?.site.styles)
    if(api&&path!=='/api/pane')return json({error:'Not found.'},404)
@@ -195,6 +218,7 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    const imported=parseImportDocument(typeof input.source==='string'?input.source:JSON.stringify(input.source)).site
    const currentStyles=await env.DB.prepare('SELECT site FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first<{site:string}>()
    if(JSON.stringify(imported?.styles??null)!==JSON.stringify(currentStyles?JSON.parse(currentStyles.site).styles??null:null))return json({error:'Only the native owner changes site styles, including imports.'},403)
+   if(imported?.template)return json({error:'Only the native owner changes the site template, including imports.'},403)
    if(imported?.customCode||imported?.pages.some(page=>page.customCode))return json({error:'Only a native owner authors custom code, including imports.'},403)
   }
   if(action==='library'){
@@ -275,6 +299,11 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    const site=templateSite(input.template,input.name)
    // Empty-base compare is atomic: two template choices cannot overwrite one another.
    result=await prepare(env.DB,actor.id,site,'');notice='Template saved as an unpublished draft. Edit every page before publishing.';back='/app'
+  }else if(action==='templates/switch'){
+   if(!owner||scopes)return json({error:'Native owner only.'},403)
+   const base=templateBase(await latestContent(env.DB),input.base)
+   result=await prepare(env.DB,actor.id,templateSwitch(base.site,input.template).site,base.id)
+   notice='Template switch saved as an unpublished draft.';back='/app/sites'
   }else if(action==='component-create'){
    const row=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
    if(!row)throw Error('Prepare a site first.')
@@ -330,6 +359,7 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    if(input.site)input.site={...input.site,blogPosts:previousAccess?.blogPosts,...(!owner?{blogs:previousAccess?.blogs,libraryFiles:previousAccess?.libraryFiles}:{})}
    if((!owner||scopes)&&input.site?.styles!==undefined&&JSON.stringify(input.site.styles)!==JSON.stringify(previousAccess?.styles))return json({error:'Only the native owner changes site styles.'},403)
    const proposed=normalizeSite(input.site?{...input.site,...(!owner&&actor.role!=='admin'&&previousAccess?.posts?{posts:previousAccess.posts}:{})}:await siteFromForm(env.DB,input))
+   if((!owner||scopes)&&proposed.template!==previousAccess?.template)return json({error:'Only the native owner changes the site template.'},403)
    if((!owner||scopes)&&JSON.stringify(proposed.styles??null)!==JSON.stringify(previousAccess?.styles??null))return json({error:'Only the native owner changes site styles.'},403)
    if((!owner||scopes)&&(JSON.stringify(proposed.customCode??null)!==JSON.stringify(previousAccess?.customCode??null)||proposed.pages.some(page=>JSON.stringify(page.customCode??null)!==JSON.stringify(previousAccess?.pages.find(old=>(old.id??old.slug)===(page.id??page.slug))?.customCode??null))))return json({error:'Only the owner authors custom code.'},403)
    if(!owner&&(JSON.stringify(proposed.forms??null)!==JSON.stringify(previousAccess?.forms??null)||JSON.stringify(proposed.access??null)!==JSON.stringify(previousAccess?.access??null)||proposed.pages.some(page=>JSON.stringify(page.access??null)!==JSON.stringify(previousAccess?.pages.find(old=>(old.id??old.slug)===(page.id??page.slug))?.access??null))))return json({error:'Only the owner changes access.'},403)
@@ -415,6 +445,11 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
  } catch(error) {
   if(error instanceof MediaInUse)return json({error:error.message,uses:error.uses},409)
   if(error instanceof PostDenied)return json({error:error.message},403)
+  if(error instanceof DraftConflict&&path.startsWith('/app/templates/')&&path!=='/app/templates/start'){
+   const data=await dashboardData(env.DB,actor.displayName,actor.role,actor.id)
+   const response=await document('Template preview expired',shell(data,'sites','<h1>Template preview expired</h1><p>A newer draft was saved. Choose a template again to preview it with those changes.</p><a class="button secondary" href="/app/templates">Choose a template</a>'))
+   return new Response(response.body,{status:409,headers:response.headers})
+  }
   if(error instanceof DraftConflict)return json({error:error.message,latest:!editor?postView(error.latest,actor.id,false):visibleRevision(error.latest,caps,actor)},409)
   const message=error instanceof Error?error.message:'Request failed.'
   return json({error:message},400)

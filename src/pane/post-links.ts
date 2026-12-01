@@ -10,7 +10,7 @@ export function bodyLinkResolver(site:Site,mode:'live'|'preview'|'frame',current
  return (href:string):string|undefined=>{
   if(href.startsWith('page:')){
    const id=decodeURIComponent(href.slice(5)),page=pages.find(page=>!page.deleted&&(page.id??page.slug)===id)
-   return page?(mode==='live'?pagePath(site,page.slug):mode==='frame'?'/app?page='+encodeURIComponent(page.slug):'./'+page.slug):undefined
+   return page?(mode==='live'?pagePath(site,page.slug):mode==='frame'?'/app?page='+encodeURIComponent(page.slug):'./'+encodeURIComponent(page.slug)):undefined
   }
   if(href.startsWith('post:')){
    const id=decodeURIComponent(href.slice(5)),post=(mode==='live'?site.blogPosts:[...(site.posts??[]),...(site.blogPosts??[])] )?.find(post=>post.id===id)

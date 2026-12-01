@@ -34,6 +34,11 @@ test('native owner sign-in and role sessions protect direct handlers',async()=>{
   assert.equal((await f.request('/app/templates',{headers:{Cookie:cookie}})).status,403)
  }
  assert.equal((await f.request('/app/templates',{headers:{Cookie:admin}})).status,200,'Admins retain their existing draft preparation authority')
+ for(const cookie of [admin,member]){
+  assert.equal((await f.request('/app/templates/review?base=missing&template=restaurant-3',{headers:{Cookie:cookie}})).status,403)
+  assert.equal((await f.request('/preview/template-switch/missing/restaurant-3/home',{headers:{Cookie:cookie}})).status,403)
+  for(const path of ['/api/pane/templates/switch','/app/templates/switch'])assert.equal((await json(path,{base:'missing',template:'restaurant-3'},cookie)).status,403)
+ }
  assert.equal((await json('/api/pane/prepare',{site:fixture},member)).status,403)
  assert.equal((await json('/api/pane/review',{page:'home'},member)).status,403)
  assert.equal((await json('/api/pane/publish',{revision:'missing'},admin)).status,403)
@@ -2392,4 +2397,127 @@ test('owner style drafts retain self-hosted fonts through preview, conflict, pub
  for(const expected of [initial,draft])assert.deepEqual((await data()).revisions.find(row=>row.id===expected.id),expected,'Style edits and approvals leave complete prior snapshots immutable')
  const activityRows=await(await f.request('/api/pane/activity',{headers:{Cookie:owner}})).json();assert.ok(activityRows.some(row=>row.subject==='revision:'+draft.id&&row.action==='edit'),'The style draft has transactional activity')
  }finally{await f.mf.dispose()}
+})
+
+test('STYLE-003 previews a template switch, keeps live content and URLs, and restores the earlier design',async()=>{
+ const app=await runtime({isolatedLive:true})
+ let cookie
+ const get=(path,session=cookie)=>app.request(path,{headers:{Cookie:session??''}})
+ const post=(path,body,session=cookie,headers={})=>app.request(path,{method:'POST',headers:{Cookie:session??'',Origin:origin,'Content-Type':'application/json',...headers},body:JSON.stringify(body)})
+ const result=async(response,status=200)=>{
+  assert.equal(response.status,status,await response.clone().text())
+  return response.json()
+ }
+ const state=async()=>result(await get('/api/pane'))
+ const html=async(path,session=cookie)=>{
+  const response=await get(path,session)
+  assert.equal(response.status,200,await response.clone().text())
+  return response.text()
+ }
+
+ try{
+  cookie=(await post('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Template switch owner'},'')).headers.get('set-cookie').split(';')[0]
+  assert.equal((await app.request('/setup',{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})).status,303)
+  const initial=await result(await post('/api/pane/templates/start',{template:'restaurant-1',name:'Riverbend Bakery'}))
+  const source=structuredClone(initial.site)
+  const [home,services,visit]=source.pages
+  const png=await readFile('public/brand/icon-192.png')
+  const image={src:'data:image/png;base64,'+png.toString('base64'),width:png.readUInt32BE(16),height:png.readUInt32BE(20),decorative:false,alt:'Cake on display'}
+  const photo={id:'cake-photo',kind:'image',image,text:image.alt,caption:'Saturday cake counter',column:2,span:8,row:1,phone:{span:10}}
+  home.title='Riverbend Bakery'
+  home.sections[0].blocks[0].text='Welcome to Riverbend'
+  home.sections.push({id:'cake-display',kind:'text',blocks:[photo]})
+  home.body=home.sections.flatMap(section=>section.blocks.map(block=>[block.text,block.caption].filter(Boolean).join('\n'))).join('\n\n')
+  services.slug='offerings/celebration-cakes'
+  visit.formId='cake-order'
+  source.forms=[{id:'cake-order',name:'Order a cake',submit:'Send cake request',confirmation:'Thank you for your cake request.',fields:[
+   {key:'name',type:'text',label:'Your name',help:'',placeholder:'',required:true},
+   {key:'email',type:'email',label:'Reply address',help:'',placeholder:'',required:true},
+  ]}]
+  source.collections[0].items=[{id:'chocolate-cake',slug:'chocolate-cake',title:'Chocolate cake',values:{description:{body:'Chocolate with raspberry filling.'},image}}]
+  const prior=await result(await post('/api/pane/prepare',{site:source,base:initial.id}))
+  await result(await post('/api/pane/publish',{revision:prior.id}))
+
+  const template='restaurant-3',review=base=>'/app/templates/review?base='+base+'&template='+template
+  const preview=(base,slug)=>'/preview/template-switch/'+base+'/'+template+'/'+encodeURIComponent(slug)
+  assert.match(await html('/app/sites'),/href="\/app\/templates">Switch templates/)
+  assert.match(await html('/app/templates'),/Preview Family restaurant/)
+  assert.equal((await get(review(prior.id),'')).status,303)
+  assert.equal((await get(preview(prior.id,'home'),'')).status,303)
+  assert.equal((await post('/api/pane/templates/switch',{base:prior.id,template},'')).status,401)
+  assert.equal((await post('/api/pane/templates/switch',{base:prior.id,template},cookie,{Origin:'https://elsewhere.invalid'})).status,403)
+  const issued=await result(await post('/api/pane/tokens/create',{name:'Template switch restriction',scopes:['draft:write'],days:1}))
+  assert.equal((await post('/api/pane/templates/switch',{base:prior.id,template},'',{Authorization:'Bearer '+issued.token})).status,403)
+  assert.equal((await post('/api/pane/prepare',{base:prior.id,site:{...prior.site,template}},'',{Authorization:'Bearer '+issued.token})).status,403)
+  assert.equal((await post('/api/pane/templates/switch',{base:prior.id,template:'unknown'})).status,400)
+  assert.equal((await post('/api/pane/templates/switch',{base:prior.id,template:prior.site.template})).status,400)
+
+  const draftSite=structuredClone(prior.site)
+  draftSite.description='Custom cakes baked to order.'
+  const draft=await result(await post('/api/pane/prepare',{site:draftSite,base:prior.id}))
+  const stale=await get(review(prior.id))
+  assert.equal(stale.status,409)
+  assert.match(await stale.text(),/Template preview expired/)
+  assert.equal((await post('/api/pane/templates/switch',{base:prior.id,template})).status,409)
+  const before=await state(),reviewHtml=await html(review(draft.id))
+  assert.match(reviewHtml,/Content keeping its layout[\s\S]*Riverbend Bakery<\/a> · Cake on display/)
+  assert.ok(reviewHtml.includes(preview(draft.id,services.slug)))
+  assert.ok(reviewHtml.includes(preview(draft.id,'service-directory/chocolate-cake')))
+  assert.match(reviewHtml,/<form method="post" action="\/app\/templates\/switch"[\s\S]*Save as draft/)
+  const previewResponse=await get(preview(draft.id,'home'))
+  assert.equal(previewResponse.status,200)
+  assert.match(previewResponse.headers.get('x-robots-tag'),/noindex/)
+  assert.match(previewResponse.headers.get('cache-control'),/no-store/)
+  const renderedPreview=await previewResponse.text()
+  assert.match(renderedPreview,/Template switch preview/)
+  assert.match(renderedPreview,/Custom cakes baked to order/)
+  assert.match(renderedPreview, /\[data-block="home-heading"\]\{[^}]*text-align:center/)
+  assert.match(renderedPreview,/alt="Cake on display"[\s\S]*Saturday cake counter/)
+  assert.match(renderedPreview,/href="\.\/offerings%2Fcelebration-cakes"/)
+  assert.match(await html(preview(draft.id,services.slug)),/Menu/)
+  assert.match(await html(preview(draft.id,'service-directory/chocolate-cake')),/Chocolate with raspberry filling/)
+  assert.match(await html(preview(draft.id,'visit-us')),/Order a cake[\s\S]*<fieldset disabled>/)
+  assert.equal((await post(preview(draft.id,'visit-us'),{name:'No submission'})).status,405)
+  assert.deepEqual(await state(),before,'A preview leaves revisions, approval, visits and inbox untouched')
+
+  const saved=await app.request('/app/templates/switch',{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({base:draft.id,template})})
+  assert.equal(saved.status,303,await saved.text())
+  assert.match(saved.headers.get('location'),/^\/app\/sites\?notice=/)
+  const switched=(await state()).draft
+  assert.equal(switched.site.template,template)
+  assert.equal(switched.site.description,draftSite.description)
+  assert.deepEqual(switched.site.collections,prior.site.collections)
+  assert.deepEqual(switched.site.forms,prior.site.forms)
+  assert.deepEqual(switched.site.pages.map(({sections,...page})=>page),prior.site.pages.map(({sections,...page})=>page))
+  assert.deepEqual(switched.site.pages[0].sections.at(-1),prior.site.pages[0].sections.at(-1),'The unplaced image section keeps its layout and content')
+  assert.equal((await state()).live.id,prior.id)
+  assert.equal((await post('/api/pane/templates/switch',{base:draft.id,template})).status,409,'Replaying the save does not create another revision')
+
+  const liveHome=()=>html('/site','')
+  const verifyLiveContent=async()=>{
+   assert.match(await liveHome(),/Welcome to Riverbend[\s\S]*alt="Cake on display"/)
+   assert.match(await html('/site/'+services.slug,''),/Food and drink/)
+   assert.match(await html('/site/service-directory/chocolate-cake',''),/Chocolate with raspberry filling/)
+   assert.match(await html('/site/visit-us',''),/action="\/site\/visit-us"[\s\S]*<fieldset>[\s\S]*Send cake request/)
+   const delivered=await get('/site?pane-image=cake-photo&width=0','')
+   assert.equal(delivered.status,200)
+   assert.deepEqual(Buffer.from(await delivered.arrayBuffer()),png)
+  }
+  assert.match(await liveHome(),/\[data-block="home-heading"\]\{[^}]*text-align:left/)
+  await result(await post('/api/pane/publish',{revision:switched.id}))
+  assert.match(await liveHome(),/data-template-variant="2"/)
+  assert.match(await liveHome(),/\[data-block="home-heading"\]\{[^}]*text-align:center/)
+  await verifyLiveContent()
+  const submission=await app.request('/site/visit-us',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({
+   idempotency:crypto.randomUUID(),name:'Cake customer',email:'cake@example.test','cf-turnstile-response':'synthetic-pane-3:'+createHash('sha256').update('visit-us').digest('hex'),
+  })})
+  assert.equal(submission.status,303,await submission.text())
+  assert.equal((await state()).messages[0].name,'Cake customer')
+
+  await result(await post('/api/pane/rollback',{revision:prior.id}))
+  assert.deepEqual((await state()).live,prior)
+  assert.match(await liveHome(),/data-template-variant="0"/)
+  assert.match(await liveHome(),/\[data-block="home-heading"\]\{[^}]*text-align:left/)
+  await verifyLiveContent()
+ }finally{await app.mf.dispose()}
 })

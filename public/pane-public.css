@@ -121,3 +121,20 @@
 
 
 .rer-themed .pane .public-site .public-menu-cta{background:var(--pn-fuchsia-deep)}
+
+/* Template design applies around existing content, including fixed-layout sections. */
+.pane .public-site[data-template-category="restaurant"] { --pane-template-rule: #c29c82; }
+.pane .public-site[data-template-category="salon-spa"] { --pane-template-rule: #bd92ae; }
+.pane .public-site[data-template-category="trades"] { --pane-template-rule: #ad9b73; }
+.pane .public-site[data-template-category="professional"] { --pane-template-rule: #9699b8; }
+.pane .public-site[data-template-category="clinic"] { --pane-template-rule: #81aaa7; }
+.pane .public-site[data-template-category="studio"] { --pane-template-rule: #aa96bf; }
+.pane .public-site[data-template-category="retail"] { --pane-template-rule: #c58d8b; }
+.pane .public-site[data-template-category="nonprofit"] { --pane-template-rule: #8da580; }
+.pane .public-site[data-template-variant] .public-header { border-bottom-color: var(--pane-template-rule); }
+.pane .public-site[data-template-variant="1"] .public-copy { max-width: 880px; }
+.pane .public-site[data-template-variant="2"] .public-copy { max-width: 820px; margin-inline: auto; }
+.pane .public-site[data-template-variant="2"] .public-copy > :is(h1, .eyebrow, .public-description) { text-align: center; }
+.pane .public-site[data-template-variant="3"] .public-copy { max-width: 960px; }
+.pane .public-site[data-template-variant="3"] .public-copy > h1 { border-inline-start: 4px solid var(--pane-template-rule); padding-inline-start: .35em; }
+.pane .public-site[data-template-variant="4"] .public-header { border-bottom-width: 4px; }

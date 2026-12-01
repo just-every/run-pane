@@ -24,6 +24,7 @@ function tile(data: Dashboard, owner: boolean, canPreview: boolean): string {
     data.live ? '<a class="button secondary" href="/site">Open live site</a>' : '',
     pending && canPreview ? `<a class="button secondary" href="/preview/${encodeURIComponent(pending.id)}/${homeSlug(pending.site)}">Preview draft</a>` : '',
     pending && owner ? form('/app/publish', hidden('revision', pending.id), 'Approve & publish', 'primary') : '',
+    site && owner ? '<a class="button secondary" href="/app/templates">Switch templates</a>' : '',
     site && canPreview ? '<a class="button secondary" href="/app/search">Search settings</a>' : site ? '' : '<a class="button primary" href="/app/templates">Choose a template</a>',
   ].join('')
   const nav = site ? `<ul class="tile-pages">${activePages(site).map(page => `<li class="tile-${pageBrick[page.slug] ?? 'blog'}">${escape(page.title)}</li>`).join('')}</ul>` : ''
