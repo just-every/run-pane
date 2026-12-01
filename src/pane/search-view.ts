@@ -9,7 +9,7 @@ function translationSettings(site: Site): string {
  const paired = new Map(site.pageTranslations?.map(pair => [pair.english,pair.spanish]))
  const missing = english.filter(page => !paired.has(pageId(page)))
  return `<section class="card" aria-labelledby="translation-settings"><h2 id="translation-settings">English and Spanish pages</h2>
- <p>Create a Spanish page with an address such as <code>es/servicios</code> in <a href="/app">Pages</a>, or use Translate this page in AI help. Pair it with the English page here. Keep both pages visible and publish the site from Sites to add the language switcher.</p>
+ <p>Create a Spanish page with an address such as <code>es/servicios</code> in <a href="/app">Pages</a>, or use Translate this page in AI help. Pair it with the English page here. AI drafts start hidden. Show both pages in Pages and publish the site from Sites to add the language switcher.</p>
  <h3>Missing Spanish translations</h3>${missing.length ? `<ul aria-label="Missing Spanish translations">${missing.map(page => `<li><a href="/app?page=${encodeURIComponent(page.slug)}">${escape(page.title)}</a></li>`).join('')}</ul>` : '<p>Every English page has a Spanish draft linked.</p>'}
  ${spanish.length ? english.map(page => `<label>Spanish page for ${escape(page.title)}<select name="${escape(page.slug)}.spanish"><option value="">No Spanish page linked</option>${spanish.map(translation => `<option value="${escape(pageId(translation))}"${paired.get(pageId(page))===pageId(translation)?' selected':''}>${escape(translation.title)} (${escape(pagePath(site,translation.slug))})</option>`).join('')}</select></label>`).join('') : ''}
  </section>`

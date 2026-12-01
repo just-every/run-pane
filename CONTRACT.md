@@ -1578,8 +1578,8 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 11 | 5 | 0 | 16 |
-| Target and push further | 32 | 40 | 48 | 120 |
-| All | 43 | 45 | 48 | 136 |
+| Target and push further | 32 | 41 | 47 | 120 |
+| All | 43 | 46 | 47 | 136 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -1657,7 +1657,7 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | `SEO-007` | Google Search Console and Bing Webmaster Tools | target | missing |  | No search console connection. |
 | `SEO-008` | Google Business Profile consistency | target | missing |  | No Google Business Profile connection. |
 | `SEO-009` | Per-page search checks | target | done | `scripts/search-journey.mjs` — “Search journey”; `scripts/components-code-journey.mjs` — “Gallery, brand and content checks” |  |
-| `SEO-010` | Multilingual sites with per-language URLs | target | missing |  | No languages or translated pages. |
+| `SEO-010` | Multilingual sites with per-language URLs | target | partial | `tests/search.test.mjs` — “SEO-010: editors pair Spanish drafts and published pages have reciprocal language links” | Editors can pair native English and Spanish pages and see missing translations. Whole-site approval exposes Spanish URLs, a reciprocal header switcher, and reciprocal sitemap and page metadata with `x-default`. Remaining scope includes additional languages, versions of posts, collection items, menus and form labels, agent publication under company policy, and a crawl of a deployed site. |
 | `FORM-001` | Form builder with multiple forms | target | done | `scripts/forms-journey.mjs` — “Typed form browser journey”; `tests/pane.test.mjs` — “reusable typed forms preserve invalid answers, enforce every field type, accept a private five MB PDF and refuse unsafe files through public doors” |  |
 | `FORM-002` | Spam protection | target | done | `tests/pane.test.mjs` — “form protection refuses and separately counts honeypot, per-form bursts and invalid provider proofs” |  |
 | `FORM-003` | Enquiry email to named recipients and reply | target | partial | `src/pane/views.ts`; `src/pane/data.ts` | Enquiries appear in the workspace inbox only; no notification email or reply. |

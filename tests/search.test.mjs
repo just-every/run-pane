@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
+import { XMLParser } from 'fast-xml-parser'
 import { runtime, origin, settings } from './runtime.mjs'
 import {postProvider} from './ai-post-proof.mjs'
 import {auditMetadata} from './browser-ai-riders.mjs'
@@ -106,6 +107,108 @@ test('search settings enforce native roles and canonical origin through the inst
  assert.equal((await f.request('/app/search', {headers: {Cookie: member}})).status, 403)
  assert.equal((await save(latest, {'home.title': 'Unauthorized'}, member)).status, 403)
  assert.equal((await dashboard()).draft.id, latest)
+})
+
+test('SEO-010: editors pair Spanish drafts and published pages have reciprocal language links', async () => {
+ const app = await runtime({isolatedLive: true})
+ let owner = '', editor = ''
+ const get = (path, cookie = '') => app.request(path, {headers: {Cookie: cookie}})
+ const submit = (path, fields, cookie = owner) => app.request(path, {method: 'POST', headers: {
+  Origin: origin, Cookie: cookie, 'Content-Type': fields instanceof URLSearchParams ? 'application/x-www-form-urlencoded' : 'application/json',
+ }, body: fields instanceof URLSearchParams ? fields : JSON.stringify(fields)})
+ const ok = async (response, status = 200) => {
+  if (response.status !== status) assert.equal(response.status,status,await response.text())
+  return response
+ }
+ const html = async (path, cookie, status) => (await ok(await get(path,cookie),status)).text()
+ const latest = async () => (await (await ok(await get('/api/pane',owner))).json()).draft
+ const savePairs = (base, links) => submit('/app/search',new URLSearchParams({base,...links}),editor)
+ const missing = async () => (await html('/app/search',editor)).match(/<ul aria-label="Missing Spanish translations">([\s\S]*?)<\/ul>/)?.[1]
+ const publish = async revision => ok(await submit('/api/pane/publish',{revision}))
+ const variants = [
+  {english: 'home', id: 'spanish-home', slug: 'es/inicio', title: 'Muebles duraderos', body: 'Bienvenidos al taller.'},
+  {english: 'services', id: 'spanish-services', slug: 'es/servicios/reparaciones', title: 'Reparaciones', body: 'Restauramos muebles de cedro.'},
+  {english: 'about', id: 'spanish-about', slug: 'es/nosotros', title: 'Nuestro taller', body: 'Somos un taller independiente.'},
+ ]
+ const parser = new XMLParser({ignoreAttributes: false})
+ const switcher = /<nav aria-label="(?:Language|Idioma)"><a href="([^"]+)" hreflang="(en|es)" lang="\2">/
+ const alternateLinks = source => Object.fromEntries([...source.split('</head>')[0].matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">/g)].map(([,lang,url]) => [lang,url]))
+ const sitemap = async () => parser.parse(await html('/sitemap.xml')).urlset
+ try {
+  const bootstrap = await ok(await submit('/auth/bootstrap',{token: settings.SETUP_TOKEN,displayName: 'Owner'}),303)
+  owner = bootstrap.headers.get('set-cookie').split(';')[0]
+  await ok(await submit('/setup',new URLSearchParams({confirm:'yes'})),303)
+  let delivered
+  const auth = createOperatorAuth({db: app.db, config: {...settings, origin, local: true}, clientIp: () => '127.0.0.1', mailSender: {send: async mail => {delivered = mail; return {status: 'accepted', provider: 'test-network-edge', providerMessageId: null}}}})
+  await auth.invite(new Request(origin + '/auth/invite', {method: 'POST', headers: {Host: new URL(origin).host, Origin: origin, Cookie: owner}}), {email: 'translator@example.test', displayName: 'Translator', role: 'member'})
+  const token = new URL(delivered.text.match(/http:\/\/[^\s]+/)[0]).searchParams.get('token')
+  const confirmed = await submit('/auth/confirm',{token},'')
+  editor = confirmed.headers.get('set-cookie').split(';')[0]
+  const operator = await app.db.prepare('SELECT id FROM oa_operators WHERE email=?').bind('translator@example.test').first()
+  await ok(await submit('/api/pane/roles/set',{operatorId: operator.id,roles:['editor']}))
+
+  const siteLocale = {locale:'es-US',currency:'USD',phoneFormat:'US',addressFormat:'US',weekStart:0}
+  const initial = await (await ok(await submit('/api/pane/prepare',{site:{...fixture,locale:siteLocale}}))).json()
+  await publish(initial.id)
+  assert.equal((await missing()).match(/<li>/g).length,5)
+  const site = {...initial.site,pages:[...initial.site.pages,...variants.map(({id,slug,title,body}) => ({id,slug,title,body}))]}
+  const prepared = await (await ok(await submit('/api/pane/prepare',{site,base:initial.id},editor))).json()
+  assert.match(await html('/app/search',editor), /<select name="services\.spanish">.*<option value="spanish-services">Reparaciones \(\/site\/es\/servicios\/reparaciones\)<\/option>/)
+  await ok(await savePairs(prepared.id,{'services.spanish':'other-company-page'}),400)
+  await ok(await savePairs(prepared.id,{'services.spanish':'spanish-home','home.spanish':'spanish-home'}),400)
+  assert.equal((await latest()).id,prepared.id)
+  await ok(await savePairs(prepared.id,Object.fromEntries(variants.map(({english,id}) => [english+'.spanish',id]))),303)
+  const translationDraft = await latest()
+  const missingPages = await missing()
+  assert.equal(missingPages.match(/<li>/g).length,2)
+  assert.match(missingPages,/href="\/app\?page=hours"/)
+  assert.match(missingPages,/href="\/app\?page=contact"/)
+  await ok(await submit('/api/pane/publish',{revision:translationDraft.id},editor),403)
+  await html('/site/es/servicios/reparaciones','',404)
+  assert.match(await html('/site/search?q=Restauramos'),/No pages found/)
+  assert.doesNotMatch(await html('/sitemap.xml'),/\/site\/es\/|hreflang=/)
+  assert.doesNotMatch(await html('/site/services'),/hreflang=/)
+  assert.doesNotMatch(await html('/preview/'+translationDraft.id+'/services',editor),/hreflang=/)
+
+  await publish(translationDraft.id)
+  const index = await sitemap()
+  assert.equal(index['@_xmlns:xhtml'],'http://www.w3.org/1999/xhtml')
+  assert.equal(index.url.length,8)
+  for (const {english,slug,body} of variants) {
+   const en = english === 'home' ? '/site' : '/site/'+english, es = '/site/'+slug
+   const original = await html(en), translation = await html(es)
+   assert.deepEqual(original.match(switcher)?.slice(1),[es,'es'])
+   assert.deepEqual(translation.match(switcher)?.slice(1),[en,'en'])
+   assert.match(original,/<html lang="en"/)
+   assert.match(translation,/<html lang="es"/)
+   assert.ok(translation.includes(body))
+   const alternates = {en:origin+en,es:origin+es,'x-default':origin+en}
+   for (const [path,source] of [[en,original],[es,translation]]) {
+    assert.deepEqual(alternateLinks(source),alternates)
+    assert.ok(source.includes('<link rel="canonical" href="'+origin+path+'">'))
+    const listing = index.url.find(url => url.loc === origin+path)
+    assert.deepEqual(Object.fromEntries(listing['xhtml:link'].map(link => [link['@_hreflang'],link['@_href']])),alternates)
+    assert.ok(listing['xhtml:link'].every(link => link['@_rel'] === 'alternate'))
+   }
+  }
+  assert.match(await html('/site/search?q=Restauramos'),/href="\/site\/es\/servicios\/reparaciones">Reparaciones/)
+  assert.doesNotMatch(await html('/site/contact'),/hreflang=/)
+
+  const revised = structuredClone(translationDraft.site)
+  revised.pages.find(page => page.id === 'spanish-services').slug = 'es/restauracion'
+  revised.pages.find(page => page.id === 'spanish-about').access = {mode:'members'}
+  const changed = await (await ok(await submit('/api/pane/prepare',{site:revised,base:translationDraft.id}))).json()
+  assert.deepEqual((await html('/site/services')).match(switcher)?.slice(1),['/site/es/servicios/reparaciones','es'])
+  await publish(changed.id)
+  assert.deepEqual((await html('/site/services')).match(switcher)?.slice(1),['/site/es/restauracion','es'])
+  assert.doesNotMatch(await html('/site/about'),/hreflang=/)
+  assert.doesNotMatch(await html('/site/es/nosotros','',403),/Somos un taller independiente\./)
+  assert.doesNotMatch(await html('/sitemap.xml'),/\/site\/es\/nosotros/)
+  await ok(await submit('/api/pane/rollback',{revision:initial.id}))
+  await html('/site/es/restauracion','',404)
+  assert.doesNotMatch(await html('/site/services'),/hreflang=/)
+  assert.doesNotMatch(await html('/sitemap.xml'),/\/site\/es\/|hreflang=/)
+ } finally { await app.mf.dispose() }
 })
 
 

@@ -22,7 +22,7 @@ function alternates(site: Site, page: Page, origin: string, element: 'link' | 'x
  const pair = publishedTranslation(site, page)
  if (!pair || pair.english.search?.noindex || pair.spanish.search?.noindex) return ''
  const english = origin + pagePath(site,pair.english.slug), spanish = origin + pagePath(site,pair.spanish.slug)
- if ([pair.english.search?.canonical, pair.spanish.search?.canonical].some((url,index) => url && url !== [english,spanish][index])) return ''
+ if ((pair.english.search?.canonical ?? english) !== english || (pair.spanish.search?.canonical ?? spanish) !== spanish) return ''
  const close = element === 'link' ? '>' : '/>'
  return Object.entries({en:english, es:spanish, 'x-default':english}).map(([language,href]) =>
   `<${element} rel="alternate" hreflang="${language}" href="${escape(href)}"${close}`).join('')
@@ -61,7 +61,7 @@ export async function searchResponse(request: Request, original: Bindings): Prom
  const session = await operatorAuth(env).getSession(request)
  if (!session) return new Response(null, {status: 303, headers: {location: '/signin?returnTo=%2Fapp%2Fsearch'}})
  const caps=await capabilities(env.DB,session.operator)
- if (!caps.includes('pages:write')) return text('An owner or admin must edit search settings.', 'text/plain', 403)
+ if (!caps.includes('pages:write')) return text('Page editing access is required to edit search settings.', 'text/plain', 403)
  if (!['GET', 'POST'].includes(request.method)) return text('Method not allowed.', 'text/plain', 405)
  if (request.method === 'POST') {
   if (Number(request.headers.get('content-length') ?? 0) > 40000) return text('Search settings too large.', 'text/plain', 413)
@@ -105,7 +105,8 @@ export async function searchMetadata(request: Request, response: Response, origi
  if (noindex) headers.set('x-robots-tag', 'noindex, nofollow')
  const title = search.title || site.name
  const description = search.description || site.description
- const metadata = `${brandHead(site,url.origin,title,description,canonical)}<meta name="description" content="${escape(description)}"><link rel="canonical" href="${escape(canonical)}">${noindex ? '<meta name="robots" content="noindex, nofollow">' : alternates(site,page,origin,'link')}`
+ const languageLinks = !preview && url.origin === origin ? alternates(site,page,origin,'link') : ''
+ const metadata = `${brandHead(site,url.origin,title,description,canonical)}<meta name="description" content="${escape(description)}"><link rel="canonical" href="${escape(canonical)}">${languageLinks}${noindex ? '<meta name="robots" content="noindex, nofollow">' : ''}`
  const updated = new Response(response.body, {status: response.status, headers})
  return new HTMLRewriter().on('title', {element(element) {element.setInnerContent(title)}}).on('head', {element(element) {
   element.append(metadata, {html: true})

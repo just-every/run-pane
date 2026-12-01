@@ -16,7 +16,7 @@ import { liveCall, liveSnapshot } from './outage'
 import { rejectForm, verifyForm,limited,contactLimited,visitor } from './form-protection'
 import { activeBanners } from './schedules'
 import { escape } from './ui/kit'
-import { activePages, homeSlug } from './pages'
+import { activePages, homeSlug, pageId } from './pages'
 import { isSpanishPage } from './page-translations'
 import { visitDimensions } from './visit-dimensions'
 import { recordGoal } from './goal-data'
@@ -57,7 +57,9 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  if(approvedPost&&request.method==='POST'&&url.searchParams.has('like'))return likePost(request,env,site,approvedPost.id)
  if(approvedPost&&request.method==='POST')return submitComment(request,env,site,approvedPost.id)
  const page=selectedPage??approvedPost?.content
- const locale=selectedPage&&isSpanishPage(selectedPage)?'es':site.locale?.locale
+ let locale=site.locale?.locale
+ if(selectedPage&&isSpanishPage(selectedPage))locale='es'
+ else if(selectedPage&&locale&&!locale.startsWith('en-')&&site.pageTranslations?.some(pair=>pair.english===pageId(selectedPage)))locale='en'
  if(url.searchParams.has('pane-font'))return fontResponse(url.searchParams.get('pane-revision')===String(row.id)?site.styles?.fonts:undefined,url.searchParams.get('pane-font'),request.method)
  if(url.searchParams.has('pane-brand')){
   const key=url.searchParams.get('pane-brand'),image=key&&['logo','favicon','social'].includes(key)?site.brand?.[key as keyof NonNullable<typeof site.brand>]:undefined
