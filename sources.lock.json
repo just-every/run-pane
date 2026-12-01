@@ -684,7 +684,7 @@
       "executable": false
     },
     "public/pane-editor.css": {
-      "sha256": "44375b6a95849b8e5145699356cca765ff1406cbc7d21475dc79461f9348e68a",
+      "sha256": "657f5071d401da2bb6ef464ac43a47eed1703fe1bc9db283f9a75bfbbeb02704",
       "executable": false
     },
     "public/pane-embeds.js": {
@@ -756,7 +756,7 @@
       "executable": false
     },
     "public/pane-public.css": {
-      "sha256": "119b2ded1b9f0b2d783aaaaeea3ca1fd45aa505ed8505dc264c96ee0cbf9bc0f",
+      "sha256": "c16a918937d7a0db21c701e0bd49e07ce3e1e2dd07e2049b2fe61e2bf11f1847",
       "executable": false
     },
     "public/pane-reading-order.mjs": {
@@ -1180,7 +1180,7 @@
       "executable": false
     },
     "scripts/components-code-journey.mjs": {
-      "sha256": "fb7d8f91699e374446f90623fa237344f5ba9242d02574bb3d2a584b2252ea86",
+      "sha256": "70908a27cef68f6ea60bf6a0a6e9d4384f12f1237dcca7192a9aef81b73f7242",
       "executable": false
     },
     "scripts/contract-docs.mjs": {

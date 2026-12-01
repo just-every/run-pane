@@ -102,6 +102,8 @@
 .public-content [data-block] pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .public-content [data-faq-item] { border-block-end: 1px solid var(--pn-line); }
 .public-content [data-faq-item] > summary { padding-block: 10px; cursor: pointer; font-weight: 600; }
+.pane .public-content :is([data-faq-item],[data-faq-editor]) > summary { list-style: revert; list-style-position: inside; }
+.pane .public-content :is([data-faq-item],[data-faq-editor]) > summary::-webkit-details-marker { display: revert; }
 
 .pane [data-image-block] img{display:block;max-width:100%;width:100%;height:auto}.pane [data-image-block]{align-self:start}
 /* Published form actions use the existing darker brand token for AA contrast. */
