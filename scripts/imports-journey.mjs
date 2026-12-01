@@ -30,10 +30,13 @@ try{
  const cookie=await fixture.bootstrap(context)
  const sessionFile=resolve(scratch,'session')
  await writeFile(sessionFile,cookie,{mode:0o600})
+ const helperFile=async(command,inputFile,...options)=>{
+  const result=await promisify(execFile)(process.execPath,['scripts/pane.mjs',command,'--origin',origin,'--session-file',sessionFile,'--input',inputFile,...options],{maxBuffer:2000000})
+  return JSON.parse(result.stdout)
+ }
  const helper=async(command,input)=>{
   const inputFile=resolve(scratch,'input.json');await writeFile(inputFile,JSON.stringify(input),{mode:0o600})
-  const result=await promisify(execFile)(process.execPath,['scripts/pane.mjs',command,'--origin',origin,'--session-file',sessionFile,'--input',inputFile],{maxBuffer:2000000})
-  return JSON.parse(result.stdout)
+  return helperFile(command,inputFile)
  }
  await page.goto(origin+'/setup');await page.getByRole('checkbox').check()
  await Promise.all([page.waitForURL('**/app'),page.getByRole('button',{name:'Finish setup'}).click()])
@@ -43,7 +46,7 @@ try{
  for(const width of [1440,390]){
   await page.setViewportSize({width,height:1000});await page.goto(origin+'/app/moves')
   await tooltip(width,'moves-tooltip')
-  await page.getByLabel('Source JSON',{exact:true}).fill(source+' '.repeat(width===390?1:0))
+  await page.getByLabel('Source export',{exact:true}).fill(source+' '.repeat(width===390?1:0))
   await Promise.all([page.waitForURL('**/app/import/dry-run'),page.getByRole('button',{name:'Check import'}).click()])
   assert.match(await page.locator('#migration-report').locator('..').textContent(),/No writes have been made/)
   assert.equal((await data()).draft.id,initial.id)
@@ -65,12 +68,37 @@ try{
   assert.match(await page.locator('#migration-report').locator('..').textContent(),/The import was undone/)
   await capture('import-undone-report',width)
  }
+ const webflowFile=resolve('fixtures/imports/webflow-cms.csv')
+ const webflow=await readFile(webflowFile,'utf8')
+ await page.goto(origin+'/app/moves')
+ await page.getByLabel('Source export',{exact:true}).fill(webflow)
+ await Promise.all([page.waitForURL('**/app/import/dry-run'),page.getByRole('button',{name:'Check import'}).click()])
+ const webflowReview=await page.locator('#migration-report').locator('..').textContent()
+ assert.match(webflowReview,/webflow-cms-csv/)
+ assert.match(webflowReview,/17 source · 7 planned/)
+ assert.match(webflowReview,/Archived Webflow item/)
+ assert.match(webflowReview,/https:\/\/juniper-bikes\.example\/services\/repairs/)
+ await Promise.all([page.waitForURL(url=>url.pathname==='/app/moves'),page.getByRole('button',{name:'Approve import'}).click()])
+ const webflowDraft=await data()
+ assert.equal(webflowDraft.live.id,initial.id)
+ assert.equal(webflowDraft.draft.site.pages.length,7)
+ assert.equal(webflowDraft.draft.site.pages[0].title,'Bikes, repairs & café')
+ await Promise.all([page.waitForURL(url=>url.pathname==='/app/moves'&&url.searchParams.has('notice')),page.getByRole('button',{name:'Undo import',exact:true}).click()])
+ assert.equal((await data()).draft.id,initial.id)
+ const webflowPlan=await helperFile('import-plan',webflowFile)
+ assert.deepEqual(webflowPlan.site,webflowDraft.draft.site)
+ const webflowJob=await helperFile('import-apply',webflowFile,'--fingerprint',webflowPlan.fingerprint)
+ assert.equal(webflowJob.report.counts.page.applied,7)
+ assert.equal((await helperFile('import-apply',webflowFile,'--fingerprint',webflowPlan.fingerprint)).id,webflowJob.id)
+ await post('import/undo',{job:webflowJob.id})
+ assert.equal((await data()).draft.id,initial.id)
+
  // The committed exact-candidate scale journey exercises the documented WXR
  // acceptance inventory; unsupported posts/comments remain explicit exceptions.
  const wxr=await readFile('fixtures/imports/wordpress.xml','utf8')
  for(const width of [1440,390]){
   await page.setViewportSize({width,height:1000});await page.goto(origin+'/app/moves')
-  await page.getByLabel('Source JSON',{exact:true}).fill(wxr)
+  await page.getByLabel('Source export',{exact:true}).fill(wxr)
   await Promise.all([page.waitForURL('**/app/import/dry-run'),page.getByRole('button',{name:'Check import'}).click()])
   const warning=page.getByText(/^Imported headings, lists and inline links/).first()
   await warning.scrollIntoViewIfNeeded();assert.match(await warning.textContent(),/Original visual layout and unsupported widgets/)
@@ -137,7 +165,7 @@ try{
  for(const width of [1440,390])for(const mode of ['published','edited']){
   await page.setViewportSize({width,height:1000});await page.goto(origin+'/app/moves')
   const source=JSON.stringify({...starter,name:`synthetic-pane-${width}-${mode}`}),before=await data()
-  await page.getByLabel('Source JSON',{exact:true}).fill(source)
+  await page.getByLabel('Source export',{exact:true}).fill(source)
   await Promise.all([page.waitForURL('**/app/import/dry-run'),page.getByRole('button',{name:'Check import'}).click()])
   if(width===1440)assert.deepEqual((await data()).revisions,before.revisions,'Static preflight is read only')
   await capture('strict-undo-review-'+mode,width)

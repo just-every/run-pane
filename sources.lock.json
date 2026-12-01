@@ -232,7 +232,7 @@
       "executable": false
     },
     "docs/MOVE-IN.md": {
-      "sha256": "33a73467b81563208b828e3202d673fb0b2a498c17539f446f7fd6fc024770fe",
+      "sha256": "640af0bb5cbcac6dfeccdf6d79978edd84721273915e887ec42f9dc9fa9ce1b9",
       "executable": false
     },
     "docs/PROVENANCE.md": {
@@ -1160,7 +1160,7 @@
       "executable": false
     },
     "scripts/browser-journey.mjs": {
-      "sha256": "de63aee5efbb544878a2edfb53aa764fd042323948d9dad850bf19fb939d992c",
+      "sha256": "b5df0df2664e935086c0eb4e2f0a20396cfcccdc6ce08d833bb5569407151910",
       "executable": false
     },
     "scripts/browser-proof.mjs": {
@@ -1388,7 +1388,7 @@
       "executable": false
     },
     "scripts/imports-journey.mjs": {
-      "sha256": "d3bdc1aebbe6c2bcf2960328884457bff9e4f54cc0e7eb145456ebefd54e22e8",
+      "sha256": "441e016356ab0dd86e5655b8b6a05a2e37cf593e3517a8fa1c1d7f84e99e7ffc",
       "executable": false
     },
     "scripts/install.mjs": {
@@ -3884,7 +3884,7 @@
       "executable": false
     },
     "src/pane/ui/moves.ts": {
-      "sha256": "4a333fccb21b1bd333440d5584397d871fb5beed509586282fe69edcbfcc9a85",
+      "sha256": "2b4bea37422b072bb45da931396c3403826ccd4213f4c580d1a5ef4611844534",
       "executable": false
     },
     "src/pane/ui/navigation-settings.ts": {

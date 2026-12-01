@@ -189,7 +189,7 @@ try {
  await page.goto(origin+'/app/sites');const restore=page.locator('form[action="/app/rollback"]').filter({has:page.locator(`input[value="${first}"]`)})
  await submit(restore.getByRole('button'),'/app/sites');await page.goto(origin+'/site');assert.ok(!(await page.textContent('body')).includes('Friday dinner service'));await capture('rolled-back-site')
  await page.goto(origin+'/app/moves')
- const imported={...fixture,name:'Riverbend move-in'};await page.getByLabel('Source JSON',{exact:true}).fill(JSON.stringify(imported,null,2))
+ const imported={...fixture,name:'Riverbend move-in'};await page.getByLabel('Source export',{exact:true}).fill(JSON.stringify(imported,null,2))
  await submit(page.getByRole('button',{name:'Check import'}),'/app/import/dry-run');await capture('import-review')
  await submit(page.getByRole('button',{name:'Approve import'}),'/app/moves');await capture('import-applied')
  await submit(page.getByRole('button',{name:'Undo import'}),'/app/moves');await capture('import-undone')

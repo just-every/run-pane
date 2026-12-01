@@ -5,17 +5,20 @@ import { pagePath } from '../pages'
 import type { MigrationReport } from '../import-report'
 import { escape, icon, key, short, when } from './kit'
 
-const steps = '<ol class="move-steps"><li><span class="tile tile-blog">' + icon('move') + '</span><strong>Paste an export</strong><span>JSON site or WordPress WXR export</span></li><li><span class="tile tile-booking">' + icon('services') + '</span><strong>Review every page</strong><span>Check the import before anything changes</span></li><li><span class="tile tile-contact">' + icon('check') + '</span><strong>Draft for approval</strong><span>The owner previews and publishes it</span></li></ol>'
+const steps = '<ol class="move-steps"><li><span class="tile tile-blog">' + icon('move') + '</span><strong>Paste an export</strong><span>Site JSON, WXR XML, or Webflow CMS CSV</span></li><li><span class="tile tile-booking">' + icon('services') + '</span><strong>Review every page</strong><span>Check the import before anything changes</span></li><li><span class="tile tile-contact">' + icon('check') + '</span><strong>Draft for approval</strong><span>The owner previews and publishes it</span></li></ol>'
 
 export function moves(data: Dashboard): string {
   const canEdit = ['owner', 'admin'].includes(data.role.toLowerCase())
   const paste = canEdit
-    ? `<form method="post" action="/app/import/dry-run" class="edit-form">${key()}<label for="import-source">Source JSON</label><p class="help" id="source-help">Export format: <code>{"schemaVersion":1,"name":"…","description":"…","pages":[{"slug":"home","title":"…","body":"…"},…]}</code>. Include your complete page inventory. Optional migration inventory is described in docs/MOVE-IN.md. WXR XML exports are also accepted.</p><textarea id="import-source" name="source" rows="10" class="code-input" spellcheck="false" required aria-describedby="source-help" placeholder="Paste your exported JSON here"></textarea><div class="form-actions"><button type="submit" class="primary">Check import</button></div></form>`
+    ? `<form method="post" action="/app/import/dry-run" class="edit-form">${key()}
+      <label for="import-source">Source export</label>
+      <p class="help" id="source-help">Paste your JSON site export, WordPress WXR XML, or Webflow CMS collection CSV. For CSV, include the header row and the items from one collection and locale.</p>
+      <textarea id="import-source" name="source" rows="10" class="code-input" spellcheck="false" required aria-describedby="source-help" placeholder="Paste your export here"></textarea><div class="form-actions"><button type="submit" class="primary">Check import</button></div></form>`
     : '<p class="access-note">Only owners and admins can import content.</p>'
   const jobs = data.imports.length
     ? `<ul class="job-list">${data.imports.map(job => `<li><span class="job-copy"><strong>Import <code>${short(job.id)}</code></strong><span>${when(job.created_at, 'short',data.timeZone,data.locale)}</span></span><span class="pill pill-job pill-${escape(job.state)}">${escape(job.state)}</span>${canEdit ? `<form method="post" action="/app/import/dry-run" class="action-form">${key()}<input type="hidden" name="job" value="${escape(job.id)}"><button type="submit" class="secondary small">View report</button></form>` : ''}${canEdit && job.state === 'completed' ? `<form method="post" action="/app/import/undo" class="action-form">${key()}<input type="hidden" name="job" value="${escape(job.id)}"><button type="submit" class="secondary small">Undo import</button></form>` : ''}</li>`).join('')}</ul>`
     : '<div class="empty"><strong>No imports yet</strong><p>Your import checks and applied imports will appear here.</p></div>'
-  return `<div class="screen-head"><div><h1>Moves</h1><p>Move a whole site in as an unpublished draft. Nothing goes live until the owner approves it.</p></div></div>${steps}<div class="moves-body"><section class="card" aria-labelledby="paste-title"><h2 id="paste-title">Import a site</h2>${paste}</section><section class="card" aria-labelledby="jobs-title"><h2 id="jobs-title">Moves so far</h2>${jobs}</section></div>`
+  return `<div class="screen-head"><div><h1>Moves</h1><p>Bring site content in as an unpublished draft. Nothing goes live until the owner approves it.</p></div></div>${steps}<div class="moves-body"><section class="card" aria-labelledby="paste-title"><h2 id="paste-title">Import a site</h2>${paste}</section><section class="card" aria-labelledby="jobs-title"><h2 id="jobs-title">Moves so far</h2>${jobs}</section></div>`
 }
 
 export function moveReview(site: Site | null, fingerprint: string, source: string, report: MigrationReport): string {

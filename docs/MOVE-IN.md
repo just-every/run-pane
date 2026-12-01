@@ -6,7 +6,7 @@ format. See [the complete fixture](../fixtures/static-site.json).
 ## Move in through the workspace
 
 1. Sign in as an owner or admin and choose **Moves**.
-2. Paste the whole export into **Source JSON** under **Import a site**,
+2. Paste the whole export into **Source export** under **Import a site**,
    including `schemaVersion`, the site name, description and your complete page inventory.
 3. Choose **Check import**. This check creates no draft or import job.
 4. On **Review your move-in**, read every page. **Import identity** shows the
@@ -169,6 +169,25 @@ retained original bytes, or call `import-plan` with a JSON request containing
 existing `imports:write` scope are required. Reopening uses the current stored
 snapshot, so later changes are detected. Undo leaves the source/report in
 custody and shows zero applied content.
+
+## Webflow CMS collection CSV
+
+In Webflow, open **CMS**, choose a collection and locale, and click **Export**.
+Paste the downloaded CSV, including the header, into **Moves → Source export**
+or pass the file directly to `node scripts/pane.mjs import-plan --input FILE`
+with the [usual origin and session options](AGENT.md). Use `import-apply` with
+the same file and the reviewed `--fingerprint` to apply from the command line.
+[Webflow’s export instructions](https://help.webflow.com/hc/en-us/articles/33961290794771-How-do-I-import-content-into-the-Webflow-CMS)
+
+Use one public collection and one locale per import. Pane uses `Name`, `Slug`
+and the first populated body column in this order: `Body`, `Post Body`,
+`Content`, `Copy`, `Description`, `Summary`, `Post Summary`, `Excerpt`. Published
+rows become editable pages in one unpublished draft. The first eligible page
+opens at `/site`. Rich text becomes plain text for editing. The review lists
+drafts, archived items, duplicate rows, and fields left in the original export,
+including image and file links. An optional custom `Page URL` column supplies
+the original page address for the review. The CMS CSV omits the site’s layout,
+navigation, and static pages. [Example export](../fixtures/imports/webflow-cms.csv)
 
 ## Offline published-site captures
 
