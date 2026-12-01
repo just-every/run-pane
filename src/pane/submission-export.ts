@@ -19,7 +19,7 @@ const matchesSubmission = `m.form_id=? AND (?='' OR EXISTS(
  )) AND NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=m.id)`
 
 export function inboxMessages(db:D1Database,filter?:SubmissionFilter) {
- const latest='ORDER BY m.created_at DESC,m.id DESC LIMIT 100'
+ const latest='ORDER BY m.created_at DESC LIMIT 100'
  return filter?.form
   ? db.prepare(`SELECT m.* FROM pane_messages m WHERE ${matchesSubmission} ${latest}`).bind(filter.form,filter.field,filter.field,filter.answer).all()
   : db.prepare(`SELECT m.* FROM pane_messages m ${latest}`).all()
