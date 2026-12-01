@@ -17,17 +17,8 @@ export function starterPage(layout: unknown): Pick<Page,'body'|'layout'> {
 }
 export const pageId = (page: Page) => page.id ?? page.slug
 export const activePages = (site: Site) => site.pages.filter(page => !page.deleted)
-export const homeSlug = (site: Site) => site.home ?? site.pages.find(page => !page.deleted && !page.translationOf && page.slug === 'home')?.slug ?? site.pages.find(page => !page.deleted && !page.translationOf)?.slug
-export const pageRouteSlug = (page: Page) => page.translationOf ? 'es/' + page.slug : page.slug
-export function pagePath(site: Site, slug: string): string {
- if (slug === homeSlug(site)) return '/site'
- const page = site.pages.find(page => page.slug === slug && !page.deleted)
- return '/site/' + (page ? pageRouteSlug(page) : slug).split('/').map(encodeURIComponent).join('/')
-}
-export function pageForRoute(site: Site, slug: string): Page | undefined {
- const pages = activePages(site)
- return slug ? pages.find(page => pageRouteSlug(page) === slug) : pages.find(page => page.slug === homeSlug(site))
-}
+export const homeSlug = (site: Site) => site.home ?? activePages(site).find(page => page.slug === 'home')?.slug ?? activePages(site)[0]?.slug
+export const pagePath = (site: Site, slug: string) => slug === homeSlug(site) ? '/site' : '/site/' + slug.split('/').map(encodeURIComponent).join('/')
 export function cleanSlug(value: unknown): string {
  if (typeof value !== 'string' || value.length > 240 || !/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/.test(value) || ['search','visit'].includes(value.split('/')[0])) throw Error('Use a clean lowercase URL with letters, numbers, hyphens and optional folders; search and visit are reserved.')
  return value
@@ -42,20 +33,7 @@ export function normalizePageOrganization(input: Site, pages: Page[]): Partial<S
  const active = pages.filter(page => !page.deleted)
  if (!active.length) throw Error('Keep at least one page in the site.')
  if (new Set(active.map(page => page.slug)).size !== active.length) throw Error('Each live page needs a unique URL.')
- if (new Set(active.map(pageRouteSlug)).size !== active.length) throw Error('A Spanish URL would replace an existing page.')
- const byId = new Map(pages.map(page => [pageId(page),page]))
- const translated = new Set<string>()
- for (const page of active) {
-  const source = page.translationOf
-  if (!source) continue
-  const english = byId.get(source)
-  if (!english || english.translationOf) throw Error('Choose an existing English page for the Spanish translation.')
-  if (translated.has(source)) throw Error('Each English page can have one Spanish translation.')
-  translated.add(source)
- }
- if (!active.some(page => !page.translationOf)) throw Error('Keep at least one English page in the site.')
  for (const name of ['home','notFound'] as const) if (input[name] !== undefined && !active.some(page => page.slug === input[name])) throw Error(`Choose an existing page for ${name}.`)
- if (active.some(page => page.translationOf && (page.slug === input.home || page.slug === input.notFound))) throw Error('Choose English pages for the default home and not-found pages.')
  if (input.home && input.home === input.notFound) throw Error('Choose different home and not-found pages.')
  if (input.folders !== undefined && (!Array.isArray(input.folders) || input.folders.some(value => typeof value !== 'string'))) throw Error('Provide a list of folders.')
  const folders = [...new Set([...(input.folders ?? []).map(folderName), ...pages.map(page => page.folder ?? '')].filter(Boolean))]
@@ -74,7 +52,6 @@ export function structureFromForm(base: Site, raw: unknown): Site {
   const source = entry.sourceId === undefined ? undefined : original.get(entry.sourceId)
   if (entry.sourceId !== undefined && (!source || source.deleted)) throw Error('Choose an active page to duplicate.')
   const initial = source ? {...source, ...(source.slug === 'contact' ? {kind:'contact' as const} : {})} : entry.layout ? starterPage(entry.layout) : {body:entry.title}
-  if ('translationOf' in initial) delete initial.translationOf
   return {...(old ?? initial), id: entry.id, slug: cleanSlug(entry.slug), title: entry.title, folder: folderName(entry.folder ?? ''), hidden: entry.hidden === true, deleted: entry.deleted === true, ...(old?.slug === 'contact' ? {kind: 'contact' as const} : {})}
  })
  // Undoing an already-saved addition removes it from the organizer without

@@ -61,7 +61,7 @@ export function normalizeNavigation(value: unknown, pages: readonly NavigationPa
  }
  if (input.details !== undefined && (typeof input.details !== 'string' || input.details.length > 5000)) throw Error('Footer details can contain up to 5,000 characters.')
  return {
-  main: input.main === undefined ? pages.filter(page => !page.hidden && !page.deleted && !page.translationOf).map(page => ({ label: page.title, page: page.slug })) : menu(input.main),
+  main: input.main === undefined ? pages.filter(page => !page.hidden && !page.deleted).map(page => ({ label: page.title, page: page.slug })) : menu(input.main),
   footer: input.footer === undefined ? [] : menu(input.footer),
   details: typeof input.details === 'string' ? input.details.normalize('NFC').trim() : '',
   headerSocials: boolean('headerSocials'), footerSocials: boolean('footerSocials'),

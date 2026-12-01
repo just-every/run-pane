@@ -12,13 +12,12 @@ for (const organizer of document.querySelectorAll('[data-page-organization]')) {
  const text = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]))
  const cleanSlug = value => value.split('/').map(part=>part.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')).filter(Boolean).join('/').slice(0,240).replace(/[-/]+$/g,'')
  const activePages = () => state.pages.filter(page => !page.deleted)
- const englishPages = () => activePages().filter(page => !page.spanish)
  const announce = message => { status.textContent = message }
 
  function choices() {
   for (const select of organizer.querySelectorAll('[data-page-role]')) {
    const role = select.dataset.pageRole
-   select.innerHTML = `${role === 'notFound' ? '<option value="">Default not-found page</option>' : ''}${englishPages().map(page => `<option value="${text(page.id)}">${text(page.title || page.slug || 'Untitled page')}</option>`).join('')}`
+   select.innerHTML = `${role === 'notFound' ? '<option value="">Default not-found page</option>' : ''}${activePages().map(page => `<option value="${text(page.id)}">${text(page.title || page.slug || 'Untitled page')}</option>`).join('')}`
    select.value = state[role]
   }
  }
@@ -150,11 +149,11 @@ for (const organizer of document.querySelectorAll('[data-page-organization]')) {
    state.pages.push({id:crypto.randomUUID(),slug,title,sourceId:page.sourceId ?? page.id, ...(page.folder ? {folder:page.folder} : {})})
   } else if (action === 'delete') {
    page.deleted = true
-   if (state.home === page.id) state.home = englishPages()[0]?.id ?? ''
+   if (state.home === page.id) state.home = activePages()[0]?.id ?? ''
    if (state.notFound === page.id) state.notFound = ''
   } else if (action === 'restore') {
    delete page.deleted
-   if (!state.home) state.home = englishPages()[0]?.id ?? ''
+   if (!state.home) state.home = page.id
   } else {
    const active = activePages()
    const next = active[active.indexOf(page) + (action === 'up' ? -1 : 1)]

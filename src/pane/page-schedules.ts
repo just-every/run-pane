@@ -1,5 +1,5 @@
 import {latestContent,PostDenied} from './posts'
-import {publishPage} from './page-review'
+import {pageVersionMatches,publishPage} from './page-review'
 import {DraftConflict,revision,normalizeSite,contentHash,revisionStatement,approvalStatements} from './content'
 import {pageId} from './pages'
 import {localInstant,normalizeTimeZone} from './schedule-time'
@@ -59,8 +59,8 @@ export async function runPageSchedules(db:D1Database,now:number,runId:string){
 async function expirePage(db:D1Database,row:PageSchedule,now:number,runId:string){
  const [draft,liveRow,source]=await Promise.all([latestContent(db),db.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first(),db.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(row.source).first()])
  if(!draft||!liveRow||!source)return
- const live=revision(liveRow),approved=revision(source).site.pages.find(page=>pageId(page)===row.page),current=live.site.pages.find(page=>pageId(page)===row.page)
- const same=JSON.stringify(current)===JSON.stringify(approved)
+ const live=revision(liveRow),current=live.site.pages.find(page=>pageId(page)===row.page)
+ const same=pageVersionMatches(live.site,revision(source).site,row.page)
  if(!(same)){
   await db.batch([
    db.prepare('UPDATE pane_page_schedules SET expired_revision=? WHERE id=? AND expired_revision IS NULL AND (SELECT live FROM pane_state WHERE id=1)=?').bind(live.id,row.id,live.id),
@@ -71,7 +71,7 @@ async function expirePage(db:D1Database,row:PageSchedule,now:number,runId:string
   return
  }
  const pages=live.site.pages.map(page=>pageId(page)===row.page&&same?{...page,deleted:true}:page)
- const home=pages.find(page=>!page.deleted&&!page.translationOf&&page.slug!==live.site.notFound)?.slug
+ const home=pages.find(page=>!page.deleted&&page.slug!==live.site.notFound)?.slug
  const site=normalizeSite({...live.site,pages,...(same&&live.site.home===current?.slug?{home}:{}),...(same&&live.site.notFound===current?.slug?{notFound:undefined}:{})})
  const at=Math.max(now,Date.parse(draft.created_at)+1),created_at=new Date(at).toISOString()
  const published:Revision={id:crypto.randomUUID(),site,actor:row.actor!,hash:await contentHash(site),created_at}

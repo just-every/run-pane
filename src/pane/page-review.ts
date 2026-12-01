@@ -2,6 +2,7 @@ import {restoredRedirects,restorePublishedMenu} from './lifecycle-publication'
 import {requireImageDescriptions} from './accessibility'
 import type { Dashboard, Revision, Site } from './model'
 import { activePages, pageId, pagePath } from './pages'
+import { translationPages, translationSource } from './page-translations'
 import { contentHash, DraftConflict, revision, revisionStatement, approvalStatements, normalizeSite } from './content'
 export type PageRequest = {id:string;page_id:string;revision:string;actor:string;created_at:string}
 export async function requestPageReview(db:D1Database,actor:string,base:string,id:string) {
@@ -15,10 +16,14 @@ export async function requestPageReview(db:D1Database,actor:string,base:string,i
  return request
 }
 export function pageStatus(data:Dashboard,id:string):'Published'|'Needs review'|'Draft' {
- const page=data.draft?.site.pages.find(page=>pageId(page)===id),live=data.live?.site.pages.find(page=>pageId(page)===id)
- if(page&&JSON.stringify(page)===JSON.stringify(live))return 'Published'
- const requested=data.pageRequests?.some(request=>request.page_id===id&&data.revisions.find(revision=>revision.id===request.revision)?.site.pages.some(candidate=>pageId(candidate)===id&&JSON.stringify(candidate)===JSON.stringify(page)))
+ if(pageVersionMatches(data.draft?.site,data.live?.site,id))return 'Published'
+ const requested=data.pageRequests?.some(request=>request.page_id===id&&pageVersionMatches(data.draft?.site,data.revisions.find(revision=>revision.id===request.revision)?.site,id))
  return requested?'Needs review':'Draft'
+}
+export function pageVersionMatches(site:Site|undefined,previous:Site|undefined,id:string):boolean {
+ const page=site?.pages.find(candidate=>pageId(candidate)===id)
+ const old=previous?.pages.find(candidate=>pageId(candidate)===id)
+ return Boolean(page) && JSON.stringify(page)===JSON.stringify(old) && translationSource(site,id)===translationSource(previous,id)
 }
 /** A selected approval starts from live content, retaining all unrelated drafts. */
 export async function publishPage(db:D1Database,actor:string,base:string,id:string,requestId:string,scheduled?:{source:string;at:number;preview?:boolean;queue?:string;finish?:D1PreparedStatement[]}) {
@@ -33,15 +38,20 @@ export async function publishPage(db:D1Database,actor:string,base:string,id:stri
  const source=scheduled?await db.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(scheduled.source).first():latest
  if(!source||await db.prepare('SELECT 1 FROM pane_revoked_revisions WHERE revision=?').bind(source.id).first())throw Error('The approved page schedule source is unavailable or revoked.')
  const reviewedSite=revision(source).site,page=reviewedSite.pages.find(page=>pageId(page)===id)
- const reviewed=request?revision(request).site.pages.find(candidate=>pageId(candidate)===id):undefined
- if(!page || page.deleted || !reviewed || JSON.stringify(page)!==JSON.stringify(reviewed))throw Error('Request review again after changing this page.')
+ if(!page || page.deleted || !request || !pageVersionMatches(reviewedSite,revision(request).site,id))throw Error('Request review again after changing this page or its translation link.')
  if(JSON.stringify(reviewedSite.media??null)!==JSON.stringify(live.site.media??null))throw Error('Publish shared image library changes with the whole site.')
  if(JSON.stringify(reviewedSite.components??null)!==JSON.stringify(live.site.components??null)||JSON.stringify(reviewedSite.customCode??null)!==JSON.stringify(live.site.customCode??null))throw Error('Publish shared component or custom code changes with the whole site.')
  const previous=live.site.pages.find(candidate=>pageId(candidate)===id)
  // Shared organization stays a separate explicit whole-site approval.
- if(previous && (page.slug!==previous.slug || Boolean(page.translationOf)!==Boolean(previous.translationOf)))throw Error('Publish URL changes with the site organization and reviewed redirects.')
+ if(previous && page.slug!==previous.slug)throw Error('Publish URL changes with the site organization and reviewed redirects.')
  const pages=previous?live.site.pages.map(candidate=>pageId(candidate)===id?page:candidate):[...live.site.pages,page]
  const selected:Site={...structuredClone(live.site),pages,redirects:restoredRedirects(draft.site,live.site,'page',id,pagePath(draft.site,page.slug))}
+ const english = translationSource(reviewedSite,id)
+ if (english && !translationPages(selected).english.some(candidate=>pageId(candidate)===english)) throw Error('Publish the English page before approving its Spanish translation.')
+ if (english || translationSource(live.site,id)) {
+  selected.pageTranslations = (selected.pageTranslations ?? []).filter(pair=>pair.spanish!==id)
+  if (english) selected.pageTranslations.push({english,spanish:id})
+ }
  restorePublishedMenu(draft.site,selected,id,pagePath(draft.site,page.slug))
  const site:Site=normalizeSite(selected)
  requireImageDescriptions(site)
