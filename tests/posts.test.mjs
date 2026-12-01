@@ -188,7 +188,7 @@ test('typed service collections validate thirty items and publish rich descripti
   const invited=await ok(await call('/api/pane/roles/invite',{email:'synthetic-pane-reporter@example.test',displayName:'Collection reporter',roles:['reporting']}))
   const reportMessage=mail.at(-1).content.find(part=>part.type==='text/plain').value,reportConfirmed=await call('/auth/confirm',{token:new URL(reportMessage.match(/https:\/\/[^\s]+/)[0]).searchParams.get('token')},'');assert.equal(reportConfirmed.status,303);reporter=reportConfirmed.headers.get('set-cookie').split(';')[0]
   const people=(await state()).people,ownerId=Object.keys(people).find(id=>people[id]==='Collection owner');assert.ok(ownerId)
-  const starters=await save('/starters',{});assert.deepEqual(starters.site.collections.map(collection=>collection.title).sort(),['Projects','Services','Team'])
+  const starters=await save('/starters',{});assert.deepEqual(starters.site.collections.map(collection=>collection.title).sort(),['Events','Projects','Services','Team'])
   await ok(await call('/api/pane/prepare',{base:starters.id,site:initial.site}))
   await save('/schema',{id:'team',title:'Team',prefix:'team',fields:[{id:'name',label:'Name',type:'text',required:true}]})
   await save('/items/save',{collection:'team',id:'june',slug:'june',title:'June Ellis',values:{name:'June Ellis'}})
@@ -717,5 +717,102 @@ test('owner WXR comment transfers preserve private reviewed metadata, explicit r
   const retained=await ok(await get('/api/pane/comments'));assert.equal((await call('/api/pane/comments/import-review',{source:wxr,post:post.id,sourcePost:origin+'/site/news/story'})).status,400,'The downloaded private WXR cannot resurrect erased comments');assert.deepEqual(await ok(await get('/api/pane/comments')),retained,'Refused archive replay changes no remaining comment')
   const after=await (await get('/api/pane/comments/export')).text();assert.ok(!after.includes(address(10)));assert.ok(!after.includes('A preserved reply'))
   const activity=await ok(await get('/api/pane/activity'));assert.ok(activity.some(row=>row.action==='comment.import'&&row.actor==='Transfer owner'));assert.ok(activity.some(row=>row.action==='comment.import-release'&&row.actor==='Transfer owner'));assert.ok(!JSON.stringify(activity).includes(address(10)))
+ }finally{await f.mf.dispose()}
+})
+
+test('CMS-009: approved events cross daylight saving in public calendars and move to Past at their end',async()=>{
+ const origin='https://pane.example.test',collection='starter-events',path='/site/events',ical='?pane-calendar=ics'
+ let clock=Date.parse('2026-03-08T06:15:00Z'),owner
+ const f=await runtime({isolatedLive:true,now:()=>clock,bindings:{AUTH_ORIGIN:origin,AUTH_LOCAL:'false'}})
+ const call=(path,input)=>f.request(origin+path,{method:'POST',headers:{Origin:origin,Cookie:owner??'','Content-Type':'application/json'},body:JSON.stringify(input)})
+ const ok=async response=>{assert.equal(response.status,200,await response.clone().text());return response.json()}
+ const state=()=>f.request(origin+'/api/pane',{headers:{Cookie:owner}}).then(ok)
+ const change=async(action,input)=>call('/api/pane/collections/'+action,{base:(await state()).draft.id,collection,...input})
+ const publicPage=async(url)=>{const response=await f.request(origin+url);assert.equal(response.status,200);return response.text()}
+ const group=(html,id)=>html.match(new RegExp('<section aria-labelledby="'+id+'">([\\s\\S]*?)</section>'))?.[1]??''
+ const day=(html,date)=>html.match(new RegExp('<td><time datetime="'+date+'">([\\s\\S]*?)</td>'))?.[1]??''
+ const timeZone='America/New_York'
+ const timed={id:'workshop',slug:'workshop',title:'Night workshop',values:{
+  when:{allDay:false,start:'2026-03-08T01:30',end:'2026-03-08T03:30',timeZone},
+  description:{body:'Bring tools, gloves; and a résumé.\n'+('Café chairs. '.repeat(10))},location:'The studio',
+ }}
+ const allDay={id:'fair',slug:'fair',title:'Weekend fair',values:{
+  when:{allDay:true,start:'2026-03-07',end:'2026-03-08',timeZone},description:{body:'Two days of studio tours.'},
+ }}
+ try{
+  const signed=await call('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Events owner'});assert.equal(signed.status,303);owner=signed.headers.get('set-cookie').split(';')[0]
+  assert.equal((await f.request(origin+'/setup',{method:'POST',headers:{Origin:origin,Cookie:owner,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})).status,303)
+  const site=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
+  const initial=await ok(await call('/api/pane/prepare',{site}));await ok(await call('/api/pane/publish',{revision:initial.id}))
+  await ok(await change('starters',{collection:undefined}))
+  const before=(await state()).draft.id
+  for(const [when,error] of [
+   [{...timed.values.when,start:'2026-03-08T02:15'},/not a real local time/],
+   [{...timed.values.when,start:'2026-11-01T01:15',end:'2026-11-01T03:30'},/ambiguous/],
+   [{...timed.values.when,end:'2026-03-08T01:00'},/end must be after/],
+   [{...allDay.values.when,end:'2026-03-06'},/last day must be on or after/],
+  ]){
+   const invalid=await change('items/save',{...timed,values:{...timed.values,when}})
+   assert.equal(invalid.status,400);assert.match((await invalid.json()).error,error)
+   assert.equal((await state()).draft.id,before,'Invalid timing must leave the draft untouched')
+  }
+  for(const event of [timed,allDay])await ok(await change('items/save',event))
+  assert.equal((await f.request(origin+path)).status,404,'Draft calendar stays private')
+  await ok(await change('items/publish',{id:timed.id}))
+  for(const suffix of ['',ical])assert.equal((await f.request(origin+path+'/fair'+suffix)).status,404,'Selective publication leaves the other event private')
+  await ok(await change('items/publish',{id:allDay.id}))
+  await ok(await change('items/save',{...timed,title:'Private workshop edits'}))
+  const published=(await state()).live.id
+
+  const list=await publicPage(path)
+  assert.match(list,/<a href="\/site\/events" aria-current="page">List view<\/a>/)
+  assert.match(group(list,'events-upcoming'),/Weekend fair[\s\S]*Night workshop/)
+  assert.match(group(list,'events-upcoming'),/1:30\sAM EST[\s\S]*3:30\sAM EDT/)
+  assert.match(group(list,'events-past'),/No past events/)
+  assert.doesNotMatch(list,/Private workshop edits/)
+
+  const month=await publicPage(path+'?view=month&month=2026-03')
+  assert.match(month,/<caption id="event-month-title">March 2026<\/caption>/)
+  assert.match(month,/<a href="\/site\/events\?view=month&amp;month=2026-02">Previous month/)
+  assert.match(month,/<a href="\/site\/events\?view=month&amp;month=2026-04">Next month/)
+  assert.match(day(month,'2026-03-07'),/Weekend fair/)
+  assert.match(day(month,'2026-03-08'),/Weekend fair[\s\S]*Night workshop/)
+  assert.doesNotMatch(day(month,'2026-03-09'),/Weekend fair|Night workshop/)
+  assert.match(await publicPage(path+'?view=month&month=invalid'),/March 2026/)
+
+  const details=await publicPage(path+'/workshop')
+  assert.match(details,/<h1>Night workshop<\/h1>/)
+  assert.match(details,/Bring tools, gloves/)
+  assert.match(details,/The studio/)
+  assert.match(details,/<a href="\?pane-calendar=ics" download>Download calendar file \(ICS\)/)
+  const download=await f.request(origin+path+'/workshop'+ical)
+  assert.equal(download.status,200)
+  assert.equal(download.headers.get('content-type'),'text/calendar; charset=utf-8')
+  assert.equal(download.headers.get('content-disposition'),'attachment; filename="workshop.ics"')
+  assert.equal(download.headers.get('cache-control'),'private, no-store')
+  const file=await download.text(),unfolded=file.replace(/\r\n /g,'')
+  assert.ok(file.endsWith('END:VCALENDAR\r\n'))
+  assert.ok(file.split('\r\n').every(line=>Buffer.byteLength(line)<=75))
+  assert.match(unfolded,/DTSTART:20260308T063000Z\r\nDTEND:20260308T073000Z\r\n/)
+  assert.ok(unfolded.includes('DESCRIPTION:Bring tools\\, gloves\\; and a résumé.\\nCafé chairs.'))
+  assert.ok(unfolded.includes('URL:'+origin+path+'/workshop'))
+  const head=await f.request(origin+path+'/workshop'+ical,{method:'HEAD'})
+  assert.equal(head.headers.get('content-disposition'),download.headers.get('content-disposition'))
+  assert.equal(await head.text(),'')
+  assert.match(await publicPage(path+'/fair'+ical),/DTSTART;VALUE=DATE:20260307\r\nDTEND;VALUE=DATE:20260309\r\n/)
+
+  clock=Date.parse('2026-03-08T07:30:00Z')
+  const afterWorkshop=await publicPage(path)
+  assert.match(group(afterWorkshop,'events-past'),/Night workshop/)
+  assert.match(group(afterWorkshop,'events-upcoming'),/Weekend fair/)
+  assert.doesNotMatch(group(afterWorkshop,'events-upcoming'),/Night workshop/)
+  assert.match(day(await publicPage(path+'?view=month'),'2026-03-08'),/Night workshop<\/a> <small>\(Past\)<\/small>/)
+  clock=Date.parse('2026-03-09T03:59:59Z')
+  assert.match(group(await publicPage(path),'events-upcoming'),/Weekend fair/)
+  clock=Date.parse('2026-03-09T04:00:00Z')
+  const afterFair=await publicPage(path)
+  assert.match(group(afterFair,'events-upcoming'),/No upcoming events/)
+  assert.match(group(afterFair,'events-past'),/Weekend fair[\s\S]*Night workshop/)
+  assert.equal((await state()).live.id,published,'The public regrouping requires no new publication')
  }finally{await f.mf.dispose()}
 })

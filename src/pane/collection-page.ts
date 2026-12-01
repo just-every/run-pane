@@ -4,6 +4,7 @@ import type {Page,Site} from './model'
 import type {RichNode,Section,TextBlock} from './sections'
 import {templateDescription} from './collection-template'
 import {sectionText} from './sections'
+import {eventBounds,eventRange,eventTimeField,eventTiming} from './event-time'
 
 export const collectionItemPath=(collection:Collection,item:CollectionItem)=>'/site/'+collection.prefix+'/'+item.slug
 const textNode=(text:string):RichNode=>({tag:'text',text})
@@ -26,10 +27,15 @@ function valueLink(site:Site,field:CollectionField,value:string):{href:string;la
 /** Every field uses the existing semantic body renderer and prepared image door. */
 export function collectionItemPage(site:Site,collection:Collection,item:CollectionItem):Page{
  const sections:Section[]=[]
+ const timing=eventTiming(collection,item)
+ if(timing){
+  const when=eventRange(timing,eventBounds(timing),site.locale?.locale??'en-US')
+  sections.push(section('event-when',[textBlock('event-when-label',eventTimeField(collection)!.label,undefined,'h2'),textBlock('event-when-value',when)]))
+ }
  const displayFields=collection.template?collection.template.fields.map(id=>collection.fields.find(field=>field.id===id)!):collection.fields
  displayFields.forEach((field,index)=>{
   const value=item.values[field.id]
-  if(value===undefined)return
+  if(value===undefined||field.type==='eventTime')return
   const prefix='cf'+index
   sections.push(section(prefix+'label',[textBlock(prefix+'heading',field.label,undefined,'h2')]))
   if(field.type==='richText'){

@@ -9,6 +9,7 @@ import {postFiles} from './library-files'
 import {missingBodyLinks,bodyLinkResolver} from './post-links'
 import {requireImageDescriptions} from './accessibility'
 import {restoredRedirects,restorePublishedItemMenu} from './lifecycle-publication'
+import {activePages} from './pages'
 import type {Collection,CollectionRichText} from './collection-types'
 import type {ImageContent} from './images'
 import type {Page,Revision} from './model'
@@ -43,7 +44,8 @@ export async function saveCollectionBody(db:D1Database,actor:string,input:Record
 }
 export async function addStarterCollections(db:D1Database,actor:string,base:unknown){
  const row=await current(db,base)
- const collections=normalizeCollections(collectionStarters(row.site.collections,(row.site.blogs??[]).map(blog=>blog.prefix)))
+ const occupied=[...activePages(row.site).map(page=>'/site/'+page.slug),...(row.site.redirects??[]).map(redirect=>redirect.from)]
+ const collections=normalizeCollections(collectionStarters(row.site.collections,(row.site.blogs??[]).map(blog=>blog.prefix),occupied))
  return prepare(db,actor,{...row.site,collections},row.id)
 }
 

@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 45 | 44 | 132 |
+| Core | 43 | 46 | 43 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 45 | 48 | 136 |
+| Full target | 43 | 46 | 47 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -670,7 +670,7 @@ Core · target · **partial**
 
 #### CMS-009 — Events calendar with list and month views
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** An events collection holds each event's title, description, image, start and end date and time with its IANA time zone (all-day and multi-day events included), location (address with a map, `MEDIA-004`, or an online link), price in USD, capacity note and a register or buy action. Recurring events (weekly, monthly, custom dates) produce one item per occurrence. An events page shows them as a list or a month calendar (switchable by the visitor, keyboard-navigable), splits upcoming and past automatically at request time in the event's time zone, and each event has its own page (`CMS-002`) with add-to-calendar links (an ICS download and Google Calendar and Outlook links) and Event structured data (`SEO-005`). Calendar and summary blocks (`CMS-003`) put upcoming events on any page. The register or buy action hands off to Dial for a booked session (`LINK-001`), to Stall, a Stripe Payment Link or PayPal for a paid workshop or ticket (`LINK-002`), or to a Pane registration form (`FORM-001`), and a completed registration or purchase counts as a conversion on that event (`STATS-002`).
 
@@ -679,8 +679,8 @@ Core · target · **missing**
 2. Let one event's end time pass and see it move to past without a new publication.
 3. Download the ICS and import it into Google Calendar and Outlook with the right times, pass Google's Rich Results Test for the Event page, and complete a test-mode Stall purchase and a Dial booking from two events, each counted as a conversion on its event.
 
-**Evidence.** None.
-**Gap.** No events or calendar. PAGE-015 requires this future content door to retain deletion actor and time, at least 30-day trash availability, immutable source, original URL and menu place, draft-only single-item restoration and history without changing unrelated content, separate permission-checked publication that removes only its deletion redirect, and exact restore actor and time in activity.
+**Evidence.** `tests/posts.test.mjs` — “CMS-009: approved events cross daylight saving in public calendars and move to Past at their end” (owner approval of individual timed and all-day events, private drafts, list and month routes, event details, ICS and request-time rollover across daylight saving).
+**Gap.** Owners can add an Events starter and publish one-off timed, all-day and multi-day items through the collection editor. Public list and month views, event details and ICS use approved items. Event items use the existing collection item lifecycle under PAGE-015. Recurrence, calendar and summary blocks, Google Calendar and Outlook links, Event structured data, map embeds and registration or purchase conversion handoffs remain open.
 
 #### CMS-010 — Blog comments and moderation
 

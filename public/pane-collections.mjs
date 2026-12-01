@@ -40,6 +40,9 @@ if(editor){
  bindCollectionTemplate(editor,{changed,save})
  function fieldOptions(row){
   const type=row.querySelector('[data-field-key="type"]').value
+  const required=row.querySelector('[data-field-key="required"]')
+  required.disabled=type==='eventTime'
+  if(required.disabled)required.checked=true
   for(const [selector,active] of [['[data-option-settings]',type==='option'],['[data-reference-settings]',type==='reference']]){
    const panel=row.querySelector(selector);panel.hidden=!active
    for(const input of panel.querySelectorAll('select,textarea')){input.disabled=!active;input.required=active}
@@ -73,6 +76,18 @@ if(editor){
  if(itemForm){
   const valueField=itemForm.querySelector('[data-item-values]'),values=JSON.parse(valueField.value),preparing=new Set()
   const record=()=>{valueField.value=JSON.stringify(values);changed(itemForm)}
+  for(const panel of itemForm.querySelectorAll('[data-event-time]')){
+   const mode=panel.querySelector('[data-event-mode]'),zone=panel.querySelector('[data-event-zone]')
+   panel.addEventListener('input',()=>{
+    const allDay=mode.value==='all-day'
+    const dates=panel.querySelector('[data-event-dates]'),times=panel.querySelector('[data-event-hours]')
+    dates.hidden=!allDay;dates.disabled=!allDay
+    times.hidden=allDay;times.disabled=allDay
+    const [start,end]=[...(allDay?dates:times).querySelectorAll('input')].map(input=>input.value)
+    values[panel.dataset.eventTime]={allDay,start,end,timeZone:zone.value}
+    record()
+   })
+  }
   for(const input of itemForm.querySelectorAll('[data-item-value]'))input.addEventListener('input',()=>{
    const id=input.dataset.itemValue,type=input.dataset.itemType
    if(type==='richText'){

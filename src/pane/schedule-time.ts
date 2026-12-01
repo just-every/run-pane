@@ -41,7 +41,7 @@ export function addMonths(start: string, months: number): string {
 }
 const dayOf = (local: string) => new Date(`${local.slice(0,10)}T00:00:00Z`)
 /** Move a local date forward one calendar day, keeping the clock time. */
-function nextLocalDay(local: string): string {
+export function nextLocalDay(local: string): string {
  const next = dayOf(local); next.setUTCDate(next.getUTCDate() + 1)
  return `${next.toISOString().slice(0,10)}${local.slice(10)}`
 }

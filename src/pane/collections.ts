@@ -4,11 +4,11 @@ import {collectionId,collectionKeys,collectionObject,collectionText,normalizeCol
 import type {Collection,CollectionField,CollectionFieldType,CollectionItem,CollectionSchema} from './collection-types'
 export type {Collection,CollectionField,CollectionFieldType,CollectionItem,CollectionRichText,CollectionSchema,CollectionTemplate} from './collection-types'
 
-const fieldTypes:readonly CollectionFieldType[]=['text','richText','image','number','price','date','link','reference','option']
+const fieldTypes:readonly CollectionFieldType[]=['text','richText','image','number','price','date','link','reference','option','eventTime']
 function fields(value:unknown):CollectionField[]{
  if(!Array.isArray(value)||value.length>50)throw Error('Provide at most 50 fields per collection.')
  const ids=new Set<string>()
- return value.map(raw=>{
+ const normalized=value.map(raw=>{
   const field=collectionObject(raw,'a collection field')
   collectionKeys(field,['id','label','type','required','help','options','reference'],'collection schema')
   const id=collectionId(field.id),label=collectionText(field.label,'Field label',120)
@@ -26,8 +26,10 @@ function fields(value:unknown):CollectionField[]{
   }else if(field.options!==undefined)throw Error('Only option fields accept choices.')
   if(type==='reference')reference=collectionId(field.reference)
   else if(field.reference!==undefined)throw Error('Only reference fields accept a target collection.')
-  return {id,label,type,...(field.required===undefined?{}:{required:field.required}),...(help===undefined?{}:{help}),...(options?{options}:{}),...(reference?{reference}:{})} as CollectionField
+  return {id,label,type,...(type==='eventTime'?{required:true}:field.required===undefined?{}:{required:field.required}),...(help===undefined?{}:{help}),...(options?{options}:{}),...(reference?{reference}:{})} as CollectionField
  })
+ if(normalized.filter(field=>field.type==='eventTime').length>1)throw Error('An events collection can have only one event dates and times field.')
+ return normalized
 }
 function schema(value:unknown):CollectionSchema{
  const input=collectionObject(value,'a collection schema')
