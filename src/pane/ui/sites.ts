@@ -5,6 +5,7 @@ import { can } from '../roles'
 import { activityView } from './activity'
 import { scheduleStatus } from './schedule-status'
 import { activePages, homeSlug } from '../pages'
+import { isProtected } from '../access'
 // Sites: the site as one homepage tile with its live and draft state, every
 // revision on a ribbon with the owner's decisions on it, and visits by page.
 import { trafficView } from './traffic'
@@ -19,10 +20,13 @@ import { escape, form, hidden, icon, pageBrick, short, when } from './kit'
 
 function tile(data: Dashboard, owner: boolean, canPreview: boolean): string {
   const site = data.draft?.site ?? data.live?.site
+  const published = data.live?.site
+  const downloadable = published && (published.access?.mode??'open')==='open' &&
+    (activePages(published).some(page=>!isProtected(published,page)) || published.blogs?.length || published.collections?.length)
   const pending = data.draft && data.draft.id !== data.live?.id ? data.draft : null
   const actions = [
     data.live ? '<a class="button secondary" href="/site">Open live site</a>' : '',
-    owner && data.live && (data.live.site.access?.mode??'open')==='open' ? '<a class="button secondary" href="/app/sites/export" download>Download static website</a>' : '',
+    owner && downloadable ? '<a class="button secondary" href="/app/sites/export" download>Download static website</a>' : '',
     pending && canPreview ? `<a class="button secondary" href="/preview/${encodeURIComponent(pending.id)}/${homeSlug(pending.site)}">Preview draft</a>` : '',
     pending && owner ? form('/app/publish', hidden('revision', pending.id), 'Approve & publish', 'primary') : '',
     site && canPreview ? '<a class="button secondary" href="/app/search">Search settings</a>' : site ? '' : '<a class="button primary" href="/app/templates">Choose a template</a>',

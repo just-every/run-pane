@@ -1381,7 +1381,7 @@ Core · target · **partial** · Cites BASE-DATA-001
 **Acceptance.**
 1. Export a populated site in every format, import the WXR into WordPress, open the CSVs, and serve the static copy from a plain web server.
 
-**Evidence.** `scripts/pane-policy.mjs`; `tests/posts.test.mjs` — “EXPORT-001: an owner downloads the public site and serves its pages, posts, items and assets on a plain file server” (native owner boundary, published pages, blog and collection links, images, PDF, fonts, access gates and drafts)
+**Evidence.** `scripts/pane-policy.mjs` and `tests/posts.test.mjs` — “EXPORT-001: an owner downloads the public site and serves its pages, posts, items and assets on a plain file server” (native owner boundary, pages, blog and collection links, approved comments, responsive images, branding, PDFs, fonts, access gates and drafts)
 **Gap.** The Sites screen downloads a static ZIP of the live public website. Whole-site WXR, collection CSV, original-media ZIP and the complete all-formats acceptance journey remain open.
 
 #### PRIV-001 — Consent for analytics and third-party embeds

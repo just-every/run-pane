@@ -750,13 +750,15 @@ test('EXPORT-001: an owner downloads the public site and serves its pages, posts
 
   const png=await readFile('public/brand/icon-192.png')
   const privatePng=await readFile('public/brand/icon-512.png')
+  const webp=await readFile('public/site/tile-brightside.webp')
   const font=await readFile('tests/fonts/synthetic-pane.woff')
   const image={src:'data:image/png;base64,'+png.toString('base64'),width:192,height:192,decorative:false,alt:'Workshop photograph'}
+  const responsive={...image,renditions:[{src:'data:image/webp;base64,'+webp.toString('base64'),width:189,height:192}]}
   const secretImage={...image,width:512,height:512,src:'data:image/png;base64,'+privatePng.toString('base64')}
   const imagePage=(image,caption)=>({body:image.alt+'\n'+caption,sections:[{id:'photos',kind:'text',ratio:'1:1',blocks:[{id:'photo',kind:'image',text:image.alt,caption,image,column:1,span:12,row:1,order:0}]}]})
   const site=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
   const about=site.pages.find(page=>page.slug==='about')
-  Object.assign(about,imagePage(image,'A finished chair'),{id:'about',slug:'studio/about'})
+  Object.assign(about,imagePage(responsive,'A finished chair'),{id:'about',slug:'studio/about'})
   Object.assign(site.pages.find(page=>page.slug==='services'),imagePage(secretImage,'Protected photograph'),{title:'Private service title',access:{mode:'members'}})
   site.pages.push({slug:'vault/notes',title:'Private folder title',body:'Private folder details',folder:'Vault'})
   site.pages.push({slug:'hours/map',title:'Direct-link directions',body:'The side entrance is on Cedar Street.',hidden:true})
@@ -766,7 +768,8 @@ test('EXPORT-001: an owner downloads the public site and serves its pages, posts
   site.access={mode:'open',title:'Private site',message:'Private notice',folders:{Vault:{mode:'members'}},members:[]}
   site.redirects=[{from:'/site/old-about',to:'/site/studio/about',status:301}]
   site.blogs=[{id:'news',prefix:'news',title:'Studio notes',comments:false,pageSize:1}]
-  site.brand={favicon:{src:image.src,width:image.width,height:image.height}}
+  const brandImage={src:image.src,width:image.width,height:image.height}
+  site.brand={logo:brandImage,favicon:brandImage,social:brandImage}
   const fontId='font-0b87ead6-c730-49d5-8d2a-013f6ca5deed'
   site.styles={heading:fontId,fonts:[{id:fontId,name:'Export fixture font',format:'woff',data:font.toString('base64')}]}
   const pdf=Buffer.from('%PDF-1.4\nPublic studio guide\n%%EOF')
@@ -782,8 +785,9 @@ test('EXPORT-001: an owner downloads the public site and serves its pages, posts
   assert.doesNotMatch(await (await get('/app/sites',admin)).text(),/Download static website/)
   assert.equal((await get(path,admin)).status,403)
 
+  const longCategory='🪑'.repeat(36)
   const post=async(slug,extra={},publish=true)=>{
-   const row=await ok(await call('/api/pane/posts/save',{base:(await state()).draft.id,blog:'news',byline:'Studio team',authorSlug:'studio',categories:['Café & Care'],tags:['Workshop'],excerpt:'Stories from the studio.',content:{slug,title:slug,body:'A story from the workshop.'},...extra}))
+   const row=await ok(await call('/api/pane/posts/save',{base:(await state()).draft.id,blog:'news',byline:'Studio team',authorSlug:'studio',categories:['Café & Care','.',longCategory],tags:['Workshop'],excerpt:'Stories from the studio.',content:{slug,title:slug,body:'A story from the workshop.'},...extra}))
    const id=row.posts.at(-1).id
    if(publish){
     const reviewed=await ok(await call('/api/pane/posts/submit',{base:row.base,id}))
@@ -792,12 +796,22 @@ test('EXPORT-001: an owner downloads the public site and serves its pages, posts
    return id
   }
   const second=await post('earlier-story')
-  await post('chair-story',{featuredImage:image,content:{slug:'chair-story',title:'The restored chair',...postBody(image,{post:second,file})}})
+  const chair=await post('chair-story',{featuredImage:responsive,content:{slug:'chair-story',title:'The restored chair',...postBody(image,{post:second,file})}})
   await post('private-draft-post',{},false)
+  await ok(await call('/api/pane/comments/settings',{blog:'news',enabled:'on',approval:'on'}))
+  const comment=async message=>{
+   const id=crypto.randomUUID(),fields=new FormData()
+   for(const [key,value] of Object.entries({idempotency:id,name:'Studio visitor',email:'private-commenter@example.test',message,'cf-turnstile-response':'synthetic-pane-3:'+createHash('sha256').update('comment:'+chair).digest('hex')}))fields.set(key,value)
+   assert.equal((await f.request('/site/news/chair-story',{method:'POST',headers:{Origin:origin},body:fields})).status,303)
+   return id
+  }
+  const approvedComment=await comment('A public comment on the restoration')
+  await comment('A pending private comment')
+  await ok(await call('/api/pane/comments/approve',{ids:[approvedComment]}))
 
   const collection=async(action,input)=>ok(await call('/api/pane/collections'+action,{base:(await state()).draft.id,...input}))
   await collection('/schema',{id:'catalog',prefix:'catalog',title:'Catalog',fields:[{id:'image',label:'Photo',type:'image'},{id:'details',label:'Details',type:'text'}]})
-  await collection('/items/save',{collection:'catalog',id:'chair',slug:'chair',title:'Oak chair',values:{image,details:'A freshly restored oak chair.'}})
+  await collection('/items/save',{collection:'catalog',id:'chair',slug:'chair',title:'Oak chair',values:{image:responsive,details:'A freshly restored oak chair.'}})
   await collection('/items/publish',{collection:'catalog',id:'chair'})
   await collection('/items/save',{collection:'catalog',id:'private',slug:'private-draft-item',title:'Private draft item',values:{details:'Private item detail'}})
   const current=(await state()).draft
@@ -812,7 +826,7 @@ test('EXPORT-001: an owner downloads the public site and serves its pages, posts
   assert.equal(download.headers.get('cache-control'),'private, no-store')
   const entries=unzipSync(new Uint8Array(await download.arrayBuffer()))
   const html=Object.entries(entries).filter(([name])=>name.endsWith('.html')).map(([,bytes])=>Buffer.from(bytes).toString()).join('\n')
-  assert.doesNotMatch(html,/Private current page edits|Private draft item|private-draft|Private page details|Private service title|Private folder (?:title|details)|Protected photograph|<form|pane-tracker|pane-turnstile/)
+  assert.doesNotMatch(html,/Private current page edits|Private draft item|private-draft|Private page details|Private service title|Private folder (?:title|details)|Protected photograph|A pending private comment|private-commenter@example\.test|<form|pane-tracker|pane-turnstile/)
   assert.ok(!Object.values(entries).some(bytes=>Buffer.from(bytes).equals(privatePng)||Buffer.from(bytes).equals(privatePdf)))
   assert.ok(!Object.keys(entries).some(name=>/\/services\/|vault\/notes|private-draft/.test(name)))
 
@@ -824,7 +838,7 @@ test('EXPORT-001: an owner downloads the public site and serves its pages, posts
    assert.ok(file.startsWith(root+sep),'ZIP entries stay in their extraction directory')
    await mkdir(dirname(file),{recursive:true});await writeFile(file,bytes)
   }
-  const types={'.html':'text/html','.css':'text/css','.png':'image/png','.pdf':'application/pdf','.woff':'font/woff','.woff2':'font/woff2','.mjs':'text/javascript','.js':'text/javascript','.svg':'image/svg+xml'}
+  const types={'.html':'text/html','.css':'text/css','.png':'image/png','.webp':'image/webp','.pdf':'application/pdf','.woff':'font/woff','.woff2':'font/woff2','.mjs':'text/javascript','.js':'text/javascript','.svg':'image/svg+xml'}
   server=createServer(async(request,response)=>{
    const pathname=new URL(request.url,'http://localhost').pathname
    const file=resolve(directory,'.'+decodeURIComponent(pathname.endsWith('/')?pathname+'index.html':pathname))
@@ -836,6 +850,7 @@ test('EXPORT-001: an owner downloads the public site and serves its pages, posts
   const base=new URL('http://127.0.0.1:'+server.address().port+'/download/')
   const pending=[base],visited=new Map()
   function follow(value,source){
+   assert.ok(!value?.startsWith(origin),'The export does not depend on the original Pane server')
    if(!value||value.startsWith('#')||value.startsWith('data:')||/^(https?:|tel:|mailto:)/.test(value))return
    const linked=new URL(value,source);linked.hash=''
    assert.ok(linked.href.startsWith(base.href),'Link stays under the static mount: '+linked.href)
@@ -844,8 +859,9 @@ test('EXPORT-001: an owner downloads the public site and serves its pages, posts
   }
   function cssLinks(css,url){for(const match of css.matchAll(/url\(["']?([^'")]+)["']?\)/g))follow(match[1],url)}
   function htmlLinks(node,url){
+   const imageMeta=node.tagName==='meta'&&node.attrs.some(attr=>['property','name'].includes(attr.name)&&['og:image','twitter:image'].includes(attr.value))
    for(const attr of node.attrs??[]){
-    if(['src','href'].includes(attr.name))follow(attr.value,url)
+    if(['src','href'].includes(attr.name)||imageMeta&&attr.name==='content')follow(attr.value,url)
     if(attr.name==='srcset')for(const value of attr.value.split(','))follow(value.trim().split(/\s+/)[0],url)
    }
    if(node.tagName==='style')cssLinks(node.childNodes[0]?.value??'',url)
@@ -863,7 +879,9 @@ test('EXPORT-001: an owner downloads the public site and serves its pages, posts
    assert.ok(visited.get(new URL(route,base).href)?.bytes.toString().includes(marker),route+' was followed from the exported home')
   }
   assert.ok([...visited.keys()].some(url=>url.includes('/category/')),'Unicode blog archive links work')
-  for(const [type,expected] of [['image/png',png],['application/pdf',pdf],['font/woff',font]])assert.ok([...visited.values()].some(entry=>entry.type===type&&entry.bytes.equals(expected)),type+' bytes served')
+  assert.ok([...visited].some(([url,entry])=>url.includes('/category/')&&entry.bytes.toString().includes('<h1>'+longCategory+'</h1>')),'Long categories unpack into reachable files')
+  assert.match(visited.get(new URL('site/news/chair-story/index.html',base).href).bytes.toString(),/A public comment on the restoration/)
+  for(const [type,expected] of [['image/png',png],['image/webp',webp],['application/pdf',pdf],['font/woff',font]])assert.ok([...visited.values()].some(entry=>entry.type===type&&entry.bytes.equals(expected)),type+' bytes served')
   for(const route of ['site/services/index.html','site/vault/notes/index.html','site/news/private-draft-post/index.html','site/catalog/private-draft-item/index.html'])assert.equal((await fetch(new URL(route,base))).status,404)
 
   const live=(await state()).live
@@ -871,7 +889,17 @@ test('EXPORT-001: an owner downloads the public site and serves its pages, posts
   await ok(await call('/api/pane/publish',{revision:closed.id}))
   assert.equal((await get(path)).status,404)
   assert.doesNotMatch(await (await get('/app/sites')).text(),/Download static website/)
-  await ok(await call('/api/pane/publication-revoke',{revision:closed.id,confirm:'revoke-publication'}))
+  const protectedHome={...live.site,pages:live.site.pages.map(page=>page.slug==='home'?{...page,access:{mode:'members'}}:page)}
+  const reopened=await ok(await call('/api/pane/prepare',{site:protectedHome,base:closed.id}))
+  await ok(await call('/api/pane/publish',{revision:reopened.id}))
+  const publicCopy=await get(path)
+  assert.equal(publicCopy.status,200,publicCopy.ok?'':await publicCopy.text())
+  const publicFiles=unzipSync(new Uint8Array(await publicCopy.arrayBuffer()))
+  const publicHome=Buffer.from(publicFiles['index.html']).toString()
+  assert.match(publicHome,/site\/studio\/about\/index\.html/)
+  assert.doesNotMatch(publicHome,/Made to last|Welcome to Cedar Street Studio|Direct-link directions/)
+  assert.ok(publicFiles['site/hours/map/index.html'],'Pages hidden from menus remain directly accessible')
+  await ok(await call('/api/pane/publication-revoke',{revision:reopened.id,confirm:'revoke-publication'}))
   assert.equal((await get(path)).status,404)
  }finally{
   if(server?.listening)await new Promise((done,fail)=>server.close(error=>error?fail(error):done()))

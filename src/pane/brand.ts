@@ -33,11 +33,11 @@ export function brandFromForm(input: Record<string, unknown>, site: BrandSite): 
  return {brand: normalizeBrand(value)}
 }
 
-export function brandHeader(site: BrandSite): string {
+export function brandHeader(site: BrandSite, logoUrl?: string): string {
  const logo = normalizeBrand(site.brand)?.logo
  if (!logo) return escape(site.name)
  const scale = Math.min(1, 180 / logo.width, 56 / logo.height)
- return `<img class="public-brand-logo" src="${escape(logo.src)}" alt="${escape(site.name)}" width="${Math.max(1, Math.round(logo.width * scale))}" height="${Math.max(1, Math.round(logo.height * scale))}">`
+ return `<img class="public-brand-logo" src="${escape(logoUrl??logo.src)}" alt="${escape(site.name)}" width="${Math.max(1, Math.round(logo.width * scale))}" height="${Math.max(1, Math.round(logo.height * scale))}">`
 }
 
 export function brandSettings(site: BrandSite): string {

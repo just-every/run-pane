@@ -150,7 +150,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
 }
 
 /** Render an approved public representation after the caller has applied access rules. */
-export async function publishedRepresentation(request:Request,env:Bindings,site:Site,revisionId:string,page?:Page,staticCopy=false):Promise<Response|null>{
+export async function publishedRepresentation(request:Request,env:Bindings,site:Site,revisionId:string,page?:Page,staticComments?:ReadonlyMap<string,string>):Promise<Response|null>{
  const url=new URL(request.url)
  if(url.searchParams.has('pane-font'))return fontResponse(url.searchParams.get('pane-revision')===revisionId?site.styles?.fonts:undefined,url.searchParams.get('pane-font'),request.method)
  if(url.searchParams.has('pane-brand')){
@@ -159,7 +159,7 @@ export async function publishedRepresentation(request:Request,env:Bindings,site:
   const bytes=Uint8Array.from(atob(image.src.split(',')[1]),c=>c.charCodeAt(0))
   return new Response(request.method==='HEAD'?null:bytes,{headers:{'content-type':'image/png','content-length':String(bytes.length),'cache-control':'private, no-store','x-content-type-options':'nosniff','vary':'Cookie'}})
  }
- const collection=await collectionResponse(request,site,staticCopy);if(collection)return collection
+ const collection=await collectionResponse(request,site,!!staticComments);if(collection)return collection
  if(url.searchParams.has('pane-image')){
   if(!['GET','HEAD'].includes(request.method)||!page)return new Response(null,{status:404})
   const [blockId,assetId]=(url.searchParams.get('pane-image')??'').split(':')
@@ -168,5 +168,5 @@ export async function publishedRepresentation(request:Request,env:Bindings,site:
   return preparedImageResponse(image,url.searchParams.get('width'),request.method==='HEAD')
  }
 
- const blog=await blogResponse(request,site,env,staticCopy);return blog
+ return blogResponse(request,site,env,staticComments)
 }
