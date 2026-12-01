@@ -2133,6 +2133,27 @@ test('FAQ sections keep ordered plain-text disclosures through draft preview and
   const live=await app.request('/site/services')
   assert.equal(live.status,200);assert.ok((await live.text()).includes(markup))
   assert.match(await (await app.request('/site/search?q=north%20workshop%20entrance')).text(),/href="\/site\/services"/)
+  const faqSections=site=>site.pages.find(page=>page.slug==='services').sections
+  const source=JSON.stringify({schemaVersion:1,...draft.site})
+  const preflight=await call('/api/pane/import/dry-run',{source})
+  assert.equal(preflight.status,200,await preflight.clone().text())
+  const plan=await preflight.json()
+  assert.deepEqual(faqSections(plan.site),faqSections(draft.site))
+  const imported=await call('/api/pane/import/apply',{source,fingerprint:plan.fingerprint})
+  assert.equal(imported.status,200,await imported.clone().text())
+  const dashboard=await (await app.request('/api/pane',{headers:{Cookie:cookie}})).json()
+  assert.deepEqual(faqSections(dashboard.draft.site),faqSections(draft.site))
+
+  const archive=await exportData(app.db),destination=await runtime()
+  try{
+   assert.equal((await destination.request(preview,{headers:{Cookie:cookie}})).status,303)
+   assert.doesNotMatch(await (await destination.request('/site/services')).text(),/north workshop entrance/)
+   assert.equal((await restore(destination.db,archive)).phase,'complete')
+   const row=await destination.db.prepare('SELECT site FROM pane_revisions WHERE id=?').bind(draft.id).first()
+   assert.deepEqual(faqSections(JSON.parse(row.site)),faqSections(draft.site))
+   const restored=await destination.request('/site/services')
+   assert.equal(restored.status,200);assert.ok((await restored.text()).includes(markup))
+  }finally{await destination.mf.dispose()}
  }finally{await app.mf.dispose()}
 })
 

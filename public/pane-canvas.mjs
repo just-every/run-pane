@@ -89,19 +89,32 @@ canvas.addEventListener('click',event=>{const section=event.target.closest('[dat
 canvas.addEventListener('focusin',event=>{const section=event.target.closest('[data-section]');if(!section)return;sectionId=section.dataset.section;blockId=event.target.closest('[data-block]')?.dataset.block;settings()})
 canvas.addEventListener('input',event=>{
  const input=event.target
- if(!input.dataset.faqField)return
- const row=input.closest('[data-faq-row]'),index=Number(row.dataset.faqRow)
- const question=row.querySelector('[data-faq-field="question"]').value.normalize('NFC').trim()
- const answer=row.querySelector('[data-faq-field="answer"]').value.normalize('NFC').trim()
- row.querySelector('[data-faq-status]').textContent=question?'':'Enter a question to save this item.'
- if(!question)return
- const selected=block()
- selected.items[index]={question,answer}
+ const name=input.dataset.faqField
+ if(!name)return
+ const faq=input.closest('[data-faq-block]'),row=input.closest('[data-faq-row]'),index=Number(row.dataset.faqRow)
+ const section=sections.find(section=>section.id===faq.closest('[data-section]').dataset.section)
+ const selected=section.blocks.find(block=>block.id===faq.dataset.block)
+ const value=input.value.normalize('NFC').trim(),invalid=name==='question'&&!value
+ if(invalid){
+  input.setAttribute('aria-invalid','true')
+  row.querySelector('[data-faq-status]').textContent='Enter a question. Leaving it blank keeps the previous wording.'
+  return
+ }
+ input.removeAttribute('aria-invalid')
+ row.querySelector('[data-faq-status]').textContent=''
+ selected.items[index][name]=value
  selected.text=faqText(selected.items)
- const disclosure=input.closest('[data-faq-block]').querySelectorAll('[data-faq-item]')[index]
- disclosure.querySelector('summary').textContent=question
- disclosure.querySelector('p').textContent=answer
+ const disclosure=faq.querySelectorAll('[data-faq-item]')[index]
+ disclosure.querySelector(name==='question'?'summary':'p').textContent=value
  commit(false)
+})
+canvas.addEventListener('focusout',event=>{
+ const input=event.target
+ if(input.dataset.faqField!=='question'||!input.hasAttribute('aria-invalid'))return
+ const faq=input.closest('[data-faq-block]'),row=input.closest('[data-faq-row]')
+ input.value=faq.querySelectorAll('[data-faq-item] > summary')[Number(row.dataset.faqRow)].textContent
+ input.removeAttribute('aria-invalid')
+ row.querySelector('[data-faq-status]').textContent=''
 })
 canvas.addEventListener('click',event=>{
  const action=event.target.dataset.faqAction
