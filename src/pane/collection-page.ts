@@ -1,12 +1,14 @@
-import type {Collection,CollectionField,CollectionItem,CollectionRichText} from './collection-types'
+import type {Collection,CollectionEventTime,CollectionField,CollectionItem,CollectionRichText} from './collection-types'
 import type {ImageContent} from './images'
 import type {Page,Site} from './model'
 import type {RichNode,Section,TextBlock} from './sections'
 import {templateDescription} from './collection-template'
 import {sectionText} from './sections'
-import {eventBounds,eventRange,eventTimeField,eventTiming} from './event-time'
+import {eventBounds,eventRange,eventTimeField} from './event-time'
 
 export const collectionItemPath=(collection:Collection,item:CollectionItem)=>'/site/'+collection.prefix+'/'+item.slug
+export const collectionItemTitle=(collection:Collection,item:CollectionItem)=>collection.template?.titleField?
+ item.values[collection.template.titleField] as string:item.title
 const textNode=(text:string):RichNode=>({tag:'text',text})
 const dollars=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',currencyDisplay:'code'})
 
@@ -27,15 +29,12 @@ function valueLink(site:Site,field:CollectionField,value:string):{href:string;la
 /** Every field uses the existing semantic body renderer and prepared image door. */
 export function collectionItemPage(site:Site,collection:Collection,item:CollectionItem):Page{
  const sections:Section[]=[]
- const timing=eventTiming(collection,item)
- if(timing){
-  const when=eventRange(timing,eventBounds(timing),site.locale?.locale??'en-US')
-  sections.push(section('event-when',[textBlock('event-when-label',eventTimeField(collection)!.label,undefined,'h2'),textBlock('event-when-value',when)]))
- }
  const displayFields=collection.template?collection.template.fields.map(id=>collection.fields.find(field=>field.id===id)!):collection.fields
+ const eventField=eventTimeField(collection)
+ if(eventField&&!displayFields.includes(eventField))displayFields.unshift(eventField)
  displayFields.forEach((field,index)=>{
   const value=item.values[field.id]
-  if(value===undefined||field.type==='eventTime')return
+  if(value===undefined)return
   const prefix='cf'+index
   sections.push(section(prefix+'label',[textBlock(prefix+'heading',field.label,undefined,'h2')]))
   if(field.type==='richText'){
@@ -46,6 +45,10 @@ export function collectionItemPage(site:Site,collection:Collection,item:Collecti
    }else if(rich.body){
     sections.push(section(prefix+'body',rich.body.split(/\n\s*\n/).filter(text=>text.trim()).map((text,paragraph)=>textBlock(prefix+'p'+paragraph,text.trim()))))
    }
+  }else if(field.type==='eventTime'){
+   const timing=value as CollectionEventTime
+   const text=eventRange(timing,eventBounds(timing),site.locale?.locale??'en-US')
+   sections.push(section(prefix+'body',[textBlock(prefix+'value',text)]))
   }else if(field.type==='image'){
    const image=value as ImageContent
    sections.push(section(prefix+'body',[{...textBlock(prefix+'image',image.decorative?'':image.alt??''),kind:'image',image,format:undefined}]))
@@ -57,7 +60,7 @@ export function collectionItemPage(site:Site,collection:Collection,item:Collecti
    sections.push(section(prefix+'body',[textBlock(prefix+'value',text)]))
   }
  })
- const title=collection.template?.titleField?item.values[collection.template.titleField] as string:item.title
+ const title=collectionItemTitle(collection,item)
  const description=collection.template?.descriptionField?templateDescription(item.values[collection.template.descriptionField]):undefined
  return {id:'collection-'+collection.id+'-'+item.id,slug:collection.prefix+'/'+item.slug,title,hidden:true,...(collection.template?{search:{title,...(description?{description}:{})}}:{}),body:sectionText(sections),...(sections.length?{sections}:{})}
 }

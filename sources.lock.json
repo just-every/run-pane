@@ -3416,11 +3416,11 @@
       "executable": false
     },
     "src/pane/collection-page.ts": {
-      "sha256": "4d79ea247d6bef9ff13f713af03e0b9e3dfbf04eb208442db992947d8255d9ef",
+      "sha256": "a2a84a3b1960d3f8c7ddc80a7404f5880c397a6ae3c3544fcd7b88940aab4ada",
       "executable": false
     },
     "src/pane/collection-public.ts": {
-      "sha256": "214701202f095f0abb1af0a9f15ef8c5a2c323fac2601455bca590ba4fb20e53",
+      "sha256": "97d46dff742daf382ce31e2f67903b0820db238bd10c3042012583454aa5b920",
       "executable": false
     },
     "src/pane/collection-starters.ts": {
@@ -3432,7 +3432,7 @@
       "executable": false
     },
     "src/pane/collection-template-head.ts": {
-      "sha256": "5f1639f7cf29d682fece4b333f1c715966a10adfe10cc51df0852016d7780e3d",
+      "sha256": "b1f08ea1b3ee2e4e26a27213d119bd2c093ba404991ee7db9b5cc53aa66374b1",
       "executable": false
     },
     "src/pane/collection-template.ts": {
@@ -3496,7 +3496,7 @@
       "executable": false
     },
     "src/pane/event-calendar.ts": {
-      "sha256": "e431f0126ffeca188ee0e38f8b22b9eaf07543dc811ab592ce4cb5551ebf5688",
+      "sha256": "5488d9a7a74b9f619dfc974f1e24c502779633f047ab02de2fffaa9f24cc691e",
       "executable": false
     },
     "src/pane/event-time.ts": {
@@ -4156,7 +4156,7 @@
       "executable": false
     },
     "tests/posts.test.mjs": {
-      "sha256": "d15128293d05c0b63fbb422dee582d7663d5c0224549ce69f14caca29198840e",
+      "sha256": "ff5ec911892eac5d69cb88e24c6c04234ac6f55d46355a3ac67ae3d8716097a3",
       "executable": false
     },
     "tests/runtime.mjs": {

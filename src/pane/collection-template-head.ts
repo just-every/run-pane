@@ -2,6 +2,7 @@ import type {Collection,CollectionItem} from './collection-types'
 import type {ImageContent} from './images'
 import type {Page} from './model'
 import {collectionItemPath} from './collection-page'
+import {eventTimeField} from './event-time'
 import {escape} from './ui/kit'
 
 export function collectionSocialImage(collection:Collection,item:CollectionItem):ImageContent|undefined{
@@ -26,5 +27,5 @@ export function collectionTemplateHead(collection:Collection,item:CollectionItem
   +meta('name','twitter:title',page.title)+meta('name','twitter:card',image?'summary_large_image':'summary')
   +(description?meta('name','description',description)+meta('property','og:description',description)+meta('name','twitter:description',description):'')
   +(imageUrl?meta('property','og:image',imageUrl)+meta('name','twitter:image',imageUrl)+meta('property','og:image:alt',image?.decorative?'':image?.alt??'')+meta('name','twitter:image:alt',image?.decorative?'':image?.alt??''):'')
-  +`<script type="application/ld+json">${json}</script>`
+  +(eventTimeField(collection)?'':`<script type="application/ld+json">${json}</script>`)
 }

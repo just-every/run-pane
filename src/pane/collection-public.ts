@@ -1,6 +1,6 @@
 import {collectionSocialImage,collectionTemplateHead} from './collection-template-head'
 import type {Page,Site} from './model'
-import {collectionItemPage,collectionItemPath} from './collection-page'
+import {collectionItemPage,collectionItemPath,collectionItemTitle} from './collection-page'
 export {collectionItemPage,collectionPages} from './collection-page'
 import {pagePath} from './pages'
 import {preparedImageResponse} from './image-response'
@@ -32,15 +32,16 @@ export async function collectionResponse(request:Request,site:Site,origin:string
  const item=collection.items.find(candidate=>collectionItemPath(collection,candidate)===path)
  if(!item&&path!=='/site/'+collection.prefix)return null
  if(!item&&site.pages.some(page=>!page.deleted&&pagePath(site,page.slug)===path))return null
- const eventCollection=eventTimeField(collection),timing=item&&eventTiming(collection,item)
+ const eventCollection=eventTimeField(collection)
+ if(eventCollection&&url.searchParams.get('pane-calendar')==='ics'){
+  const timing=item&&eventTiming(collection,item)
+  if(item&&timing)return eventCalendarFile(collection,item,timing,collectionItemTitle(collection,item),origin,publishedAt,head)
+  return new Response(null,{status:404,headers:{'cache-control':'private, no-store','vary':'Cookie'}})
+ }
  const page:Page=item?collectionItemPage(site,collection,item):{
   id:'collection-'+collection.id,slug:collection.prefix,title:collection.title,hidden:true,
   body:eventCollection?'':collection.items.length?'Choose an item to read its details.':'No published items yet.',
   ...(eventCollection?{}:{links:collection.items.map(item=>({label:item.title,url:collectionItemPath(collection,item)}))}),
- }
- if(eventCollection&&url.searchParams.get('pane-calendar')==='ics'){
-  if(item&&timing)return eventCalendarFile(collection,item,timing,page.title,origin,publishedAt,head)
-  return new Response(null,{status:404,headers:{'cache-control':'private, no-store','vary':'Cookie'}})
  }
  if(url.searchParams.has('pane-collection-social'))return preparedImageResponse(item?collectionSocialImage(collection,item):undefined,url.searchParams.get('width'),head)
  if(url.searchParams.has('pane-image'))return imageResponse(site,page,url,head)

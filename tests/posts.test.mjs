@@ -815,6 +815,14 @@ test('CMS-009: approved events cross daylight saving in public calendars and mov
   assert.match(group(afterFair,'events-past'),/Weekend fair[\s\S]*Night workshop/)
   assert.equal((await state()).live.id,published,'The public regrouping requires no new publication')
 
+  await ok(await change('items/save',timed))
+  const templated=await ok(await change('template',{template:{fields:['description'],descriptionField:'description'}}))
+  await ok(await call('/api/pane/publish',{revision:templated.id}))
+  const templatedDetail=await publicPage(path+'/workshop')
+  assert.match(templatedDetail,/<meta name="description" content="Bring tools/)
+  assert.match(templatedDetail,/1:30\sAM EST[\s\S]*3:30\sAM EDT/)
+  assert.doesNotMatch(templatedDetail,/"@type":"Service"/)
+
   const current=await state(),protectedSite={...current.live.site,access:{mode:'coming-soon',title:'Site opens soon',message:'Check back later.',members:[],folders:{}}}
   const protectedDraft=await ok(await call('/api/pane/prepare',{base:current.draft.id,site:protectedSite}))
   await ok(await call('/api/pane/publish',{revision:protectedDraft.id}))

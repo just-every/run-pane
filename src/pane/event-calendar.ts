@@ -1,4 +1,4 @@
-import {collectionItemPath} from './collection-page'
+import {collectionItemPath,collectionItemTitle} from './collection-page'
 import type {Collection,CollectionEventTime,CollectionItem,CollectionRichText} from './collection-types'
 import {eventBounds,eventRange,eventTiming} from './event-time'
 import {normalizeLocale} from './locale'
@@ -20,8 +20,7 @@ function eventsFor(collection:Collection,now:number){
  return collection.items.map(item=>{
   const timing=eventTiming(collection,item)!
   const bounds=eventBounds(timing)
-  const name=collection.template?.titleField?String(item.values[collection.template.titleField]):item.title
-  return {name,href:collectionItemPath(collection,item),timing,bounds,past:bounds.end<=now}
+  return {name:collectionItemTitle(collection,item),href:collectionItemPath(collection,item),timing,bounds,past:bounds.end<=now}
  }).sort((a,b)=>a.bounds.start-b.bounds.start||a.name.localeCompare(b.name))
 }
 
