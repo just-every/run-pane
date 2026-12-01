@@ -8,6 +8,8 @@ export const faqText=items=>items.map(({question,answer})=>[question,answer].fil
 export function layoutRules(sections){return sections.flatMap(section=>{
  const target=`[data-section="${section.id}"]`,phone=section.phone??{}
  const rules=[`${target} [data-image-block],${target} [data-quote-block]{margin:0}`,`${target}{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:${section.gap}px;padding:${section.paddingTop}px 0 ${section.paddingBottom}px;background:${section.background??'transparent'};min-height:${height(section.height)}}`,...section.blocks.map(block=>`${target} [data-block="${block.id}"]{grid-column:${block.column}/span ${block.span};grid-row:${block.row};z-index:${block.order};text-align:${block.align};align-self:${block.vertical};min-width:0}`)]
+ const background=section.backgroundImage
+ if(background)rules.push(`${target}{--section-focal-point:${background.x}% ${background.y}%;--section-overlay-opacity:${background.opacity/100}}`)
  const mobile=`${target}{display:${phone.hidden?'none':'grid'};gap:${phone.gap??section.gap}px;padding-top:${phone.paddingTop??section.paddingTop}px;padding-bottom:${phone.paddingBottom??section.paddingBottom}px;min-height:${height(phone.height??section.height)}}`+section.blocks.map((block,index)=>{
   const p=block.phone??{}
   return `${target} [data-block="${block.id}"]{display:${p.hidden?'none':'block'};grid-column:${p.column??1}/span ${p.span??12};grid-row:${p.row??index+1};z-index:${p.order??block.order};text-align:${p.align??block.align};align-self:${p.vertical??block.vertical}}`
@@ -34,4 +36,13 @@ function blockMarkup(block,index,imageUrl,media,options){
  const format=block.format??'p',tag=['p-large','p-small'].includes(format)?'p':format
  return `<${tag} data-block="${escape(block.id)}" data-reading-index="${index}"${tag!==format?` class="pane-${format}"`:''}>${block.content?richMarkup(block.content,resolve):escape(block.text)}</${tag}>`
 }
-export function layoutMarkup(sections,imageUrl,media,options){return sections.map(section=>`<section data-section="${escape(section.id)}"${section.background?' data-background-override':''}${section.component?` data-component="${escape(section.component)}"`:''}>${section.blocks.map((block,index)=>blockMarkup(block,index,imageUrl,media,options)).join('')}</section>`).join('')}
+function backgroundMarkup(section,index,imageUrl,media){
+ const image=media?.find(asset=>asset.id===section.backgroundImage?.asset)?.image
+ if(!image)return ''
+ const id='section::'+section.id
+ const source=imageUrl?imageUrl(id,0):image.src
+ const srcset=image.renditions?.map(item=>escape(imageUrl?imageUrl(id,item.width):item.src)+' '+item.width+'w').join(', ')
+ const responsive=srcset?` srcset="${srcset}" sizes="(max-width: 700px) 100vw, 1100px"`:''
+ return `<div data-section-background aria-hidden="true"><img src="${escape(source)}"${responsive} width="${image.width}" height="${image.height}" loading="${imageUrl&&index>0?'lazy':'eager'}" alt="" decoding="async"></div>`
+}
+export function layoutMarkup(sections,imageUrl,media,options){return sections.map((section,index)=>`<section data-section="${escape(section.id)}"${section.background?' data-background-override':''}${section.component?` data-component="${escape(section.component)}"`:''}>${backgroundMarkup(section,index,imageUrl,media)}${section.blocks.map((block,index)=>blockMarkup(block,index,imageUrl,media,options)).join('')}</section>`).join('')}

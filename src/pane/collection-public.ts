@@ -5,13 +5,15 @@ import type {Page,Site} from './model'
 import {collectionItemPage,collectionItemPath} from './collection-page'
 export {collectionItemPage,collectionPages} from './collection-page'
 import {pagePath} from './pages'
-import {preparedImageResponse} from './image-response'
+import {preparedImageResponse,sectionBackgroundImage} from './image-response'
 import {pageEmbedOrigins} from './embeds'
 import {publicPage} from './public-view'
 import {document} from './views'
 
 function imageResponse(site:Site,page:Page,url:URL,head:boolean):Response{
- const selected=(url.searchParams.get('pane-image')??'').split(':')
+ const selection=url.searchParams.get('pane-image')??''
+ if(selection.startsWith('section::'))return preparedImageResponse(sectionBackgroundImage(site,page,selection.slice('section::'.length)),url.searchParams.get('width'),head)
+ const selected=selection.split(':')
  if(selected.length>2||!selected[0]||selected.length===2&&!selected[1])return preparedImageResponse(undefined,null,head)
  const [id,asset]=selected,block=page.sections?.flatMap(section=>section.blocks).find(block=>block.id===id)
  const image=asset

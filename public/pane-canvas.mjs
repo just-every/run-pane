@@ -10,6 +10,10 @@ let sections=JSON.parse(field.value),sectionId=sections[0].id,blockId,dragged,se
 const sectionFields=['kind','ratio','gap','paddingTop','paddingBottom','height','background'],numeric=['gap','paddingTop','paddingBottom','column','span','row','order']
 const current=()=>sections.find(section=>section.id===sectionId)??sections[0]
 const block=()=>current().blocks.find(block=>block.id===blockId)
+const backgroundPicker=form.querySelector('[data-section-background-picker]')
+const backgroundInputs=[...form.querySelectorAll('[data-section-background-value]')]
+const backgroundReset=form.querySelector('[data-section-background-reset]')
+const backgroundDefaults={x:50,y:50,opacity:0}
 const device=form.querySelector('[data-layout-device]')
 const isPhone=()=>device.value==='390'
 const mobileSectionFields=['gap','paddingTop','paddingBottom','height']
@@ -28,6 +32,12 @@ function selectedParagraph(node){
 let galleries,bodyControls
 function settings(){
  galleries?.refresh();bodyControls?.refresh()
+ const background=current().backgroundImage,media=galleries?.media()??[]
+ backgroundPicker.replaceChildren(new Option(media.length?'No background image':'No library images available',''),...media.map(asset=>new Option(asset.name,asset.id)))
+ backgroundPicker.disabled=isPhone()||!media.length
+ backgroundPicker.value=background?.asset??''
+ for(const input of backgroundInputs){input.disabled=isPhone()||!background;input.value=background?.[input.dataset.sectionBackgroundValue]??''}
+ backgroundReset.disabled=isPhone()||(!background&&!current().background)
  const image=block()?.image,panel=form.querySelector('[data-image-settings]');panel.hidden=!image
  if(image){form.querySelector('[data-image-alt]').value=image.alt??'';form.querySelector('[data-image-decorative]').checked=image.decorative;form.querySelector('[data-image-alt]').disabled=image.decorative;form.querySelector('[data-image-status]').textContent=!image.decorative&&!image.alt?.trim()?'Add alternative text or mark this image decorative before publishing.':'Image description is ready.'}
  if(image){form.querySelector('[data-image-rotation]').value=image.rotation??0;const crop=image.crop??{ratio:'original',width:4,height:3,x:50,y:50};for(const input of form.querySelectorAll('[data-image-crop]')){const key=input.dataset.imageCrop;input.value=crop[key];input.disabled=['width','height'].includes(key)&&crop.ratio!=='free'}}
@@ -42,7 +52,7 @@ function settings(){
  }
  for(const button of form.querySelectorAll('[data-text-command]'))button.disabled=!['text','quote'].includes(block()?.kind)
  for(const item of sections){const node=canvas.querySelector(`[data-section="${item.id}"]`);node?.toggleAttribute('data-phone-override',!!item.phone);for(const text of item.blocks)canvas.querySelector(`[data-block="${text.id}"]`)?.toggleAttribute('data-phone-override',!!text.phone)}
- form.querySelector('[data-device-status]').textContent=isPhone()?'Phone settings are independent. Outlined selections with a phone override keep their layout when desktop changes.':'Desktop and tablet use desktop settings. Phone overrides are preserved.'
+ form.querySelector('[data-device-status]').textContent=isPhone()?'Phone settings are independent. Outlined selections keep their phone overrides. Choose Fit or Desktop to edit shared backgrounds.':'Desktop and tablet use desktop settings. Phone overrides are preserved.'
  const message=block()?.kind==='accordion'?'FAQ block selected. Use Edit questions in the canvas.':block()?.format==='div'?'Text block selected. Place the caret in a paragraph to align it independently.':'Text block selected. Edit text on the page or change its layout.'
  form.querySelector('[data-layout-selection]').textContent=((block()??current()).phone?'Phone override · ':'')+(blockId?message:'Section selected. Drag it or use Move earlier and Move later.')
 }
@@ -85,6 +95,28 @@ function render(){
  syncReadingOrder(content);settings()
 }
 function commit(redraw=true){field.value=JSON.stringify(sections);field.dispatchEvent(new Event('input',{bubbles:true}));if(redraw)render()}
+backgroundPicker.addEventListener('change',()=>{
+ const section=current(),asset=backgroundPicker.value
+ if(asset)section.backgroundImage={...backgroundDefaults,...section.backgroundImage,asset}
+ else delete section.backgroundImage
+ commit()
+})
+for(const input of backgroundInputs)input.addEventListener('input',()=>{
+ const background=current().backgroundImage
+ if(!background||!input.value||!input.checkValidity())return
+ background[input.dataset.sectionBackgroundValue]=Number(input.value)
+ commit()
+})
+function resetBackground(section){
+ delete section.background
+ delete section.backgroundImage
+}
+backgroundReset.addEventListener('click',()=>{
+ resetBackground(current())
+ commit()
+ const next=backgroundPicker.disabled?backgroundReset.closest('details').querySelector('summary'):backgroundPicker
+ next.focus()
+})
 canvas.addEventListener('click',event=>{const section=event.target.closest('[data-section]');if(!section)return;sectionId=section.dataset.section;blockId=event.target.closest('[data-block]')?.dataset.block;const item=event.target.closest('[data-gallery-index]');if(item)galleries?.select(Number(item.dataset.galleryIndex));settings()})
 canvas.addEventListener('focusin',event=>{const section=event.target.closest('[data-section]');if(!section)return;sectionId=section.dataset.section;blockId=event.target.closest('[data-block]')?.dataset.block;settings()})
 canvas.addEventListener('input',event=>{
@@ -303,7 +335,7 @@ form.addEventListener('click',event=>{
  if(action==='up'||action==='down'){const destination=Math.max(0,Math.min(items.length-1,index+(action==='up'?-1:1)));items.splice(index,1);items.splice(destination,0,selected??section);if(selected)items.forEach((block,index)=>block.row=index+1)}
  if(action==='reset'&&isPhone()){delete (selected??section).phone;commit();return}
  if(action==='reset'&&selected?.image)delete selected.image.crop
- if(action==='reset'){if(selected)Object.assign(selected,{column:1,span:12,row:1,order:0,align:'left',vertical:'start'});else{Object.assign(section,{kind:'text',ratio:'1:1',gap:24,paddingTop:32,paddingBottom:32,height:'auto'});delete section.background}}
+ if(action==='reset'){if(selected)Object.assign(selected,{column:1,span:12,row:1,order:0,align:'left',vertical:'start'});else{Object.assign(section,{kind:'text',ratio:'1:1',gap:24,paddingTop:32,paddingBottom:32,height:'auto'});resetBackground(section)}}
  commit()
 })
 canvas.addEventListener('dragstart',event=>{const section=event.target.closest('[data-section]');if(!section)return;dragged={section:section.dataset.section,block:event.target.closest('[data-block]')?.dataset.block};event.dataTransfer.setData('text/plain',JSON.stringify(dragged));event.stopPropagation()})
@@ -322,7 +354,6 @@ canvas.addEventListener('drop',event=>{
  else{sections.splice(sections.indexOf(from),1);sections.splice(sections.indexOf(to),0,from);sectionId=from.id;blockId=undefined}
  dragged=undefined;commit()
 })
-form.addEventListener('draftrestore',()=>{sections=JSON.parse(field.value);if(!sections.some(section=>section.id===sectionId))sectionId=sections[0].id;if(!current().blocks.some(block=>block.id===blockId))blockId=undefined;render()})
 form.querySelector('[data-image-upload]').addEventListener('change',async event=>{
  const file=event.target.files?.[0];if(!file)return
  try{const image=await readImage(file),added={...newBlock(),kind:'image',image,text:'',row:Math.max(...current().blocks.map(item=>item.row))+1};current().blocks.push(added);blockId=added.id;commit()}
@@ -369,4 +400,5 @@ bodyControls=canvasBody(form,{block,section:current,newBlock,commit,select:id=>{
  node.focus();const current=window.getSelection();current.removeAllRanges();current.addRange(selection.cloneRange());return node
 }})
 galleries=galleryEditor(form,{block,section:current,newBlock,commit:id=>{if(id)blockId=id;commit()}})
+form.addEventListener('draftrestore',()=>{sections=JSON.parse(field.value);if(!sections.some(section=>section.id===sectionId))sectionId=sections[0].id;if(!current().blocks.some(block=>block.id===blockId))blockId=undefined;render()})
 render()

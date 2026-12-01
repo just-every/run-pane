@@ -4,6 +4,7 @@ import {createAiClient} from '../modules/ai/index.mjs'
 import type {Site,Page} from './model'
 import {activePages,pageId,pagePath} from './pages'
 import {searchChecks} from './search-checks'
+import {sectionMediaReferences} from './sections'
 import {requestedImages,pageTextTargets,replaceText,detachPage,nativeLink} from './ai-targets'
 import type {AiMode,AiBindings,Suggestion} from './ai-types'
 const kinds=['search-title','search-description','heading','link','finding','text','alt','translation'] as const
@@ -49,7 +50,7 @@ export async function modelSuggestions(env:AiBindings,site:Site,page:Page,mode:A
   translated.slug=slug
   translated.hidden=true
   const media=(site.media??[]).filter(asset=>allTargets.some(target=>target.target==='asset-alt:'+asset.id)).map(asset=>({original:asset.id,asset:{...structuredClone(asset),id:crypto.randomUUID()}}))
-  for(const section of translated.sections??[])for(const block of section.blocks)for(const item of block.gallery?.items??[])item.asset=media.find(entry=>entry.original===item.asset)!.asset.id
+  for(const section of translated.sections??[])for(const item of sectionMediaReferences(section))item.asset=media.find(entry=>entry.original===item.asset)?.asset.id??item.asset
   for(const target of targets){const output=raw.suggestions.find((s:any)=>s.target===target.target);const text=bounded(output.after);if(target.target.startsWith('asset-alt:')){const asset=media.find(entry=>entry.original===target.target.slice(10))!.asset;asset.image.alt=text;asset.image.decorative=!text}else replaceText(translated,target.target,text)}
   return {model,usage:result.usage,suggestions:[{id:crypto.randomUUID(),kind:'translation',label:language+' page draft',target:'page',before:page.title+'\n\n'+page.body,after:translated.title+'\n\n'+translated.body,page:translated,...(media.length?{media:media.map(entry=>entry.asset)}:{})}]}
  }

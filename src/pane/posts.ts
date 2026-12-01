@@ -5,6 +5,7 @@ import {DraftConflict,prepare,revision,normalizeSite,contentHash,revisionStateme
 import {authorSlug,type PublishedPost} from './blogs'
 import {requireImageDescriptions} from './accessibility'
 import {postFiles} from './library-files'
+import {sectionMediaReferences} from './sections'
 import type {ImageContent} from './images'
 import type {Page,Revision,Site} from './model'
 export type Post={deleted?:boolean;id:string;author:string;blog:string;state:'draft'|'review';content:Page;excerpt?:string;categories?:string[];tags?:string[];byline?:string;authorSlug?:string;featuredImage?:ImageContent;media?:import('./gallery').MediaImage[];review?:string}
@@ -72,9 +73,10 @@ export async function publishPost(db:D1Database,actor:{id:string;role:string},in
  publicSite.redirects=restoredRedirects(source.site,live.site,'post',post.id,'/site/'+blog.prefix+'/'+post.content.slug)
  const files=postFiles(source.site,post.content),fileIds=new Set(files.map(file=>file.id))
  const libraryFiles=[...(live.site.libraryFiles??[]).filter(file=>!fileIds.has(file.id)),...files]
- const used=new Set(approved.content.sections?.flatMap(section=>section.blocks.flatMap(block=>block.gallery?.items.map(item=>item.asset)??[]))??[])
+ const references=approved.content.sections?.flatMap(sectionMediaReferences)??[]
+ const used=new Set(references.map(item=>item.asset))
  const copies=(post.media??[]).filter(asset=>used.has(asset.id)).map(asset=>({source:asset.id,asset:{...structuredClone(asset),id:crypto.randomUUID()}}))
- for(const section of approved.content.sections??[])for(const block of section.blocks)for(const item of block.gallery?.items??[])item.asset=copies.find(copy=>copy.source===item.asset)?.asset.id??item.asset
+ for(const item of references)item.asset=copies.find(copy=>copy.source===item.asset)?.asset.id??item.asset
  const media=[...(live.site.media??[]),...copies.map(copy=>copy.asset)]
  const site=normalizeSite({...publicSite,...(media.length?{media}:{}),...(libraryFiles.length?{libraryFiles}:{}),blogs:[...(live.site.blogs??[]).filter(candidate=>candidate.id!==blog.id),blog],blogPosts:[...(live.site.blogPosts??[]).filter(candidate=>candidate.id!==post.id),approved]})
  const missing=missingBodyLinks(site,approved.content);if(missing.length)throw Error('Review deleted or unpublished link targets before publishing: '+missing.join(', '))

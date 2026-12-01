@@ -6,6 +6,9 @@ import {templateDescription} from './collection-template'
 import {sectionText} from './sections'
 
 export const collectionItemPath=(collection:Collection,item:CollectionItem)=>'/site/'+collection.prefix+'/'+item.slug
+export function collectionRichSections(collection:Collection,item:CollectionItem):Section[]{
+ return collection.fields.flatMap(field=>field.type==='richText'?(item.values[field.id] as CollectionRichText|undefined)?.sections??[]:[])
+}
 const textNode=(text:string):RichNode=>({tag:'text',text})
 const dollars=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',currencyDisplay:'code'})
 

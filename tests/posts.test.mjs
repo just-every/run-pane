@@ -42,8 +42,10 @@ test('authors submit two isolated blogs for exact owner approval and public sema
   const image={src:'data:image/png;base64,'+(await readFile('public/brand/icon-192.png')).toString('base64'),width:192,height:192,decorative:false,alt:'Workshop image'}
   let posts=await own(),bodyPost=posts.posts.find(post=>post.id===created[0]),linked=posts.posts.find(post=>post.id===created[1])
   const body=postBody(image,{post:linked.id,file:file.id})
+  const postBackground={asset:'synthetic-pane-post-background',x:33,y:61,opacity:27}
+  body.sections[0].backgroundImage=postBackground
   body.sections[0].blocks.push({id:'gallery',kind:'gallery',text:'A seasonal celebration',column:1,span:12,row:7,order:0,align:'left',vertical:'start',gallery:{layout:'grid',columns:1,phoneColumns:1,gap:12,phoneGap:12,lightbox:true,items:[{asset:'synthetic-pane-cake-gallery',caption:'A seasonal celebration'}]}});body.body+='\n\nA seasonal celebration'
-  await write('news',0,{id:bodyPost.id,featuredImage:image,media:[{id:'synthetic-pane-cake-gallery',name:'Seasonal cake',image}],content:{...bodyPost.content,...body}})
+  await write('news',0,{id:bodyPost.id,featuredImage:image,media:[{id:'synthetic-pane-cake-gallery',name:'Seasonal cake',image},{id:postBackground.asset,name:'Workshop background',image}],content:{...bodyPost.content,...body}})
   const unrelated=structuredClone((await state()).draft.site);unrelated.pages[0].body='Unpublished owner page work.';await ok(await call('/api/pane/prepare',{base:(await state()).draft.id,site:unrelated}))
   // Foreign-origin edits and non-owner publication cannot change any snapshot.
   assert.equal((await get('/api/pane/posts','')).status,401)
@@ -77,6 +79,13 @@ test('authors submit two isolated blogs for exact owner approval and public sema
   assert.ok(html.includes('property="og:image"'));assert.equal((await get('/site/news/story-0?featured=1','')).status,200);assert.equal((await get('/site/news/story-0?featured=1&width=not-a-width','')).status,404);const featuredHead=await f.request(origin+'/site/news/story-0?featured=1',{method:'HEAD'});assert.equal(featuredHead.status,200);assert.equal((await featuredHead.arrayBuffer()).byteLength,0)
   assert.doesNotMatch(html,/<iframe/);assert.ok(!html.includes('synthetic-pane-author@example.test'));assert.ok(!html.includes('Another author'))
   assert.match(html,/data-gallery/);const liveGallery=(await state()).live.site.blogPosts.find(item=>item.id===bodyPost.id).content.sections[0].blocks.find(block=>block.gallery).gallery.items[0].asset;assert.notEqual(liveGallery,'synthetic-pane-cake-gallery');assert.equal((await get('/site/news/story-0?pane-image=gallery:'+liveGallery+'&width=0','')).status,200);assert.equal((await own()).posts.find(item=>item.id===bodyPost.id).media[0].id,'synthetic-pane-cake-gallery')
+  const postSection=(await state()).live.site.blogPosts.find(item=>item.id===bodyPost.id).content.sections[0]
+  assert.notEqual(postSection.backgroundImage.asset,postBackground.asset)
+  assert.deepEqual(postSection.backgroundImage,{...postBackground,asset:postSection.backgroundImage.asset})
+  assert.match(html,/--section-focal-point:33% 61%;--section-overlay-opacity:0\.27/)
+  const backgroundQuery='?pane-image='+encodeURIComponent('section::'+postSection.id)+'&width=0'
+  assert.equal((await get('/site/news/story-0'+backgroundQuery,'')).headers.get('content-type'),'image/png')
+  assert.equal((await get('/site/news/story-2'+backgroundQuery,'')).status,404)
   const served=await get('/site/files/'+file.id,'');assert.equal(served.status,200);assert.match(served.headers.get('content-disposition'),/^attachment/);assert.deepEqual(Buffer.from(await served.arrayBuffer()),pdf)
   const feed=await (await get('/site/news/feed.xml','')).text();assert.ok(feed.includes('&lt;h2'));assert.ok(feed.includes(origin+'/site/news/story-1'));assert.ok(feed.includes(origin+'/site/files/'+file.id));assert.ok(!feed.includes('href=&quot;/site'))
   linked=(await own()).posts.find(post=>post.id===linked.id)

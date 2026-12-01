@@ -60,6 +60,28 @@ test('reviewed apply reconciles the stored draft, lists dangling post links and 
  const undone=await ok(await call('dry-run',{job:job.id}));assert.equal(undone.report.phase,'undone');assert.equal(undone.report.counts.page.applied,0)
 })
 
+test('native site JSON imports retain background placement and its library image',async()=>{
+ const png=await readFile('public/brand/icon-192.png')
+ const image={src:'data:image/png;base64,'+png.toString('base64'),width:192,height:192,decorative:true}
+ const backgroundImage={asset:'workshop-photo',x:20,y:70,opacity:45}
+ const media=[{id:backgroundImage.asset,name:'Workshop photo',image}]
+ const source=JSON.stringify({
+  schemaVersion:1,name:'Workshop',description:'Furniture repair',media,
+  pages:[{slug:'home',title:'Home',body:'Work made to last.',sections:[
+   {id:'hero',kind:'text',backgroundImage,blocks:[{id:'intro',kind:'text',text:'Work made to last.'}]},
+  ]}],
+ })
+ const plan=await ok(await call('dry-run',{source}))
+ assert.deepEqual(plan.site.media,media)
+ assert.deepEqual(plan.site.pages[0].sections[0].backgroundImage,backgroundImage)
+ assert.equal(plan.report.counts.page.planned,1)
+ const job=await ok(await call('apply',{source,fingerprint:plan.fingerprint}))
+ const {draft}=await data()
+ assert.equal(draft.id,job.report.revision)
+ assert.deepEqual(draft.site,plan.site)
+ await ok(await call('undo',{job:job.id}))
+})
+
 test('documented WXR inventories 100 posts and 50 comments by state while applying only supported unpublished pages',async()=>{
  const wxr=await readFile('fixtures/imports/wordpress.xml','utf8'),plan=await ok(await call('dry-run',{source:wxr})),r=plan.report
  assert.equal(r.counts.post.source,100);assert.equal(r.counts.comment.source,50);assert.equal(r.counts['comment:approved'].source,17);assert.equal(r.counts['comment:pending'].source,17);assert.equal(r.counts['comment:spam'].source,16)

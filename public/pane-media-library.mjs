@@ -56,7 +56,11 @@ function startLibrary(root){
  function references(asset){
   const result=[],seen=new Set(),href=`file:${asset.id}`,components=new Map((revision.site.components??[]).map(component=>[component.id,component.section]))
   const linked=nodes=>(nodes??[]).some(node=>node.tag==='a'&&node.href===href||linked(node.children))
-  const uses=sections=>(sections??[]).some(section=>(components.get(section.component)??section).blocks.some(block=>asset.kind==='image'?block.gallery?.items.some(item=>item.asset===asset.id):block.link?.href===href||linked(block.content)))
+  const uses=sections=>(sections??[]).some(placement=>{
+   const section=components.get(placement.component)??placement
+   if(asset.kind==='image')return section.backgroundImage?.asset===asset.id||section.blocks.some(block=>block.gallery?.items.some(item=>item.asset===asset.id))
+   return section.blocks.some(block=>block.link?.href===href||linked(block.content))
+  })
   const add=(page,label,kind='page',slug=page.slug,id=page.id??page.slug)=>{if((uses(page.sections)||asset.kind==='pdf'&&page.links?.some(link=>link.url===href||link.url==='/site/files/'+asset.id))&&!seen.has(`${kind}:${id}`)){seen.add(`${kind}:${id}`);result.push({page:id,title:label??page.title,slug,kind})}}
   for(const page of revision.site.pages)add(page)
   for(const post of revision.site.posts??[])add(post.content,post.content.title,'post',post.content.slug,post.id)
