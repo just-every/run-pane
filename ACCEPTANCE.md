@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 45 | 44 | 132 |
+| Core | 43 | 46 | 43 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 45 | 48 | 136 |
+| Full target | 43 | 46 | 47 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -1645,15 +1645,15 @@ Core · push-further · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 
 #### AGENT-004 — Recover lost search traffic and broken paths
 
-Core · push-further · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-009, BASE-AGENT-011 · Rules D-1
+Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-009, BASE-AGENT-011 · Rules D-1
 
 **Requirement.** Uses Search Console clicks, failed old URLs, link checks, Core Web Vitals and revision history to explain likely search losses with evidence and uncertainty. It prepares a redirect, restored page, improved title or smaller image. Publication carries external and live, decided by company policy; no ranking is guaranteed.
 
 **Acceptance.**
 1. Delete a search-receiving page without a redirect; read the lost clicks and failed URLs, inspect the suggested redirect, and under the held policy complete its decision and see the failures stop.
 
-**Evidence.** None.
-**Gap.** No search data or link checks.
+**Evidence.** `tests/search.test.mjs` — “AGENT-004: daily broken paths respect opt-outs and a recovery redirect goes live only after publication”
+**Gap.** Search settings ranks daily 404 paths and drafts owner-published redirects, with suggestions from published page history. Search Console click-loss diagnosis, Core Web Vitals, the full link-check journey and the held company-policy decision remain unverified.
 
 #### AGENT-005 — Measure changes against real leads and bookings
 

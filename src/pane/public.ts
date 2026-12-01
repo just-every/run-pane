@@ -18,6 +18,7 @@ import { activeBanners } from './schedules'
 import { escape } from './ui/kit'
 import { activePages, homeSlug, pagePath } from './pages'
 import { visitDimensions } from './visit-dimensions'
+import { recordBrokenPath } from './broken-paths'
 import { recordGoal } from './goal-data'
 import { followUpDue } from './followups'
 import { deliverAcknowledgment } from './acknowledgment'
@@ -146,8 +147,13 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  }
  if(!page) {
   const missing=site.notFound && activePages(site).find(page=>page.slug===site.notFound)
+  const missingGate=missing&&await accessResponse(request,env,site,missing)
+  if(missingGate)return missingGate
+  if(request.method==='GET'&&!optedOut(request)&&path.length<=2048&&path!=='/site/visit'&&path!=='/site/visit/goal'){
+   // Reporting should not change the public response if the analytics store is unavailable.
+   await recordBrokenPath(env.DB,path).catch(()=>{})
+  }
   if(!missing)return notFound()
-  const missingGate=await accessResponse(request,env,site,missing);if(missingGate)return missingGate
   const response=await styled(await document(site.name,announcements+publicPage(site,missing.slug,'live',request.headers.get('Sec-GPC')==='1',optedOut(request),env.TURNSTILE_SITE_KEY,undefined,path+'?pane-revision='+row.id),'site',pageEmbedOrigins(missing),optedOut(request) ? undefined : site.analytics,site.locale?.locale,optedOut(request)?'':customCodeSource(site,missing)+tags(site).map(tagSource).join(''),optedOut(request)?undefined:tagSources(site)))
   const headers=new Headers(response.headers);headers.set('x-robots-tag','noindex, nofollow')
   return new Response(request.method==='HEAD'?null:response.body,{status:404,headers})

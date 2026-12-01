@@ -277,6 +277,87 @@ test('published URL changes offer explicit redirects and each revision owns its 
  assert.equal((await f.request('/site/temporary')).status, 404)
 })
 
+test('AGENT-004: daily broken paths respect opt-outs and a recovery redirect goes live only after publication', async t => {
+ let now = Date.parse('2026-10-05T23:59:00Z')
+ const app = await runtime({isolatedLive: true, now: () => now})
+ t.after(() => app.mf.dispose())
+ const json = (path, body, cookie = '') => app.request(path, {
+  method: 'POST', headers: {Cookie: cookie, Origin: origin, 'Content-Type': 'application/json'}, body: JSON.stringify(body),
+ })
+ const signIn = await json('/auth/bootstrap', {token: settings.SETUP_TOKEN, displayName: 'Recovery owner'})
+ const cookie = signIn.headers.get('set-cookie').split(';')[0]
+ const form = (path, fields, headers = {}) => app.request(path, {
+  method: 'POST', headers: {Cookie: cookie, Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded', ...headers},
+  body: new URLSearchParams(fields),
+ })
+ const current = async () => (await app.request('/api/pane', {headers: {Cookie: cookie}})).json()
+ const report = async (day = '') => {
+  const response = await app.request('/app/search' + (day ? '?day=' + day : ''), {headers: {Cookie: cookie}})
+  assert.equal(response.status, 200)
+  return response.text()
+ }
+ const retired = '/site/about', unknown = '/site/unlisted'
+ const counters = async () => (await app.db.prepare('SELECT * FROM pane_broken_paths ORDER BY day,path').all()).results
+ assert.equal((await form('/setup', {confirm: 'yes'})).status, 303)
+ const initial = await (await json('/api/pane/prepare', {site: fixture}, cookie)).json()
+ assert.equal((await app.request(retired)).status, 200, 'An unpublished site serves its getting-ready page')
+ assert.equal((await json('/api/pane/publish', {revision: initial.id}, cookie)).status, 200)
+ assert.equal((await app.request(retired)).status, 200)
+ assert.equal((await app.request(unknown)).status, 404, 'Default 404')
+
+ now = Date.parse('2026-10-06T00:01:00Z')
+ const structure = {pages: fixture.pages.map(page => ({
+  id: page.slug, slug: page.slug === 'about' ? 'our-story' : page.slug, title: page.title,
+ })), folders: [], home: 'home', notFound: 'hours'}
+ assert.equal((await form('/app/prepare', {base: initial.id, slug: 'home', structure: JSON.stringify(structure)})).status, 303)
+ const moved = (await current()).draft
+ assert.equal((await json('/api/pane/publish', {revision: moved.id}, cookie)).status, 200)
+ const hits = await Promise.all([
+  app.request(retired + '?source=synthetic-private-query', {headers: {Referer: 'https://example.test/synthetic-private-referrer'}}),
+  app.request(retired + '?source=another-private-query'),
+  app.request(retired + '?source=opt-out', {headers: {DNT: '1'}}),
+  app.request(retired, {headers: {'Sec-GPC': '1'}}),
+  app.request(retired, {method: 'HEAD'}),
+  app.request(unknown),
+ ])
+ for (const response of hits) assert.equal(response.status, 404)
+ assert.match(await hits[0].text(), /Visit the workshop/, 'Custom 404')
+ const expected = [
+  {day: '2026-10-05', path: unknown, count: 1},
+  {day: '2026-10-06', path: retired, count: 2},
+  {day: '2026-10-06', path: unknown, count: 1},
+ ]
+ assert.deepEqual(await counters(), expected, 'Only UTC day, pathname and opted-in navigation counts are retained')
+ const html = await report()
+ assert.match(html, /<h2>Broken paths<\/h2>/)
+ assert.match(html, /<code>\/site\/about<\/code>[\s\S]*?<p>2 hits<\/p>[\s\S]*?Destination suggested from publication history[\s\S]*?name="redirect.to" value="\/site\/our-story"[\s\S]*?<code>\/site\/unlisted<\/code>[\s\S]*?<p>1 hit<\/p>[\s\S]*?name="redirect.to" value=""/)
+ assert.doesNotMatch(html, /synthetic-private-query|another-private-query|synthetic-private-referrer/)
+ assert.doesNotMatch(await report('2026-10-05'), /<code>\/site\/about<\/code>/)
+ const fields = {base: moved.id, day: '2026-10-06', 'redirect.from': retired, 'redirect.to': '/site/our-story'}
+ const path = '/app/search/redirect'
+ assert.equal((await app.request('/app/search')).status, 303)
+ assert.equal((await form(path, fields, {Cookie: ''})).headers.get('location'), '/signin?returnTo=%2Fapp%2Fsearch')
+ assert.equal((await form(path, fields, {Origin: 'https://elsewhere.example'})).status, 403)
+ assert.equal((await form(path, {...fields, base: initial.id})).status, 409)
+ assert.equal((await form(path, {...fields, 'redirect.to': retired})).status, 400)
+ assert.equal((await current()).draft.id, moved.id)
+ const prepared = await form(path, fields)
+ assert.equal(prepared.status, 303, await prepared.clone().text())
+ assert.equal(prepared.headers.get('location'), '/app/search?day=2026-10-06&redirect=saved#broken-paths')
+ const {draft, live} = await current()
+ assert.equal(live.id, moved.id)
+ assert.deepEqual(draft.site.redirects, [{from: retired, to: '/site/our-story', status: 301}])
+ assert.match(await report(), /Redirect is in the draft/)
+ assert.equal((await app.request(retired, {headers: {DNT: '1'}})).status, 404)
+ assert.equal((await json('/api/pane/publish', {revision: draft.id}, cookie)).status, 200)
+ const fixed = await app.request(retired + '?source=published')
+ assert.equal(fixed.status, 301)
+ assert.equal(fixed.headers.get('location'), '/site/our-story')
+ assert.equal((await app.request(fixed.headers.get('location'))).status, 200)
+ assert.match(await report(), /Redirect is live/)
+ assert.deepEqual(await counters(), expected)
+})
+
 test('native page references follow renamed URLs and report a deleted destination before publication',async()=>{
  const site={name:'Riverbend Bakery',description:'Fresh bread and cakes.',pages:[{id:'synthetic-pane-home',slug:'home',title:'Welcome',body:'Our local bakery.',links:[{label:'Our cakes',url:'page:synthetic-pane-cakes'}]},{id:'synthetic-pane-cakes',slug:'cakes',title:'Celebration cakes',body:'Made for your occasion.'}]}
  let response=await post('/api/pane/prepare',{site});assert.equal(response.status,200,await response.clone().text());let draft=await response.json();await post('/api/pane/publish',{revision:draft.id});assert.match(await page('/site'),/href="\/site\/cakes">Our cakes/)

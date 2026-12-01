@@ -25,7 +25,7 @@ A claim is done when every clause behind it is done, missing when every one is m
 | 17 | Google Workspace DNS remains unchanged; Squarespace aliases and catch-all are recreated and proven. | `DOMAIN-003` missing; `DOMAIN-005` missing | missing |
 | 18 | Apex and www launch with HTTPS; bookings count by source. | `DOMAIN-001` missing; `DOMAIN-002` missing; `LINK-001` missing; `STATS-002` done | partial |
 | 19 | Stored inquiry, notification, HubSpot and booking route reach a person despite a bounced notice. | `FORM-003` partial; `FORM-005` missing; `FORM-006` done; `AGENT-003` missing | partial |
-| 20 | Find unseen old Wix links from 404s and Search Console history and prepare redirects. | `AGENT-004` missing; `SEO-002` done; `SEO-007` missing | partial |
+| 20 | Find unseen old Wix links from 404s and Search Console history and prepare redirects. | `AGENT-004` partial; `SEO-002` done; `SEO-007` missing | partial |
 | 21 | Monthly owner reports show visits, search clicks, inquiries, bookings by source and unanswered work. | `STATS-004` missing | missing |
 | 22 | Every published version remains; restore one page without losing other edits. | `PUBLISH-001` done; `PAGE-015` partial | partial |
 | 23 | Leave with WXR, CSV, original-media ZIP and static HTML; close the old site on your chosen day. | `EXPORT-001` partial; `IMPORT-006` missing | partial |

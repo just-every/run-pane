@@ -6,6 +6,8 @@
 .pane .search-settings [aria-label^="Search preview"] { padding: 16px; border: 1px solid var(--pn-line); border-radius: 9px; overflow-wrap: anywhere; }
 .pane .search-settings [aria-label^="Search preview"] h3 { color: var(--pn-fuchsia-deep); font-size: 20px; }
 .pane .search-settings button { justify-self: start; }
+.pane .search-settings .broken-paths { display: grid; gap: 18px; margin: 0; padding-inline-start: 24px; }
+.pane .search-settings .broken-paths h3 { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 600px) { .rer-themed .pane main.search-settings { padding: 24px 16px 48px; } }
 
 .pane [id^="search-"] { scroll-margin-top: 24px; }

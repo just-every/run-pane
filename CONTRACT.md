@@ -1578,8 +1578,8 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 11 | 5 | 0 | 16 |
-| Target and push further | 32 | 40 | 48 | 120 |
-| All | 43 | 45 | 48 | 136 |
+| Target and push further | 32 | 41 | 47 | 120 |
+| All | 43 | 46 | 47 | 136 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -1710,7 +1710,7 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | `AGENT-001` | Interview the owner and build from verified facts | push-further | missing |  | No agent; the interview, fact store and sourcing do not exist. |
 | `AGENT-002` | Keep business facts current across the site | push-further | missing |  | No fact watching. |
 | `AGENT-003` | Prove every enquiry reaches a person | push-further | missing |  | Enquiries reach the workspace inbox (`INBOX-001`) but nothing checks delivery; no agent. |
-| `AGENT-004` | Recover lost search traffic and broken paths | push-further | missing |  | No search data or link checks. |
+| `AGENT-004` | Recover lost search traffic and broken paths | push-further | partial | `tests/search.test.mjs` — “AGENT-004: daily broken paths respect opt-outs and a recovery redirect goes live only after publication” | Search settings ranks daily 404 paths and drafts owner-published redirects, with suggestions from published page history. Search Console click-loss diagnosis, Core Web Vitals, the full link-check journey and the held company-policy decision remain unverified. |
 | `AGENT-005` | Measure changes against real leads and bookings | push-further | missing |  | Revisions and day counts exist but no conversion data or experiments. |
 | `AGENT-006` | Move a business off its old platform | push-further | missing |  | Only the reviewed static JSON move-in exists (`MOVEIN-001`). |
 | `AGENT-007` | Follow up unanswered enquiries by company policy | push-further | missing |  | No enquiry follow-up specialist journey under company policies is implemented; the holding wording and external replies still need their tool classes and policy decisions. |
