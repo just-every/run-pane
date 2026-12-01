@@ -142,7 +142,7 @@ try{
  const delegatedPost=created[2],otherPost=created[5]
  for(const post of [delegatedPost,otherPost]){
   await author.goto(origin+'/app/posts?id='+post.id)
-  const form=author.locator('form[action="/app/posts/save"]')
+  const form=author.locator('form[action="/app/posts/save"]').filter({has:author.locator('input[name=id]')})
   await form.getByLabel('Post title',{exact:true}).fill(post.blog===delegatedPost.blog?'Delegated news review':'Outside the grant')
   await submit(author,form.getByRole('button',{name:'Save post details'}))
   await submit(author,author.getByRole('button',{name:'Submit for review'}))

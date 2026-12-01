@@ -1448,7 +1448,7 @@
       "executable": false
     },
     "scripts/posts-journey.mjs": {
-      "sha256": "fec61bb1190f6d65dd7d9f6a14354d0e97ad067eba6c7f88a55947f5844e49c3",
+      "sha256": "3ea95476df1c1c3d110d97174d227861b623c867bcd2dae9c8a02bca29f1f880",
       "executable": false
     },
     "scripts/privacy-journey.mjs": {
@@ -3896,7 +3896,7 @@
       "executable": false
     },
     "src/pane/ui/posts.ts": {
-      "sha256": "98a90f5e93e3a2cff42fd53c8c96a1d7e61dcdbe807639919933c2250322dbb9",
+      "sha256": "32d3f5cf91b1c72545ea550af6ef651f9d8736a524c7958c1462fcbf50325ee5",
       "executable": false
     },
     "src/pane/ui/promotion-settings.ts": {
