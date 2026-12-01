@@ -803,5 +803,11 @@ test('collection grids and lists follow approved items and the Chicago calendar'
   assert.deepEqual(await hrefs('past'),['march-7','march-8'])
   assert.deepEqual(await hrefs('next'),['march-9','march-10'])
   assert.equal((await state()).live.id,published.id,'Crossing local midnight changes results without publishing')
+
+  const {automations,...siteWithDefaultZone}=published.site
+  const implicit=await ok(await call('/api/pane/prepare',{site:siteWithDefaultZone}))
+  await ok(await call('/api/pane/publish',{revision:implicit.id}))
+  clock=Date.parse('2026-03-10T04:59:00Z')
+  assert.deepEqual(await hrefs('upcoming'),['march-9','march-10','march-12'],'The unsaved business time zone uses the Chicago default shown in Schedules')
  }finally{await f.mf.dispose()}
 })

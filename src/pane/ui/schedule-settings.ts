@@ -1,4 +1,5 @@
 import type { Site } from '../model'
+import { defaultBusinessTimeZone } from '../schedule-time'
 import { escape } from './kit'
 
 const businessZones = [
@@ -18,7 +19,7 @@ export function timeZoneOptions(zone:string):string {
 
 /** Named controls join the editor's existing autosave, undo and reconnect flow. */
 export function scheduleSettings(site: Site): string {
- const automation = site.automations, zone = automation?.timeZone ?? 'America/Chicago'
+ const automation = site.automations, zone = automation?.timeZone ?? defaultBusinessTimeZone
  const zones = businessZones.some(([value]) => value === zone) ? businessZones : [[zone, zone], ...businessZones]
  const dateField = (name: string, label: string, value: string) => `<label>${label}<input type="datetime-local" name="${name}" value="${escape(value)}" step="60" aria-describedby="schedule-clock-help"></label>`
  const banner = (id: 'holiday' | 'promotion', label: string) => {
