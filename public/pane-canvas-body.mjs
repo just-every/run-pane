@@ -35,7 +35,7 @@ export function canvasBody(form,{block,section,newBlock,commit,select,textSelect
     if(!title||title.length>120||url.protocol!=='https:'||url.username||url.password||url.port||!['www.youtube.com','www.youtube-nocookie.com'].includes(url.hostname)||!/^\/embed\/[a-zA-Z0-9_-]+$/.test(url.pathname))throw Error('Enter a video title and a YouTube HTTPS embed URL.')
     url.hash='';const embed={title,url:url.href}
     if(action==='video')add({...newBlock(),kind:'video',text:title,embed})
-    else{if(item?.kind!=='video')throw Error('Select a video block first.');item.embed=embed;item.text=title;commit()}
+    else{if(!item?.embed)throw Error('Select a YouTube video block first.');item.embed=embed;item.text=title;commit()}
    }
    if(action==='destination'||action==='remove-destination'){
     if(!['image','button'].includes(item?.kind))throw Error('Select an image or button first.')

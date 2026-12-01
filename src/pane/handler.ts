@@ -17,6 +17,7 @@ import {latestContent,ownPost,postView,PostDenied,savePost,publishPost} from './
 import {postForm} from './post-forms'
 import {postsEditor} from './ui/posts'
 import {uploadLibraryFile,publicLibraryFiles} from './library-files'
+import {videoResponse} from './video'
 import {changeLibrary,libraryAssets} from './media-library'
 import {MediaInUse} from './media-usage'
 import {mediaLibrary} from './ui/media-library'
@@ -157,6 +158,7 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    const site=revision(row).site,slug=parts.length ? decodeURIComponent(parts.join('/')) : homeSlug(site)!
    site.pages=[...site.pages,...collectionPages(site)]
    if(!activePages(site).some(page=>page.slug===slug))return json({error:'Preview not found.'},404)
+   if(url.searchParams.has('pane-video'))return videoResponse(request,site,activePages(site).find(page=>page.slug===slug))
    if(url.searchParams.has('pane-font'))return fontResponse(site.styles?.fonts,url.searchParams.get('pane-font'),request.method)
    if(url.searchParams.has('pane-style-css')){
     const page=site.pages.find(page=>page.slug===slug)
@@ -327,9 +329,12 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    if((!caps.includes('collections:write')||scopes)&&input.site)input.site={...input.site,collections:previousAccess?.collections}
    if(!owner&&actor.role!=='admin'&&input.site?.posts!==undefined)return json({error:'Your role cannot change posts.'},403)
    if(!owner&&input.site&&['blogs','libraryFiles','blogPosts'].some(key=>input.site[key]!==undefined&&JSON.stringify(input.site[key]??null)!==JSON.stringify(previousAccess?.[key as keyof typeof previousAccess]??null)))return json({error:'Only the native owner can change blog settings or the file library.'},403)
+   if((!owner||scopes)&&input.site?.videos!==undefined&&JSON.stringify(input.site.videos)!==JSON.stringify(previousAccess?.videos))return json({error:'Only the native owner can change library videos.'},403)
+   if((!owner||scopes)&&input.site)input.site={...input.site,videos:previousAccess?.videos}
    if(input.site)input.site={...input.site,blogPosts:previousAccess?.blogPosts,...(!owner?{blogs:previousAccess?.blogs,libraryFiles:previousAccess?.libraryFiles}:{})}
    if((!owner||scopes)&&input.site?.styles!==undefined&&JSON.stringify(input.site.styles)!==JSON.stringify(previousAccess?.styles))return json({error:'Only the native owner changes site styles.'},403)
    const proposed=normalizeSite(input.site?{...input.site,...(!owner&&actor.role!=='admin'&&previousAccess?.posts?{posts:previousAccess.posts}:{})}:await siteFromForm(env.DB,input))
+   if((!owner||scopes)&&JSON.stringify(proposed.videos)!==JSON.stringify(previousAccess?.videos))return json({error:'Only the native owner can change library videos.'},403)
    if((!owner||scopes)&&JSON.stringify(proposed.styles??null)!==JSON.stringify(previousAccess?.styles??null))return json({error:'Only the native owner changes site styles.'},403)
    if((!owner||scopes)&&(JSON.stringify(proposed.customCode??null)!==JSON.stringify(previousAccess?.customCode??null)||proposed.pages.some(page=>JSON.stringify(page.customCode??null)!==JSON.stringify(previousAccess?.pages.find(old=>(old.id??old.slug)===(page.id??page.slug))?.customCode??null))))return json({error:'Only the owner authors custom code.'},403)
    if(!owner&&(JSON.stringify(proposed.forms??null)!==JSON.stringify(previousAccess?.forms??null)||JSON.stringify(proposed.access??null)!==JSON.stringify(previousAccess?.access??null)||proposed.pages.some(page=>JSON.stringify(page.access??null)!==JSON.stringify(previousAccess?.pages.find(old=>(old.id??old.slug)===(page.id??page.slug))?.access??null))))return json({error:'Only the owner changes access.'},403)

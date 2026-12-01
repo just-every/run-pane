@@ -2214,6 +2214,63 @@ test('gallery publications resolve immutable library images and enforce the page
  }
 })
 
+test('published video bytes and captions follow the approved page and support byte ranges',async()=>{
+ const [clip,png,vtt]=await Promise.all(['captioned.mp4','captioned-poster.png','captioned.vtt'].map(name=>readFile('tests/media/'+name)))
+ for(const isolatedLive of [false,true]){
+  const app=await runtime({isolatedLive});let cookie
+  const call=(path,body,credential=cookie)=>app.request(path,{method:'POST',headers:{Cookie:credential??'',Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)})
+  const save=async(path,body)=>{const response=await call(path,body);assert.equal(response.status,200,await response.clone().text());return response.json()}
+  try{
+   cookie=(await call('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Synthetic bakery owner'})).headers.get('set-cookie').split(';')[0]
+   await app.request('/setup',{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})
+   let draft=await save('/api/pane/prepare',{site:fixture})
+   const asset={id:'bakery-video',name:'Bakery display',data:clip.toString('base64'),poster:{src:'data:image/png;base64,'+png.toString('base64'),width:png.readUInt32BE(16),height:png.readUInt32BE(20),decorative:true},captions:{language:'en',text:vtt.toString()}}
+   const upload={base:draft.id,action:'upload',videos:[asset]}
+   assert.equal((await call('/api/pane/library',upload,'')).status,401)
+   assert.equal((await call('/api/pane/library',{...upload,videos:[{...asset,data:Buffer.from('not an MP4').toString('base64')}]})).status,400)
+   assert.equal((await call('/api/pane/library',{...upload,videos:[{...asset,captions:{language:'en',text:'WEBVTT\n\nUntimed words.'}}]})).status,400)
+   draft=await save('/api/pane/library',upload)
+   const unplaced=await save('/api/pane/publish',{revision:draft.id})
+   draft=await save('/api/pane/library',{base:draft.id,action:'place',kind:'video',id:asset.id,page:'home'})
+   const block=draft.site.pages[0].sections.at(-1).blocks[0].id
+   const url=(part,revision=draft.id,page='/site')=>page+'?'+new URLSearchParams({'pane-video':[block,asset.id,part].join(':'),'pane-revision':revision})
+   for(const revision of [draft.id,unplaced.id])for(const part of ['clip','poster','captions'])assert.equal((await app.request(url(part,revision))).status,404)
+   assert.equal((await call('/api/pane/library',{base:draft.id,action:'delete',kind:'video',id:asset.id})).status,409)
+   await save('/api/pane/publish',{revision:draft.id})
+   const mp4=await app.request(url('clip'),{headers:{Range:'bytes=8-31'}})
+   assert.equal(mp4.status,206)
+   assert.equal(mp4.headers.get('content-range'),'bytes 8-31/'+clip.length)
+   assert.deepEqual(Buffer.from(await mp4.arrayBuffer()),clip.subarray(8,32))
+   const suffix=await app.request(url('clip'),{headers:{Range:'bytes=-8'}})
+   assert.equal(suffix.status,206)
+   assert.deepEqual(Buffer.from(await suffix.arrayBuffer()),clip.subarray(-8))
+   assert.equal((await app.request(url('clip'),{headers:{Range:'bytes='+clip.length+'-'}})).status,416)
+   const head=await app.request(url('clip'),{method:'HEAD'})
+   assert.equal(head.status,200)
+   assert.equal(head.headers.get('accept-ranges'),'bytes')
+   assert.equal(head.headers.get('content-type'),'video/mp4')
+   assert.equal(await head.text(),'')
+   for(const [part,type,bytes] of [['clip','video/mp4',clip],['poster','image/png',png],['captions','text/vtt; charset=utf-8',vtt]]){
+    const response=await app.request(url(part))
+    assert.equal(response.headers.get('content-type'),type)
+    assert.equal(response.headers.get('cache-control'),'private, no-store')
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes)
+    assert.equal((await app.request(url(part,draft.id,'/site/about'))).status,404)
+   }
+   const approved=draft.id,restricted=structuredClone(draft.site)
+   restricted.pages[0].access={mode:'members'}
+   draft=await save('/api/pane/prepare',{site:restricted,base:approved})
+   await save('/api/pane/publish',{revision:draft.id})
+   for(const part of ['clip','poster','captions']){
+    assert.equal((await app.request(url(part,approved))).status,404,'Old delivery URLs are invalidated when access changes')
+    assert.equal((await app.request(url(part))).status,404,'The live page gate applies to each video attachment')
+   }
+   await save('/api/pane/publication-revoke',{revision:draft.id,confirm:'revoke-publication'})
+   assert.equal((await app.request(url('clip'))).status,404)
+  }finally{await app.mf.dispose()}
+ }
+})
+
 test('native media library uploads, organizes and reuses private assets while refusing used deletion and stale edits',async()=>{
  for(const isolatedLive of [false,true]){
   const app=await runtime({isolatedLive});let cookie

@@ -3,13 +3,13 @@ import {postFiles} from './library-files'
 import type {Page,Site} from './model'
 
 export type MediaUse={page:string;title:string;slug:string;kind:'page'|'post'|'item'|'component'}
-export type MediaKind='image'|'pdf'
+export type MediaKind='image'|'pdf'|'video'
 
 /** Include unpublished, protected and retained content; never infer use from a filename. */
 export function mediaUses(site:Site,kind:MediaKind,id:string):MediaUse[]{
  const uses:MediaUse[]=[]
  const inspect=(page:Page,type:MediaUse['kind'],identity=page.id??page.slug)=>{
-  const used=kind==='image'?page.sections?.some(section=>section.blocks.some(block=>block.gallery?.items.some(item=>item.asset===id))):postFiles(site,page).some(file=>file.id===id)||page.links?.some(link=>link.url==='file:'+id||link.url==='/site/files/'+id)
+  const used=kind==='video'?page.sections?.some(section=>section.blocks.some(block=>block.videoAsset===id)):kind==='image'?page.sections?.some(section=>section.blocks.some(block=>block.gallery?.items.some(item=>item.asset===id))):postFiles(site,page).some(file=>file.id===id)||page.links?.some(link=>link.url==='file:'+id||link.url==='/site/files/'+id)
   if(used)uses.push({page:identity,title:page.title,slug:page.slug,kind:type})
  }
  for(const page of site.pages)inspect(page,'page')

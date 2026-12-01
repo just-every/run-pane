@@ -6,6 +6,9 @@ import {readImage,prepareImage} from './pane-image.mjs'
 import {richText,richMarkup} from './pane-rich.mjs'
 import {layoutRules,layoutMarkup} from './pane-layout.mjs'
 const editor=document.querySelector('[data-layout-editor]'),form=editor.querySelector('form'),field=form.querySelector('[data-layout-state]'),canvas=editor.querySelector('[data-layout-canvas]'),content=canvas.querySelector('.public-content')
+const videoSources=new Map([...content.querySelectorAll('[data-video-block] video')].map(video=>[video.closest('[data-video-block]').dataset.videoAsset,{
+ clip:video.getAttribute('src'),poster:video.getAttribute('poster'),captions:video.querySelector('track').getAttribute('src'),language:video.querySelector('track').srclang
+}]))
 let sections=JSON.parse(field.value),sectionId=sections[0].id,blockId,dragged,selection
 const sectionFields=['kind','ratio','gap','paddingTop','paddingBottom','height','background'],numeric=['gap','paddingTop','paddingBottom','column','span','row','order']
 const current=()=>sections.find(section=>section.id===sectionId)??sections[0]
@@ -49,9 +52,9 @@ function render(){
  while(sheet.cssRules.length)sheet.deleteRule(0)
  for(const rule of layoutRules(sections))sheet.insertRule(rule,sheet.cssRules.length)
  for(const node of [...content.children])if(node!==style)node.remove()
- content.insertAdjacentHTML('beforeend',layoutMarkup(sections,undefined,galleries?.media()??JSON.parse(form.querySelector('[data-media-state]').value)))
+ content.insertAdjacentHTML('beforeend',layoutMarkup(sections,undefined,galleries?.media()??JSON.parse(form.querySelector('[data-media-state]').value),{video:(_id,asset)=>videoSources.get(asset)}))
  for(const section of content.querySelectorAll('[data-section]')){section.draggable=true;section.tabIndex=0;section.setAttribute('aria-label','Section '+(sections.findIndex(item=>item.id===section.dataset.section)+1))}
- for(const node of content.querySelectorAll('[data-image-block],[data-gallery],[data-video-block],[data-button-block],[data-quote-block]')){node.tabIndex=0;node.setAttribute('aria-label',node.hasAttribute('data-gallery')?'Gallery block':'Image block')}
+ for(const node of content.querySelectorAll('[data-image-block],[data-gallery],[data-video-block],[data-button-block],[data-quote-block]')){node.tabIndex=0;node.setAttribute('aria-label',node.hasAttribute('data-gallery')?'Gallery block':node.hasAttribute('data-video-block')?'Video block':node.hasAttribute('data-button-block')?'Button block':node.hasAttribute('data-quote-block')?'Quote block':'Image block')}
  for(const node of content.querySelectorAll('[data-block]:not([data-image-block]):not([data-gallery]):not([data-video-block]):not([data-button-block]):not([data-quote-block]),[data-block-text]')){node.contentEditable='true';node.draggable=true;node.setAttribute('role','textbox');node.setAttribute('aria-label','Block text');node.setAttribute('aria-multiline','true')}
  for(const node of content.querySelectorAll('[data-quote-block]'))node.draggable=true
  for(const button of content.querySelectorAll('[data-gallery-open]')){button.removeAttribute('data-gallery-open');button.dataset.tip='Select image';button.setAttribute('aria-label','Select '+button.getAttribute('aria-label').replace(/^Enlarge /,''))}

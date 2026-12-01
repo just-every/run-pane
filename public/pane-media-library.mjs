@@ -5,10 +5,11 @@ if(root)startLibrary(root)
 
 function startLibrary(root){
  const find=key=>root.querySelector(`[data-library-${key}]`),form=find('metadata'),status=find('status'),grid=find('grid')
+ const labels={image:'Image',pdf:'PDF',video:'Video'},libraryKey={image:'media',pdf:'libraryFiles',video:'videos'}
  const fields=['name','folder','caption','alt','decorative'],drafts=new Map(),undo=[],redo=[],initial=JSON.parse(find('state').textContent)
  let revision=initial.revision,selected='',timer,busy=false,blocked=false,conflict=null,failed=null,preparing=false
  const key=(kind,id)=>`${kind}:${id}`
- const assets=()=>[...(revision.site.media??[]).map(asset=>({...asset,kind:'image'})),...(revision.site.libraryFiles??[]).map(asset=>({...asset,kind:'pdf'}))]
+ const assets=()=>Object.entries(libraryKey).flatMap(([kind,field])=>(revision.site[field]??[]).map(asset=>({...asset,kind})))
  const assetFor=value=>assets().find(asset=>key(asset.kind,asset.id)===value)
  const metadata=asset=>({name:asset.name,folder:asset.folder??'',caption:asset.caption??'',alt:asset.image?.alt??'',decorative:asset.image?.decorative??false})
  const values=()=>Object.fromEntries(fields.map(name=>[name,name==='decorative'?form.elements[name].checked:form.elements[name].value]))
@@ -19,7 +20,7 @@ function startLibrary(root){
 
  function controls(){
   const paused=busy||preparing||!!conflict
-  for(const name of ['upload','place','delete','delete-permanently','undo','redo','save','retry'])find(name).disabled=paused
+  for(const name of ['upload','video-submit','place','delete','delete-permanently','undo','redo','save','retry'])find(name).disabled=paused
   find('undo').disabled=paused||!undo.length||dirty();find('redo').disabled=paused||!redo.length||dirty()
   find('retry').hidden=!failed||!!conflict
   find('rebase').disabled=busy;find('latest-select').disabled=busy
@@ -41,22 +42,23 @@ function startLibrary(root){
    const value=local(asset),button=document.createElement('button');button.type='button';button.className='library-item secondary'
    Object.assign(button.dataset,{libraryItem:'',id:asset.id,kind:asset.kind,libraryId:asset.id,libraryKind:asset.kind,folder:value.folder})
    button.setAttribute('aria-pressed',String(selected===key(asset.kind,asset.id)))
-   const preview=asset.kind==='image'?document.createElement('img'):document.createElement('span')
-   if(asset.kind==='image'){preview.src=asset.image.renditions?.[0]?.src??asset.image.src;preview.alt='';preview.loading='lazy';preview.width=240;preview.height=160}
+   const src=(asset.image?.renditions?.[0]??asset.image??asset.poster)?.src
+   const preview=document.createElement(src?'img':'span')
+   if(src){preview.src=src;preview.alt='';preview.loading='lazy';preview.width=240;preview.height=160}
    else{preview.className='library-pdf';preview.textContent='PDF';preview.setAttribute('aria-hidden','true')}
    const name=document.createElement('span');name.className='library-item-name';name.textContent=value.name
-   const info=document.createElement('span');info.className='library-item-meta';info.textContent=[asset.kind==='image'?'Image':'PDF',value.folder].filter(Boolean).join(' · ')
+   const info=document.createElement('span');info.className='library-item-meta';info.textContent=[labels[asset.kind],value.folder].filter(Boolean).join(' · ')
    button.append(preview,name,info);return button
   }))
   find('count').textContent=`${visible.length} of ${all.length} files`;find('count').dataset.resultCount=String(visible.length);grid.dataset.resultCount=String(visible.length)
-  find('empty').hidden=visible.length>0;find('empty').textContent=all.length?'No files match these filters.':'Your library is empty. Upload images or PDFs to start.'
+  find('empty').hidden=visible.length>0;find('empty').textContent=all.length?'No files match these filters.':'Your library is empty. Upload images, PDFs or videos to start.'
   if(focusKey)grid.querySelector(`[data-id="${CSS.escape(focus.dataset.id)}"][data-kind="${focus.dataset.kind}"]`)?.focus()
  }
 
  function references(asset){
   const result=[],seen=new Set(),href=`file:${asset.id}`,components=new Map((revision.site.components??[]).map(component=>[component.id,component.section]))
   const linked=nodes=>(nodes??[]).some(node=>node.tag==='a'&&node.href===href||linked(node.children))
-  const uses=sections=>(sections??[]).some(section=>(components.get(section.component)??section).blocks.some(block=>asset.kind==='image'?block.gallery?.items.some(item=>item.asset===asset.id):block.link?.href===href||linked(block.content)))
+  const uses=sections=>(sections??[]).some(section=>(components.get(section.component)??section).blocks.some(block=>asset.kind==='video'?block.videoAsset===asset.id:asset.kind==='image'?block.gallery?.items.some(item=>item.asset===asset.id):block.link?.href===href||linked(block.content)))
   const add=(page,label,kind='page',slug=page.slug,id=page.id??page.slug)=>{if((uses(page.sections)||asset.kind==='pdf'&&page.links?.some(link=>link.url===href||link.url==='/site/files/'+asset.id))&&!seen.has(`${kind}:${id}`)){seen.add(`${kind}:${id}`);result.push({page:id,title:label??page.title,slug,kind})}}
   for(const page of revision.site.pages)add(page)
   for(const post of revision.site.posts??[])add(post.content,post.content.title,'post',post.content.slug,post.id)
@@ -81,7 +83,7 @@ function startLibrary(root){
   form.elements.name.maxLength=asset.kind==='image'?200:120
   for(const name of fields){if(name==='decorative')form.elements[name].checked=value[name];else form.elements[name].value=value[name]}
   find('image-fields').hidden=asset.kind!=='image';form.elements.alt.disabled=asset.kind!=='image'||value.decorative
-  find('file-info').textContent=asset.kind==='image'?`${asset.image.width} × ${asset.image.height} pixels · Image`:`${Math.ceil(asset.size/1024)} KiB · PDF`
+  find('file-info').textContent=asset.kind==='image'?`${asset.image.width} × ${asset.image.height} pixels · Image`:`${Math.ceil(asset.size/1024)} KiB · ${labels[asset.kind]}`
   const page=find('page').value;find('page').replaceChildren(...revision.site.pages.filter(page=>!page.deleted).map(page=>new Option(page.title,page.id??page.slug)))
   if([...find('page').options].some(option=>option.value===page))find('page').value=page
   find('place').disabled=busy||!!conflict||!find('page').value
@@ -94,8 +96,8 @@ function startLibrary(root){
  }
 
  function comparison(latest){
-  const lines=[`Latest revision: ${latest.id}`,`Images: ${latest.site.media?.length??0} · PDFs: ${latest.site.libraryFiles?.length??0}`]
-  for(const draft of drafts.values())if(draft.dirty){const asset=(draft.kind==='image'?latest.site.media:latest.site.libraryFiles)?.find(asset=>asset.id===draft.id);lines.push(`\n${draft.values.name}\nLatest: ${asset?JSON.stringify(metadata(asset)): 'File was removed'}\nYour changes: ${JSON.stringify(draft.values)}`)}
+  const lines=[`Latest revision: ${latest.id}`,`Images: ${latest.site.media?.length??0} · PDFs: ${latest.site.libraryFiles?.length??0} · Videos: ${latest.site.videos?.length??0}`]
+  for(const draft of drafts.values())if(draft.dirty){const asset=latest.site[libraryKey[draft.kind]]?.find(asset=>asset.id===draft.id);lines.push(`\n${draft.values.name}\nLatest: ${asset?JSON.stringify(metadata(asset)): 'File was removed'}\nYour changes: ${JSON.stringify(draft.values)}`)}
   return lines.join('\n')
  }
 
@@ -156,7 +158,7 @@ function startLibrary(root){
  find('rebase').addEventListener('click',async()=>{
   const pending=conflict
   for(const [id,draft] of drafts){
-   const original=assetFor(id),latest=(draft.kind==='image'?pending.latest.site.media:pending.latest.site.libraryFiles)?.find(asset=>asset.id===draft.id)
+   const original=assetFor(id),latest=pending.latest.site[libraryKey[draft.kind]]?.find(asset=>asset.id===draft.id)
    if(original&&latest){const before=metadata(original),merged=metadata(latest);for(const name of fields)if(draft.values[name]!==before[name])merged[name]=draft.values[name];draft.values=merged;draft.dirty=!same(merged,metadata(latest))}
   }
   revision=pending.latest;conflict=null;blocked=false;find('conflict').hidden=true;details()
@@ -183,6 +185,25 @@ function startLibrary(root){
    if(saved){const first=images[0]??pdfs[0];selected=key(images.length?'image':'pdf',first.id);refresh()}
   }catch(error){say(`${error.message} No files from this upload were saved.`)}
   finally{preparing=false;event.target.value='';controls()}
+ })
+ const videoForm=find('video-form')
+ videoForm.addEventListener('submit',async event=>{
+  event.preventDefault()
+  if(busy||conflict||preparing||dirty()&&!await flush())return
+  preparing=true;controls();say('Preparing video and attachments…')
+  try{
+   const fields=new FormData(videoForm),clip=fields.get('clip'),captions=fields.get('captions')
+   if(!clip.size||clip.size>768*1024)throw Error('Choose a web-ready MP4 up to 768 KiB.')
+   if(!captions.size||captions.size>64*1024)throw Error('Choose a WebVTT caption file up to 64 KiB.')
+   const text=new TextDecoder('utf-8',{fatal:true}).decode(await captions.arrayBuffer())
+   const {src,width,height}=await readImage(fields.get('poster'))
+   let binary=''
+   for(const byte of new Uint8Array(await clip.arrayBuffer()))binary+=String.fromCharCode(byte)
+   const id=crypto.randomUUID(),video={id,name:fields.get('title'),data:btoa(binary),poster:{src,width,height,decorative:true},captions:{language:fields.get('language'),text}}
+   preparing=false
+   if(await request({action:'upload',videos:[video]})){videoForm.reset();selected=key('video',id);refresh()}
+  }catch(error){say(error.message)}
+  finally{preparing=false;controls()}
  })
  addEventListener('beforeunload',event=>{if(dirty()||busy||preparing||conflict||failed){event.preventDefault();event.returnValue=''}})
  refresh()

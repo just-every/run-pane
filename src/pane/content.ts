@@ -8,6 +8,7 @@ import {prepareLifecycle,lifecycleAuditStatements} from './lifecycle-prepare'
 import {normalizeMedia} from './gallery'
 import {normalizePostCollections} from './blogs'
 import {normalizeLibraryFiles} from './library-files'
+import {normalizeVideos} from './video'
 import {normalizeBrand,brandFromForm} from './brand'
 import {requireImageDescriptions} from './accessibility'
 import { normalizeCode, codeFromForm } from './custom-code'
@@ -39,7 +40,7 @@ export const slugs = ['home','about','services','hours','contact']
 export function normalizeSite(value: unknown): Site {
  const input = value as Site
  if (!input || typeof input !== 'object' || typeof input.name !== 'string' || !input.name.trim() || input.name.length > 120 || typeof input.description !== 'string' || input.description.length > 500 || !Array.isArray(input.pages) || !input.pages.length) throw new Error('Provide a business name, description and pages.')
- if(JSON.stringify(input).length>1750000)throw Error('This draft exceeds the 1.75 MB image and content budget.')
+ if(JSON.stringify(input).length>1750000)throw Error('This draft exceeds the 1.75 MB media and content budget.')
  const components = normalizeComponents(input.components)
  const pages = input.pages.map(raw => {
   const page=resolveComponents(raw,components??[])
@@ -62,6 +63,7 @@ export function normalizeSite(value: unknown): Site {
  const analyticsCampaigns = normalizeCampaigns(input.analyticsCampaigns), goals = normalizeGoals(input.goals,pages), analytics = normalizeAnalytics(input.analytics), responseDays = normalizeResponseDays(input.responseDays)
  const site: Site = {...(input.styles?{styles:normalizeStyles(input.styles)}:{}),...(input.template?{template:templateById(input.template).id}:{}),...(input.brand?{brand:normalizeBrand(input.brand)}:{}),...(input.media?{media:normalizeMedia(input.media)}:{}),...(normalizeCode(input.customCode)?{customCode:normalizeCode(input.customCode)}:{}),...(components ? {components} : {}),...(input.forms ? {forms:normalizeForms(input.forms)} : {}),...(input.access ? {access:normalizeAccess(input.access)} : {}),...(input.promotion !== undefined ? {promotion:normalizePromotion(input.promotion,pages,input.automations?.timeZone??'America/Chicago')} : {}), ...(input.locale ? {locale:normalizeLocale(input.locale)} : {}), ...normalizePageOrganization(input,pages), ...(input.automations !== undefined ? {automations: normalizeAutomations(input.automations)} : {}), ...(input.navigation ? {navigation: normalizeNavigation(input.navigation,pages)} : {}), ...(input.socials ? {socials: normalizeSocials(input.socials)} : {}), ...(analyticsCampaigns.length ? {analyticsCampaigns} : {}), ...(analytics ? {analytics} : {}), ...(goals.length ? {goals} : {}), ...(responseDays ? {responseDays} : {}), name: input.name.normalize('NFC').trim(), description: input.description.normalize('NFC').trim(), pages, ...(input.robots !== undefined ? {robots: normalizeRobots(input.robots)} : {}), ...(input.redirects !== undefined ? {redirects: normalizeRedirects(input.redirects)} : {})}
  Object.assign(site,normalizeLifecycle(input))
+ if(input.videos!==undefined)site.videos=normalizeVideos(input.videos)
  if(input.libraryFiles!==undefined)site.libraryFiles=normalizeLibraryFiles(input.libraryFiles)
  Object.assign(site,normalizePostCollections(input,(page,media=site.media)=>normalizeSite({name:site.name,description:site.description,media,pages:[page]}).pages[0]))
  if(input.collections!==undefined)site.collections=normalizeCollections(input.collections)
@@ -69,6 +71,9 @@ export function normalizeSite(value: unknown): Site {
  collectionIntegrity(site)
  const routes = new Set(activePages(site).map(page => pagePath(site,page.slug)))
  for (const redirect of site.redirects ?? []) if (routes.has(redirect.from) || ['/site/search','/site/visit'].includes(redirect.from)) throw Error(`Redirect ${redirect.from} would replace an existing page or service.`)
+ for(const section of [...site.pages.flatMap(page=>page.sections??[]),...(site.components??[]).map(component=>component.section)])for(const block of section.blocks){
+  if(block.videoAsset&&!site.videos?.some(video=>video.id===block.videoAsset))throw Error('Video is missing from the library.')
+ }
  for(const page of site.pages)for(const section of page.sections??[])for(const block of section.blocks)for(const item of block.gallery?.items??[])if(!site.media?.some(asset=>asset.id===item.asset))throw Error('Gallery image is missing from the library.')
  return site
 }

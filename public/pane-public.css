@@ -121,3 +121,5 @@
 
 
 .rer-themed .pane .public-site .public-menu-cta{background:var(--pn-fuchsia-deep)}
+
+.public-content [data-video-block] video{display:block;max-width:100%;height:auto}

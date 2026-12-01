@@ -27,7 +27,7 @@ export async function assignRoles(db:D1Database,actorId:string,input:Record<stri
 export const can=(data:Dashboard,capability:Capability)=>data.capabilities?.includes(capability)??(data.role.toLowerCase()==='owner'||data.role.toLowerCase()==='admin')
 export function visibleRevision(row:Revision|null,caps:Capability[],actor:{id:string;role:string}):Revision|null{
  if(!row||['owner','admin'].includes(actor.role))return row
- const {posts,trash,postDeletions,collections,...site}=row.site
+ const {posts,trash,postDeletions,collections,videos,...site}=row.site
  const own=new Set((posts??[]).filter(post=>post.author===actor.id).map(post=>post.id))
  return {...row,site:{...site,...(caps.includes('collections:write')&&collections?{collections}:{}),...(caps.includes('posts:write')&&posts?{posts:posts.filter(post=>post.author===actor.id)}:{}),...(trash?{trash:trash.filter(entry=>entry.kind==='page'?caps.includes('pages:read'):entry.kind==='item'?caps.includes('collections:write'):caps.includes('posts:write')&&own.has(entry.id))}:{}),...(postDeletions&&caps.includes('posts:write')?{postDeletions:postDeletions.filter(id=>own.has(id))}:{})}}
 }
