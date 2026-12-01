@@ -19,20 +19,23 @@ try{
  assert.equal(prepared.status(),200,await prepared.text())
  await page.goto(origin+'/app')
  await page.getByRole('link',{name:'Media library',exact:true}).click()
- await page.getByLabel('Video title').fill(title)
- await page.getByLabel('MP4 video').setInputFiles('tests/media/captioned.mp4')
- await page.getByLabel('Poster image').setInputFiles('tests/media/captioned-poster.png')
- await page.getByLabel('WebVTT captions').setInputFiles('tests/media/captioned.vtt')
  const save=async(action,perform)=>{
   const [response]=await Promise.all([page.waitForResponse(response=>new URL(response.url()).pathname==='/api/pane/library'&&response.request().method()==='POST'&&response.request().postDataJSON()?.action===action),perform()])
   assert.equal(response.status(),200,await response.text())
   await page.getByRole('status').filter({hasText:'Draft saved. Not published.'}).waitFor()
   return response.json()
  }
- await save('upload',()=>page.getByRole('button',{name:'Upload captioned video'}).click())
- await page.getByLabel('Media type').selectOption('video')
- await page.getByRole('button',{name:title+' Video'}).click()
- const draft=await save('place',()=>page.getByRole('button',{name:'Place on page'}).click())
+ const upload=async name=>{
+  await page.getByLabel('Video title').fill(name)
+  await page.getByLabel('MP4 video').setInputFiles('tests/media/captioned.mp4')
+  await page.getByLabel('Poster image').setInputFiles('tests/media/captioned-poster.png')
+  await page.getByLabel('WebVTT captions').setInputFiles('tests/media/captioned.vtt')
+  await save('upload',()=>page.getByRole('button',{name:'Upload captioned video'}).click())
+  await page.getByLabel('Media type').selectOption('video')
+  await page.getByRole('button',{name:name+' Video'}).click()
+  return save('place',()=>page.getByRole('button',{name:'Place on page'}).click())
+ }
+ const draft=await upload(title)
  const preview='/preview/'+draft.id+'/home'
  await page.goto(origin+preview)
  const player=page.locator('video[aria-label="'+title+'"]')
@@ -42,7 +45,9 @@ try{
  const draftClip=new URL(privateClip,origin)
  draftClip.pathname='/site'
  draftClip.searchParams.set('pane-revision',draft.id)
- assert.equal((await visitor.request.get(draftClip.href)).status(),404,'A draft-only clip URL returns 404 through the live door')
+ assert.equal((await visitor.request.get(draftClip.href)).status(),404,'A draft-only clip URL returns 404 before the first publication')
+ await page.goto(origin+'/app/canvas?page=home')
+ assert.equal(await player.getAttribute('src'),privateClip)
  await page.goto(origin+'/app')
  await Promise.all([page.waitForURL(url=>url.searchParams.has('notice')),page.getByRole('button',{name:'Approve & publish',exact:true}).click()])
  for(const width of [390,1440]){
@@ -71,6 +76,13 @@ try{
   await live.keyboard.press('Space')
   await live.waitForFunction(()=>document.querySelector('video').paused)
  }
+ const approvedClip=await live.locator('video').getAttribute('src'),approvedUrl=new URL(approvedClip,origin)
+ await page.goto(origin+'/app/library')
+ const next=await upload('Unpublished bakery demonstration')
+ const unpublished=next.site.pages[0].sections.at(-1).blocks[0]
+ approvedUrl.searchParams.set('pane-video',[unpublished.id,unpublished.videoAsset,'clip'].join(':'))
+ assert.equal((await visitor.request.get(approvedUrl.href)).status(),404,'A draft-only clip stays private even with the current live revision ID')
+ assert.equal((await visitor.request.get(origin+approvedClip)).status(),200,'The previously approved clip is still public')
  console.log('Captioned video journey passed at 390 and 1440 pixels.')
 }finally{
  await browser.close()

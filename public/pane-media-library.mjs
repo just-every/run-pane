@@ -6,6 +6,7 @@ if(root)startLibrary(root)
 function startLibrary(root){
  const find=key=>root.querySelector(`[data-library-${key}]`),form=find('metadata'),status=find('status'),grid=find('grid')
  const labels={image:'Image',pdf:'PDF',video:'Video'},libraryKey={image:'media',pdf:'libraryFiles',video:'videos'}
+ const videoForm=find('video-form')
  const fields=['name','folder','caption','alt','decorative'],drafts=new Map(),undo=[],redo=[],initial=JSON.parse(find('state').textContent)
  let revision=initial.revision,selected='',timer,busy=false,blocked=false,conflict=null,failed=null,preparing=false
  const key=(kind,id)=>`${kind}:${id}`
@@ -21,6 +22,7 @@ function startLibrary(root){
  function controls(){
   const paused=busy||preparing||!!conflict
   for(const name of ['upload','video-submit','place','delete','delete-permanently','undo','redo','save','retry'])find(name).disabled=paused
+  for(const input of videoForm.querySelectorAll('input'))input.disabled=paused
   find('undo').disabled=paused||!undo.length||dirty();find('redo').disabled=paused||!redo.length||dirty()
   find('retry').hidden=!failed||!!conflict
   find('rebase').disabled=busy;find('latest-select').disabled=busy
@@ -112,6 +114,10 @@ function startLibrary(root){
    if(!response.ok){if(result.uses){showUses(result.uses);say(result.error??'This file is used by content. Remove its placements before deleting.');return false}throw Error(result.error??'The draft could not be saved.')}
    if(!result.id||!result.site)throw Error('The server did not return the saved revision.')
    revision=result
+   if(operation.action==='upload'&&operation.videos?.length){
+    selected=key('video',operation.videos[0].id)
+    videoForm.reset()
+   }
    if(operation.action==='restore'){
     if(operation.history==='undo'){undo.pop();redo.push(previous)}else{redo.pop();undo.push(previous)}
    }else{undo.push(previous);if(undo.length>20)undo.shift();redo.length=0}
@@ -186,13 +192,13 @@ function startLibrary(root){
   }catch(error){say(`${error.message} No files from this upload were saved.`)}
   finally{preparing=false;event.target.value='';controls()}
  })
- const videoForm=find('video-form')
  videoForm.addEventListener('submit',async event=>{
   event.preventDefault()
-  if(busy||conflict||preparing||dirty()&&!await flush())return
+  if(busy||conflict||preparing)return
+  const fields=new FormData(videoForm),clip=fields.get('clip'),captions=fields.get('captions')
+  if(dirty()&&!await flush())return
   preparing=true;controls();say('Preparing video and attachments…')
   try{
-   const fields=new FormData(videoForm),clip=fields.get('clip'),captions=fields.get('captions')
    if(!clip.size||clip.size>768*1024)throw Error('Choose a web-ready MP4 up to 768 KiB.')
    if(!captions.size||captions.size>64*1024)throw Error('Choose a WebVTT caption file up to 64 KiB.')
    const text=new TextDecoder('utf-8',{fatal:true}).decode(await captions.arrayBuffer())
@@ -201,7 +207,7 @@ function startLibrary(root){
    for(const byte of new Uint8Array(await clip.arrayBuffer()))binary+=String.fromCharCode(byte)
    const id=crypto.randomUUID(),video={id,name:fields.get('title'),data:btoa(binary),poster:{src,width,height,decorative:true},captions:{language:fields.get('language'),text}}
    preparing=false
-   if(await request({action:'upload',videos:[video]})){videoForm.reset();selected=key('video',id);refresh()}
+   await request({action:'upload',videos:[video]})
   }catch(error){say(error.message)}
   finally{preparing=false;controls()}
  })

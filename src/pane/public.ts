@@ -49,10 +49,9 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  if (!slug) slug=homeSlug(site)!
  const selectedPage=activePages(site).find(page=>page.slug===slug)
  if(url.searchParams.has('pane-video')){
-  if(url.searchParams.get('pane-revision')!==String(row.id))return missingVideo()
-  const media=videoResponse(request,site,selectedPage)
-  if(media.status===404)return media
-  return await accessResponse(request,env,site,selectedPage)?missingVideo():media
+  if(!['GET','HEAD'].includes(request.method)||!selectedPage||url.searchParams.get('pane-revision')!==String(row.id))return missingVideo()
+  if(await accessResponse(request,env,site,selectedPage))return missingVideo()
+  return videoResponse(request,site,selectedPage)
  }
  const gate=await accessResponse(request,env,site,selectedPage)
  if(gate)return gate

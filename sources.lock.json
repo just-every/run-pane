@@ -728,7 +728,7 @@
       "executable": false
     },
     "public/pane-media-library.mjs": {
-      "sha256": "a9ab3a01b7b63233cc764e63872721a375d71a61f4ad15108c45dadc91ff1f73",
+      "sha256": "2c54ab28205b0fc3f46cb74218fb9c75b05b4035cf52e136ebca97820ed4c1ab",
       "executable": false
     },
     "public/pane-organization.js": {
@@ -1480,7 +1480,7 @@
       "executable": false
     },
     "scripts/video-journey.mjs": {
-      "sha256": "39e7ac8e1545b05eb5d13bc3c5c2269c6a3cde92c04ef4af21f9b8de02c009fb",
+      "sha256": "d6f2c0cf690b05952601ae5b5890c0f096030029264fdaf8e192e81a38197756",
       "executable": false
     },
     "SEED-COMMAND-CONTRACT.md": {
@@ -3708,7 +3708,7 @@
       "executable": false
     },
     "src/pane/public.ts": {
-      "sha256": "1a689183146e35b0e31fe18110287e0ab37159213b1c41dcae8e82fc94f804bd",
+      "sha256": "7079db163a0e762f89f1a7528c5c469fd1e8122986345810acf7e05958c5b613",
       "executable": false
     },
     "src/pane/redirects.ts": {
