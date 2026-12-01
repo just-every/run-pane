@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 — 2026-12-02
+
+Pane installs, verifies and deploys with rer 0.2.164, which never needs `/bin/ps`, so a coding agent's sandbox that refuses process listing no longer stops set-up. No migrations change; reinstall dependencies and redeploy the existing Worker.
+
 ## 0.1.0 — 2026-11-27
 
 First release of Pane, with a hosted demo and setup for a Business with or without a mail provider.
