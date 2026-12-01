@@ -1641,7 +1641,7 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 1. Break HubSpot, run the scheduled labeled enquiry, read the identified failure and owner notification, repair it and read a passing retry with no test enquiry in business reports.
 
 **Evidence.** `tests/pane.test.mjs` — “AGENT-003: scheduled inquiry checks isolate customer leads and retain a passing retry”
-**Gap.** Owners can run and schedule labeled checks on published form placements and retry failed checks from Inquiries. The Worker records form validation, a D1 submission write and readback, and provider acceptance of a configured acknowledgment addressed to the current owner. Test receipts are absent from customer inboxes, submission exports and lead totals. The held-policy agent, HubSpot and booking checks, arrival and bounce detection, repair assignments and real-inquiry monitoring remain open.
+**Gap.** Owners can run and schedule labeled checks on published form placements and retry failed checks from Inquiries. The Worker records form validation, D1 submission and attachment readback, and provider acceptance of a configured acknowledgment addressed to the current owner. Test receipts are absent from customer inboxes, submission exports and lead totals. Installation archives retain check schedules, retries and outcomes. Public intake and spam protection, the held-policy agent, HubSpot and booking checks, arrival and bounce detection, repair assignments and real-inquiry monitoring remain outside this check.
 
 #### AGENT-004 — Recover lost search traffic and broken paths
 

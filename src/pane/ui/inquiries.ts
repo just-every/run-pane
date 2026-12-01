@@ -45,7 +45,7 @@ const notificationSteps={
 function inquiryCheckPanel(data:NonNullable<Dashboard['inquiryChecks']>,locale?:string):string {
  const utc=(time:number)=>when(new Date(time),'full','UTC',locale)
  const controls=data.forms.length?`<form method="post" action="/app/inquiry-checks/run" class="edit-form">${key()}
-  <label>Published form<select name="page" required>${data.forms.map(item=>`<option value="${escape(item.page_id)}">${escape(item.name)} · ${escape(item.path)}</option>`).join('')}</select></label>
+  <label>Published form<select name="placement" required>${data.forms.map(item=>`<option value="${escape(item.selection)}">${escape(item.name)} · ${escape(item.path)}</option>`).join('')}</select></label>
   <label>Test label<input name="label" maxlength="80" required></label>
   <label>Schedule for (UTC)<input name="at" type="datetime-local"></label>
   <label>Repeat<select name="repeat"><option value="once">Once</option><option value="daily">Daily at this UTC time</option></select></label>

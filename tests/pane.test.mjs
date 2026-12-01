@@ -60,8 +60,12 @@ test('AGENT-003: scheduled inquiry checks isolate customer leads and retain a pa
  const check=(command,input,session=cookie)=>app.request(hosted+'/app/inquiry-checks/'+command,{
   method:'POST',headers:{Origin:hosted,Cookie:session,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(input),
  })
- const tick=async time=>assert.equal((await (await app.mf.getWorker()).scheduled({scheduledTime:new Date(time),cron:'* * * * *'})).outcome,'ok')
+ const tick=async time=>{
+  await app.request(hosted+'/health') // Synchronize the Worker fixture clock before cron reads it.
+  assert.equal((await (await app.mf.getWorker()).scheduled({scheduledTime:new Date(time),cron:'* * * * *'})).outcome,'ok')
+ }
  const steps=(html,validation,storage,notification)=>assert.ok(html.includes(`<dt>Validation</dt><dd>${validation}</dd></div><div><dt>Storage</dt><dd>${storage}</dd></div><div><dt>Notification</dt><dd>${notification}</dd>`))
+ const placement=(page,form)=>JSON.stringify([page.id??page.slug,form])
  const due=Math.ceil(now/60_000)*60_000+60_000
  const at=new Date(due).toISOString().slice(0,16)
  try {
@@ -77,22 +81,26 @@ test('AGENT-003: scheduled inquiry checks isolate customer leads and retain a pa
   site.forms=[{id:'quote',name:'Quote request',submit:'Request quote',confirmation:'Quote received',fields:[
    {key:'name',label:'Name',type:'text',help:'',placeholder:'',required:true},
    {key:'email',label:'Email',type:'email',help:'',placeholder:'',required:true},
-   {key:'service',label:'Service',type:'choice',help:'',placeholder:'',required:true,options:['Catering']},
-   {key:'brief',label:'PDF brief',type:'file',help:'',placeholder:'',required:true},
+   {key:'service',label:'Service',type:'choice',help:'',placeholder:'',required:true,options:['  ','Catering']},
+   {key:'brief',label:'PDF brief',type:'file',help:'',placeholder:'',required:false},
   ]}]
   contact.formId='quote'
   contact.acknowledgment={subject:'Quote received',text:'Thanks for your enquiry.',responseTime:'Two days'}
-  site.pages.push({slug:'callback',title:'Call back',body:'Request a callback.',kind:'contact'})
+  site.pages.push(
+   {id:'old-callback',slug:'callback',title:'Old callback',body:'Old callback page.',formId:'quote',deleted:true},
+   {id:'callback-page',slug:'callback',title:'Call back',body:'Request a callback.',kind:'contact'},
+  )
   site.goals=[{name:'Quote requests',type:'form',page:'contact'}]
   const preparedResponse=await post('/api/pane/prepare',{site})
   assert.equal(preparedResponse.status,200,await preparedResponse.clone().text())
   const prepared=await preparedResponse.json(),page=prepared.site.pages.find(page=>page.slug==='contact')
-  const daily={page:page.id??page.slug,label:'Daily <quote> check',idempotency:crypto.randomUUID(),at,repeat:'daily'}
+  const daily={placement:placement(page,'quote'),label:'Daily <quote> check',idempotency:crypto.randomUUID(),at,repeat:'daily'}
   assert.match(await (await get()).text(),/Publish a page with a form/)
   assert.equal((await check('run',daily)).status,400,'A draft form cannot be tested')
   assert.equal((await post('/api/pane/publish',{revision:prepared.id})).status,200)
   const inbox=await (await get()).text()
   assert.match(inbox,/href="#inquiry-checks"/)
+  assert.ok(inbox.includes(`<option value="${daily.placement.replaceAll('"','&quot;')}">`))
   assert.match(inbox,/Quote request · \/site\/contact/)
   assert.match(inbox,/Call back · \/site\/callback/)
   assert.doesNotMatch(await (await get('/app/inquiries',administrator)).text(),/id="inquiry-checks"/)
@@ -131,8 +139,9 @@ test('AGENT-003: scheduled inquiry checks isolate customer leads and retain a pa
   assert.match(recovered,/· Retry/)
   assert.doesNotMatch(recovered,/Retry check/)
 
-  const callback=prepared.site.pages.find(page=>page.slug==='callback')
-  assert.equal((await check('run',{idempotency:crypto.randomUUID(),page:callback.id??callback.slug,label:'Callback check'})).status,303)
+  const callback=prepared.site.pages.find(page=>page.id==='callback-page')
+  const callbackPlacement=placement(callback,'native:contact')
+  assert.equal((await check('run',{idempotency:crypto.randomUUID(),placement:callbackPlacement,label:'Callback check'})).status,303)
   steps(await (await get()).text(),'Passed','Passed','No acknowledgment configured')
   assert.equal(deliveries.length,2)
   await app.db.prepare(`CREATE TRIGGER test_check_storage_failure BEFORE INSERT ON pane_messages WHEN NEW.id LIKE 'inquiry-check:%'
@@ -140,20 +149,41 @@ test('AGENT-003: scheduled inquiry checks isolate customer leads and retain a pa
   assert.equal((await check('run',{...daily,idempotency:crypto.randomUUID(),label:'Storage check'})).status,303)
   steps(await (await get()).text(),'Passed','Failed','Did not run')
   await app.db.prepare('DROP TRIGGER test_check_storage_failure').run()
+  await app.db.prepare(`CREATE TRIGGER test_check_chunk_corruption AFTER INSERT ON pane_file_chunks
+   WHEN NEW.file_id LIKE 'inquiry-check:%' BEGIN UPDATE pane_file_chunks SET data='corrupted' WHERE id=NEW.id; END`).run()
+  const chunkCheck={...daily,idempotency:crypto.randomUUID(),label:'Optional attachment check'}
+  assert.equal((await check('run',chunkCheck)).status,303)
+  assert.deepEqual(await app.db.prepare('SELECT validation,storage,notification FROM pane_inquiry_check_runs WHERE id=?').bind(chunkCheck.idempotency).first(),
+   {validation:'passed',storage:'failed',notification:null})
+  assert.equal((await app.db.prepare('SELECT COUNT(*) AS count FROM pane_file_chunks').first()).count,0)
+  await app.db.prepare('DROP TRIGGER test_check_chunk_corruption').run()
   assert.equal(deliveries.length,2)
   assert.equal((await check('cancel',{id:daily.idempotency})).status,303)
   assert.doesNotMatch(await (await get()).text(),/Upcoming checks/)
   await tick(due+86_400_000)
   assert.equal(deliveries.length,2)
 
-  const oneTime={page:callback.id??callback.slug,label:'Retired form check',idempotency:crypto.randomUUID(),at:new Date(due+60_000).toISOString().slice(0,16),repeat:'once'}
+  const oneTime={placement:callbackPlacement,label:'Renamed page check',idempotency:crypto.randomUUID(),at:new Date(due+60_000).toISOString().slice(0,16),repeat:'once'}
   assert.equal((await check('schedule',oneTime)).status,303)
   const revised=structuredClone(prepared.site)
-  revised.pages=revised.pages.filter(page=>page.slug!=='callback')
+  revised.pages.find(page=>page.id===callback.id).slug='return-call'
   const next=await post('/api/pane/prepare',{site:revised,base:prepared.id})
   assert.equal(next.status,200,await next.clone().text())
-  assert.equal((await post('/api/pane/publish',{revision:(await next.json()).id})).status,200)
+  const renamed=await next.json()
+  assert.equal((await post('/api/pane/publish',{revision:renamed.id})).status,200)
   now=due+60_000
+  await tick(now)
+  assert.deepEqual(await app.db.prepare('SELECT path,validation,storage FROM pane_inquiry_check_runs WHERE schedule_id=?').bind(oneTime.idempotency).first(),
+   {path:'/site/return-call',validation:'passed',storage:'passed'})
+
+  const retiredCheck={...oneTime,label:'Retired form check',idempotency:crypto.randomUUID(),at:new Date(now+60_000).toISOString().slice(0,16)}
+  assert.equal((await check('schedule',retiredCheck)).status,303)
+  revised.pages.find(page=>page.id===callback.id).formId='quote'
+  const swap=await post('/api/pane/prepare',{site:revised,base:renamed.id})
+  assert.equal(swap.status,200,await swap.clone().text())
+  assert.equal((await post('/api/pane/publish',{revision:(await swap.json()).id})).status,200)
+  assert.equal((await check('run',{...retiredCheck,idempotency:crypto.randomUUID()})).status,400,'An old selection cannot run the replacement form')
+  now+=60_000
   await tick(now)
   const retired=await (await get()).text()
   steps(retired,'Failed','Did not run','Did not run')
@@ -175,6 +205,24 @@ test('AGENT-003: scheduled inquiry checks isolate customer leads and retain a pa
   assert.deepEqual((await app.db.prepare('SELECT name FROM pane_files').all()).results,[{name:'customer.pdf'}])
   assert.deepEqual(deliveries[2].personalizations[0].to,[{email:'customer@example.test'}])
   assert.equal(deliveries[2].subject,'Quote received')
+
+  const pending={...daily,idempotency:crypto.randomUUID(),label:'Future quote check',at:new Date(now+60_000).toISOString().slice(0,16)}
+  assert.equal((await check('schedule',pending)).status,303)
+  const archive=await exportData(app.db)
+  const otherOrigin='https://other-pane.example.test'
+  const destination=await runtime({bindings:{AUTH_ORIGIN:otherOrigin,AUTH_LOCAL:'false'}})
+  try {
+   const denied=await destination.request(otherOrigin+'/app/inquiries',{headers:{Cookie:cookie}})
+   assert.equal(denied.status,303)
+   assert.match(denied.headers.get('location'),/^\/signin\?/)
+   const records=async(db,table)=>(await db.prepare(`SELECT * FROM ${table} ORDER BY id`).all()).results
+   const tables=['pane_inquiry_check_schedules','pane_inquiry_check_runs']
+   for(const table of tables)assert.deepEqual(await records(destination.db,table),[])
+   assert.equal((await restore(destination.db,archive)).phase,'complete')
+   for(const table of [...tables,'pane_messages','pane_files','pane_file_chunks']){
+    assert.deepEqual(await records(destination.db,table),await records(app.db,table),table)
+   }
+  }finally{await destination.mf.dispose()}
  }finally{await app.mf.dispose()}
 })
 test('PRESENT-001: five pages preview with a draft banner and publish without product branding',async()=>{

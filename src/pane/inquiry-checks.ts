@@ -2,7 +2,7 @@ import type { Bindings } from '../auth.server'
 import { sendAcknowledgment, type DeliveryStatus } from './acknowledgment'
 import { unauditedDatabase } from './audit'
 import { revision } from './content'
-import { acceptsInquiry, checkAnswers, typedForm, uploadStatements, validContact, validInquiryReceipt } from './forms'
+import { acceptsInquiry, checkAnswers, typedForm, uploadStatements, validContact, validInquiryReceipt, type SiteForm } from './forms'
 import type { Page, Site } from './model'
 import { liveSnapshot } from './outage'
 import { activePages, pageId, pagePath } from './pages'
@@ -30,7 +30,8 @@ function placements(site:Site|undefined) {
  return activePages(site).flatMap(page=>{
   const form=typedForm(site,page.slug)
   if(!acceptsInquiry(page,form))return []
-  return [{page_id:pageId(page),form_id:form?.id??'native:contact',path:pagePath(site,page.slug),name:form?.name??page.title,page}]
+  const page_id=pageId(page),form_id=form?.id??'native:contact'
+  return [{page_id,form_id,path:pagePath(site,page.slug),name:form?.name??page.title,page,form,selection:JSON.stringify([page_id,form_id])}]
  })
 }
 
@@ -41,47 +42,53 @@ export async function inquiryChecks(env:Bindings) {
   env.DB.prepare(`SELECT r.*,EXISTS(SELECT 1 FROM pane_inquiry_check_runs next WHERE next.retry_of=r.id) AS retried
    FROM pane_inquiry_check_runs r ORDER BY started_at DESC,id DESC LIMIT 30`).all<Run & {retried:0|1}>(),
  ])
+ const forms=placements(site)
+ const paths=new Map(forms.map(({selection,path})=>[selection,path]))
  return {
-  forms:placements(site).map(({page_id,path,name})=>({page_id,path,name})),
-  schedules:schedules.results,
+  forms:forms.map(({selection,path,name})=>({selection,path,name})),
+  schedules:schedules.results.map(schedule=>({...schedule,path:paths.get(JSON.stringify([schedule.page_id,schedule.form_id]))??schedule.path})),
   runs:runs.results,
  }
 }
 
-async function finish(db:D1Database,id:string,outcome:Outcome) {
- await db.prepare(`UPDATE pane_inquiry_check_runs SET finished_at=?,validation=?,storage=?,notification=?,detail=?
-  WHERE id=? AND finished_at IS NULL`).bind(Date.now(),outcome.validation,outcome.storage,outcome.notification,outcome.detail??null,id).run()
+async function finish(db:D1Database,run:Run,outcome:Outcome) {
+ await db.prepare(`UPDATE pane_inquiry_check_runs SET path=?,finished_at=?,validation=?,storage=?,notification=?,detail=?
+  WHERE id=? AND finished_at IS NULL`).bind(run.path,Date.now(),outcome.validation,outcome.storage,outcome.notification,outcome.detail??null,run.id).run()
 }
 
-async function exerciseStorage(env:Bindings,run:Run,site:Site,page:Page,answers:Awaited<ReturnType<typeof checkAnswers>>) {
+async function exerciseStorage(env:Bindings,run:Run,page:Page,form:SiteForm|undefined,answers:Awaited<ReturnType<typeof checkAnswers>>) {
  // The synthetic receipt ID is outside the range accepted by public forms. The
  // entire write/read/delete batch commits as one transaction, without a customer erasure event.
  const db=unauditedDatabase(env.DB), id='inquiry-check:'+run.id
- const form=typedForm(site,page.slug)
  const submission=submissionRecord(form,page.slug,answers.state.values,answers.uploads)
  const {name,email,message,uploads}=answers
- const insert=enquiryStatement(db,{id,name,email,message,submission,acknowledgment:page.acknowledgment,received:new Date(run.started_at).toISOString(),followUp:run.started_at})
+ const acknowledgment=page.acknowledgment,received=new Date(run.started_at).toISOString()
+ const insert=enquiryStatement(db,{id,name,email,message,submission,acknowledgment,received,followUp:run.started_at})
  const writeFiles=uploadStatements(db,id,message,uploads)
- const read=db.prepare(`SELECT submission,
-  (SELECT COUNT(*) FROM pane_files WHERE message_id=m.id) AS files,
-  (SELECT COUNT(*) FROM pane_file_chunks c JOIN pane_files f ON c.file_id=f.id WHERE f.message_id=m.id) AS chunks
-  FROM pane_messages m WHERE id=? AND name=? AND email=? AND message=? AND acknowledgment_status=?`)
-  .bind(id,name,email,message,page.acknowledgment?'pending':'not_requested')
- const cleanup=db.prepare('DELETE FROM pane_messages WHERE id=?').bind(id)
- const result=await db.batch<{submission:string;files:number;chunks:number}>([insert,...writeFiles,read,cleanup])
- const stored=result.at(-2)?.results[0]
- return !!result[0].meta.changes&&!!result.at(-1)?.meta.changes&&stored?.submission===JSON.stringify(submission)
-  &&stored.files===uploads.length&&stored.chunks===uploads.reduce((total,file)=>total+file.chunks.length,0)
+ const read=db.prepare(`SELECT 1 FROM pane_messages WHERE id=? AND name=? AND email=? AND message=? AND created_at=?
+  AND follow_up_at=? AND form_id=? AND submission=? AND acknowledgment IS ? AND acknowledgment_status=?`)
+  .bind(id,name,email,message,received,run.started_at,submission.formId,JSON.stringify(submission),
+   acknowledgment?JSON.stringify(acknowledgment):null,acknowledgment?'pending':'not_requested')
+ const readFiles=uploads.flatMap(file=>[
+  db.prepare('SELECT 1 FROM pane_files WHERE id=? AND message_id=? AND name=? AND type=? AND size=? AND hash=?')
+   .bind(file.id,id,file.name,file.type,file.size,file.hash),
+  ...file.chunks.map((data,index)=>db.prepare('SELECT 1 FROM pane_file_chunks WHERE file_id=? AND position=? AND data=?')
+   .bind(file.id,index,data)),
+ ])
+ const cleanup=db.prepare('DELETE FROM pane_messages WHERE id=? RETURNING id').bind(id)
+ const results=await db.batch([insert,...writeFiles,read,...readFiles,cleanup])
+ return results[0].meta.changes>0&&results.slice(1+writeFiles.length).every(result=>result.results.length===1)
 }
 
 async function execute(env:Bindings,run:Run,site?:Site) {
- const failedValidation=(detail:string)=>finish(env.DB,run.id,{validation:'failed',storage:null,notification:null,detail})
+ const failedValidation=(detail:string)=>finish(env.DB,run,{validation:'failed',storage:null,notification:null,detail})
  if(!site){
   try { site=await publishedSite(env) } catch { return failedValidation('The published site could not be loaded.') }
  }
- const page=placements(site).find(target=>target.page_id===run.page_id&&target.form_id===run.form_id)?.page
- if(!site||!page)return failedValidation('This form placement is no longer published.')
- const form=typedForm(site,page.slug)
+ const target=placements(site).find(target=>target.page_id===run.page_id&&target.form_id===run.form_id)
+ if(!target)return failedValidation('This form placement is no longer published.')
+ const {page,form,path}=target
+ run.path=path
  const name='Inquiry check',email='inquiry-check@example.invalid',message='Synthetic form submission'
  let answers:Awaited<ReturnType<typeof checkAnswers>>
  try {
@@ -92,19 +99,20 @@ async function execute(env:Bindings,run:Run,site?:Site) {
  if(errors.length)return failedValidation(errors.join(' ').slice(0,500))
 
  let stored=false
- try { stored=await exerciseStorage(env,run,site,page,answers) } catch {}
+ try { stored=await exerciseStorage(env,run,page,form,answers) } catch {}
  const result:Outcome={validation:'passed',storage:stored?'passed':'failed',notification:null}
- if(!stored)return finish(env.DB,run.id,{...result,detail:'D1 could not write and read back the test receipt.'})
- if(!page.acknowledgment)return finish(env.DB,run.id,{...result,notification:'unconfigured'})
- if(!answers.email)return finish(env.DB,run.id,{...result,notification:'failed',detail:'The published form does not collect an email address.'})
+ if(!stored)return finish(env.DB,run,{...result,detail:'D1 could not write and read back the test receipt.'})
+ if(!page.acknowledgment)return finish(env.DB,run,{...result,notification:'unconfigured'})
+ if(!answers.email)return finish(env.DB,run,{...result,notification:'failed',detail:'The published form does not collect an email address.'})
 
- const owner=await env.DB.prepare("SELECT email FROM oa_operators WHERE role='owner' AND status='active' ORDER BY created_at,id LIMIT 1").first<{email:string}>()
- if(!owner)return finish(env.DB,run.id,{...result,notification:'failed',detail:'An active owner mailbox is required.'})
- const claimed=await env.DB.prepare(`UPDATE pane_inquiry_check_runs SET validation='passed',storage='passed',notification='sending'
-  WHERE id=? AND finished_at IS NULL AND notification IS NULL RETURNING id`).bind(run.id).first()
+ const claimed=await env.DB.prepare(`UPDATE pane_inquiry_check_runs SET path=?,validation='passed',storage='passed',notification='sending'
+  WHERE id=? AND finished_at IS NULL AND notification IS NULL
+  RETURNING (SELECT email FROM oa_operators WHERE role='owner' AND status='active' ORDER BY created_at,id LIMIT 1) AS email`)
+  .bind(run.path,run.id).first<{email:string|null}>()
  if(!claimed)return
- const delivery=await sendAcknowledgment(env,{id:'inquiry-check:'+run.id,email:owner.email,acknowledgment:page.acknowledgment,testLabel:run.label})
- await finish(env.DB,run.id,{...result,notification:delivery.status})
+ if(!claimed.email)return finish(env.DB,run,{...result,notification:'failed',detail:'An active owner mailbox is required.'})
+ const delivery=await sendAcknowledgment(env,{id:'inquiry-check:'+run.id,email:claimed.email,acknowledgment:page.acknowledgment,testLabel:run.label})
+ await finish(env.DB,run,{...result,notification:delivery.status})
 }
 
 export async function changeInquiryCheck(env:Bindings,action:string,input:Record<string,unknown>) {
@@ -124,7 +132,7 @@ export async function changeInquiryCheck(env:Bindings,action:string,input:Record
  const label=typeof input.label==='string'?input.label.trim():'', id=String(input.idempotency??'')
  if(!label||label.length>80||/[\x00-\x1f\x7f\u2028\u2029]/.test(label))throw Error('Enter a check label of up to 80 characters.')
  if(!validInquiryReceipt(id))throw Error('Reload Inquiries to start a check.')
- const site=await publishedSite(env),target=placements(site).find(placement=>placement.page_id===input.page)
+ const site=await publishedSite(env),target=placements(site).find(placement=>placement.selection===input.placement)
  if(!target)throw Error('Choose a form on a currently published page.')
  const {page_id,form_id,path}=target
  if(action==='schedule'){

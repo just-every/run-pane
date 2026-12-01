@@ -29,7 +29,7 @@ export function normalizeForms(value:unknown):SiteForm[]|undefined{
  if(new Set(forms.map(form=>form.id)).size!==forms.length)throw Error('Use unique form identities.')
  return forms
 }
-export function typedForm(site:Site,slug:string){const page=site.pages.find(page=>page.slug===slug);return site.forms?.find(form=>form.id===page?.formId)}
+export function typedForm(site:Site,slug:string){const page=site.pages.find(page=>page.slug===slug&&!page.deleted);return site.forms?.find(form=>form.id===page?.formId)}
 export const acceptsInquiry=(page:Page|undefined,form:SiteForm|undefined)=>!!(form||page?.kind==='contact'||page?.slug==='contact')
 export const validInquiryReceipt=(id:string)=>/^[a-f0-9-]{36}$/.test(id)
 export function validContact(name:string,email:string,message:string){
@@ -45,9 +45,9 @@ export function checkAnswers(form:SiteForm,id:string){
  }
  const firstEmail=form.fields.find(field=>field.type==='email')
  for(const field of form.fields){
-  if(!field.required&&field!==firstEmail)continue
+  if(!field.required&&field!==firstEmail&&field.type!=='file')continue
   if(field.type==='file')fields.set(field.key,new Blob(['%PDF-1.4\n% Pane inquiry check\n%%EOF\n'],{type:'application/pdf'}),'inquiry-check.pdf')
-  else fields.set(field.key,(field.type==='choice'?field.options?.[0]:samples[field.type])??'')
+  else fields.set(field.key,(field.type==='choice'?field.options?.find(option=>option&&option===option.trim()):samples[field.type])??'')
  }
  if(form.fields.some(marketingField))fields.set('consent_schema',consentSchema(form))
  return validateForm(form,fields,id)
