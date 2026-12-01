@@ -6,6 +6,10 @@ No provider account, key, production crawl or delivery is represented.
 - `migration-report.json` extends `static-site-json-v1` with the documented
   migration inventory: a skipped page, a post linking to it, comments in all
   three states, an unfetched image, a form destination, a product and a plugin.
+- `squarespace.xml` follows the structure of a Squarespace WordPress XML
+  download. Its 15 items include relative page URLs, a homepage, an attachment,
+  a post, date fields, blank fields, duplicates and a malformed URL. All content
+  is invented. [Squarespace export guide](https://support.squarespace.com/hc/en-us/articles/206566687-Export-your-site-content)
 - `wordpress.xml` uses WordPress's WXR 1.2 RSS namespaces and fields:
   <https://wordpress.org/documentation/article/tools-export-screen/> and
   <https://developer.wordpress.org/reference/classes/wp_export/>. It contains

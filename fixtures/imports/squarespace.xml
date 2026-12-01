@@ -1,0 +1,251 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
+     xmlns:content="http://purl.org/rss/1.0/modules/content/"
+     xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+     xmlns:dc="http://purl.org/dc/elements/1.1/"
+     xmlns:wp="http://wordpress.org/export/1.2/">
+  <channel>
+    <title>Atelier "Le Vélo", Portland</title>
+    <link>https://synthetic-pane-veloworkshop.squarespace.com</link>
+    <pubDate>Sat, 14 Nov 2026 19:37:03 +0000</pubDate>
+    <description/>
+    <language>en-US</language>
+    <wp:wxr_version>1.2</wp:wxr_version>
+    <wp:author>
+      <wp:author_id>199</wp:author_id>
+      <wp:author_login>hello@example.test</wp:author_login>
+      <wp:author_email>hello@example.test</wp:author_email>
+      <wp:author_display_name><![CDATA[ Rosa Pérez ]]></wp:author_display_name>
+      <wp:author_first_name><![CDATA[ Rosa ]]></wp:author_first_name>
+      <wp:author_last_name><![CDATA[ Pérez ]]></wp:author_last_name>
+    </wp:author>
+    <item>
+      <title>Contact</title>
+      <link>/contact</link>
+      <content:encoded><![CDATA[<p>Send a note about repairs.</p><form action="mailto:hello@example.test"><label>Your question</label><input name="question"></form>]]></content:encoded>
+      <excerpt:encoded/>
+      <wp:post_name>contact</wp:post_name>
+      <wp:post_type>page</wp:post_type>
+      <wp:post_id>1</wp:post_id>
+      <wp:status>publish</wp:status>
+      <pubDate>Sat, 14 Nov 2026 19:37:03 +0000</pubDate>
+      <wp:post_date>2026-11-14 19:37:03</wp:post_date>
+      <wp:post_date_gmt>2026-11-14 19:37:03</wp:post_date_gmt>
+      <dc:creator>hello@example.test</dc:creator>
+      <wp:comment_status>closed</wp:comment_status>
+    </item>
+    <item>
+      <title>Atelier "Le Vélo", Portland</title>
+      <link>/</link>
+      <content:encoded><![CDATA[<div class="sqs-block-content"><h2>Welcome to Le Vélo</h2><p>Repairs, rentals &amp; more. <a href="/services#tune-ups">See services</a> or <a href="/contact">get in touch</a>.</p></div>]]></content:encoded>
+      <excerpt:encoded/>
+      <wp:post_name>welcome</wp:post_name>
+      <wp:post_type>page</wp:post_type>
+      <wp:post_id>2</wp:post_id>
+      <wp:status>publish</wp:status>
+      <pubDate>Sat, 14 Nov 2026 19:37:03 +0000</pubDate>
+      <wp:post_date>2026-11-14 19:37:03</wp:post_date>
+      <wp:post_date_gmt>2026-11-14 19:37:03</wp:post_date_gmt>
+      <dc:creator>hello@example.test</dc:creator>
+      <wp:comment_status>closed</wp:comment_status>
+    </item>
+    <item>
+      <title>About us</title>
+      <link>/about</link>
+      <content:encoded><![CDATA[<p>We opened our neighborhood workshop in 2018.</p>]]></content:encoded>
+      <excerpt:encoded/>
+      <wp:post_name>about</wp:post_name>
+      <wp:post_type>page</wp:post_type>
+      <wp:post_id>3</wp:post_id>
+      <wp:status>publish</wp:status>
+      <pubDate>Sat, 14 Nov 2026 19:37:03 +0000</pubDate>
+      <wp:post_date>2026-11-14 19:37:03</wp:post_date>
+      <wp:post_date_gmt>2026-11-14 19:37:03</wp:post_date_gmt>
+      <dc:creator>hello@example.test</dc:creator>
+      <wp:comment_status>closed</wp:comment_status>
+    </item>
+    <item>
+      <title>Our services</title>
+      <link>/services</link>
+      <content:encoded><![CDATA[<h2 id="tune-ups">Tune-ups</h2><ul><li>Brake checks</li><li>Wheel truing</li></ul><p><strong>Café rides</strong>, all year.</p>]]></content:encoded>
+      <excerpt:encoded/>
+      <wp:post_name>services</wp:post_name>
+      <wp:post_type>page</wp:post_type>
+      <wp:post_id>4</wp:post_id>
+      <wp:status>publish</wp:status>
+      <pubDate>Sat, 14 Nov 2026 19:37:03 +0000</pubDate>
+      <wp:post_date>2026-11-14 19:37:03</wp:post_date>
+      <wp:post_date_gmt>2026-11-14 19:37:03</wp:post_date_gmt>
+      <dc:creator>hello@example.test</dc:creator>
+      <wp:comment_status>closed</wp:comment_status>
+    </item>
+    <item>
+      <title>Hours</title>
+      <link>/hours</link>
+      <content:encoded><![CDATA[<p>Tuesday–Saturday, 9 am–6 pm.</p>]]></content:encoded>
+      <excerpt:encoded/>
+      <wp:post_name>hours</wp:post_name>
+      <wp:post_type>page</wp:post_type>
+      <wp:post_id>5</wp:post_id>
+      <wp:status>publish</wp:status>
+      <pubDate>Sat, 14 Nov 2026 19:37:03 +0000</pubDate>
+      <wp:post_date>2026-11-14 19:37:03</wp:post_date>
+      <wp:post_date_gmt>2026-11-14 19:37:03</wp:post_date_gmt>
+      <dc:creator>hello@example.test</dc:creator>
+      <wp:comment_status>closed</wp:comment_status>
+    </item>
+    <item>
+      <title>Repair FAQ</title>
+      <link>/services/faq</link>
+      <content:encoded><![CDATA[<p>Bring your bike, helmet and lock.</p>]]></content:encoded>
+      <excerpt:encoded/>
+      <wp:post_name/>
+      <wp:post_type>page</wp:post_type>
+      <wp:post_id>6</wp:post_id>
+      <wp:status>publish</wp:status>
+      <pubDate>Sat, 14 Nov 2026 19:37:03 +0000</pubDate>
+      <wp:post_date>2026-11-14 19:37:03</wp:post_date>
+      <wp:post_date_gmt>2026-11-14 19:37:03</wp:post_date_gmt>
+      <dc:creator>hello@example.test</dc:creator>
+      <wp:comment_status>closed</wp:comment_status>
+    </item>
+    <item>
+      <title/>
+      <link>/untitled</link>
+      <content:encoded><![CDATA[<p>The export has no title for this page.</p>]]></content:encoded>
+      <excerpt:encoded/>
+      <wp:post_name>untitled</wp:post_name>
+      <wp:post_type>page</wp:post_type>
+      <wp:post_id>7</wp:post_id>
+      <wp:status>publish</wp:status>
+      <pubDate>Sat, 14 Nov 2026 19:37:03 +0000</pubDate>
+      <wp:post_date>2026-11-14 19:37:03</wp:post_date>
+      <wp:post_date_gmt>2026-11-14 19:37:03</wp:post_date_gmt>
+      <dc:creator>hello@example.test</dc:creator>
+      <wp:comment_status>closed</wp:comment_status>
+    </item>
+    <item>
+      <title>Empty page</title>
+      <link>/empty</link>
+      <content:encoded/>
+      <excerpt:encoded/>
+      <wp:post_name>empty</wp:post_name>
+      <wp:post_type>page</wp:post_type>
+      <wp:post_id>8</wp:post_id>
+      <wp:status>publish</wp:status>
+      <pubDate>Sat, 14 Nov 2026 19:37:03 +0000</pubDate>
+      <wp:post_date>2026-11-14 19:37:03</wp:post_date>
+      <wp:post_date_gmt>2026-11-14 19:37:03</wp:post_date_gmt>
+      <dc:creator>hello@example.test</dc:creator>
+      <wp:comment_status>closed</wp:comment_status>
+    </item>
+    <item>
+      <title>Winter draft</title>
+      <link>/winter-offer</link>
+      <content:encoded><![CDATA[<p>A proposal for next winter.</p>]]></content:encoded>
+      <excerpt:encoded/>
+      <wp:post_name>winter-offer</wp:post_name>
+      <wp:post_type>page</wp:post_type>
+      <wp:post_id>9</wp:post_id>
+      <wp:status>draft</wp:status>
+      <pubDate>Sat, 14 Nov 2026 19:37:03 +0000</pubDate>
+      <wp:post_date>2026-11-14 19:37:03</wp:post_date>
+      <wp:post_date_gmt>2026-11-14 19:37:03</wp:post_date_gmt>
+      <dc:creator>hello@example.test</dc:creator>
+      <wp:comment_status>closed</wp:comment_status>
+    </item>
+    <item>
+      <title>Repeated service record</title>
+      <link>/repeat-service</link>
+      <content:encoded><![CDATA[<p>This repeated source ID should never create a second page.</p>]]></content:encoded>
+      <excerpt:encoded/>
+      <wp:post_name>repeat-service</wp:post_name>
+      <wp:post_type>page</wp:post_type>
+      <wp:post_id>4</wp:post_id>
+      <wp:status>publish</wp:status>
+      <pubDate>Sat, 14 Nov 2026 19:37:03 +0000</pubDate>
+      <wp:post_date>2026-11-14 19:37:03</wp:post_date>
+      <wp:post_date_gmt>2026-11-14 19:37:03</wp:post_date_gmt>
+      <dc:creator>hello@example.test</dc:creator>
+      <wp:comment_status>closed</wp:comment_status>
+    </item>
+    <item>
+      <title>Repeated service URL</title>
+      <link>/services/</link>
+      <content:encoded><![CDATA[<p>This repeated source path should never create a second page.</p>]]></content:encoded>
+      <excerpt:encoded/>
+      <wp:post_name>services-repeat</wp:post_name>
+      <wp:post_type>page</wp:post_type>
+      <wp:post_id>10</wp:post_id>
+      <wp:status>publish</wp:status>
+      <pubDate>Sat, 14 Nov 2026 19:37:03 +0000</pubDate>
+      <wp:post_date>2026-11-14 19:37:03</wp:post_date>
+      <wp:post_date_gmt>2026-11-14 19:37:03</wp:post_date_gmt>
+      <dc:creator>hello@example.test</dc:creator>
+      <wp:comment_status>closed</wp:comment_status>
+    </item>
+    <item>
+      <title>A rainy ride, “with friends”</title>
+      <link>/journal/a-rainy-ride</link>
+      <content:encoded><![CDATA[<p>Bring a dry pair of gloves.</p>]]></content:encoded>
+      <excerpt:encoded/>
+      <wp:post_name>a-rainy-ride</wp:post_name>
+      <wp:post_type>post</wp:post_type>
+      <wp:post_id>11</wp:post_id>
+      <wp:status>publish</wp:status>
+      <pubDate>Sat, 14 Nov 2026 19:37:03 +0000</pubDate>
+      <wp:post_date>2026-11-14 19:37:03</wp:post_date>
+      <wp:post_date_gmt>2026-11-14 19:37:03</wp:post_date_gmt>
+      <dc:creator>hello@example.test</dc:creator>
+      <wp:comment_status>closed</wp:comment_status>
+      <category domain="category" nicename="shop-news"><![CDATA[Shop news]]></category>
+      <wp:postmeta><wp:meta_key>_thumbnail_id</wp:meta_key><wp:meta_value><![CDATA[12]]></wp:meta_value></wp:postmeta>
+    </item>
+    <item>
+      <wp:attachment_url>https://images.squarespace-cdn.com/content/v1/synthetic-pane-workbench/workbench.jpg</wp:attachment_url>
+      <title>attachment-synthetic-workbench</title>
+      <link>https://images.squarespace-cdn.com/content/v1/synthetic-pane-workbench/workbench.jpg</link>
+      <content:encoded><![CDATA[img-synthetic-workbench]]></content:encoded>
+      <excerpt:encoded/>
+      <wp:post_name>workbench-jpg</wp:post_name>
+      <wp:post_type>attachment</wp:post_type>
+      <wp:post_id>12</wp:post_id>
+      <wp:status>inherit</wp:status>
+      <pubDate>Sat, 14 Nov 2026 19:37:03 +0000</pubDate>
+      <wp:post_date>2026-11-14 19:37:03</wp:post_date>
+      <wp:post_date_gmt>2026-11-14 19:37:03</wp:post_date_gmt>
+      <dc:creator>hello@example.test</dc:creator>
+      <wp:comment_status>closed</wp:comment_status>
+    </item>
+    <item>
+      <title>Broken source URL</title>
+      <link>http://[</link>
+      <content:encoded><![CDATA[<p>This damaged row should not stop the other pages.</p>]]></content:encoded>
+      <excerpt:encoded/>
+      <wp:post_name>broken</wp:post_name>
+      <wp:post_type>page</wp:post_type>
+      <wp:post_id>13</wp:post_id>
+      <wp:status>publish</wp:status>
+      <pubDate>Sat, 14 Nov 2026 19:37:03 +0000</pubDate>
+      <wp:post_date>2026-11-14 19:37:03</wp:post_date>
+      <wp:post_date_gmt>2026-11-14 19:37:03</wp:post_date_gmt>
+      <dc:creator>hello@example.test</dc:creator>
+      <wp:comment_status>closed</wp:comment_status>
+    </item>
+    <item>
+      <title>Workshop policies</title>
+      <link/>
+      <content:encoded><![CDATA[<p>Deposits are due on drop-off.</p>]]></content:encoded>
+      <excerpt:encoded/>
+      <wp:post_name>workshop-policies</wp:post_name>
+      <wp:post_type>page</wp:post_type>
+      <wp:post_id>14</wp:post_id>
+      <wp:status>publish</wp:status>
+      <pubDate>Sat, 14 Nov 2026 19:37:03 +0000</pubDate>
+      <wp:post_date>2026-11-14 19:37:03</wp:post_date>
+      <wp:post_date_gmt>2026-11-14 19:37:03</wp:post_date_gmt>
+      <dc:creator>hello@example.test</dc:creator>
+      <wp:comment_status>closed</wp:comment_status>
+    </item>
+  </channel>
+</rss>

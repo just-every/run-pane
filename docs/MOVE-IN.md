@@ -6,7 +6,7 @@ format. See [the complete fixture](../fixtures/static-site.json).
 ## Move in through the workspace
 
 1. Sign in as an owner or admin and choose **Moves**.
-2. Paste the whole export into **Source JSON** under **Import a site**,
+2. Paste the whole export into **Source export** under **Import a site**,
    including `schemaVersion`, the site name, description and your complete page inventory.
 3. Choose **Check import**. This check creates no draft or import job.
 4. On **Review your move-in**, read every page. **Import identity** shows the
@@ -24,6 +24,24 @@ is protected by a conflict refusal. Undo retains its source and journal.
 The workspace paste importer accepts exports rather than an address or an HTML folder. The authenticated helper can also capture a published site after the explicit DNS proof described below.
 The additional documented WXR and capture formats are described below. For another route, your agent can use
 [the authenticated helper](AGENT.md).
+
+## Move in from Squarespace
+
+In Squarespace, open **Import & export content**, choose **Export** and select
+**WordPress**. If prompted, select a primary blog, then download the `.xml` file.
+In Pane, open **Moves**, paste the XML into **Source export** and choose **Check
+import**. Review the pages and exceptions before choosing **Approve import**.
+The authenticated helper also accepts the downloaded file directly with
+`import-plan --input FILE` and `import-apply --input FILE --fingerprint HASH`.
+[Squarespace export instructions](https://support.squarespace.com/hc/en-us/articles/206566687-Export-your-site-content)
+
+Pane imports supported published pages and their text, headings, lists and links
+as an unpublished draft. It uses the exported page paths to map old URLs and
+reports skipped pages and rows, including unpublished pages, duplicates, posts,
+media and form destinations. Check the original site for content Squarespace
+omits from XML, including many blocks and layouts, extra blogs and events.
+Media files, forms and redirects need separate setup. The existing 512,000-byte
+source limit applies. [Example Squarespace export](../fixtures/imports/squarespace.xml)
 
 ## Export format
 

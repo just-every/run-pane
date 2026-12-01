@@ -27,8 +27,8 @@ function originUrl(value:unknown):string|undefined{return sourceUrl(value)?new U
 function fillPage(item:InventoryItem,slug:string,body:string,pages:Page[],html?:string){
  try{cleanSlug(slug);if(pages.some(page=>page.slug===slug))throw Error('Duplicate page address.');if(!item.title.trim()||!body.trim())throw Error('A page needs a title and visible text.');if(item.title.length>120||body.length>20000)throw Error('Page exceeds native title/body limits.');pages.push({slug,title:item.title,body,...(html!==undefined?{importedHtml:html}:{})});item.targetSlug=slug}catch(error){item.reason=(error as Error).message}
 }
-function finish(format:string,name:string,description:string,pages:Page[],items:InventoryItem[],origin?:string):ImportDocument{
- let site=pages.length?normalizeSite({name,description,pages:pages.map(({importedHtml,...page})=>page)}):null
+function finish(format:string,name:string,description:string,pages:Page[],items:InventoryItem[],origin?:string,home?:string):ImportDocument{
+ let site=pages.length?normalizeSite({name,description,pages:pages.map(({importedHtml,...page})=>page),...(home?{home}:{})}):null
  if(site)for(const item of items.filter(item=>item.targetSlug)){
   const page=site.pages.find(page=>page.slug===item.targetSlug)!,source=pages.find(page=>page.slug===item.targetSlug)!.importedHtml
   if(source!==undefined){
@@ -43,18 +43,62 @@ function finish(format:string,name:string,description:string,pages:Page[],items:
    item.reason='Imported headings, lists and inline links are preserved with Pane styling. Original visual layout and unsupported widgets are not recreated.'+(lost.length?' '+lost.join(' '):'')
   }
  }
- if(site){site.pages=site.pages.filter(page=>items.some(item=>item.targetSlug===page.slug));if(!site.pages.length)site=null}
+ if(site){site.pages=site.pages.filter(page=>items.some(item=>item.targetSlug===page.slug));if(site.home&&!site.pages.some(page=>page.slug===site!.home))delete site.home;if(!site.pages.length)site=null}
  return {site:site?normalizeSite(site):null,items,format,...(origin?{origin}:{})}
 }
-function wordpress(source:string):ImportDocument{
- const channel=xml(source)?.rss?.channel
+function isSquarespace(rss:any,origin:string|undefined):boolean {
+ const channel=rss.channel
+ if(text(channel['wp:wxr_version']).trim()!=='1.2'||!origin)return false
+ // The exporter uses its built-in site URL, or a channel without WordPress's
+ // base URLs and path-relative-to-origin item permalinks on custom domains.
+ return new URL(origin).hostname.endsWith('.squarespace.com')||
+  (!channel['wp:base_site_url']&&!channel['wp:base_blog_url']&&array(channel.item).some(entry=>/^\/(?!\/)/.test(text(entry?.link).trim())))
+}
+
+function wxr(source:string):ImportDocument{
+ const rss=xml(source)?.rss,channel=rss?.channel
  if(!channel||!['1.2','1.1','1.0'].includes(text(channel['wp:wxr_version']).trim()))throw Error('Expected a WordPress WXR export.')
  const origin=originUrl(channel['wp:base_site_url']??channel.link),items:InventoryItem[]=[],pages:Page[]=[]
+ const squarespace=isSquarespace(rss,origin),seen=new Set<string>()
+ let home:string|undefined
  for(const [index,entry] of array(channel.item).entries()){
   const type=text(entry['wp:post_type']),kind:ImportKind=type==='page'?'page':type==='post'?'post':type==='attachment'?'media':type==='nav_menu_item'?'menu':'unsupported'
-  const oldUrl=sourceUrl(kind==='media'?(entry['wp:attachment_url']??entry.link):entry.link,origin),html=text(entry['content:encoded']),fidelity=htmlFidelity(html,oldUrl??origin??'https://source.invalid')
-  const item:InventoryItem={id:'wxr-'+(text(entry['wp:post_id'])||index),kind,title:text(entry.title)||type,...(oldUrl?{oldUrl}:{}),fidelity,...(kind!=='page'?{reason:reasons[kind]??'Unsupported WordPress post type: '+type}:{})}
-  if(kind==='page')fillPage(item,text(entry['wp:post_name']),fidelity.text,pages,html)
+  const postId=text(entry['wp:post_id']),title=text(entry.title),slug=text(entry['wp:post_name'])
+  const item:InventoryItem={id:squarespace?'squarespace-item-'+(index+1):'wxr-'+(postId||index),kind,title:title||type||'Untitled item',...(kind!=='page'?{reason:reasons[kind]??'Unsupported WXR post type: '+type}:{})}
+  if(squarespace){
+   item.fields={'wp:post_id':postId,'wp:post_name':slug,'wp:status':text(entry['wp:status']),'wp:post_date':text(entry['wp:post_date']),'wp:post_date_gmt':text(entry['wp:post_date_gmt']),pubDate:text(entry.pubDate)}
+  }
+  const reference=kind==='media'?(entry['wp:attachment_url']??entry.link):entry.link
+  let oldUrl:string|undefined
+  try{oldUrl=sourceUrl(squarespace?text(reference).trim():reference,origin)}catch(error){
+   if(!squarespace)throw error
+   item.reason='Invalid source URL. This item was skipped.'
+   items.push(item)
+   continue
+  }
+  if(oldUrl)item.oldUrl=oldUrl
+  if(squarespace&&postId){
+   if(seen.has(postId)){
+    item.reason='Duplicate Squarespace item ID '+postId+'. This item was skipped.'
+    items.push(item)
+    continue
+   }
+   seen.add(postId)
+  }
+  const html=text(entry['content:encoded']),fidelity=htmlFidelity(html,oldUrl??origin??'https://source.invalid')
+  item.fidelity=fidelity
+  if(kind==='page'){
+   if(!squarespace)fillPage(item,slug,fidelity.text,pages,html)
+   else if(item.fields!['wp:status']!=='publish')item.reason='Only published Squarespace pages can become active draft pages.'
+   else if(!title.trim())item.reason='A page needs a title and visible text.'
+   else {
+    const url=oldUrl?new URL(oldUrl):undefined
+    const path=url?.origin===origin?url?.pathname:undefined
+    const isHome=path==='/'
+    fillPage(item,isHome?(slug||'home'):path?.replace(/^\/+|\/+$/g,'')||slug,fidelity.text,pages,html)
+    if(isHome&&item.targetSlug)home=item.targetSlug
+   }
+  }
   if(/\[[a-z][\w-]*(?:[\s\]]|\/)/i.test(html))items.push({id:item.id+'-shortcodes',kind:'unsupported',title:item.title,reason:'WordPress shortcodes/plugin blocks are retained as source text, not executed.'})
   items.push(item)
   for(const [n,action] of htmlForms(html,oldUrl??origin??'https://source.invalid').entries())items.push({id:item.id+'-form-'+n,kind:'form',title:'Form on '+item.title,...(oldUrl?{oldUrl}:{}),destination:action,reason:reasons.form})
@@ -67,7 +111,8 @@ function wordpress(source:string):ImportDocument{
  }
  for(const [n,author] of array(channel['wp:author']).entries())items.push({id:'author-'+n,kind:'author',title:text(author['wp:author_display_name'])||text(author['wp:author_login']),reason:reasons.author})
  for(const key of ['wp:category','wp:tag','wp:term'])for(const [n,term] of array(channel[key]).entries())items.push({id:key+'-'+n,kind:'taxonomy',title:text(term['wp:cat_name']??term['wp:tag_name']??term['wp:term_name']),reason:reasons.taxonomy})
- return finish('wordpress-wxr',text(channel.title)||'Imported WordPress site',text(channel.description).slice(0,500),pages,items,origin)
+ const name=squarespace?text(channel.title).trim().slice(0,120)||'Imported Squarespace site':text(channel.title)||'Imported WordPress site'
+ return finish(squarespace?'squarespace-wxr':'wordpress-wxr',name,text(channel.description).slice(0,500),pages,items,origin,home)
 }
 function staticJson(raw:any):ImportDocument{
  const site=normalizeSite(raw),origin=originUrl(raw.migration?.origin),items:InventoryItem[]=site.pages.map((page,index)=>({id:'page-'+index,kind:'page',title:page.title,...(!page.deleted?{targetSlug:page.slug}:{reason:'Deleted source page is retained in trash, not an active page.'}),oldUrl:sourceUrl(raw.pages[index].oldUrl,origin)??pagePath(site,page.slug),fidelity:page.importedHtml?htmlFidelity(page.importedHtml,'https://source.invalid'):{text:page.body,links:page.links?.map(link=>link.url)??[],headings:[],lists:[],images:[],buttons:[],formatting:[]}}))
@@ -151,8 +196,8 @@ function csvRows(source:string):string[][]{
 }
 export function parseImportDocument(source:string):ImportDocument{
  if(typeof source!=='string'||new TextEncoder().encode(source).byteLength>512000)throw Error('Move-in accepts an export up to 512,000 bytes.')
- if(source.trimStart().startsWith('<'))return wordpress(source)
- let raw:any;try{raw=JSON.parse(source)}catch{throw Error('Move-in expects a JSON site object or a WordPress WXR XML export.')}
+ if(source.trimStart().startsWith('<'))return wxr(source)
+ let raw:any;try{raw=JSON.parse(source)}catch{throw Error('Move-in expects a JSON site object or a Squarespace or WordPress WXR XML export.')}
  assertNoCredentials(raw)
  if(raw?.format)return snapshot(raw)
  if(raw?.schemaVersion!==1)throw Error('Expected static-site-json-v1 with schemaVersion 1.')

@@ -87,6 +87,82 @@ test('captured Wix sitemap and RSS preserve the source inventory and explicitly 
  await ok(await call('undo',{job:job.id}))
 })
 
+test('Squarespace XML maps published pages to one unpublished draft and reports skipped items',async()=>{
+ const xml=await readFile('fixtures/imports/squarespace.xml','utf8')
+ const before=await data(),requests=edge.requests.length
+ const plan=await ok(await call('dry-run',{source:xml}))
+ const {report,site}=plan
+ assert.equal(report.format,'squarespace-wxr')
+ assert.deepEqual(await data(),before)
+ assert.equal(site.name,'Atelier "Le Vélo", Portland')
+ assert.equal(site.description,'')
+ assert.equal(site.home,'welcome')
+ assert.deepEqual(site.pages.map(page=>page.slug),['contact','welcome','about','services','hours','services/faq','workshop-policies'])
+ assert.deepEqual(site.pages[1],{slug:'welcome',title:'Atelier "Le Vélo", Portland',body:'Welcome to Le Vélo Repairs, rentals & more. See services or get in touch.',importedHtml:'<div><h2>Welcome to Le Vélo</h2><p>Repairs, rentals &amp; more. <a href="/site/services#tune-ups">See services</a> or <a href="/site/contact">get in touch</a>.</p></div>'})
+ assert.equal(report.inventory.find(item=>item.target==='/site').oldUrl,'https://synthetic-pane-veloworkshop.squarespace.com/')
+ assert.equal(report.inventory.find(item=>item.target==='/site/services/faq').oldUrl,'https://synthetic-pane-veloworkshop.squarespace.com/services/faq')
+ assert.equal(report.counts.page.source,13)
+ assert.equal(report.counts.page.planned,7)
+ assert.equal(new Set(report.inventory.map(item=>item.id)).size,report.inventory.length)
+ const skipped=report.inventory.filter(item=>item.kind==='page'&&!item.target).map(item=>item.reason)
+ assert.deepEqual(skipped,[
+  'A page needs a title and visible text.','A page needs a title and visible text.',
+  'Only published Squarespace pages can become active draft pages.',
+  'Duplicate Squarespace item ID 4. This item was skipped.','Duplicate page address.',
+  'Invalid source URL. This item was skipped.',
+ ])
+ const post=report.inventory.find(item=>item.kind==='post')
+ assert.equal(post.fields['wp:post_date_gmt'],'2026-11-14 19:37:03')
+ assert.equal(post.fields.pubDate,'Sat, 14 Nov 2026 19:37:03 +0000')
+ assert.equal(post.target,null)
+ assert.match(report.inventory.find(item=>item.kind==='media').oldUrl,/workbench\.jpg$/)
+ assert.equal(report.inventory.find(item=>item.kind==='form').destination,'mailto:hello@example.test')
+
+ const customDomain=xml.replace('https://synthetic-pane-veloworkshop.squarespace.com','https://bikes.example.test')
+ const custom=await ok(await call('dry-run',{source:customDomain}))
+ assert.equal(custom.report.format,'squarespace-wxr')
+ assert.equal(custom.report.inventory.find(item=>item.target==='/site/services/faq').oldUrl,'https://bikes.example.test/services/faq')
+ await Promise.all([call('apply',{source:xml,fingerprint:custom.fingerprint}).then(response=>assert.equal(response.status,400)),
+  call('dry-run',{source:xml},member).then(response=>assert.equal(response.status,403))])
+ const job=await ok(await call('apply',{source:xml,fingerprint:plan.fingerprint}))
+ assert.equal(job.report.counts.page.applied,7)
+ assert.equal(job.report.counts.post.applied,0)
+ assert.equal(job.report.counts.media.applied,0)
+ const state=await data()
+ assert.equal(state.live,before.live)
+ assert.equal(state.draft.id,job.report.revision)
+ assert.deepEqual(state.draft.site.pages,site.pages)
+ const preview=await f.request('/preview/'+state.draft.id,{headers:{Cookie:owner}})
+ assert.equal(preview.status,200)
+ assert.match(await preview.text(),/<a href="\.\/services#tune-ups">See services<\/a>/)
+ assert.ok(job.report.failures.some(issue=>issue.check==='rendered-document-text'&&/without a published-page capture/.test(issue.reason)))
+ assert.equal(job.report.failures.some(issue=>['rendered-text','rendered-heading','rendered-list','rendered-link','anchor'].includes(issue.check)),false)
+ assert.deepEqual((await ok(await call('dry-run',{job:job.id}))).report,job.report)
+ const replay=await ok(await call('apply',{source:xml,fingerprint:plan.fingerprint}))
+ assert.equal(replay.id,job.id)
+ assert.equal(replay.report.revision,job.report.revision)
+ assert.deepEqual((await data()).revisions,state.revisions)
+ assert.equal(edge.requests.length,requests)
+
+ const company=await runtime({bindings:{OWNER_EMAIL:'other-company@example.test',INSTALLATION_KEY:crypto.randomUUID().replaceAll('-','').repeat(2)}})
+ try{
+  const boot=await company.request('/auth/bootstrap',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({token:settings.SETUP_TOKEN,displayName:'Other company'})})
+  assert.equal(boot.status,303)
+  const cookie=boot.headers.get('set-cookie').split(';')[0]
+  await company.request('/setup',{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})
+  const foreign=(action,body,session=cookie)=>company.request('/api/pane/import/'+action,{method:'POST',headers:{Origin:origin,Cookie:session,'Content-Type':'application/json'},body:JSON.stringify(body)})
+  assert.equal((await foreign('dry-run',{job:job.id},owner)).status,401)
+  assert.equal((await foreign('dry-run',{job:job.id})).status,400)
+  assert.equal((await foreign('apply',{source:xml,fingerprint:plan.fingerprint})).status,400)
+  assert.equal((await company.db.prepare('SELECT COUNT(*) AS count FROM ik_jobs').first()).count,0)
+  assert.equal((await company.db.prepare('SELECT id FROM pane_revisions WHERE id=?').bind(job.report.revision).first()),null)
+  assert.deepEqual(await data(),state)
+ }finally{await company.mf.dispose()}
+
+ await ok(await call('undo',{job:job.id}))
+ assert.equal((await data()).draft?.id??null,before.draft?.id??null)
+})
+
 test('Webflow, Framer and Durable captures are reconciled separately with every collection CSV field retained as an exception',async()=>{
  for(const [provider,rows] of [['webflow',3],['framer',2],['durable',0]]){
   const capture=await readFile('fixtures/imports/'+provider+'.json','utf8'),plan=await ok(await call('dry-run',{source:capture})),r=plan.report
