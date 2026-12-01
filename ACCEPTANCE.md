@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 45 | 44 | 132 |
+| Core | 43 | 46 | 43 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 45 | 48 | 136 |
+| Full target | 43 | 46 | 47 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -1657,15 +1657,15 @@ Core · push-further · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 
 #### AGENT-005 — Measure changes against real leads and bookings
 
-Core · push-further · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-009, BASE-AGENT-011 · Rules D-1
+Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-009, BASE-AGENT-011 · Rules D-1
 
 **Requirement.** Joins revisions to enquiry, booking and purchase outcomes from Orbit, Dial, Stall or Stripe; proposes a bounded headline, form or call-to-action experiment with hypothesis, traffic split and duration; and reports before-and-after or A/B results with confidence. It distinguishes clicks from revenue and ends experiments the owner stops. Live experiments and changed public claims carry live and external, adding commitment for binding offers; company policy decides them.
 
 **Acceptance.**
 1. Under the held company policy, decide a two-headline contact-page experiment, read its chosen traffic split, conversions from actual seeded form submissions and final confidence report, then publish the selected winner through that policy.
 
-**Evidence.** None.
-**Gap.** Revisions and day counts exist but no conversion data or experiments.
+**Evidence.** `tests/pane.test.mjs` — “AGENT-005: an owner approves a Contact headline trial, measures enquiries and publishes a chosen headline”
+**Gap.** Native owners approve and stop a bounded Contact headline trial, compare accepted enquiries and a 95% confidence interval, and publish a selected headline through revision approval. The shared agent policy journey, form and call-to-action experiments, and external booking and purchase outcomes remain open.
 
 #### AGENT-006 — Move a business off its old platform
 

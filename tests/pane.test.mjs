@@ -37,6 +37,10 @@ test('native owner sign-in and role sessions protect direct handlers',async()=>{
  assert.equal((await json('/api/pane/prepare',{site:fixture},member)).status,403)
  assert.equal((await json('/api/pane/review',{page:'home'},member)).status,403)
  assert.equal((await json('/api/pane/publish',{revision:'missing'},admin)).status,403)
+ for (const action of ['approve','stop','winner']) {
+  assert.equal((await json('/api/pane/contact-trials/'+action,{},admin)).status,403)
+  assert.equal((await json('/app/contact-trials/'+action,{},member)).status,403)
+ }
  assert.equal((await json('/api/pane/prepare',{site:fixture},owner,{Origin:'https://elsewhere.invalid'})).status,403)
  assert.equal((await data()).revisions.length,0)
  for(const path of ['/site/contact','/site/visit']){
@@ -552,6 +556,163 @@ test('conversion goals count quote-form submissions and phone clicks by page, ch
   for (const label of ['Conversion goals', 'Quote request', 'Phone calls', '75%', 'spring-open-house', 'Unapproved campaign tag', 'Funnel']) assert.ok(html.includes(label), label)
   assert.equal((await app.request('/api/pane')).status, 401)
  } finally { await app.mf.dispose() }
+})
+
+test('AGENT-005: an owner approves a Contact headline trial, measures enquiries and publishes a chosen headline', async () => {
+ for (const isolatedLive of [false,true]) {
+  let instant = Date.parse('2030-08-01T12:00:00Z'), cookie = ''
+  const app = await runtime({isolatedLive,now:()=>instant})
+  const post = (path,body,headers={}) => app.request(path,{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/json',...headers},body:JSON.stringify(body)})
+  const form = (path,body) => app.request(path,{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(body)})
+  const send = (receipt, headers={}, fields={}) => app.request('/site/contact',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded',...headers},body:new URLSearchParams({
+   'cf-turnstile-response':'synthetic-pane-3',name:'Synthetic trial visitor',email:'synthetic-trial@example.test',message:'Please quote for my project.',...receipt,...fields
+  })})
+  const state = async () => (await app.request('/api/pane',{headers:{Cookie:cookie}})).json()
+  const read = async (path,headers={}) => (await app.request(path,{headers})).text()
+  const flush = async () => {
+   if (isolatedLive) assert.equal((await (await app.mf.getWorker()).scheduled({scheduledTime:new Date(instant),cron:'* * * * *'})).outcome,'ok')
+  }
+  const challenger = 'Request a workshop quote', hypothesis = 'A specific invitation will increase enquiries.'
+  const assignment = html => ({idempotency:html.match(/name="idempotency" value="([^"]+)"/)[1],'pane-contact-trial':html.match(/name="pane-contact-trial" value="([^"]+)"/)[1]})
+  try {
+   cookie = (await post('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Trial owner'})).headers.get('set-cookie').split(';')[0]
+   assert.equal((await form('/setup',{confirm:'yes'})).status,303)
+   const site = structuredClone(fixture)
+   const contact = site.pages.find(page=>page.slug==='contact')
+   if (isolatedLive) {
+    site.forms = [{id:'project',name:'Project enquiry',submit:'Send enquiry',confirmation:'Received.',fields:[
+     {key:'name',type:'text',label:'Name',help:'',placeholder:'',required:true},
+     {key:'email',type:'email',label:'Email',help:'',placeholder:'',required:true},
+     {key:'message',type:'text',label:'Project',help:'',placeholder:'',required:true},
+    ]}]
+    contact.formId = 'project'
+   }
+   const prepared = await (await post('/api/pane/prepare',{site})).json()
+   assert.equal((await post('/api/pane/publish',{revision:prepared.id})).status,200)
+   const input = {revision:prepared.id,hypothesis,challenger,share:50,days:1}
+   const controls = await read('/app/sites',{Cookie:cookie})
+   assert.match(controls,/Contact headline A\/B tests/)
+   assert.match(controls,/Approve and start trial/)
+   assert.doesNotMatch(await read('/site/contact'),/pane-contact-trial/)
+   assert.equal((await post('/api/pane/contact-trials/approve',input,{Cookie:''})).status,401)
+   assert.equal((await post('/api/pane/contact-trials/approve',input,{Origin:'https://foreign.example'})).status,403)
+   for (const changes of [{revision:'stale'},{days:0},{days:31},{share:100},{challenger:contact.title},{hypothesis:''}]) {
+    assert.equal((await post('/api/pane/contact-trials/approve',{...input,...changes})).status,400)
+   }
+   const starts = await Promise.all([form('/app/contact-trials/approve',input),form('/app/contact-trials/approve',input)])
+   assert.deepEqual(starts.map(response=>response.status).sort(),[303,400])
+   let report = (await state()).contactTrials[0]
+   const trial = report.id, endsAt = instant+86400000
+   assert.equal(report.endsAt,endsAt)
+   assert.equal(report.hypothesis,hypothesis)
+   assert.equal(report.status,'running')
+   assert.equal(report.confidence,null)
+   assert.equal((await post('/api/pane/contact-trials/winner',{id:trial,base:prepared.id,arm:'B'})).status,400)
+   assert.doesNotMatch(await read('/preview/'+prepared.id+'/contact',{Cookie:cookie}),/pane-contact-trial|Request a workshop quote/)
+   for (const path of ['/site/about','/site/contact?sent=1']) assert.doesNotMatch(await read(path),/pane-contact-trial/)
+   assert.equal(await (await app.request('/site/contact',{method:'HEAD'})).text(),'')
+   const quiet = await read('/site/contact',{'Sec-GPC':'1'})
+   assert.ok(quiet.includes('<h1>'+contact.title+'</h1>'))
+   assert.doesNotMatch(quiet,/pane-contact-trial/)
+   assert.deepEqual((await state()).contactTrials[0].variants.map(row=>row.views),[0,0])
+
+   const receipts = {A:[],B:[]}
+   for (let count=0; count<100 && (receipts.A.length<12 || receipts.B.length<12); count++) {
+    const response = await app.request('/site/contact'), html = await response.text()
+    assert.equal(response.status,200)
+    assert.match(response.headers.get('cache-control'),/private, no-store/)
+    assert.equal(response.headers.get('set-cookie'),null)
+    const receipt = assignment(html)
+    const arm = receipt['pane-contact-trial'].split('.')[1]
+    assert.ok(html.includes('<h1>'+(arm==='A'?contact.title:challenger)+'</h1>'))
+    receipts[arm].push(receipt)
+   }
+   assert.ok(receipts.A.length>=12 && receipts.B.length>=12,'Both configured halves must serve real forms')
+   if (isolatedLive) {
+    const invalid = await send(receipts.B[0],{},{email:'invalid'})
+    assert.equal(invalid.status,400)
+    const html = await invalid.text()
+    assert.ok(html.includes('<h1>'+challenger+'</h1>'))
+    assert.deepEqual(assignment(html),receipts.B[0],'A validation retry preserves the measured form view')
+   }
+   const converted = receipts.B.slice(0,Math.ceil(receipts.B.length*0.85))
+   // Keep requests below the real per-minute protection limit.
+   for (const receipt of [receipts.A[0],...converted]) {
+    instant += 60000
+    assert.equal((await send(receipt)).status,303)
+   }
+   assert.equal((await send(receipts.B[0],{},{message:'A replay must not replace the original.'})).status,303)
+   const changedArm = receipts.A[1]['pane-contact-trial'].replace('.A.','.B.')
+   for (const [receipt,headers] of [
+    [{...receipts.A[1],'pane-contact-trial':changedArm},{}],
+    [{...receipts.A[2],idempotency:crypto.randomUUID()},{}],
+    [receipts.A[3],{DNT:'1'}],
+   ]) assert.equal((await send(receipt,headers)).status,303,'Unattributed enquiries still reach the inbox')
+   assert.equal((await send(receipts.A[4],{},{website:'spam'})).status,403)
+   if (isolatedLive) assert.equal((await state()).contactTrials[0].variants[1].enquiries,0,'Count only stored enquiries')
+
+   instant = endsAt
+   await flush()
+   report = (await state()).contactTrials[0]
+   assert.equal(report.status,'expired')
+   assert.deepEqual(report.variants.map(row=>[row.share,row.views,row.enquiries,row.rate]),[
+    [50,receipts.A.length,1,1/receipts.A.length],
+    [50,receipts.B.length,converted.length,converted.length/receipts.B.length],
+   ])
+   assert.equal(report.confidence.level,95)
+   assert.ok(report.confidence.low>0 && report.confidence.high>report.confidence.low,JSON.stringify(report.confidence))
+   assert.equal(report.recommendation,'B')
+   assert.doesNotMatch(await read('/site/contact'),/pane-contact-trial|Request a workshop quote/)
+   assert.equal((await send(receipts.A[5])).status,303,'An expired form still sends an enquiry')
+   await flush()
+   assert.deepEqual((await state()).contactTrials[0],report,'Late submissions and closed page views leave rates fixed')
+   const reportHtml = await read('/app/sites',{Cookie:cookie})
+   for (const label of [hypothesis,'50% of traffic','95% confidence interval','Recommended headline: B','Use headline B in draft']) assert.ok(reportHtml.includes(label),label)
+   const after = await state()
+   assert.equal(after.messages.length,converted.length+5)
+   assert.ok(after.messages.every(row=>!row.message.includes('A replay must not replace')))
+   assert.doesNotMatch(JSON.stringify(after.contactTrials),/synthetic-trial@example\.test|Please quote for my project/)
+
+   const otherDraft = structuredClone(after.draft.site)
+   otherDraft.pages.find(page=>page.slug==='about').body = 'A private unrelated draft must stay private.'
+   const other = await (await post('/api/pane/prepare',{site:otherDraft,base:after.draft.id})).json()
+   assert.equal((await post('/api/pane/contact-trials/winner',{id:trial,base:after.draft.id,arm:'B'})).status,409)
+   const choose = await form('/app/contact-trials/winner',{id:trial,base:other.id,arm:'B'})
+   assert.equal(choose.status,303)
+   assert.match(choose.headers.get('location'),/^\/app\?page=contact&notice=/)
+   const draft = (await state()).draft
+   assert.ok((await read('/preview/'+draft.id+'/contact',{Cookie:cookie})).includes('<h1>'+challenger+'</h1>'))
+   assert.doesNotMatch(await read('/site/contact'),/Request a workshop quote/)
+   const review = await (await post('/api/pane/page-request-review',{base:draft.id,page:report.pageId})).json()
+   assert.equal((await post('/api/pane/page-publish',{base:draft.id,page:report.pageId,request:review.id})).status,200)
+   assert.ok((await read('/site/contact')).includes('<h1>'+challenger+'</h1>'))
+   assert.doesNotMatch(await read('/site/about'),/A private unrelated draft/)
+   const published = await state()
+   assert.equal(published.approvals.find(row=>row.revision===published.live.id).action,'publish')
+   assert.equal(published.draft.site.pages.find(page=>page.slug==='about').body,otherDraft.pages.find(page=>page.slug==='about').body)
+
+   const secondTrial = await post('/api/pane/contact-trials/approve',{...input,revision:published.live.id,challenger:'Find out how we can help',share:30})
+   assert.equal(secondTrial.status,200,await secondTrial.clone().text())
+   const restarted = await secondTrial.json()
+   const late = assignment(await read('/site/contact'))
+   instant++
+   assert.equal((await form('/app/contact-trials/stop',{id:restarted.id})).status,303)
+   assert.equal((await send(late)).status,303)
+   await flush()
+   assert.doesNotMatch(await read('/site/contact'),/pane-contact-trial|Find out how we can help/)
+   const stopped = (await state()).contactTrials.find(row=>row.id===restarted.id)
+   assert.equal(stopped.status,'stopped')
+   assert.equal(stopped.recommendation,null)
+   assert.equal(stopped.confidence,null)
+   assert.deepEqual(stopped.variants.map(row=>[row.share,row.enquiries]),[[70,0],[30,0]])
+   const activity = await (await app.request('/api/pane/activity',{headers:{Cookie:cookie}})).json()
+   for (const [subject,action,decision] of [[trial,'approve','approved'],[restarted.id,'stop','stopped']]) {
+    const entry = activity.find(row=>row.subject==='contact-trial:'+subject && row.action==='contact-trial.'+action)
+    assert.equal(entry.actor,'Trial owner')
+    assert.deepEqual(JSON.parse(entry.details),{classes:['live','external'],decision})
+   }
+  } finally { await app.mf.dispose() }
+ }
 })
 
 test('connected Vane and Google Analytics 4 render only on live pages, widen the policy only for what is connected and stay absent for GPC and DNT visitors', async () => {

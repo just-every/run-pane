@@ -42,6 +42,7 @@ import { wireDatabase } from '@runeditrun/rer/internal/modules/d1-transport/inde
 import { erasureStatements, invalidateTransfersStatements } from '@runeditrun/rer/internal/modules/portability/journal.mjs'
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
 import { dashboardData } from './data'
+import { approveContactTrial, prepareContactWinner, stopContactTrial } from './contact-trials'
 import { prepare, DraftConflict, revokePublication, publish, revision, normalizeSite, siteFromForm } from './content'
 import { document, screens, workspace } from './views'
 import { publicPage } from './public-view'
@@ -343,6 +344,17 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    if(action==='autosave')return json(visibleRevision(result as import('./model').Revision,caps,actor))
    notice='Draft prepared. Preview it before publishing.'
    if(typeof input.slug==='string')back='/app?page='+encodeURIComponent(input.slug)
+  } else if(action.startsWith('contact-trials/')) {
+   if(!owner||scopes)return json({error:'Native owner only.'},403)
+   back='/app/sites'
+   if(action==='contact-trials/approve'){
+    result=await approveContactTrial(env.DB,input);notice='Contact headline trial approved and started.'
+   }else if(action==='contact-trials/stop'){
+    result=await stopContactTrial(env.DB,String(input.id??''));notice='Contact headline trial stopped.'
+   }else{
+    const {draft,slug}=await prepareContactWinner(env.DB,actor.id,input)
+    result=draft;back='/app?page='+encodeURIComponent(slug);notice='Headline ready in the draft. Review the page before publishing.'
+   }
   } else if(action==='page-request-review') {
    result=await requestPageReview(env.DB,actor.id,String(input.base??''),String(input.page??''));notice='Page sent for review.';back='/app?page='+encodeURIComponent(String(input.slug??''))
   } else if(action==='page-schedule'||action==='page-schedule-approve') {

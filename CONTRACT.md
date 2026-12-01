@@ -1578,8 +1578,8 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 11 | 5 | 0 | 16 |
-| Target and push further | 32 | 40 | 48 | 120 |
-| All | 43 | 45 | 48 | 136 |
+| Target and push further | 32 | 41 | 47 | 120 |
+| All | 43 | 46 | 47 | 136 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -1711,7 +1711,7 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | `AGENT-002` | Keep business facts current across the site | push-further | missing |  | No fact watching. |
 | `AGENT-003` | Prove every enquiry reaches a person | push-further | missing |  | Enquiries reach the workspace inbox (`INBOX-001`) but nothing checks delivery; no agent. |
 | `AGENT-004` | Recover lost search traffic and broken paths | push-further | missing |  | No search data or link checks. |
-| `AGENT-005` | Measure changes against real leads and bookings | push-further | missing |  | Revisions and day counts exist but no conversion data or experiments. |
+| `AGENT-005` | Measure changes against real leads and bookings | push-further | partial | `tests/pane.test.mjs` — “AGENT-005: an owner approves a Contact headline trial, measures enquiries and publishes a chosen headline” | Native owners approve and stop a bounded Contact headline trial, compare accepted enquiries and a 95% confidence interval, and publish a selected headline through revision approval. The shared agent policy journey, form and call-to-action experiments, and external booking and purchase outcomes remain open. |
 | `AGENT-006` | Move a business off its old platform | push-further | missing |  | Only the reviewed static JSON move-in exists (`MOVEIN-001`). |
 | `AGENT-007` | Follow up unanswered enquiries by company policy | push-further | missing |  | No enquiry follow-up specialist journey under company policies is implemented; the holding wording and external replies still need their tool classes and policy decisions. |
 | `AGENT-008` | Agent controls, budgets and recovery | push-further | missing |  | No agents run inside Pane; outside agents use the command helper (`API-001`). Every future agent door must enforce the existing API-001 native authority intersection, explicit scope, credential custody and transactional metadata audit. |

@@ -8,7 +8,7 @@ import { activePages, homeSlug } from '../pages'
 // Sites: the site as one homepage tile with its live and draft state, every
 // revision on a ribbon with the owner's decisions on it, and visits by page.
 import { trafficView } from './traffic'
-import { goalsView } from './goals'
+import { contactTrialsView, goalsView } from './goals'
 import type { Dashboard, Revision } from '../model'
 import { slugs } from '../content'
 import { siteChanges } from './changes'
@@ -61,6 +61,6 @@ function visits(data: Dashboard): string {
 
 export function sites(data: Dashboard): string {
   const role = data.role.toLowerCase(), owner = role === 'owner', canPreview = can(data,'pages:write')
-  if(!can(data,'pages:read'))return `<h1>Reports</h1>${visits(data)}${goalsView(data.goals,slug=>slug)}${trafficView(data.traffic)}`
-  return `<div class="sites-top">${tile(data, owner, canPreview)}${stateCards(data)}</div>${canPreview && data.draft ? accessibilityWarnings(data.draft.site) : ''}${scheduleStatus(data)}${canPreview && data.draft ? searchCheckView(data.draft.site) : ''}<div class="sites-body"><section class="history" id="history" aria-labelledby="history-title"><h2 id="history-title">Every revision, kept</h2><p class="help">Preview saved revisions. The owner can restore one that was live before; each decision is recorded on its revision.</p>${ribbon(data, owner, canPreview)}</section>${can(data,'reports:read')?`${visits(data)}${goalsView(data.goals, slug => (data.live ?? data.draft)?.site.pages.find(page => page.slug === slug)?.title ?? slug)}${trafficView(data.traffic)}`:''}${formSettings(data)}${accessSettings(data)}${owner&&data.live?`<section class="card"><h2>Publication settings</h2><p>Revoke approval to take the published site down immediately. Publish a new draft to restore it.</p>${form('/app/publication-revoke',hidden('revision',data.live.id)+hidden('confirm','revoke-publication'),'Revoke publication approval','secondary')}</section>`:''}${siteTools(data)}${activityView(data)}</div>`
+  if(!can(data,'pages:read'))return `<h1>Reports</h1>${visits(data)}${goalsView(data.goals,slug=>slug)}${contactTrialsView(data)}${trafficView(data.traffic)}`
+  return `<div class="sites-top">${tile(data, owner, canPreview)}${stateCards(data)}</div>${canPreview && data.draft ? accessibilityWarnings(data.draft.site) : ''}${scheduleStatus(data)}${canPreview && data.draft ? searchCheckView(data.draft.site) : ''}<div class="sites-body"><section class="history" id="history" aria-labelledby="history-title"><h2 id="history-title">Every revision, kept</h2><p class="help">Preview saved revisions. The owner can restore one that was live before; each decision is recorded on its revision.</p>${ribbon(data, owner, canPreview)}</section>${can(data,'reports:read')?`${visits(data)}${goalsView(data.goals, slug => (data.live ?? data.draft)?.site.pages.find(page => page.slug === slug)?.title ?? slug)}${contactTrialsView(data)}${trafficView(data.traffic)}`:''}${formSettings(data)}${accessSettings(data)}${owner&&data.live?`<section class="card"><h2>Publication settings</h2><p>Revoke approval to take the published site down immediately. Publish a new draft to restore it.</p>${form('/app/publication-revoke',hidden('revision',data.live.id)+hidden('confirm','revoke-publication'),'Revoke publication approval','secondary')}</section>`:''}${siteTools(data)}${activityView(data)}</div>`
 }
