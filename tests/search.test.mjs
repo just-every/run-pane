@@ -237,6 +237,19 @@ test('CMS-008: signed-out search finds approved post and service URLs and exclud
    assert.match(await response.text(), new RegExp('<h1>' + title + '</h1>'))
   }
 
+  const live = (await ok(await app.request('/api/pane', {headers: {Cookie: cookie}}))).live
+  const redirected = await ok(await call('/api/pane/prepare', {
+   site: {...(await draft()).site, redirects: [{from: postPath, to: '/site/services', status: 301}]}
+  }, cookie))
+  await publish(redirected.id)
+  const redirect = await app.request(postPath)
+  assert.equal(redirect.status, 301)
+  assert.equal(redirect.headers.get('location'), '/site/services')
+  await search('dovetail jig', [])
+  await search('repair loose', [servicePath])
+  await ok(await call('/api/pane/rollback', {revision: live.id}, cookie))
+  await search('joinery', [postPath, servicePath])
+
   await edit('content/delete', {kind: 'post', id})
   await edit('content/delete', {kind: 'item', collection: 'services', id: 'frame-care'})
   await edit('content/delete', {kind: 'item', collection: 'services', id: 'private-service'})

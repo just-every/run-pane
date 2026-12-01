@@ -38,7 +38,9 @@ function matchingResults(site: Site, term: string): SearchResult[] {
    }
   }
  }
- return results
+ // Public routing honors redirects before serving content at the matched path.
+ const redirectedPaths = new Set(site.redirects?.map(redirect => redirect.from))
+ return results.filter(result => !redirectedPaths.has(result.path))
 }
 
 /** Search only the immutable live snapshot supplied by publicResponse. */
