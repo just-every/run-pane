@@ -136,7 +136,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "72a01df1ba099879e37a3b891db09e0fd710b269323f08ca37b07ae83976934c",
+      "sha256": "508baaca5da32d08903b07ae6aa24c57608d9b1eab2f5de975bb5ffc964ade8c",
       "executable": false
     },
     "AGENTS.md": {
@@ -160,7 +160,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "778919019a4b0b93c03bba0b77054136476bea4cf0ebfc7542f914b8b950f744",
+      "sha256": "6be47ce06084d4b8c7ffd5d5a335db74da209582be6bf721a390402d110877c5",
       "executable": false
     },
     "deploy-demo.json": {
@@ -664,7 +664,7 @@
       "executable": false
     },
     "public/pane-canvas.mjs": {
-      "sha256": "efa613ac3e5b89b624d1fe679109a52491f584edcdadbbbbf1762dfb88b0210f",
+      "sha256": "84c8b41862577e38679980e1dfaa69f07d6875e4b9c749e37d1209f6465f704e",
       "executable": false
     },
     "public/pane-collection-template.mjs": {
@@ -684,7 +684,7 @@
       "executable": false
     },
     "public/pane-editor.css": {
-      "sha256": "5d456fcb7a7cfd7f12e216645a5008847691cba81d6ce6294c970b3549d0b539",
+      "sha256": "0fbe99192a7021c38e2082e60fcecc4810dd4152304d69be4647b5b4aa134918",
       "executable": false
     },
     "public/pane-embeds.js": {
@@ -1300,7 +1300,7 @@
       "executable": false
     },
     "scripts/device-journey.mjs": {
-      "sha256": "4bcd9a0d22890d422f4d8a8ed06005bcdb288ef785bb7344694271be1c4aa404",
+      "sha256": "595c90040a0ce9b9a4a17d44e308cc910541f37633a9555e2f1e1b71c380ef39",
       "executable": false
     },
     "scripts/editing-journey.mjs": {

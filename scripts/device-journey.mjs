@@ -6,7 +6,7 @@ const fixture=await import('../tests/browser-runtime.mjs'),origin=fixture.origin
 const folder=resolve(process.env.PANE_SCREENSHOTS??'./test-results/devices')
 await mkdir(folder,{recursive:true})
 const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']})
-const context=await browser.newContext({hasTouch:true}),page=await context.newPage()
+const context=await browser.newContext(),page=await context.newPage()
 const errors=[];page.on('pageerror',error=>errors.push(error.message))
 const state=async()=>(await context.request.get(origin+'/api/pane')).json()
 const call=async(path,data)=>{const response=await context.request.post(origin+path,{headers:{Origin:origin},data});assert.equal(response.status(),200,await response.text());return response.json()}
@@ -54,14 +54,17 @@ try{
  }
  const touchSite=structuredClone(site),[services,visit]=touchSite.pages[0].sections
  services.blocks[0].phone={row:4}
+ Object.assign(visit,{paddingTop:0,paddingBottom:0,gap:0})
+ visit.blocks[0].row=4
  visit.blocks[0].phone={row:3}
- const directions=block('directions','Enter on River Street',1,12,2)
- visit.blocks.push({...directions,phone:{row:1}})
- touchSite.pages[0].body+='\n\n'+directions.text
+ const directions=block('directions','Enter on River Street',1,6,1)
+ const hours=block('hours','Open until six',7,6,1)
+ visit.blocks.push({...directions,phone:{row:1,column:1,span:6}},{...hours,phone:{row:1,column:7,span:6}})
+ touchSite.pages[0].body+='\n\n'+directions.text+'\n\n'+hours.text
  const baseline=await call('/api/pane/prepare',{site:touchSite})
  await call('/api/pane/publish',{revision:baseline.id})
- const before=[['services',['detail','heading']],['visit',['directions','invitation']]]
- const after=[['services',['detail']],['visit',['directions','heading','invitation']]]
+ const before=[['services',['detail','heading']],['visit',['directions','hours','invitation']]]
+ const after=[['services',['detail']],['visit',['directions','hours','heading','invitation']]]
 
  const touchContext=await browser.newContext({viewport:{width:390,height:1000},hasTouch:true,isMobile:true})
  const touch=await touchContext.newPage()
@@ -93,6 +96,10 @@ try{
  await saved(touch)
  const moved=(await state()).draft
  assert.notEqual(moved.id,baseline.id,'The move creates a saved draft')
+ for(const id of ['directions','hours','invitation']){
+  const original=baseline.site.pages[0].sections[1].blocks.find(item=>item.id===id)
+  assert.deepEqual(moved.site.pages[0].sections[1].blocks.find(item=>item.id===id),original,'Moving into an available row preserves the existing grid for '+id)
+ }
  assert.equal((await state()).live.id,baseline.id,'The move waits for owner approval')
  await touch.locator('[data-block="detail"]').tap()
  await move.tap()
@@ -113,13 +120,37 @@ try{
  await touch.goto(origin+'/site')
  assert.deepEqual(await order(touch),before,'The public page retains its order until the owner approves')
 
- await page.setViewportSize({width:390,height:1000})
- await page.goto(origin+'/app')
- await Promise.all([page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.has('notice')),page.getByRole('button',{name:'Approve & publish',exact:true}).tap()])
+ const ownerPhone=await browser.newContext({storageState:await context.storageState(),viewport:{width:390,height:1000},hasTouch:true,isMobile:true})
+ const approval=await ownerPhone.newPage()
+ await approval.goto(origin+'/app')
+ await Promise.all([approval.waitForURL(url=>url.pathname==='/app'&&url.searchParams.has('notice')),approval.getByRole('button',{name:'Approve & publish',exact:true}).tap()])
+ await ownerPhone.close()
  assert.equal((await state()).live.id,moved.id,'The owner approved the moved revision')
  await touch.reload()
  assert.deepEqual(await order(touch),after,'The live phone layout shows the approved order')
  await capture('touch-move-live',touch)
+ await page.setViewportSize({width:1440,height:1000})
+ await page.goto(origin+'/site')
+ assert.deepEqual(await order(page),after,'Desktop retains its arranged order around the moved block')
+ for(const tab of [page,touch]){
+  const first=await tab.locator('[data-block="directions"]').boundingBox(),second=await tab.locator('[data-block="hours"]').boundingBox()
+  assert.equal(first.y,second.y,'Existing columns stay side by side after approval')
+  assert.ok(first.x<second.x)
+ }
+ await touch.goto(origin+'/app/canvas?page=home')
+ await touch.locator('[data-block="heading"]').tap()
+ await move.tap()
+ await touch.locator('[data-section="services"]').tap({position:{x:5,y:5}})
+ await saved(touch)
+ assert.deepEqual(await order(touch),[['services',['detail','heading']],['visit',['directions','hours','invitation']]],'Tapping the section appends after its last block')
+ await touch.locator('[data-block="heading"]').tap()
+ await move.tap()
+ await touch.getByRole('button',{name:'Move to end of section 2',exact:true}).tap()
+ await saved(touch)
+ await touch.reload()
+ await touch.locator('[contenteditable=true]').first().waitFor()
+ assert.deepEqual(await order(touch),[['services',['detail']],['visit',['directions','hours','invitation','heading']]],'The explicit end target also works in a section with zero padding and gap')
+ assert.equal((await state()).live.id,moved.id,'Subsequent appends stay in the draft')
  assert.deepEqual(errors,[])
  console.log('Device canvas journey passed: real device widths, automatic stacking, independent phone order, move, resize, height, padding, block and section visibility, reset, desktop isolation, reopening, tooltips, two-pixel live parity, and a 390 px touch move through draft reload, preview and owner approval.')
 }catch(error){console.error('Browser errors',errors);console.error(await page.evaluate(()=>({canvas:document.querySelector('[data-layout-canvas]')?.getBoundingClientRect().width,device:document.querySelector('[data-layout-device]')?.value,rules:[...(document.querySelector('style[data-pane-layout]')?.sheet?.cssRules??[])].map(r=>r.cssText)})));await page.screenshot({path:resolve(folder,'failure.png'),fullPage:true});throw error}finally{await browser.close();await fixture.stop()}

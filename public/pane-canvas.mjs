@@ -61,8 +61,10 @@ function render(){
 }
 function commit(redraw=true){if(moving)setMoveMode(false);field.value=JSON.stringify(sections);field.dispatchEvent(new Event('input',{bubbles:true}));if(redraw)render()}
 canvas.addEventListener('click',event=>{
+ const append=event.target.closest('[data-move-end]')
+ if(moving&&append){chooseMoveDestination(append.dataset.moveEnd);return}
  const section=event.target.closest('[data-section]');if(!section)return
- if(moving){event.preventDefault();chooseMoveDestination(section,event.target.closest('[data-block]'));return}
+ if(moving){event.preventDefault();chooseMoveDestination(section.dataset.section,event.target.closest('[data-block]')?.dataset.block);return}
  moveStatus.textContent=''
  sectionId=section.dataset.section;blockId=event.target.closest('[data-block]')?.dataset.block
  const item=event.target.closest('[data-gallery-index]');if(item)galleries?.select(Number(item.dataset.galleryIndex));settings()
@@ -76,7 +78,7 @@ editor.addEventListener('keydown',event=>{
  if(!moving)return
  if(event.key==='Escape'){event.preventDefault();setMoveMode(false,'Move canceled.');moveButton.focus();return}
  const section=event.target.closest('[data-section]')
- if(event.key==='Enter'&&section){event.preventDefault();chooseMoveDestination(section,event.target.closest('[data-block]'))}
+ if(event.key==='Enter'&&section){event.preventDefault();chooseMoveDestination(section.dataset.section,event.target.closest('[data-block]')?.dataset.block)}
 })
 moveButton.addEventListener('click',()=>{
  if(moving){setMoveMode(false,'Move canceled.');return}
@@ -88,32 +90,75 @@ function setMoveMode(active,message=''){
  moving=active
  moveButton.textContent=active?'Cancel move':'Move to another section'
  moveStatus.textContent=message
+ for(const button of canvas.querySelectorAll('[data-move-end]'))button.remove()
  for(const node of canvas.querySelectorAll('[data-section]')){
   const target=sections.find(section=>section.id===node.dataset.section)
-  node.toggleAttribute('data-move-target',active&&target!==current()&&target.blocks.length<100)
+  const eligible=active&&target!==current()&&target.blocks.length<100
+  node.toggleAttribute('data-move-target',eligible)
+  if(eligible&&node.getClientRects().length){
+   // A full-width block can cover every pixel of a section with no padding.
+   const end=document.createElement('button')
+   end.type='button';end.dataset.moveEnd=target.id;end.textContent='Move to end of section '+(sections.indexOf(target)+1)
+   node.after(end)
+  }
  }
 }
+// Reserve one row at the visual insertion point. Rows shared by columns stay
+// together unless the editor explicitly inserts between two of those columns.
+function insertedRows(section,moved,before,phone){
+ const positions=section.blocks.map((item,index)=>({
+  item,row:phone?(item.phone?.row??index+1):item.row,column:phone?(item.phone?.column??1):item.column
+ })).sort((a,b)=>a.row-b.row||a.column-b.column)
+ const index=before?positions.findIndex(entry=>entry.item===before):positions.length
+ const preferred=before?Math.max(1,positions[index].row-1):positions.at(-1).row+1
+ positions.splice(index,0,{item:moved,row:preferred})
+ const groups=[]
+ for(const {item,row} of positions){
+  const last=groups.at(-1)
+  if(!last||item===moved||last.items[0]===moved||last.row!==row)groups.push({row,items:[item]})
+  else last.items.push(item)
+ }
+ // Keep existing gaps where possible and leave room below for every group
+ // within the schema's 100-row limit, including an append after row 100.
+ const rows=new Map()
+ let previous=0
+ for(const [index,group] of groups.entries()){
+  const row=Math.min(Math.max(previous+1,group.row),101-groups.length+index)
+  for(const item of group.items)rows.set(item,row)
+  previous=row
+ }
+ return rows
+}
 function moveBlock(from,to,moved,before){
+ const across=from!==to
+ const desktopRows=across?insertedRows(to,moved,before,false):null
+ const phoneRows=across&&to.blocks.some(item=>item.phone?.row!==undefined)?insertedRows(to,moved,before,true):null
+ if(across&&from.blocks.some(item=>item!==moved&&item.phone?.row!==undefined)){
+  // Removing an array entry otherwise shifts derived phone rows into the
+  // explicitly positioned siblings that remain in the source section.
+  const sourceIndex=from.blocks.indexOf(moved)
+  from.blocks.forEach((item,index)=>{
+   if(index>sourceIndex&&item.phone?.row===undefined)item.phone={...item.phone,row:index+1}
+  })
+ }
  from.blocks.splice(from.blocks.indexOf(moved),1)
  const index=before?to.blocks.indexOf(before):to.blocks.length
  to.blocks.splice(index,0,moved)
- to.blocks.forEach((item,index)=>item.row=index+1)
+ to.blocks.forEach((item,index)=>{
+  item.row=desktopRows?.get(item)??index+1
+  if(across){
+   const row=phoneRows?.get(item)??index+1
+   if(item.phone?.row!==undefined||row!==index+1)item.phone={...item.phone,row}
+  }
+ })
  sectionId=to.id;blockId=moved.id
 }
-function chooseMoveDestination(sectionNode,blockNode){
- const from=current(),to=sections.find(section=>section.id===sectionNode.dataset.section)
+function chooseMoveDestination(destination,beforeId){
+ const from=current(),to=sections.find(section=>section.id===destination)
  if(to===from){moveStatus.textContent='Choose a destination in another section.';return}
  if(to.blocks.length>=100){moveStatus.textContent='That section is full. Choose another section.';return}
- const moved=block(),before=to.blocks.find(item=>item.id===blockNode?.dataset.block)
- // Keep the destination's phone reading order when it already has arranged rows.
- const phoneOrder=moved.phone?.row!==undefined||to.blocks.some(item=>item.phone?.row!==undefined)
-  ?[...to.blocks].sort((a,b)=>{const first=mobileBlock(to,a),second=mobileBlock(to,b);return first.row-second.row||first.column-second.column})
-  :null
+ const moved=block(),before=to.blocks.find(item=>item.id===beforeId)
  moveBlock(from,to,moved,before)
- if(phoneOrder){
-  phoneOrder.splice(before?phoneOrder.indexOf(before):phoneOrder.length,0,moved)
-  phoneOrder.forEach((item,index)=>item.phone={...item.phone,row:index+1})
- }
  setMoveMode(false,'Block moved to section '+(sections.indexOf(to)+1)+'.')
  commit()
  moveButton.focus({preventScroll:true})
