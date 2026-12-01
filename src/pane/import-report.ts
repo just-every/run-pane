@@ -6,7 +6,7 @@ import type { Site } from './model'
 export const importKinds = ['page','post','comment','collection-item','event','gallery','media','product','form','author','taxonomy','menu','unsupported'] as const
 export type ImportKind = typeof importKinds[number]
 export type Fidelity = { text: string; links: string[]; headings: string[]; lists: string[]; images: string[]; buttons: string[]; formatting: string[]; unresolved?: string[]; anchors?: string[] }
-export type InventoryItem = { id: string; kind: ImportKind; title: string; oldUrl?: string; targetSlug?: string; state?: string; reason?: string; destination?: string; fidelity?: Fidelity; fields?: Record<string,string> }
+export type InventoryItem = { id: string; kind: ImportKind; title: string; oldUrl?: string; targetSlug?: string; state?: string; reason?: string; destination?: string; fidelity?: Fidelity; fields?: Record<string,string>; sourceOnlyFields?: string[] }
 export type ImportDocument = { site: Site | null; items: InventoryItem[]; format: string; origin?: string; crawl?: {origin:string;verifiedAt:string} }
 export type ImportIssue = { id: string; check: string; reason: string }
 export type MigrationReport = {
@@ -17,6 +17,20 @@ export type MigrationReport = {
 }
 const anchorName=(hash:string)=>{try{return decodeURIComponent(hash.slice(1))}catch{return ''}}
 const normalizeText = (value: string) => value.normalize('NFC').replace(/\s+/g,' ').trim()
+const withoutTrailingSlash = (path: string) => path.replace(/\/+$/, '')
+
+/** Squarespace serves the same page with or without the final slash. Keep the
+ * original URLs in the report and match exact addresses before using the alias. */
+export function mappedSourcePage(items: InventoryItem[], url: URL, format: string) {
+ const exact = url.href.split('#')[0]
+ return items.find(item => item.targetSlug && item.oldUrl === exact) ??
+  (format === 'squarespace-wxr' ? items.find(item => {
+   if (!item.targetSlug || !item.oldUrl) return false
+   const source = new URL(item.oldUrl)
+   return source.origin === url.origin && source.search === url.search &&
+    withoutTrailingSlash(source.pathname) === withoutTrailingSlash(url.pathname)
+  }) : undefined)
+}
 
 /** A report describes only observed writes. Unsupported source items stay in custody,
  * never become invented posts, media downloads or successful provider deliveries. */
@@ -31,7 +45,7 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
   const target=item.kind==='page'&&item.targetSlug&&planned.has(item.targetSlug)?pagePath(expected!,item.targetSlug):null
   const applied=phase==='applied'&&!!item.targetSlug&&observed.has(item.targetSlug)&&!!target
   const buckets=[counts[item.kind],...(item.kind==='comment'?[counts['comment:'+(['approved','pending','spam'].includes(item.state??'')?item.state:'other')]]:[])]
-  for(const count of buckets){count.source++;if(target)count.planned++;if(!target||item.reason)count.exceptions++;if(applied)count.applied=(count.applied??0)+1}
+  for(const count of buckets){count.source++;if(target)count.planned++;if(!target||item.reason||item.sourceOnlyFields?.length)count.exceptions++;if(applied)count.applied=(count.applied??0)+1}
   if(phase==='applied'){
    const fail=(check:string,reason:string)=>failures.push({id:item.id,check,reason})
    if(target&&item.reason)fail('fidelity',item.reason)
@@ -54,7 +68,7 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
      const sourceLinks=item.fidelity?.links??[]
      for(const href of sourceLinks){
       const sourceUrl=new URL(href,new URL(item.oldUrl??'/',input.origin??'https://source.invalid'))
-      const mapped=input.items.find(candidate=>candidate.oldUrl===sourceUrl.href.split('#')[0]&&candidate.targetSlug)
+      const mapped=mappedSourcePage(input.items,sourceUrl,input.format)
       const expectedLink=input.origin&&sourceUrl.origin===input.origin&&mapped?new URL(pagePath(expected!,mapped.targetSlug!)+sourceUrl.hash,'https://destination.invalid').href:new URL(href,'https://destination.invalid').href
       if(!rendered.links.includes(expectedLink))fail('rendered-link','The rendered draft is missing the source destination: '+href)
      }
@@ -78,7 +92,7 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
     }
     const internal=input.origin?url.origin===input.origin:url.origin==='https://source.invalid'
     if(internal){
-     const mapped=input.items.find(candidate=>{if(!candidate.oldUrl||!candidate.targetSlug)return false;const sourceUrl=new URL(candidate.oldUrl,input.origin??'https://source.invalid');return sourceUrl.origin===url.origin&&sourceUrl.pathname===url.pathname&&sourceUrl.search===url.search})
+     const mapped=input.format==='squarespace-wxr' ? mappedSourcePage(input.items,url,input.format) : input.items.find(candidate=>{if(!candidate.oldUrl||!candidate.targetSlug)return false;const sourceUrl=new URL(candidate.oldUrl,input.origin??'https://source.invalid');return sourceUrl.origin===url.origin&&sourceUrl.pathname===url.pathname&&sourceUrl.search===url.search})
      if(!mapped?.targetSlug||!observed.has(mapped.targetSlug))fail('link','Dangling internal target: '+url.href)
      else if(url.hash&&!renderedPages.get(mapped.targetSlug)?.anchors?.includes(anchorName(url.hash)))fail('anchor','The target section anchor could not be preserved: '+url.href)
     }
@@ -88,7 +102,7 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
     for(const href of item.fidelity?.links??[]){
      const url=new URL(href,new URL(item.oldUrl??'/',input.origin??'https://source.invalid'))
      let expectedLink=href
-     if(input.origin&&url.origin===input.origin){const mapped=input.items.find(candidate=>candidate.oldUrl===url.href.split('#')[0]&&candidate.targetSlug);if(mapped)expectedLink=pagePath(expected!,mapped.targetSlug!)+url.hash}
+     if(input.origin&&url.origin===input.origin){const mapped=mappedSourcePage(input.items,url,input.format);if(mapped)expectedLink=pagePath(expected!,mapped.targetSlug!)+url.hash}
      if(!found?.links?.some(link=>link.url===expectedLink))fail('link','Source destination is not present in the stored page: '+href)
     }
    }

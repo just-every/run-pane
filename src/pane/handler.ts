@@ -23,7 +23,7 @@ import {mediaLibrary} from './ui/media-library'
 import {aiHistory,undoAiHistory} from './ai-history'
 import {proposeAi,decideAi} from './ai'
 import {canvasEditor} from './ui/canvas'
-import { parseImportDocument } from './import-formats'
+import { moveInSourceLimit, parseImportDocument } from './import-formats'
 import { createComponent } from './components'
 import { normalizeForms, privateFile } from './forms'
 import { accessFromForm,isProtected } from './access'
@@ -52,6 +52,24 @@ import { planMoveIn, applyMoveIn, undoMoveIn, readMoveInReport } from './imports
 import { replyToInquiry } from './inquiry-replies'
 import { updateInquiry } from './followups'
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'cache-control':'no-store'}})
+async function moveInSubmission(input: Record<string, unknown>, form: FormData | null, action: string) {
+ const file = action==='import/dry-run' ? form?.get('sourceFile') : null
+ if (file instanceof File && file.name) {
+  if (typeof input.source==='string' && input.source.trim()) throw Error('Choose a file or paste an export.')
+  if (file.size>moveInSourceLimit) throw Error('Move-in accepts an export up to 512,000 bytes.')
+  let source: string
+  try { source = new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer()) }
+  catch { throw Error('The export file must be UTF-8 text.') }
+  return {source, format:'squarespace-wxr' as const}
+ }
+ const format = input.sourceFormat
+ if (format!==undefined && format!=='' && format!=='squarespace-wxr' && format!=='wordpress-wxr') throw Error('Choose a supported XML export format.')
+ const reviewed = action==='import/apply' && form ? form.get('reviewedSource') : null
+ const source: unknown = typeof reviewed==='string' ? JSON.parse(reviewed) : typeof input.source==='string' ? input.source : JSON.stringify(input.source)
+ if (typeof source!=='string') throw Error('Choose a file or paste an export.')
+ return {source,format:format||undefined}
+}
+
 export async function paneResponse(request:Request,original:Bindings):Promise<Response|null> {
  const url=new URL(request.url),path=url.pathname,api=path==='/api/pane'||path.startsWith('/api/pane/'),preview=path.startsWith('/preview/')
  if(path!=='/app'&&!path.startsWith('/app/')&&!api&&!preview)return null
@@ -191,8 +209,9 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
   let result:unknown,notice='Saved.',back='/app'
   const lifecycleAction=['/api/pane/content/delete','/app/content/delete','/api/pane/content/restore','/app/content/restore'].includes(path)
   if(!lifecycleAction&&(!routeCapability(path,'POST')||!caps.includes(routeCapability(path,'POST')!)))return json({error:'Your role cannot perform this action.'},403)
-  if((!owner||scopes)&&['/api/pane/import/dry-run','/api/pane/import/apply','/app/import/dry-run','/app/import/apply'].includes(path)&&input.source){
-   const imported=parseImportDocument(typeof input.source==='string'?input.source:JSON.stringify(input.source)).site
+  const moveIn=action==='import/apply'||(action==='import/dry-run'&&!input.job) ? await moveInSubmission(input,formData,action) : undefined
+  if((!owner||scopes)&&moveIn?.source){
+   const imported=parseImportDocument(moveIn.source,moveIn.format).site
    const currentStyles=await env.DB.prepare('SELECT site FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first<{site:string}>()
    if(JSON.stringify(imported?.styles??null)!==JSON.stringify(currentStyles?JSON.parse(currentStyles.site).styles??null:null))return json({error:'Only the native owner changes site styles, including imports.'},403)
    if(imported?.customCode||imported?.pages.some(page=>page.customCode))return json({error:'Only a native owner authors custom code, including imports.'},403)
@@ -376,14 +395,14 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
     const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id),caps,actor)
     return document('Migration report',shell(data,'moves','<div class="screen-head"><div><h1>Your migration report</h1><p>Rechecked from the retained source against the imported draft.</p></div></div>'+moveReport(saved.report)+'<p><a class="text-link" href="/app/moves">Back to Moves</a></p>'))
    }
-   result=await planMoveIn(env.DB,actor,typeof input.source==='string'?input.source:JSON.stringify(input.source))
+   result=await planMoveIn(env.DB,actor,moveIn!.source,moveIn!.format)
    if(!api) {
     const site=(result as Awaited<ReturnType<typeof planMoveIn>>).site
     const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id),caps,actor)
-    return document('Review move-in',shell(data,'moves',moveReview(site,(result as {fingerprint:string}).fingerprint,String(input.source),(result as Awaited<ReturnType<typeof planMoveIn>>).report)))
+    return document('Review move-in',shell(data,'moves',moveReview(site,(result as {fingerprint:string}).fingerprint,moveIn!.source,(result as Awaited<ReturnType<typeof planMoveIn>>).report,moveIn!.format)))
    }
   } else if(action==='import/apply') {
-   result=await applyMoveIn(env.DB,actor,typeof input.source==='string'?input.source:JSON.stringify(input.source),String(input.fingerprint??''))
+   result=await applyMoveIn(env.DB,actor,moveIn!.source,String(input.fingerprint??''),moveIn!.format)
    notice=(result as Awaited<ReturnType<typeof applyMoveIn>>).report.counts.page.planned ? 'Import applied as an unpublished draft. Preview it before publishing.' : 'Import inventory recorded. No supported pages were imported.';back='/app/moves'
   } else if(action==='import/undo') {
    result=await undoMoveIn(env.DB,actor,String(input.job));notice='Import undone. The journal is retained.';back='/app/moves'

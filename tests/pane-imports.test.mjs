@@ -115,6 +115,10 @@ test('Squarespace XML maps published pages to one unpublished draft and reports 
  assert.equal(post.fields['wp:post_date_gmt'],'2026-11-14 19:37:03')
  assert.equal(post.fields.pubDate,'Sat, 14 Nov 2026 19:37:03 +0000')
  assert.equal(post.target,null)
+ for(const field of ['category','wp:postmeta','dc:creator','excerpt:encoded','wp:comment_status'])assert.ok(post.sourceOnlyFields.includes(field),field)
+ assert.deepEqual(report.inventory.find(item=>item.id==='squarespace-site-metadata').sourceOnlyFields,['language','pubDate'])
+ assert.ok(report.inventory.find(item=>item.kind==='author').sourceOnlyFields.includes('wp:author_email'))
+ assert.ok(report.inventory.find(item=>item.title==='Repeated service record').sourceOnlyFields.includes('content:encoded'))
  assert.match(report.inventory.find(item=>item.kind==='media').oldUrl,/workbench\.jpg$/)
  assert.equal(report.inventory.find(item=>item.kind==='form').destination,'mailto:hello@example.test')
 
@@ -161,6 +165,28 @@ test('Squarespace XML maps published pages to one unpublished draft and reports 
 
  await ok(await call('undo',{job:job.id}))
  assert.equal((await data()).draft?.id??null,before.draft?.id??null)
+})
+
+test('explicit Squarespace selection handles custom-domain absolute URLs, slash aliases and an invalid item URL',async()=>{
+ const originUrl='https://bikes.example.test'
+ const xml=(await readFile('fixtures/imports/squarespace.xml','utf8'))
+  .replace('https://synthetic-pane-veloworkshop.squarespace.com',originUrl)
+  .replaceAll(/<link>(\/[^<]*)<\/link>/g,(_,path)=>`<link>${originUrl}${path}</link>`)
+  .replace('href="/services#','href="/services/#')
+  .replace(`<link>${originUrl}/empty</link>`,'<link>urn:synthetic:empty</link>')
+ const input={source:xml,sourceFormat:'squarespace-wxr'}
+ const plan=await ok(await call('dry-run',input))
+ assert.equal(plan.site.home,'welcome')
+ assert.equal(plan.report.counts.page.planned,7)
+ assert.match(plan.site.pages.find(page=>page.slug==='welcome').importedHtml,/href="\/site\/services#tune-ups"/)
+ assert.equal(plan.report.inventory.find(item=>item.title==='Empty page').reason,'Invalid Squarespace item URL. This item was skipped.')
+ const wrongFormat=await call('apply',{...input,sourceFormat:'wordpress-wxr',fingerprint:plan.fingerprint})
+ assert.equal(wrongFormat.status,400)
+ const job=await ok(await call('apply',{...input,fingerprint:plan.fingerprint}))
+ assert.equal(job.report.counts.page.applied,7)
+ assert.equal(job.report.failures.some(issue=>['rendered-link','link','anchor'].includes(issue.check)&&issue.reason.includes('/services/')),false)
+ assert.deepEqual((await ok(await call('dry-run',{job:job.id}))).report,job.report)
+ await ok(await call('undo',{job:job.id}))
 })
 
 test('Webflow, Framer and Durable captures are reconciled separately with every collection CSV field retained as an exception',async()=>{

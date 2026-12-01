@@ -2,7 +2,7 @@ import { readFileSource } from '../modules/import-kit/src/readers/file.ts'
 import { sha256 } from '../modules/import-kit/src/provenance/identity.ts'
 import type { ImportMapping, SourceBundle } from '../modules/import-kit/src/types.ts'
 import { contentHash } from './content'
-import { parseImportDocument } from './import-formats'
+import { parseImportDocument, type WxrFormat } from './import-formats'
 import type { ImportDocument } from './import-report'
 
 export const destination = 'pane-site'
@@ -12,9 +12,8 @@ export const targetKind = 'site-revision'
 
 /** Original bytes stay under Base custody. A snapshot, not outbound requests,
  * determines the reviewed operation and its deterministic source identity. */
-export async function moveInSource(source: string, actor: string, retainedArtifactName?: string): Promise<{ source: SourceBundle; mapping: ImportMapping; document: ImportDocument; targetId: string }> {
- // Keep the original WXR mapping when reopening a job recorded before Squarespace detection.
- const document=parseImportDocument(source,retainedArtifactName==='wordpress-wxr.export'?'wordpress-wxr':undefined)
+export async function moveInSource(source: string, actor: string, format?: WxrFormat): Promise<{ source: SourceBundle; mapping: ImportMapping; document: ImportDocument; targetId: string }> {
+ const document=parseImportDocument(source,format)
  const artifactHash=sha256(source),sourceId=sha256(`${artifactHash}:${actor}`),targetId=`import-${sourceId}`
  const artifactName=document.format==='static-site-json-v1'?'static-site.json':document.format+'.export'
  const bundle=await readFileSource({namespace,name:artifactName,bytes:new TextEncoder().encode(JSON.stringify(source)),format:'json',

@@ -29,17 +29,21 @@ The additional documented WXR and capture formats are described below. For anoth
 
 In Squarespace, open **Import & export content**, choose **Export** and select
 **WordPress**. If prompted, select a primary blog, then download the `.xml` file.
-In Pane, open **Moves**, paste the XML into **Source export** and choose **Check
-import**. Review the pages and exceptions before choosing **Approve import**.
-The authenticated helper also accepts the downloaded file directly with
-`import-plan --input FILE` and `import-apply --input FILE --fingerprint HASH`.
+In Pane, open **Moves**, select the download under **Squarespace XML file** and
+choose **Check import**. Review the pages and exceptions before choosing
+**Approve import**. You can also paste XML into **Source export**, which detects
+the format automatically. With the authenticated helper, use
+`import-plan --input FILE --source-format squarespace-wxr` and
+`import-apply --input FILE --source-format squarespace-wxr --fingerprint HASH`.
 [Squarespace export instructions](https://support.squarespace.com/hc/en-us/articles/206566687-Export-your-site-content)
 
 Pane imports supported published pages and their text, headings, lists and links
 as an unpublished draft. It uses the exported page paths to map old URLs and
 reports skipped pages and rows, including unpublished pages, duplicates, posts,
-media and form destinations. Check the original site for content Squarespace
-omits from XML, including many blocks and layouts, extra blogs and events.
+media and form destinations. **Fields kept in the export only** lists source
+metadata that has no draft field, such as excerpts, author references, dates,
+taxonomy assignments and post metadata. Check the original site for content
+Squarespace omits from XML, including many blocks and layouts, extra blogs and events.
 Media files, forms and redirects need separate setup. The existing 512,000-byte
 source limit applies. [Example Squarespace export](../fixtures/imports/squarespace.xml)
 
