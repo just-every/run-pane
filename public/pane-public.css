@@ -122,4 +122,5 @@
 
 .rer-themed .pane .public-site .public-menu-cta{background:var(--pn-fuchsia-deep)}
 
+.external-embed[data-booking] > [data-embed-frame]{margin-inline:-1.25rem}
 .external-embed[data-booking] iframe{aspect-ratio:auto;min-height:750px;margin-top:1rem}

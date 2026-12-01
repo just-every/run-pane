@@ -59,8 +59,14 @@ try {
  await expect(canvas.locator('[data-save-status]')).toHaveText('Draft saved. Not published.')
  await expect(canvas.locator('[data-booking-block]')).toContainText('Book an appointment')
  const draft=(await state()).draft
- const block=draft.site.pages.find(page=>page.slug==='services').sections.flatMap(section=>section.blocks).find(block=>block.kind==='booking')
+ const findBooking=site=>site.pages.find(page=>page.slug==='services').sections.flatMap(section=>section.blocks).find(block=>block.kind==='booking')
+ const block=findBooking(draft.site)
  assert.equal(block.booking,provider)
+ const invalid=structuredClone(draft.site)
+ findBooking(invalid).booking='https://calendly.com.example.test/riverbend/consultation'
+ const rejected=await write('/api/pane/prepare',{site:invalid,base:draft.id})
+ assert.equal(rejected.status(),400)
+ assert.match(await rejected.text(),/Enter a public Calendly link/)
  await canvas.goto(origin+'/preview/'+draft.id+'/services')
  await expect(canvas.locator('[data-booking-block]')).toContainText('disabled')
  await expect(canvas.locator('iframe')).toHaveCount(0)
@@ -103,6 +109,8 @@ try {
    embed_domain:new URL(origin).host,embed_type:'Inline',utm_content:path,...(approved?{utm_campaign:campaign}:{}),
   })
   assert.equal(await iframe.getAttribute('referrerpolicy'),'no-referrer')
+  assert.ok((await iframe.boundingBox()).width>=320,'The scheduler has room for its mobile layout')
+  assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'The scheduler fits the page viewport')
 
   await tab.evaluate(({eventUri,inviteeUri})=>{
    window.raisedGoals=[]
