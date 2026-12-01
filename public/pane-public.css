@@ -7,6 +7,7 @@
 .pane .public-site { container-type: inline-size; background: var(--pn-white); }
 .pane .public-shell { max-width: 1200px; margin: 0 auto; padding: 0 40px; }
 .pane .public-header { display: flex; align-items: center; justify-content: space-between; gap: 32px; padding: 28px 0; border-bottom: 1px solid var(--pn-line); }
+.pane .public-language { color: var(--pn-ink); font-size: 15px; flex-shrink: 0; }
 .pane .public-brand { color: var(--pn-ink); text-decoration: none; font: 900 30px/1.1 var(--pn-font); letter-spacing: -.02em; word-spacing: .06em; }
 .pane .public-header nav { display: flex; flex-wrap: wrap; gap: 8px 26px; }
 .pane .public-header nav a { color: var(--pn-ink); text-decoration: none; font-size: 15px; }

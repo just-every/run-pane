@@ -71,7 +71,7 @@ async function expirePage(db:D1Database,row:PageSchedule,now:number,runId:string
   return
  }
  const pages=live.site.pages.map(page=>pageId(page)===row.page&&same?{...page,deleted:true}:page)
- const home=pages.find(page=>!page.deleted&&page.slug!==live.site.notFound)?.slug
+ const home=pages.find(page=>!page.deleted&&!page.translationOf&&page.slug!==live.site.notFound)?.slug
  const site=normalizeSite({...live.site,pages,...(same&&live.site.home===current?.slug?{home}:{}),...(same&&live.site.notFound===current?.slug?{notFound:undefined}:{})})
  const at=Math.max(now,Date.parse(draft.created_at)+1),created_at=new Date(at).toISOString()
  const published:Revision={id:crypto.randomUUID(),site,actor:row.actor!,hash:await contentHash(site),created_at}

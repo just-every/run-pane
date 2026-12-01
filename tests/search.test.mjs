@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
+import { XMLParser } from 'fast-xml-parser'
 import { runtime, origin, settings } from './runtime.mjs'
 import {postProvider} from './ai-post-proof.mjs'
 import {auditMetadata} from './browser-ai-riders.mjs'
@@ -336,6 +337,117 @@ async function aiWorkspace(respond) {
   return confirmed.headers.get('set-cookie').split(';')[0]
  }}
 }
+
+test('SEO-010: editors pair Spanish drafts and only approved pages enter the switcher and search index', async () => {
+ const workspace = await aiWorkspace(context => context.texts.map((text, index) => ({
+  kind:'translation', target:text.target, after:text.text ? 'Hecho para durar ' + index : '',
+ })))
+ const {app,call,get,state,ok,person,propose,decide} = workspace
+ const hosted = 'https://pane.example.test'
+ try {
+  const initial = await ok(await call('/api/pane/prepare', {site:fixture}))
+  await ok(await call('/api/pane/publish', {revision:initial.id}))
+  const editor = await person(['editor'], 'Translation editor', 'translation-editor@example.test')
+  const proposal = await propose(initial.id, 'translate', {language:'Spanish'})
+  const generated = (await decide(proposal, () => true)).revision
+  const spanishHome = generated.site.pages.find(page => page.title.startsWith('Hecho para durar'))
+  assert.ok(spanishHome.hidden, 'The AI starts the translation as a hidden draft')
+  const plans = [
+   {english:'home', spanish:spanishHome.slug, path:'/site', title:spanishHome.title},
+   {english:'about', spanish:'equipo', path:'/site/about', title:'Nuestro equipo', body:'Somos un taller independiente.'},
+   {english:'services', spanish:'taller/reparaciones', path:'/site/services', title:'Reparaciones', body:'Reparamos muebles de madera.'},
+  ]
+  const pages = [...generated.site.pages, ...plans.slice(1).map(({spanish,title,body}) => ({slug:spanish,title,body}))]
+  const prepared = await ok(await call('/api/pane/prepare', {base:generated.id,site:{...generated.site,pages}}))
+  const edit = (base, slug, source) => app.request(hosted+'/app/autosave', {method:'POST',headers:{Cookie:editor.cookie,Origin:hosted,'Content-Type':'application/x-www-form-urlencoded'},
+    body:new URLSearchParams({base,slug,pageId:pages.find(page => page.slug === slug).id ?? slug,[`page.${slug}.translationOf`]:source,[`page.${slug}.hidden`]:'no'})})
+  let draft = prepared
+  for (const {english,spanish} of plans) {
+   const form = await get('/app?page='+encodeURIComponent(spanish), editor.cookie)
+   assert.equal(form.status,200)
+   assert.ok((await form.text()).includes(`name="page.${spanish}.translationOf"`))
+   draft = await ok(await edit(draft.id,spanish,english))
+  }
+  for (const invalid of ['home','taller/reparaciones','other-company-page']) {
+   assert.equal((await edit(draft.id,'equipo',invalid)).status,400)
+  }
+  assert.equal((await state()).draft.id,draft.id)
+  const coverage = (await (await get('/app/sites',editor.cookie)).text()).match(/<section[^>]*id="translations"[^>]*>[\s\S]*?<\/section>/)?.[0]
+  assert.ok(coverage)
+  assert.match(coverage, /Missing Spanish translations/)
+  for (const slug of ['hours','contact']) assert.ok(coverage.includes(`href="/app?page=${slug}"`))
+  assert.equal((coverage.match(/<li>/g) ?? []).length,2)
+
+  const preview = await get(`/preview/${draft.id}/equipo`,editor.cookie)
+  assert.match(preview.headers.get('x-robots-tag'), /noindex/)
+  const previewHtml = await preview.text()
+  assert.match(previewHtml, /Nuestro equipo/)
+  assert.doesNotMatch(previewHtml, /public-language|hreflang=/)
+  assert.notEqual((await get(`/preview/${draft.id}/equipo`,'')).status,200)
+  const initialIndex = await (await get('/sitemap.xml','')).text()
+  assert.doesNotMatch(initialIndex, /hreflang=|\/site\/es\//)
+  for (const {path,spanish} of plans) {
+   assert.doesNotMatch(await (await get(path,'')).text(), /public-language|hreflang=/)
+   for (const prefix of ['/site/', '/site/es/']) assert.equal((await get(prefix+spanish,'')).status,404)
+  }
+  assert.equal((await call('/api/pane/publish',{revision:draft.id},editor.cookie)).status,403)
+
+  const review = await ok(await call('/api/pane/page-request-review',{base:draft.id,page:'equipo'},editor.cookie))
+  await ok(await call('/api/pane/page-publish',{base:draft.id,page:'equipo',request:review.id}))
+  assert.equal((await get('/site/es/equipo','')).status,200)
+  assert.equal((await get('/site/es/'+spanishHome.slug,'')).status,404,'Individual approval leaves other translations private')
+  const allDrafts = (await state()).draft
+  await ok(await call('/api/pane/publish',{revision:allDrafts.id}))
+
+  const index = new XMLParser({ignoreAttributes:false}).parse(await (await get('/sitemap.xml','')).text()).urlset
+  assert.equal(index['@_xmlns:xhtml'],'http://www.w3.org/1999/xhtml')
+  assert.equal(index.url.length,8)
+  for (const {path,spanish,title} of plans) {
+   const translatedPath = '/site/es/'+spanish
+   const labels = {en:hosted+path,es:hosted+translatedPath,'x-default':hosted+path}
+   const englishHtml = await (await get(path,'')).text()
+   const translated = await get(translatedPath,'')
+   assert.equal(translated.status,200)
+   const spanishHtml = await translated.text()
+   assert.match(spanishHtml, /<html lang="es"/)
+   assert.ok(spanishHtml.includes(`<h1>${title}</h1>`))
+   assert.ok(englishHtml.includes(`class="public-language" href="${translatedPath}" hreflang="es" lang="es">Español</a>`))
+   assert.ok(spanishHtml.includes(`class="public-language" href="${path}" hreflang="en" lang="en">English</a>`))
+   for (const [url,html] of [[labels.en,englishHtml],[labels.es,spanishHtml]]) {
+    assert.ok(html.includes(`rel="canonical" href="${url}"`))
+    const entry = index.url.find(item => item.loc === url)
+    assert.ok(entry)
+    const links = entry['xhtml:link']
+    assert.equal(links.length,3)
+    for (const [language,destination] of Object.entries(labels)) {
+     assert.ok(html.includes(`<link rel="alternate" hreflang="${language}" href="${destination}">`))
+     assert.ok(links.some(link => link['@_rel'] === 'alternate' && link['@_hreflang'] === language && link['@_href'] === destination))
+    }
+   }
+   assert.equal((await get('/site/'+spanish,'')).status,404)
+  }
+  assert.equal((await get('/site/es/hours','')).status,404)
+  assert.doesNotMatch(await (await get('/site/hours','')).text(), /public-language|hreflang=/)
+
+  const collision = {slug:'es/equipo',title:'Another team',body:'This would replace the Spanish route.'}
+  assert.equal((await call('/api/pane/prepare',{base:allDrafts.id,site:{...allDrafts.site,pages:[...allDrafts.site.pages,collision]}})).status,400)
+  const updated = allDrafts.site.pages.map(page => page.slug === 'about' ? {...page,id:'about',slug:'studio'} : page.slug === 'equipo' ? {...page,search:{noindex:true}} : page)
+  const changed = await ok(await call('/api/pane/prepare',{base:allDrafts.id,site:{...allDrafts.site,pages:updated}}))
+  assert.ok((await (await get('/site/es/equipo','')).text()).includes('href="/site/about" hreflang="en"'))
+  await ok(await call('/api/pane/publish',{revision:changed.id}))
+  const excluded = await get('/site/es/equipo','')
+  assert.match(excluded.headers.get('x-robots-tag'), /noindex/)
+  const excludedHtml = await excluded.text()
+  assert.ok(excludedHtml.includes('href="/site/studio" hreflang="en"'), 'Stable page identity keeps the switcher after an English rename')
+  for (const html of [excludedHtml,await (await get('/site/studio','')).text()]) assert.doesNotMatch(html, /rel="alternate" hreflang=/)
+  assert.doesNotMatch(await (await get('/sitemap.xml','')).text(), /\/site\/es\/equipo/)
+
+  await ok(await call('/api/pane/rollback',{revision:initial.id}))
+  assert.equal(await (await get('/sitemap.xml','')).text(),initialIndex)
+  assert.equal((await get('/site/es/equipo','')).status,404)
+  assert.doesNotMatch(await (await get('/site/about','')).text(), /public-language|hreflang=/)
+ } finally { await app.mf.dispose() }
+})
 
 test('Pane AI search decisions require the native owner, preserve rejected edits and publish approved native links',async()=>{
  const proposedTitle='Careful repairs for everyday furniture',proposedDescription='Visit our independent furniture workshop.',rejectedHeading='Unapproved workshop heading',linkLabel='Meet our workshop team'

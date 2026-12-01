@@ -16,7 +16,7 @@ import { liveCall, liveSnapshot } from './outage'
 import { rejectForm, verifyForm,limited,contactLimited,visitor } from './form-protection'
 import { activeBanners } from './schedules'
 import { escape } from './ui/kit'
-import { activePages, homeSlug, pagePath } from './pages'
+import { activePages, pageForRoute } from './pages'
 import { visitDimensions } from './visit-dimensions'
 import { recordGoal } from './goal-data'
 import { followUpDue } from './followups'
@@ -27,6 +27,7 @@ import { slugs, revision } from './content'
 import { document } from './views'
 import { publicPage } from './public-view'
 import { siteSearch } from './site-search'
+import { pageSearchMetadata } from './search'
 const json = (v:unknown,status=200) => Response.json(v,{status,headers:{'cache-control':'no-store'}})
 const notFound = () => document('Not found','<div class="public-site"><div class="public-shell"><main class="public-main" id="main"><h1>Page not found</h1><p><a href="/site">Back to the home page</a></p></main></div></div>','site').then(r=>new Response(r.body,{status:404,headers:r.headers}))
 const optedOut=(request:Request)=>request.headers.get('DNT')==='1'||request.headers.get('Sec-GPC')==='1'
@@ -44,8 +45,8 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  if(!row) return document('Website not published','<div class="public-site"><div class="public-shell"><main class="public-main" id="main"><h1>This website is getting ready</h1><p>The business has not published its first version.</p></main></div></div>','site')
  const site=snapshot?snapshot.site:revision(row).site
  const styled=(response:Response)=>styleResponse(response,site,path+'?pane-revision='+row.id)
- if (!slug) slug=homeSlug(site)!
- const selectedPage=activePages(site).find(page=>page.slug===slug)
+ const selectedPage=pageForRoute(site,slug)
+ if (selectedPage) slug=selectedPage.slug
  const gate=await accessResponse(request,env,site,selectedPage)
  if(gate)return gate
  if(request.method==='POST'&&url.searchParams.has('unlock'))return new Response(null,{status:303,headers:{location:path,'cache-control':'private, no-store'}})
@@ -54,7 +55,8 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  const approvedPost=site.blogPosts?.find(post=>blogPostPath(site,post)===path)
  if(approvedPost&&request.method==='POST'&&url.searchParams.has('like'))return likePost(request,env,site,approvedPost.id)
  if(approvedPost&&request.method==='POST')return submitComment(request,env,site,approvedPost.id)
- const page=activePages(site).find(page=>page.slug===slug)??approvedPost?.content
+ const page=selectedPage??approvedPost?.content
+ const locale=selectedPage?.translationOf ? 'es' : site.locale?.locale
  if(url.searchParams.has('pane-font'))return fontResponse(url.searchParams.get('pane-revision')===String(row.id)?site.styles?.fonts:undefined,url.searchParams.get('pane-font'),request.method)
  if(url.searchParams.has('pane-brand')){
   const key=url.searchParams.get('pane-brand'),image=key&&['logo','favicon','social'].includes(key)?site.brand?.[key as keyof NonNullable<typeof site.brand>]:undefined
@@ -91,7 +93,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   await recordGoal(env.DB,goal.id,body.path,visitDimensions(request,body,site.analyticsCampaigns))
   return new Response(null,{status:204})
  }
- const form=typedForm(site,slug)
+ const form=selectedPage ? typedForm(site,slug) : undefined
  if((form||page?.kind==='contact'||(page && slug==='contact'))&&request.method==='POST') {
   if(!form&&Number(request.headers.get('content-length')??0)>100000)return json({error:'Message too large.'},413)
   let f:FormData
@@ -102,7 +104,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
    if(!/^[a-f0-9-]{36}$/.test(id))return json({error:'Invalid submission receipt.'},400)
    const checked=await validateForm(form,f,id)
    if(Object.keys(checked.state.errors).length){
-    const response=await styled(await document(site.name,publicPage(site,slug,'live',false,true,env.TURNSTILE_SITE_KEY,checked.state,path+'?pane-revision='+row.id),'site'))
+    const response=await styled(await document(site.name,publicPage(site,slug,'live',false,true,env.TURNSTILE_SITE_KEY,checked.state,path+'?pane-revision='+row.id),'site',undefined,undefined,locale))
     const headers=new Headers(response.headers);headers.set('content-security-policy',headers.get('content-security-policy')!.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com").replace("connect-src 'self'","connect-src 'self' https://challenges.cloudflare.com")+'; frame-src https://challenges.cloudflare.com');headers.set('x-robots-tag','noindex, nofollow');headers.set('cache-control','private, no-store')
     return new Response(response.body,{status:400,headers})
    }
@@ -154,7 +156,8 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  }
  const notice=(form||page.kind==='contact'||slug==='contact')&&url.searchParams.has('sent')?'<div class="public-site public-sent"><div class="public-shell"><p class="notice" role="status">'+escape(form?.confirmation??'Thank you. Your message has been received.')+'</p></div></div>':''
  const embed=page.embed
- const response=await styled(await document(site.name,announcements+notice+publicPage(site,slug,'live',request.headers.get('Sec-GPC')==='1',optedOut(request),env.TURNSTILE_SITE_KEY,undefined,path+'?pane-revision='+row.id)+promotionMarkup(site,slug),'site',pageEmbedOrigins(page),optedOut(request) ? undefined : site.analytics,site.locale?.locale,optedOut(request)?'':customCodeSource(site,page!)+tags(site).map(tagSource).join(''),optedOut(request)?undefined:tagSources(site)))
+ const rendered=await styled(await document(site.name,announcements+notice+publicPage(site,slug,'live',request.headers.get('Sec-GPC')==='1',optedOut(request),env.TURNSTILE_SITE_KEY,undefined,path+'?pane-revision='+row.id)+promotionMarkup(site,slug),'site',pageEmbedOrigins(page),optedOut(request) ? undefined : site.analytics,locale,optedOut(request)?'':customCodeSource(site,page!)+tags(site).map(tagSource).join(''),optedOut(request)?undefined:tagSources(site)))
+ const response=selectedPage ? pageSearchMetadata(request,rendered,original,site,selectedPage) : rendered
  if(form||page.kind==='contact'||slug==='contact'){
   const headers=new Headers(response.headers);headers.set('vary','Cookie');headers.set('cache-control','private, no-store');const policy=headers.get('content-security-policy')!
   headers.set('content-security-policy',policy.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com").replace("connect-src 'self'","connect-src 'self' https://challenges.cloudflare.com")+(embed||(!optedOut(request)&&(site.customCode||page.customCode))?' https://challenges.cloudflare.com':'; frame-src https://challenges.cloudflare.com'))

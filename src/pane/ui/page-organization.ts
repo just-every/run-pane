@@ -1,4 +1,4 @@
-import { starterLayouts } from '../pages'
+import { homeSlug, starterLayouts } from '../pages'
 import type { Site } from '../model'
 import { escape } from './kit'
 
@@ -10,11 +10,12 @@ export function pageOrganization(site: Site): string {
   ...(page.folder ? { folder: page.folder } : {}),
   ...(page.hidden ? { hidden: true } : {}),
   ...(page.deleted ? { deleted: true } : {}),
+  ...(page.translationOf ? { spanish: true } : {}),
  }))
  const reference = (slug: string | undefined) => pages.find(page => !page.deleted && page.slug === slug)?.id ?? ''
  const structure = {
   pages,
-  home: reference(site.home) || pages.find(page => !page.deleted && page.slug === 'home')?.id || pages.find(page => !page.deleted)?.id || '',
+  home: reference(homeSlug(site)),
   notFound: reference(site.notFound),
   folders: [...new Set([...(site.folders ?? []), ...pages.flatMap(page => page.folder ? [page.folder] : [])])],
  }

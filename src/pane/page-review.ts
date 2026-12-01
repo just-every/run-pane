@@ -39,7 +39,7 @@ export async function publishPage(db:D1Database,actor:string,base:string,id:stri
  if(JSON.stringify(reviewedSite.components??null)!==JSON.stringify(live.site.components??null)||JSON.stringify(reviewedSite.customCode??null)!==JSON.stringify(live.site.customCode??null))throw Error('Publish shared component or custom code changes with the whole site.')
  const previous=live.site.pages.find(candidate=>pageId(candidate)===id)
  // Shared organization stays a separate explicit whole-site approval.
- if(previous && page.slug!==previous.slug)throw Error('Publish URL changes with the site organization and reviewed redirects.')
+ if(previous && (page.slug!==previous.slug || Boolean(page.translationOf)!==Boolean(previous.translationOf)))throw Error('Publish URL changes with the site organization and reviewed redirects.')
  const pages=previous?live.site.pages.map(candidate=>pageId(candidate)===id?page:candidate):[...live.site.pages,page]
  const selected:Site={...structuredClone(live.site),pages,redirects:restoredRedirects(draft.site,live.site,'page',id,pagePath(draft.site,page.slug))}
  restorePublishedMenu(draft.site,selected,id,pagePath(draft.site,page.slug))

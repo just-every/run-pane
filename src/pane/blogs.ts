@@ -1,6 +1,6 @@
 import {normalizeMedia} from './gallery'
 import {normalizeImage,type ImageContent} from './images'
-import {cleanSlug} from './pages'
+import {cleanSlug,pageRouteSlug} from './pages'
 import type {Page,Site} from './model'
 import type {Post} from './posts'
 
@@ -103,7 +103,8 @@ export function normalizePostCollections(input:Site,normalizePage:(page:Page,med
   })
  }
  for(const blog of blogs){
-  if(blogs.some(other=>other.id!==blog.id&&(other.prefix.startsWith(blog.prefix+'/')||blog.prefix.startsWith(other.prefix+'/')))||input.pages.some(page=>page.slug===blog.prefix||page.slug.startsWith(blog.prefix+'/')))throw Error('A blog URL prefix must not overlap another blog or a page.')
+  const underBlog = (slug:string) => slug === blog.prefix || slug.startsWith(blog.prefix+'/')
+  if(blogs.some(other=>other.id!==blog.id&&(underBlog(other.prefix)||blog.prefix.startsWith(other.prefix+'/')))||input.pages.some(page=>underBlog(page.slug)||underBlog(pageRouteSlug(page))))throw Error('A blog URL prefix must not overlap another blog or a page.')
  }
  if(input.blogs!==undefined||blogs.length)result.blogs=blogs
  return result

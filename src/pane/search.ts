@@ -5,10 +5,11 @@ import { capabilities } from './roles'
 import { activePages, homeSlug, pagePath } from './pages'
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
 import { prepare, revision } from './content'
-import type { Revision } from './model'
+import type { Page, Revision, Site } from './model'
 import { document } from './views'
 import { escape } from './ui/kit'
 import { searchView } from './search-view'
+import { visibleTranslationPair } from './translations'
 
 async function liveRevision(env: Bindings): Promise<Revision | null> {
  if(env.PANE_LIVE)return liveSnapshot(env)
@@ -16,6 +17,23 @@ async function liveRevision(env: Bindings): Promise<Revision | null> {
  return row ? revision(row) : null
 }
 const text = (body: string, type: string, status = 200) => new Response(body, {status, headers: {'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'}})
+const indexable = (site: Site, page: Page) => !isProtected(site,page) && !page.hidden && page.slug !== site.notFound && !page.search?.noindex
+
+function alternates(site: Site, page: Page, origin: string, xml = false): string {
+ const pair = visibleTranslationPair(site,page)
+ if (!pair) return ''
+ const url = (candidate: Page) => new URL(pagePath(site,candidate.slug),origin).href
+ if ([pair.en,pair.es].some(candidate => candidate.search?.noindex || (candidate.search?.canonical && candidate.search.canonical !== url(candidate)))) return ''
+ return ([['en', pair.en], ['es', pair.es], ['x-default', pair.en]] as const).map(([language, candidate]) =>
+  `<${xml ? 'xhtml:' : ''}link rel="alternate" hreflang="${language}" href="${escape(url(candidate))}"${xml ? ' />' : '>'}`).join('')
+}
+
+function sitemap(live: Revision, origin: string): string {
+ const {site} = live
+ const entries = activePages(site).filter(page => indexable(site,page)).map(page =>
+  `<url><loc>${escape(origin + pagePath(site,page.slug))}</loc><lastmod>${escape(live.created_at)}</lastmod>${alternates(site,page,origin,true)}</url>`)
+ return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${entries.join('')}</urlset>`
+}
 
 export async function searchResponse(request: Request, original: Bindings): Promise<Response | null> {
  const url = new URL(request.url), path = url.pathname
@@ -25,7 +43,7 @@ export async function searchResponse(request: Request, original: Bindings): Prom
   if (!['GET', 'HEAD'].includes(request.method)) return text('Method not allowed.', 'text/plain', 405)
   const live = await liveRevision(env)
   if (!live) return text('Website not published.', 'text/plain', 404)
-  const body = path === '/robots.txt' ? (live.site.robots ?? 'User-agent: *\nAllow: /site\n') + `\nSitemap: ${origin}/sitemap.xml\n` : `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${activePages(live.site).filter(page => !isProtected(live.site,page) && !page.hidden && page.slug!==live.site.notFound && !page.search?.noindex).map(page => `<url><loc>${escape(origin + pagePath(live.site,page.slug))}</loc><lastmod>${escape(live.created_at)}</lastmod></url>`).join('')}</urlset>`
+  const body = path === '/robots.txt' ? (live.site.robots ?? 'User-agent: *\nAllow: /site\n') + `\nSitemap: ${origin}/sitemap.xml\n` : sitemap(live,origin)
   return text(request.method === 'HEAD' ? '' : body, path === '/robots.txt' ? 'text/plain; charset=utf-8' : 'application/xml; charset=utf-8')
  }
  if (request.method === 'POST' && (url.origin !== origin || request.headers.get('Origin') !== origin)) return text('Same-origin request required.', 'text/plain', 403)
@@ -52,27 +70,38 @@ export async function searchResponse(request: Request, original: Bindings): Prom
  return document('Search settings', searchView(revision(row), origin, url.searchParams.has('saved') ? 'Search draft prepared. Review and publish it from Sites.' : '',caps.includes('settings:write')))
 }
 
-/** Add search metadata only to business documents; workspace output stays separate. */
-export async function searchMetadata(request: Request, response: Response, original: Bindings): Promise<Response> {
- const url = new URL(request.url), preview = url.pathname.startsWith('/preview/'), live = url.pathname === '/site' || url.pathname.startsWith('/site/')
- if (preview) { const headers = new Headers(response.headers); headers.set('x-robots-tag', 'noindex, nofollow'); response = new Response(response.body, {status: response.status, headers}) }
- if ((!preview && !live) || request.method !== 'GET' || response.status !== 200 || !response.headers.get('content-type')?.includes('text/html')) return response
- const env = runtimeBindings(original), parts = url.pathname.split('/')
- let draft: Revision | null
- if (preview) { const row = await env.DB.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(parts[2]).first(); draft = row ? revision(row) : null }
- else draft = await liveRevision(env)
- if (!draft) return response
- const page = activePages(draft.site).find(page => page.slug === (preview ? decodeURIComponent(parts.slice(3).join('/')) || homeSlug(draft.site) : decodeURIComponent(parts.slice(2).join('/')) || homeSlug(draft.site)))
- if (!page) return response
- const search = page.search ?? {}, canonical = search.canonical || new URL(pagePath(draft.site,page.slug), original.AUTH_ORIGIN).href
- if(!preview&&response.headers.get('x-robots-tag')?.includes('noindex'))return response
- const noindex = isProtected(draft.site,page) || preview || url.origin !== new URL(env.AUTH_ORIGIN).origin || !!original.RER_DEV_ORIGIN || search.noindex
+/** Decorate the document using the same snapshot that supplied its body. */
+export function pageSearchMetadata(request: Request, response: Response, original: Bindings, site: Site, page: Page, preview = false): Response {
+ if (request.method !== 'GET' || response.status !== 200 || !response.headers.get('content-type')?.includes('text/html')) return response
+ if (!preview && response.headers.get('x-robots-tag')?.includes('noindex')) return response
+ const origin = new URL(runtimeBindings(original).AUTH_ORIGIN).origin, url = new URL(request.url)
+ const canonicalOrigin = new URL(original.AUTH_ORIGIN).origin
+ const search = page.search ?? {}, canonical = search.canonical || new URL(pagePath(site,page.slug),canonicalOrigin).href
+ const noindex = isProtected(site,page) || preview || url.origin !== origin || !!original.RER_DEV_ORIGIN || search.noindex
  const headers = new Headers(response.headers)
- if(draft.site.brand)headers.set('content-security-policy',(headers.get('content-security-policy')??'').replace("img-src 'self'","img-src 'self' data:"))
+ if(site.brand)headers.set('content-security-policy',(headers.get('content-security-policy')??'').replace("img-src 'self'","img-src 'self' data:"))
  if (noindex) headers.set('x-robots-tag', 'noindex, nofollow')
- const title = search.title || draft.site.name
+ const title = search.title || (page.translationOf ? page.title : site.name)
+ const description = search.description || (page.translationOf ? '' : site.description)
+ const links = preview ? '' : alternates(site,page,canonicalOrigin)
  const updated = new Response(response.body, {status: response.status, headers})
  return new HTMLRewriter().on('title', {element(element) {element.setInnerContent(title)}}).on('head', {element(element) {
-  element.append(`${brandHead(draft!.site,url.origin,title,search.description||draft!.site.description,canonical)}<meta name="description" content="${escape(search.description || draft.site.description)}"><link rel="canonical" href="${escape(canonical)}">${noindex ? '<meta name="robots" content="noindex, nofollow">' : ''}`, {html: true})
+  element.append(`${brandHead(site,url.origin,title,description,canonical)}${description || !page.translationOf ? `<meta name="description" content="${escape(description)}">` : ''}<link rel="canonical" href="${escape(canonical)}">${links}${noindex ? '<meta name="robots" content="noindex, nofollow">' : ''}`, {html: true})
  }}).transform(updated)
+}
+
+export async function previewSearchMetadata(request: Request, response: Response, original: Bindings): Promise<Response> {
+ const url = new URL(request.url)
+ if (!url.pathname.startsWith('/preview/')) return response
+ const headers = new Headers(response.headers)
+ headers.set('x-robots-tag', 'noindex, nofollow')
+ response = new Response(response.body, {status: response.status, headers})
+ if (request.method !== 'GET' || response.status !== 200 || !headers.get('content-type')?.includes('text/html')) return response
+ const [, , id, ...parts] = url.pathname.split('/')
+ const row = await runtimeBindings(original).DB.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(id).first()
+ if (!row) return response
+ const {site} = revision(row)
+ const slug = decodeURIComponent(parts.join('/')) || homeSlug(site)
+ const page = activePages(site).find(page => page.slug === slug)
+ return page ? pageSearchMetadata(request,response,original,site,page,true) : response
 }
