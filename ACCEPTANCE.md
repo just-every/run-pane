@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 45 | 44 | 132 |
+| Core | 44 | 45 | 43 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 45 | 48 | 136 |
+| Full target | 44 | 45 | 47 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -489,15 +489,15 @@ Core · target · **partial** · Register R-11
 
 #### STYLE-003 — Switch templates without rebuilding content
 
-Core · target · **missing**
+Core · target · **done**
 
 **Requirement.** Changing template restyles the site and keeps every page, collection item, image and form. Anything the new template cannot place is listed before the switch. This answers the incumbent complaint that a template change means rebuilding.
 
 **Acceptance.**
 1. Switch a populated site between two templates, read the pre-switch list, publish, and see every page and item present; roll back to the previous template.
 
-**Evidence.** None.
-**Gap.** No templates to switch between.
+**Evidence.** `tests/pane.test.mjs` — “STYLE-003 previews a template switch, keeps live content and URLs, and restores the earlier design” (private unsaved preview, retained-layout list, stale-save refusal, page and collection URLs, image bytes, live form submission and rollback); `scripts/templates-journey.mjs` — owner review, preview at 1440 and 390, save, approve and restore
+**Gap.** None.
 
 #### STYLE-004 — Logo, favicon and brand kit
 

@@ -2512,7 +2512,11 @@ test('STYLE-003 previews a template switch, keeps live content and URLs, and res
    idempotency:crypto.randomUUID(),name:'Cake customer',email:'cake@example.test','cf-turnstile-response':'synthetic-pane-3:'+createHash('sha256').update('visit-us').digest('hex'),
   })})
   assert.equal(submission.status,303,await submission.text())
-  assert.equal((await state()).messages[0].name,'Cake customer')
+  const worker=await app.mf.getWorker()
+  assert.equal((await worker.scheduled({scheduledTime:new Date(),cron:'* * * * *'})).outcome,'ok')
+  const [message]= (await state()).messages
+  assert.equal(message?.name,'Cake customer')
+  assert.equal(JSON.parse(message.submission).formId,'cake-order')
 
   await result(await post('/api/pane/rollback',{revision:prior.id}))
   assert.deepEqual((await state()).live,prior)

@@ -216,9 +216,9 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
   if(!lifecycleAction&&(!routeCapability(path,'POST')||!caps.includes(routeCapability(path,'POST')!)))return json({error:'Your role cannot perform this action.'},403)
   if((!owner||scopes)&&['/api/pane/import/dry-run','/api/pane/import/apply','/app/import/dry-run','/app/import/apply'].includes(path)&&input.source){
    const imported=parseImportDocument(typeof input.source==='string'?input.source:JSON.stringify(input.source)).site
-   const currentStyles=await env.DB.prepare('SELECT site FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first<{site:string}>()
-   if(JSON.stringify(imported?.styles??null)!==JSON.stringify(currentStyles?JSON.parse(currentStyles.site).styles??null:null))return json({error:'Only the native owner changes site styles, including imports.'},403)
-   if(imported?.template)return json({error:'Only the native owner changes the site template, including imports.'},403)
+   const current=await latestContent(env.DB)
+   if(JSON.stringify(imported?.styles??null)!==JSON.stringify(current?.site.styles??null))return json({error:'Only the native owner changes site styles, including imports.'},403)
+   if(imported?.template&&imported.template!==current?.site.template)return json({error:'Only the native owner changes the site template, including imports.'},403)
    if(imported?.customCode||imported?.pages.some(page=>page.customCode))return json({error:'Only a native owner authors custom code, including imports.'},403)
   }
   if(action==='library'){

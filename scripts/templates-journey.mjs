@@ -141,6 +141,35 @@ try{
      assert.equal(await page.locator('[data-block]').first().innerText(),'Personalized '+id+' '+target.id,'Template CTA serves the chosen destination content')
     }
    }
+   if(index===0){
+    await page.goto(origin+'/app/sites')
+    await page.getByRole('link',{name:'Switch templates'}).click()
+    await page.getByRole('link',{name:'Preview Family restaurant'}).click()
+    await page.getByText('All page sections fit the new template.').waitFor()
+    await page.getByRole('link',{name:'Neighborhood café',exact:true}).click()
+    await page.getByText('Template switch preview').waitFor()
+    assert.equal((await state()).draft.id,draft.id,'Opening the browser preview creates no draft')
+    for(const width of [1440,390]){
+     await page.setViewportSize({width,height:1000})
+     const heading=page.locator('[data-block="home-heading"]')
+     assert.equal(await heading.innerText(),'Personalized '+id+' home')
+     assert.equal(await heading.evaluate(block=>getComputedStyle(block).textAlign),'center','The new design is rendered in the browser')
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,'Switch preview overflow at '+width)
+     await page.evaluate(axe)
+     assert.deepEqual(await page.evaluate(async()=> (await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}})).violations.map(item=>item.id)),[],'Switch preview accessibility at '+width)
+    }
+    await page.getByRole('link',{name:'Back to template review'}).click()
+    await page.getByRole('button',{name:'Save as draft'}).click()
+    assert.equal((await state()).live.id,draft.id,'Saving the switch leaves the approved site live')
+    await page.getByRole('button',{name:'Approve & publish',exact:true}).first().click()
+    await page.goto(origin+'/site')
+    assert.equal(await page.locator('[data-block="home-heading"]').evaluate(block=>getComputedStyle(block).textAlign),'center')
+    await page.goto(origin+'/app/sites')
+    await page.getByRole('button',{name:'Restore live',exact:true}).click()
+    await page.goto(origin+'/site')
+    assert.equal(await page.locator('[data-block="home-heading"]').evaluate(block=>getComputedStyle(block).textAlign),'left')
+    console.log('Template switch passed: owner preview at 1440 and 390, draft, publish and restore')
+   }
    console.log('Template passed: '+id+'; edited and published three pages; overflow and axe at 1440 and 390')
   }finally{await context.close();await fixture.stop()}
  }
