@@ -48,7 +48,7 @@ export function brandSettings(site: BrandSite): string {
  }).join('')}<section aria-label="Social card preview"><h3>Social card preview</h3><div data-brand-card-image>${brand.social ? `<img src="${escape(brand.social.src)}" alt="Social card image" width="280">` : ''}</div><strong>${escape(site.name)}</strong><p>${escape(site.description)}</p></section><p data-brand-status role="status"></p></details><script type="module" src="/pane-brand.mjs"></script>`
 }
 
-export function brandHead(site: BrandSite, origin: string, pageTitle: string, description: string, canonical: string): string {
+export function brandHead(site: BrandSite, origin: string, pageTitle: string, description: string, canonical: string, includeBusiness: boolean): string {
  const brand = normalizeBrand(site.brand) ?? {}, socials = Object.values(normalizeSocials(site.socials))
  const meta = (attribute: 'name' | 'property', name: string, value: string) => `<meta ${attribute}="${name}" content="${escape(value)}">`
  const asset=(key:keyof Brand)=>new URL('/site?pane-brand='+key,origin).href
@@ -58,5 +58,5 @@ export function brandHead(site: BrandSite, origin: string, pageTitle: string, de
   + meta('property', 'og:type', 'website') + meta('property', 'og:site_name', site.name) + meta('property', 'og:title', pageTitle) + meta('property', 'og:description', description) + meta('property', 'og:url', canonical)
   + meta('name', 'twitter:card', brand.social ? 'summary_large_image' : 'summary') + meta('name', 'twitter:title', pageTitle) + meta('name', 'twitter:description', description)
   + (brand.social ? meta('property', 'og:image', asset('social')) + meta('property', 'og:image:width', String(brand.social.width)) + meta('property', 'og:image:height', String(brand.social.height)) + meta('property', 'og:image:alt', site.name) + meta('name', 'twitter:image', asset('social')) + meta('name', 'twitter:image:alt', site.name) : '')
-  + `<script type="application/ld+json">${json}</script>`
+  + (includeBusiness ? `<script type="application/ld+json">${json}</script>` : '')
 }

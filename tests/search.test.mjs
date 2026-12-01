@@ -105,8 +105,9 @@ test('SEO-005: published FAQ, article and breadcrumb JSON-LD matches the public 
   [...(child.tagName === tag ? [child] : []), ...descendants(child, tag)])
  const attr = (node, name) => node.attrs.find(attribute => attribute.name === name)?.value
  const text = node => node.value ?? (node.childNodes ?? []).map(text).join('')
- const schema = (doc, type) => descendants(doc, 'script').filter(node => attr(node, 'type') === 'application/ld+json')
-  .map(node => JSON.parse(text(node))).filter(data => data['@type'] === type)
+ const structuredData = doc => descendants(doc, 'script').filter(node => attr(node, 'type') === 'application/ld+json')
+  .map(node => JSON.parse(text(node)))
+ const schema = (doc, type) => structuredData(doc).filter(data => data['@type'] === type)
  const canonical = doc => attr(descendants(doc, 'link').find(link => attr(link, 'rel') === 'canonical'), 'href')
  const checkTrail = (doc, names, urls, hrefs) => {
   const nav = descendants(doc, 'nav').find(node => attr(node, 'aria-label') === 'Breadcrumb')
@@ -137,6 +138,12 @@ test('SEO-005: published FAQ, article and breadcrumb JSON-LD matches the public 
    {slug: 'guides/private/tips', title: 'Public tips', body: 'Pump your tyres regularly.'},
    {...faq, slug: 'quiet-faq', search: {noindex: true}}, {...faq, slug: 'unlisted-faq', search: undefined, hidden: true})
   site.blogs = [{id: 'journal', prefix: 'journal', title: 'Workshop journal'}]
+  site.collections = [{
+   id: 'repairs', prefix: 'repairs', title: 'Repairs',
+   fields: [{id: 'description', type: 'text', label: 'Description', required: true}],
+   template: {fields: ['description'], descriptionField: 'description'},
+   items: [{id: 'brakes', slug: 'brakes', title: 'Brake repairs', values: {description: 'Replace worn brake pads.'}}],
+  }]
   const prepare = async site => ok(await send('/api/pane/prepare', {site}, owner))
   const publish = async revision => ok(await send('/api/pane/publish', {revision}, owner))
   const setAccess = async (base, gateMode) => {
@@ -167,12 +174,17 @@ test('SEO-005: published FAQ, article and breadcrumb JSON-LD matches the public 
   }])
   assert.match(schema(doc, 'FAQPage')[0].mainEntity[0].acceptedAnswer.text, /<\/script>/)
   checkTrail(doc, [homeTitle, 'Repair guides', faq.title], [origin + '/site', origin + '/site/guides', canonical(doc)], ['/site', '/site/guides'])
+  const aliasFaq = await read('https://alias.example/site/' + faq.slug)
+  assert.match(aliasFaq.robots, /noindex/)
+  assert.deepEqual(structuredData(aliasFaq.doc), structuredData(doc))
+  const otherInstallation = await f.request('/site/' + faq.slug)
+  assert.equal(otherInstallation.status, 404)
+  assert.deepEqual(structuredData(parse(await otherInstallation.text())), [])
   const tips = (await read('/site/guides/private/tips')).doc
   checkTrail(tips, [homeTitle, 'Repair guides', 'Public tips'], [origin + '/site', origin + '/site/guides', canonical(tips)], ['/site', '/site/guides'])
   for (const slug of [staff.slug, 'quiet-faq', 'unlisted-faq']) {
    const {doc, robots} = await read('/site/' + slug)
-   assert.deepEqual(schema(doc, 'FAQPage'), [])
-   assert.deepEqual(schema(doc, 'BreadcrumbList'), [])
+   assert.deepEqual(structuredData(doc), [])
    if (slug !== 'unlisted-faq') assert.match(robots, /noindex/)
    if (slug === staff.slug) assert.doesNotMatch(text(doc), /Internal fixture answer/)
   }
@@ -184,12 +196,21 @@ test('SEO-005: published FAQ, article and breadcrumb JSON-LD matches the public 
   const unlocked = await read('/site/' + staff.slug, await unlock('/site/' + staff.slug, 'fixture-page-password'))
   assert.match(text(unlocked.doc), /Internal fixture answer/)
   assert.match(unlocked.robots, /noindex/)
-  assert.deepEqual(schema(unlocked.doc, 'FAQPage'), [])
-  assert.deepEqual(schema(unlocked.doc, 'BreadcrumbList'), [])
+  assert.deepEqual(structuredData(unlocked.doc), [])
+  assert.equal((await form('/app/prepare', {
+   base: (await state()).draft.id, slug: faq.slug,
+   [`page.${faq.slug}.body`]: 'What do I bring?\nUnpublished fixture answer.',
+  })).status, 303)
   const preview = await read(`/preview/${(await state()).draft.id}/${faq.slug}`, owner)
+  assert.match(text(preview.doc), /Unpublished fixture answer/)
   assert.match(preview.robots, /noindex/)
-  assert.deepEqual(schema(preview.doc, 'FAQPage'), [])
-  assert.deepEqual(schema(preview.doc, 'BreadcrumbList'), [])
+  assert.deepEqual(structuredData(preview.doc), [])
+  assert.deepEqual(structuredData((await read('/site/' + faq.slug)).doc), structuredData(doc))
+  const repairPath = '/site/repairs/brakes'
+  const repair = (await read('https://alias.example' + repairPath))
+  assert.match(repair.robots, /noindex/)
+  assert.equal(canonical(repair.doc), origin + repairPath)
+  assert.equal(schema(repair.doc, 'Service')[0].url, canonical(repair.doc))
 
   const saved = await ok(await send('/api/pane/posts/save', {base: (await state()).draft.id, blog: 'journal',
    byline: 'Taylor & Rivera', authorSlug: 'taylor-rivera', excerpt: 'Index excerpt',
@@ -214,16 +235,33 @@ test('SEO-005: published FAQ, article and breadcrumb JSON-LD matches the public 
   assert.equal(canonical(alias.doc), postCanonical)
   assert.deepEqual(schema(alias.doc, 'Article'), schema(article, 'Article'))
 
+  const current = (await state()).draft
+  const withRedirect = await ok(await send('/api/pane/prepare', {base: current.id, site: {
+   ...current.site, redirects: [{from: '/site/journal', to: '/site/guides', status: 301}],
+  }}, owner))
+  await publish(withRedirect.id)
+  const redirect = await app.request('/site/journal')
+  assert.equal(redirect.status, 301)
+  checkTrail((await read(postPath)).doc, [homeTitle, postTitle], [origin + '/site', postCanonical], ['/site'])
+
   await setAccess((await state()).draft.id, 'password')
   const gated = await read(postPath)
   assert.doesNotMatch(text(gated.doc), /Check the spokes/)
   assert.match(gated.robots, /noindex/)
   assert.deepEqual(schema(gated.doc, 'Article'), [])
-  const protectedPost = await read(postPath, await unlock(postPath, 'fixture-site-password'))
+  const siteCookie = await unlock(postPath, 'fixture-site-password')
+  const protectedPost = await read(postPath, siteCookie)
   assert.match(text(protectedPost.doc), /Check the spokes/)
   assert.match(protectedPost.robots, /noindex/)
-  assert.deepEqual(schema(protectedPost.doc, 'Article'), [])
-  assert.deepEqual(schema(protectedPost.doc, 'BreadcrumbList'), [])
+  assert.deepEqual(structuredData(protectedPost.doc), [])
+  assert.ok(!descendants(protectedPost.doc, 'meta').some(node => attr(node, 'property')?.startsWith('og:')))
+  const protectedRepair = await read(repairPath, siteCookie)
+  assert.match(text(protectedRepair.doc), /Replace worn brake pads/)
+  assert.match(protectedRepair.robots, /noindex/)
+  assert.deepEqual(structuredData(protectedRepair.doc), [])
+  const feed = await app.request('/site/journal/feed.xml', {headers: {Cookie: siteCookie}})
+  assert.equal(feed.status, 200)
+  assert.match(feed.headers.get('x-robots-tag'), /noindex/)
  } finally { await app.mf.dispose() }
 })
 

@@ -83,25 +83,25 @@ export function publishedSearchMetadata(request: Request, response: Response, or
   return new Response(response.body, {status: response.status, headers})
  }
  const canonical = canonicalUrl(page, original.AUTH_ORIGIN, path)
- const eligible = allowsStructuredData(site, page)
- const trail = eligible ? breadcrumbTrail(site, page, original.AUTH_ORIGIN, path) : []
- const structured = eligible ? faqData(canonical, faqEntries(page)) + breadcrumbData(trail) : ''
- return pageHead(response, site, page, origin, canonical, noindex, structured, breadcrumbMarkup(trail))
+ if (!allowsStructuredData(site, page)) return pageHead(response, site, page, original.AUTH_ORIGIN, canonical, noindex)
+ const trail = breadcrumbTrail(site, page, original.AUTH_ORIGIN, path)
+ const structured = {head: faqData(canonical, faqEntries(page)) + breadcrumbData(trail), breadcrumbs: breadcrumbMarkup(trail)}
+ return pageHead(response, site, page, original.AUTH_ORIGIN, canonical, noindex, structured)
 }
 
 function allowBrandImages(headers: Headers) {
  headers.set('content-security-policy', (headers.get('content-security-policy') ?? '').replace("img-src 'self'", "img-src 'self' data:"))
 }
 
-function pageHead(response: Response, site: Site, page: Page, origin: string, canonical: string, noindex: boolean, structured = '', breadcrumbs = '') {
+function pageHead(response: Response, site: Site, page: Page, origin: string, canonical: string, noindex: boolean, structured?: {head: string; breadcrumbs: string}) {
  const title = page.search?.title || site.name, description = page.search?.description || site.description
  const headers = new Headers(response.headers)
  if (site.brand) allowBrandImages(headers)
  if (noindex) headers.set('x-robots-tag', 'noindex, nofollow')
  const updated = new Response(response.body, {status: response.status, headers})
  return new HTMLRewriter().on('title', {element(element) {element.setInnerContent(title)}}).on('head', {element(element) {
-  element.append(`${brandHead(site,origin,title,description,canonical)}<meta name="description" content="${escape(description)}"><link rel="canonical" href="${escape(canonical)}">${noindex ? '<meta name="robots" content="noindex, nofollow">' : ''}${structured}`, {html: true})
+  element.append(`${brandHead(site,origin,title,description,canonical,!!structured)}<meta name="description" content="${escape(description)}"><link rel="canonical" href="${escape(canonical)}">${noindex ? '<meta name="robots" content="noindex, nofollow">' : ''}${structured?.head ?? ''}`, {html: true})
  }}).on('main.public-main > .public-copy', {element(element) {
-  if (breadcrumbs) element.prepend(breadcrumbs, {html: true})
+  if (structured?.breadcrumbs) element.prepend(structured.breadcrumbs, {html: true})
  }}).transform(updated)
 }

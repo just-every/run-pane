@@ -10,7 +10,7 @@ import {blogResponse} from './blog-public'
 import {blogPostPath} from './post-links'
 import { customCodeSource, codeConfirmation } from './custom-code'
 import { typedForm,validateForm,boundedForm,uploadStatements,type Upload } from './forms'
-import { accessResponse, pageRules } from './access'
+import { accessResponse, isProtected, pageRules } from './access'
 import { promotionMarkup } from './promotions'
 import { liveCall, liveSnapshot } from './outage'
 import { rejectForm, verifyForm,limited,contactLimited,visitor } from './form-protection'
@@ -63,7 +63,9 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   const bytes=Uint8Array.from(atob(image.src.split(',')[1]),c=>c.charCodeAt(0))
   return new Response(request.method==='HEAD'?null:bytes,{headers:{'content-type':'image/png','content-length':String(bytes.length),'cache-control':'private, no-store','x-content-type-options':'nosniff','vary':'Cookie'}})
  }
- const collection=await collectionResponse(request,site);if(collection)return styled(collection)
+ const protectedRoute=isProtected(site,selectedPage)
+ const collection=await collectionResponse(request,site,original.AUTH_ORIGIN,protectedRoute)
+ if(collection)return styled(indexHeaders(collection,protectedRoute||!!original.RER_DEV_ORIGIN||url.origin!==canonical))
  if(url.searchParams.has('pane-image')){
   if(!['GET','HEAD'].includes(request.method)||!page)return new Response(null,{status:404})
   const [blockId,assetId]=(url.searchParams.get('pane-image')??'').split(':')
@@ -72,7 +74,8 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   return preparedImageResponse(image,url.searchParams.get('width'),request.method==='HEAD')
  }
 
- const blog=await blogResponse(request,site,env,original.AUTH_ORIGIN);if(blog)return styled(blog)
+ const blog=await blogResponse(request,site,env,original.AUTH_ORIGIN)
+ if(blog)return styled(indexHeaders(blog,protectedRoute||!!original.RER_DEV_ORIGIN||url.origin!==canonical))
 
  if(path==='/site/visit' && request.method==='POST') {
   if(optedOut(request))return new Response(null,{status:204})
@@ -163,4 +166,11 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  }
  const privateHeaders=new Headers(response.headers);privateHeaders.set('cache-control','private, no-store');privateHeaders.set('vary','Cookie')
  return publishedSearchMetadata(request,new Response(request.method==='HEAD'?null:response.body,{status:response.status,headers:privateHeaders}),original,site,page)
+}
+
+function indexHeaders(response:Response,noindex:boolean):Response {
+ if(!noindex)return response
+ const headers=new Headers(response.headers)
+ headers.set('x-robots-tag','noindex, nofollow')
+ return new Response(response.body,{status:response.status,headers})
 }

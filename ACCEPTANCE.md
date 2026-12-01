@@ -908,7 +908,7 @@ Core · target · **partial**
 1. Publish a site with hours, services, FAQs and posts, and pass Google's Rich Results Test and the Schema.org validator on each page type.
 
 **Evidence.** `src/pane/structured-data.ts`; `tests/search.test.mjs` — “SEO-005: published FAQ, article and breadcrumb JSON-LD matches the public pages and canonical links”; `src/pane/brand.ts`; `src/pane/collection-template-head.ts`
-**Gap.** Published articles, FAQ layouts and breadcrumb trails emit validated JSON-LD based on visible content. Basic LocalBusiness and collection Service data are also emitted. The full LocalBusiness facts, Event markup and external validator acceptance remain open.
+**Gap.** Published posts and native FAQ layouts emit Article and FAQPage JSON-LD from visible content and validated revision inputs. BreadcrumbList follows the visible trail of eligible published pages and uses their canonical URLs. Basic LocalBusiness and collection Service data are also emitted. Draft previews and protected responses omit structured data. The full LocalBusiness facts, Event markup and external validator acceptance remain open.
 
 #### SEO-006 — Social preview cards
 

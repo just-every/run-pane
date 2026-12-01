@@ -19,7 +19,7 @@ function imageResponse(site:Site,page:Page,url:URL,head:boolean):Response{
 }
 
 /** The caller supplies only the approved, access-filtered site snapshot. */
-export async function collectionResponse(request:Request,site:Site):Promise<Response|null>{
+export async function collectionResponse(request:Request,site:Site,primaryOrigin:string,protectedRoute:boolean):Promise<Response|null>{
  if(!['GET','HEAD'].includes(request.method))return null
  const url=new URL(request.url),head=request.method==='HEAD'
  let path:string
@@ -39,8 +39,8 @@ export async function collectionResponse(request:Request,site:Site):Promise<Resp
  const publicSite={...site,pages:[...site.pages.filter(candidate=>candidate.slug!==page.slug),page]}
  const gpc=request.headers.get('Sec-GPC')==='1',quiet=gpc||request.headers.get('DNT')==='1'
  const markup=publicPage(publicSite,page.slug,'live',gpc,quiet)
- const metadata=item?collectionTemplateHead(collection,item,page,url.origin):''
- const rendered=await document(collection.template&&item?page.title:page.title+' · '+site.name,markup,'site',pageEmbedOrigins(page),undefined,site.locale?.locale,metadata)
+ const metadata=item&&!protectedRoute?collectionTemplateHead(collection,item,page,primaryOrigin):''
+ const rendered=await document(collection.template&&item?page.title:page.title+' · '+site.name,markup,'site',pageEmbedOrigins(page),undefined,site.locale?.locale)
  const response=metadata?new HTMLRewriter().on('head',{element(element){element.append(metadata,{html:true})}}).transform(rendered):rendered
  const headers=new Headers(response.headers)
  headers.set('cache-control','private, no-store');headers.set('vary','Cookie')

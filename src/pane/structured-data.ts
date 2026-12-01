@@ -47,7 +47,7 @@ export function articleData(post: PublishedPost, canonical: string, authorUrl: s
 export function breadcrumbTrail(site: Site, page: Page, origin: string, path: string, blog?: Blog): Breadcrumb[] {
  const home = homeSlug(site)
  if (!blog && page.slug === home) return []
- const pages = new Map(activePages(site).filter(candidate => allowsStructuredData(site, candidate)).map(candidate => [candidate.slug, candidate]))
+ const pages = new Map(activePages(site).map(candidate => [candidate.slug, candidate]))
  const slugs = new Set(home ? [home] : [])
  if (!blog) {
   const segments = page.slug.split('/')
@@ -55,7 +55,7 @@ export function breadcrumbTrail(site: Site, page: Page, origin: string, path: st
  }
  const ancestors = [...slugs].flatMap(slug => {
   const candidate = pages.get(slug)
-  if (!candidate) return []
+  if (!candidate || !allowsStructuredData(site, candidate)) return []
   const path = pagePath(site, slug)
   return [{name: candidate.title, path, canonical: canonicalUrl(candidate, origin, path)}]
  })
@@ -65,9 +65,10 @@ export function breadcrumbTrail(site: Site, page: Page, origin: string, path: st
  }
  const current = {name: page.title, path, canonical: canonicalUrl(page, origin, path)}
  if (!current.name.trim() || !webUrl(current.canonical)) return []
+ const redirected = new Set(site.redirects?.map(redirect => redirect.from))
  const seen = new Set([current.canonical])
- const links = ancestors.filter(({name, canonical}) => {
-  if (!name.trim() || !webUrl(canonical) || seen.has(canonical)) return false
+ const links = ancestors.filter(({name, canonical, path}) => {
+  if (redirected.has(path) || !name.trim() || !webUrl(canonical) || seen.has(canonical)) return false
   seen.add(canonical)
   return true
  })
