@@ -380,16 +380,16 @@ test('CMS-008: visitors search published pages, follow results, and never find u
   return response.text()
  }
  const matches = await search(' ＣＥＤＡＲ ')
- assert.match(matches, /3 pages found/)
+ assert.match(matches, /3 results found/)
  assert.match(matches, /<h2><a href="\/site\/services">/)
  assert.match(matches, /<h2><a href="\/site">/)
  assert.match(matches, /<h2><a href="\/site\/about">/)
- assert.match(await search('CAFE\u0301'), /1 page found/)
- assert.match(await search('furniture   repairs'), /1 page found/)
+ assert.match(await search('CAFE\u0301'), /1 result found/)
+ assert.match(await search('furniture   repairs'), /1 result found/)
  for (const path of [...matches.matchAll(/<h2><a href="([^"]+)"/g)].map(m => m[1])) assert.equal((await f.request(path)).status, 200)
  assert.match(await search(''), /Enter a word or phrase/)
  assert.doesNotMatch(await search(''), /aria-label="Search results"/)
- assert.match(await search('nonexistent-phrase'), /No pages found/)
+ assert.match(await search('nonexistent-phrase'), /No results found/)
  const hostile = await search('<img src=x onerror=alert(1)>')
  assert.doesNotMatch(hostile, /<img src=x/)
  assert.match(hostile, /&lt;img src=x onerror=alert\(1\)&gt;/)
@@ -401,15 +401,120 @@ test('CMS-008: visitors search published pages, follow results, and never find u
  const unpublished = structuredClone(site)
  unpublished.pages.find(p => p.slug === 'services').body = 'unpublished-secret-phrase'
  const draft = await (await post('/api/pane/prepare', {site: unpublished})).json()
- assert.match(await search('unpublished-secret-phrase'), /No pages found/)
- assert.match(await search('cedar'), /3 pages found/)
+ assert.match(await search('unpublished-secret-phrase'), /No results found/)
+ assert.match(await search('cedar'), /3 results found/)
  assert.equal((await dashboard()).draft.id, draft.id, 'CMS-008: a search never changes the draft')
  assert.equal((await post('/api/pane/publish', {revision: draft.id})).status, 200)
- assert.match(await search('unpublished-secret-phrase'), /1 page found/)
+ assert.match(await search('unpublished-secret-phrase'), /1 result found/)
  assert.equal((await post('/api/pane/rollback', {revision: live.id})).status, 200)
- assert.match(await search('unpublished-secret-phrase'), /No pages found/)
- assert.match(await search('cedar'), /3 pages found/)
+ assert.match(await search('unpublished-secret-phrase'), /No results found/)
+ assert.match(await search('cedar'), /3 results found/)
  for (const p of site.pages) assert.match(await page(p.slug === 'home' ? '/site' : '/site/' + p.slug), /href="\/site\/search">Search<\/a>/)
+})
+
+test('CMS-008: signed-out search finds approved post and service URLs and excludes drafts, deletions and gated pages', async () => {
+ const app = await runtime({isolatedLive: true})
+ const call = (path, body, cookie = '') => app.request(path, {
+  method: 'POST', headers: {Cookie: cookie, Origin: origin, 'Content-Type': 'application/json'}, body: JSON.stringify(body)
+ })
+ const ok = async response => {
+  assert.equal(response.status, 200, await response.clone().text())
+  return response.json()
+ }
+ try {
+  const signIn = await call('/auth/bootstrap', {token: settings.SETUP_TOKEN, displayName: 'Riverbend owner'})
+  assert.equal(signIn.status, 303)
+  const cookie = signIn.headers.get('set-cookie').split(';')[0]
+  assert.equal((await app.request('/setup', {method: 'POST', headers: {Cookie: cookie, Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded'}, body: 'confirm=yes'})).status, 303)
+  const draft = async () => (await ok(await app.request('/api/pane', {headers: {Cookie: cookie}}))).draft
+  const edit = async (path, input) => ok(await call('/api/pane/' + path, {...input, base: (await draft()).id}, cookie))
+  const publish = async revision => ok(await call('/api/pane/publish', {revision}, cookie))
+  const search = async (query, paths) => {
+   const response = await app.request('/site/search?q=' + encodeURIComponent(query))
+   assert.equal(response.status, 200, query)
+   assert.equal(response.headers.get('cache-control'), 'no-store')
+   const html = await response.text()
+   assert.deepEqual([...html.matchAll(/<h2><a href="([^"]+)"/g)].map(match => match[1]), paths, query)
+   return html
+  }
+
+  const site = structuredClone(fixture)
+  const about = site.pages.find(page => page.slug === 'about')
+  about.title = 'Password-only workshop'
+  about.body = 'Joinery: password-only bench notes.'
+  const hours = site.pages.find(page => page.slug === 'hours')
+  hours.body = 'Joinery: members-only bench notes.'
+  hours.folder = 'Members'
+  site.navigation = {main: [{label: about.title, page: about.slug}], footer: [{label: hours.title, page: hours.slug}]}
+  site.blogs = [{id: 'news', prefix: 'workshop-journal', title: 'Workshop journal'}]
+  const initial = await ok(await call('/api/pane/prepare', {site}, cookie))
+  const access = await app.request('/app/access', {
+   method: 'POST', headers: {Cookie: cookie, Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded'},
+   body: new URLSearchParams({
+    base: initial.id, gateMode: 'open', gateTitle: 'Opening soon', gateMessage: '',
+    ...Object.fromEntries(site.pages.map((_, index) => ['page.' + index + '.mode', 'public'])),
+    'folder.0.mode': 'members', ['page.' + site.pages.indexOf(about) + '.mode']: 'password',
+    ['page.' + site.pages.indexOf(about) + '.password']: 'test-workshop-passphrase'
+   })
+  })
+  assert.equal(access.status, 303, await access.clone().text())
+  await publish((await draft()).id)
+  assert.match(await (await app.request('/site/about')).text(), /This page is protected/)
+  assert.equal((await app.request('/site/hours')).status, 403)
+
+  const richBody = body => ({body, sections: [{id: 'body', kind: 'text', blocks: [{
+   id: 'paragraph', kind: 'text', text: body, content: [{tag: 'strong', children: [{tag: 'text', text: body}]}]
+  }]}]})
+  const writePost = (slug, title, body, tags) => edit('posts/save', {blog: 'news', content: {slug, title, ...richBody(body)}, tags, byline: 'Riverbend team'})
+  const postPath = '/site/workshop-journal/working-with-oak'
+  const saved = await writePost('working-with-oak', 'Working with oak', 'We use a dovetail jig.', ['Joinery', 'Ateliér'])
+  const id = saved.posts.at(-1).id
+  const submitted = await edit('posts/submit', {id})
+  await search('Ateliér', [])
+  await edit('posts/publish', {id, review: submitted.posts.find(post => post.id === id).review})
+  await writePost('private-post', 'Draft project notes', 'Private joinery draft.', ['Joinery'])
+
+  await edit('collections/schema', {id: 'services', prefix: 'service-directory', title: 'Services', fields: [{id: 'details', label: 'Description', type: 'richText'}]})
+  const writeService = (id, title, body) => edit('collections/items/save', {collection: 'services', id, slug: id, title, values: {details: richBody(body)}})
+  const servicePath = '/site/service-directory/frame-care'
+  await writeService('frame-care', 'Frame restoration', 'We repair loose joinery.')
+  await writeService('private-service', 'Draft joinery service', 'Private restoration methods.')
+  await search('Frame restoration', [])
+  await edit('collections/items/publish', {collection: 'services', id: 'frame-care'})
+
+  const results = await search('joinery', [postPath, servicePath])
+  assert.match(results, /2 results found/)
+  assert.doesNotMatch(results, /Password-only workshop|password-only bench notes|members-only bench notes|Private joinery draft|Draft joinery service/)
+  assert.match(await search('ATELIE\u0301R', [postPath]), /Working with oak/)
+  assert.match(await search('dovetail   jig', [postPath]), /We use a dovetail jig/)
+  assert.match(await search('Frame restoration', [servicePath]), /Frame restoration/)
+  assert.match(await search('repair loose', [servicePath]), /We repair loose joinery/)
+  for (const [path, title] of [[postPath, 'Working with oak'], [servicePath, 'Frame restoration']]) {
+   const response = await app.request(path)
+   assert.equal(response.status, 200)
+   assert.match(await response.text(), new RegExp('<h1>' + title + '</h1>'))
+  }
+
+  const live = (await ok(await app.request('/api/pane', {headers: {Cookie: cookie}}))).live
+  const redirected = await ok(await call('/api/pane/prepare', {
+   site: {...(await draft()).site, redirects: [{from: postPath, to: '/site/services', status: 301}]}
+  }, cookie))
+  await publish(redirected.id)
+  const redirect = await app.request(postPath)
+  assert.equal(redirect.status, 301)
+  assert.equal(redirect.headers.get('location'), '/site/services')
+  await search('dovetail jig', [])
+  await search('repair loose', [servicePath])
+  await ok(await call('/api/pane/rollback', {revision: live.id}, cookie))
+  await search('joinery', [postPath, servicePath])
+
+  await edit('content/delete', {kind: 'post', id})
+  await edit('content/delete', {kind: 'item', collection: 'services', id: 'frame-care'})
+  await edit('content/delete', {kind: 'item', collection: 'services', id: 'private-service'})
+  await search('joinery', [postPath, servicePath])
+  await publish((await draft()).id)
+  assert.match(await search('joinery', []), /No results found/)
+ } finally { await app.mf.dispose() }
 })
 
 test('PRIV-004: current Pane workspace, preview, live, search and not-found documents retain their security headers', async () => {

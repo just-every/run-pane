@@ -10,7 +10,7 @@ import {blogResponse} from './blog-public'
 import {blogPostPath} from './post-links'
 import { customCodeSource, codeConfirmation } from './custom-code'
 import { typedForm,validateForm,boundedForm,uploadStatements,type Upload } from './forms'
-import { accessResponse, pageRules } from './access'
+import { accessResponse } from './access'
 import { promotionMarkup } from './promotions'
 import { liveCall, liveSnapshot } from './outage'
 import { rejectForm, verifyForm,limited,contactLimited,visitor } from './form-protection'
@@ -146,7 +146,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  const announcements=banners.length ? `<div class="public-site"><aside class="public-shell public-announcements" aria-label="Announcements">${banners.map(banner=>`<p class="notice">${escape(banner.text)}</p>`).join('')}</aside></div>` : ''
  if(slug==='search') {
   const query=url.searchParams.get('q')??''
-  const response=await styled(await document(`Search · ${site.name}`,announcements+siteSearch({...site,pages:site.pages.filter(page=>!pageRules(site,page).length)},query),'site',undefined,undefined,site.locale?.locale))
+  const response=await styled(await document(`Search · ${site.name}`,announcements+siteSearch(site,query),'site',undefined,undefined,site.locale?.locale))
   return query.length > 200 ? new Response(response.body,{status:400,headers:response.headers}) : response
  }
  if(!page) {
