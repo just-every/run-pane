@@ -22,7 +22,7 @@ const normalizeText = (value: string) => value.normalize('NFC').replace(/\s+/g,'
 export function sourcePageKey(format:string,href:string):string{
  if(format!==squarespaceFormat)return href.split('#')[0]
  const url=new URL(href)
- return url.origin+url.pathname.replace(/\/+$/,'')+url.search
+ return url.origin+url.pathname.replace(/\/+$/,'')
 }
 
 /** A report describes only observed writes. Unsupported source items stay in custody,
@@ -62,7 +62,8 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
      for(const href of sourceLinks){
       const sourceUrl=new URL(href,new URL(item.oldUrl??'/',input.origin??'https://source.invalid'))
       const mapped=input.items.find(candidate=>candidate.oldUrl&&candidate.targetSlug&&sourcePageKey(input.format,candidate.oldUrl)===sourcePageKey(input.format,sourceUrl.href))
-      const expectedLink=input.origin&&sourceUrl.origin===input.origin&&mapped?new URL(pagePath(expected!,mapped.targetSlug!)+sourceUrl.hash,'https://destination.invalid').href:new URL(href,'https://destination.invalid').href
+      const suffix=(input.format===squarespaceFormat?sourceUrl.search:'')+sourceUrl.hash
+      const expectedLink=input.origin&&sourceUrl.origin===input.origin&&mapped?new URL(pagePath(expected!,mapped.targetSlug!)+suffix,'https://destination.invalid').href:new URL(href,'https://destination.invalid').href
       if(!rendered.links.includes(expectedLink))fail('rendered-link','The rendered draft is missing the source destination: '+href)
      }
      if(item.fidelity?.headings.length&&JSON.stringify(rendered.headings)!==JSON.stringify(item.fidelity.headings))fail('rendered-heading','The rendered draft has different heading levels or text.')

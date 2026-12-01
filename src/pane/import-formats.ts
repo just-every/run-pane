@@ -1,6 +1,6 @@
 import { assertNoCredentials } from '../modules/import-kit/src/provenance/identity.ts'
 import { XMLParser, XMLValidator } from 'fast-xml-parser'
-import { importedBody, importedText } from './import-body'
+import { importedBody, importedBodyLimit, importedText } from './import-body'
 import { htmlFidelity, htmlForms, squarespaceBody } from './import-html'
 import { normalizeSite } from './content'
 import { pagePath, cleanSlug } from './pages'
@@ -25,21 +25,21 @@ function sourceUrl(value:unknown,origin?:string):string|undefined{
  return u.href
 }
 function originUrl(value:unknown):string|undefined{return sourceUrl(value)?new URL(String(value)).origin:undefined}
-type SourcePage=Page & {sourceBase?:string}
-function fillPage(item:InventoryItem,slug:string,body:string,pages:SourcePage[],html?:string,sourceBase?:string){
- try{cleanSlug(slug);if(pages.some(page=>page.slug===slug))throw Error('Duplicate page address.');if(!item.title.trim()||!body.trim())throw Error('A page needs a title and visible text.');if(item.title.length>120||body.length>20000)throw Error('Page exceeds native title/body limits.');pages.push({slug,title:item.title,body,...(html!==undefined?{importedHtml:html}:{}),sourceBase});item.targetSlug=slug}catch(error){item.reason=(error as Error).message}
+function fillPage(item:InventoryItem,slug:string,body:string,pages:Page[],html?:string){
+ try{cleanSlug(slug);if(pages.some(page=>page.slug===slug))throw Error('Duplicate page address.');if(!item.title.trim()||!body.trim())throw Error('A page needs a title and visible text.');if(item.title.length>120||body.length>20000)throw Error('Page exceeds native title/body limits.');pages.push({slug,title:item.title,body,...(html!==undefined?{importedHtml:html}:{})});item.targetSlug=slug}catch(error){item.reason=(error as Error).message}
 }
-function finish(format:string,name:string,description:string,pages:SourcePage[],items:InventoryItem[],origin?:string):ImportDocument{
+function finish(format:string,name:string,description:string,pages:Page[],items:InventoryItem[],origin?:string):ImportDocument{
  const sourcePages=new Map(pages.map(page=>[page.slug,page]))
  const targets=new Map<string,InventoryItem>()
  for(const item of items)if(item.oldUrl&&item.targetSlug){const key=sourcePageKey(format,item.oldUrl);if(!targets.has(key))targets.set(key,item)}
- let site=pages.length?normalizeSite({name,description,pages:pages.map(({importedHtml,sourceBase,...page})=>page)}):null
+ const home=format===squarespaceFormat&&origin?targets.get(sourcePageKey(format,origin))?.targetSlug:undefined
+ let site=pages.length?normalizeSite({name,description,home,pages:pages.map(({importedHtml,...page})=>page)}):null
  if(site)for(const item of items.filter(item=>item.targetSlug)){
   const page=site.pages.find(page=>page.slug===item.targetSlug)!,source=sourcePages.get(item.targetSlug!)!
   if(source.importedHtml!==undefined){
-   const html=importedBody(source.importedHtml,{base:source.sourceBase??item.oldUrl??origin,retainMedia:true,link:href=>{
+   const html=importedBody(source.importedHtml,{base:item.oldUrl??origin,retainMedia:true,link:href=>{
     let url:URL;try{url=new URL(href)}catch{return undefined}
-    if(origin&&url.origin===origin){const mapped=targets.get(sourcePageKey(format,url.href));return mapped?.targetSlug?pagePath(site!,mapped.targetSlug)+url.hash:undefined}
+    if(origin&&url.origin===origin){const mapped=targets.get(sourcePageKey(format,url.href));return mapped?.targetSlug?pagePath(site!,mapped.targetSlug)+(format===squarespaceFormat?url.search:'')+url.hash:undefined}
     return href
    }})
    page.importedHtml=html;page.body=importedText(html)
@@ -48,7 +48,7 @@ function finish(format:string,name:string,description:string,pages:SourcePage[],
    item.reason='Imported headings, lists and inline links are preserved with Pane styling. Original visual layout and unsupported widgets are not recreated.'+(lost.length?' '+lost.join(' '):'')
   }
  }
- if(site){site.pages=site.pages.filter(page=>items.some(item=>item.targetSlug===page.slug));if(!site.pages.length)site=null}
+ if(site){site.pages=site.pages.filter(page=>items.some(item=>item.targetSlug===page.slug));if(home&&!site.pages.some(page=>page.slug===home))delete site.home;if(!site.pages.length)site=null}
  return {site:site?normalizeSite(site):null,items,format,...(origin?{origin}:{})}
 }
 function wxrChannel(source:string){
@@ -133,6 +133,15 @@ function capturedDocuments(raw:any,origin:string):CapturedDocument[]{
 const pathSlug=(url:string)=>new URL(url).pathname.replace(/^\/+|\/+$/g,'')||'home'
 const capturedBlockKinds=new Map<string,ImportKind>([['form','form'],['newsletter','form'],['gallery','gallery'],['product','product'],['menu','collection-item'],['calendar','event'],['events','event']])
 
+function squarespaceMarkup(html:string,base:string):{html:string;body:string}|{error:string}{
+ try{
+  const markup=importedBody(html,{base,retainMedia:true})
+  if(markup.length>importedBodyLimit)return {error:'Imported body exceeds its structured-content limit.'}
+  const body=importedText(markup)
+  return body?{html:markup,body}:{error:'No supported visible body remains.'}
+ }catch(error){return {error:(error as Error).message}}
+}
+
 function squarespace(raw:any,origin:string,documents:CapturedDocument[],sitemap:Set<string>):ImportDocument{
  if(typeof raw.exportXml!=='string'||typeof raw.sitemap!=='string')throw Error('A Squarespace import needs its XML export and published URL sitemap.')
  const channel=wxrChannel(raw.exportXml)
@@ -140,28 +149,40 @@ function squarespace(raw:any,origin:string,documents:CapturedDocument[],sitemap:
  if(exportOrigin&&exportOrigin!==origin)throw Error('The Squarespace XML export and capture must use the same source origin.')
  if([...sitemap].some(url=>!url||new URL(url).origin!==origin||new URL(url).hash))throw Error('Squarespace sitemap URLs must belong to the capture origin and have no fragments.')
 
- const {items,pageSources}=wxrInventory(channel,origin),pages:SourcePage[]=[]
+ const {items,pageSources}=wxrInventory(channel,origin),pages:Page[]=[]
  const key=(url:string)=>sourcePageKey(squarespaceFormat,url)
  const captured=new Map(documents.map(doc=>[key(doc.url),doc]))
  const known=new Set(items.filter(item=>item.oldUrl&&['page','post','unsupported'].includes(item.kind)).map(item=>key(item.oldUrl!)))
+ const occupied=new Set(documents.filter(doc=>key(doc.url)!==origin).map(doc=>pathSlug(doc.url)))
+ for(const [item,{slug}] of pageSources)if(!item.oldUrl||key(item.oldUrl)!==origin)occupied.add(slug||(item.oldUrl?pathSlug(item.oldUrl):''))
+ let homeSlug='home'
+ for(let suffix=2;occupied.has(homeSlug);suffix++)homeSlug='home-'+suffix
+ const exportPage=(item:InventoryItem,slug:string,html:string,reason:string)=>{
+  const markup=squarespaceMarkup(html,item.oldUrl??origin)
+  if('error' in markup){item.reason=reason+' XML export body was skipped. '+markup.error;return}
+  item.reason=reason+' This page uses its XML export body.'
+  fillPage(item,slug,markup.body,pages,markup.html)
+ }
  const capturePage=(item:InventoryItem,doc:CapturedDocument,slug:string,xmlBody?:string)=>{
   const body=squarespaceBody(doc.html)
   for(const [n,block] of body.skipped.entries()){
    const kind=capturedBlockKinds.get(block.type)??'unsupported'
-   const reason='Squarespace '+block.type+' block was skipped. '+(reasons[kind]??'This block has no native import mapping.')
+   const reason='Squarespace '+block.type+' block was skipped. '+(kind!=='collection-item'&&reasons[kind]||'This block has no native import mapping.')
    const destination=kind==='form'?htmlForms(block.html,doc.url)[0]:undefined
    items.push({id:doc.id+'-block-'+n,kind,title:block.type+' block on '+item.title,oldUrl:doc.url,reason,...(destination?{destination}:{})})
   }
   const fidelity=htmlFidelity(body.html,doc.url)
-  if(!fidelity.text&&xmlBody&&item.fidelity?.text){
-   item.reason='Captured HTML has no supported visible body. This page uses its XML export body.'
-   fillPage(item,slug,item.fidelity.text,pages,xmlBody)
+  const capturedItem={...item,id:doc.id,fidelity}
+  items.push(...htmlReferences(capturedItem,'Source image'),...formInventory(capturedItem,body.html,doc.url))
+  const markup=squarespaceMarkup(body.html,doc.url)
+  if('error' in markup){
+   const reason='Captured HTML was skipped. '+markup.error
+   if(xmlBody)exportPage(item,slug,xmlBody,reason)
+   else item.reason=reason
    return
   }
   item.fidelity={...fidelity,documentText:htmlFidelity(doc.html,doc.url).text}
-  fillPage(item,slug,fidelity.text,pages,body.html,doc.url)
-  const capturedItem={...item,id:doc.id}
-  items.push(...htmlReferences(capturedItem,'Source image'),...formInventory(capturedItem,body.html,doc.url))
+  fillPage(item,slug,markup.body,pages,markup.html)
  }
  const reviewedPages=new Set<string>()
  for(const [item,{slug,html,status}] of pageSources){
@@ -171,12 +192,9 @@ function squarespace(raw:any,origin:string,documents:CapturedDocument[],sitemap:
   if(address)reviewedPages.add(address)
   if(status&&status!=='publish'){item.reason='The XML page is not published (source status: '+status+').';continue}
   if(doc&&doc.kind!=='page'){item.kind=doc.kind;item.reason=reasons[doc.kind];continue}
-  const target=item.oldUrl&&new URL(item.oldUrl).pathname==='/'?'home':slug||(item.oldUrl?pathSlug(item.oldUrl):'')
+  const target=address===origin?homeSlug:slug||(item.oldUrl?pathSlug(item.oldUrl):'')
   if(doc)capturePage(item,doc,target,html)
-  else {
-   item.reason='No published HTML was captured for this page. This page uses its XML export body.'
-   fillPage(item,target,item.fidelity!.text,pages,html)
-  }
+  else exportPage(item,target,html,'No published HTML was captured for this page.')
  }
  for(const doc of documents){
   const address=key(doc.url)
@@ -184,16 +202,16 @@ function squarespace(raw:any,origin:string,documents:CapturedDocument[],sitemap:
   known.add(address)
   const item:InventoryItem={id:doc.id,kind:doc.kind,title:doc.title,oldUrl:doc.url}
   items.push(item)
-  if(doc.kind==='page')capturePage(item,doc,pathSlug(doc.url))
+  if(doc.kind==='page')capturePage(item,doc,address===origin?homeSlug:pathSlug(doc.url))
   else item.reason=reasons[doc.kind]
  }
  for(const url of sitemap){
   const address=key(url)
   if(known.has(address))continue
   known.add(address)
-  items.push({id:'missing-'+items.length,kind:'page',title:url,oldUrl:url,reason:'Sitemap URL has no captured HTML or XML page body.'})
+  const failure=typeof raw.captureFailures?.[url]==='string'?' '+raw.captureFailures[url]:''
+  items.push({id:'missing-'+items.length,kind:'page',title:url,oldUrl:url,reason:'Sitemap URL has no captured HTML or XML page body.'+failure})
  }
- items.push({id:'crawl-authority',kind:'unsupported',title:'Source capture',reason:'This is an offline upload. Pane made no request to the source site.'})
  return finish(squarespaceFormat,text(channel.title).trim()||text(raw.name)||'Imported Squarespace site',text(channel.description).slice(0,500),pages,items,origin)
 }
 

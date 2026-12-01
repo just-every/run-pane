@@ -37,7 +37,8 @@ export function htmlForms(html:string,base:string):string[]{
  walk(parse(html));return destinations
 }
 
-const supportedSquarespaceBlocks=new Set(['html','text','markdown','image','button','quote','horizontalrule','line'])
+const supportedSquarespaceBlocks=new Set(['2','5','html','text','markdown','image','button','quote','horizontalrule','line'])
+const unsupportedEmbeds=new Set(['audio','video','iframe','embed','object'])
 
 /** Use the page's main content and inventory named blocks that cannot be rebuilt. */
 export function squarespaceBody(html:string){
@@ -53,7 +54,9 @@ export function squarespaceBody(html:string){
  function keep(node:Html.ChildNode):boolean{
   if(attr(node,'hidden')!==undefined)return false
   const classes=attr(node,'class')?.split(/\s+/)??[]
-  const type=(classes.includes('sqs-block')?classes.find(value=>/^sqs-block-[\w-]+$/.test(value)&&value!=='sqs-block-content')?.slice(10):undefined)??attr(node,'data-block-type')
+  const blockClass=classes.includes('sqs-block')?classes.find(value=>/^sqs-block-[\w-]+$/.test(value)&&value!=='sqs-block-content'):undefined
+  const tag='tagName' in node&&unsupportedEmbeds.has(node.tagName)?node.tagName:undefined
+  const type=blockClass?.slice(10)??attr(node,'data-block-type')??tag
   if(type&&!supportedSquarespaceBlocks.has(type)){
    skipped.push({type,html:serializeOuter(node)})
    return false

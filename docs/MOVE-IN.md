@@ -182,15 +182,15 @@ When a captured URL is a post, collection item, event or gallery, set its `kind`
 For the API, submit the same capture object as `source` with
 `format: "squarespace-snapshot-v1"` and the XML text in `exportXml`.
 
-The review combines pages by source URL, treating a trailing slash as equivalent.
+The review combines pages by source URL path, treating a trailing slash as equivalent.
 The XML supplies page titles and slugs where available. Captured main content
 supplies the page body, with the XML body used when the page has no usable capture.
 Pages found only in the capture can move too. The report shows uncaptured sitemap
 URLs without an XML body and names skipped Squarespace blocks, including forms,
 galleries and calendars. Review the old-to-new URL map, then approve to create a
-private draft with the mapped internal links. Published pages and old-domain
-redirects stay as they were until a separate publication or cutover. Uploads
-make no requests to the source site.
+private draft with mapped internal links, including query strings and fragments.
+Published pages and old-domain redirects stay as they were until a separate
+publication or cutover. Uploads make no requests to the source site.
 
 ### Other platforms
 
