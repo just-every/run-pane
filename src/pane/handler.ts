@@ -26,6 +26,7 @@ import {canvasEditor} from './ui/canvas'
 import { parseImportDocument } from './import-formats'
 import { createComponent } from './components'
 import { normalizeForms, privateFile } from './forms'
+import { defaultContactFormId, notificationRecipientsFromForm, notificationSettings } from './form-notifications'
 import { accessFromForm,isProtected } from './access'
 import { changeRejected } from './rejected-content'
 import { requestPageReview, publishPage } from './page-review'
@@ -193,8 +194,10 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
   if(!lifecycleAction&&(!routeCapability(path,'POST')||!caps.includes(routeCapability(path,'POST')!)))return json({error:'Your role cannot perform this action.'},403)
   if((!owner||scopes)&&['/api/pane/import/dry-run','/api/pane/import/apply','/app/import/dry-run','/app/import/apply'].includes(path)&&input.source){
    const imported=parseImportDocument(typeof input.source==='string'?input.source:JSON.stringify(input.source)).site
-   const currentStyles=await env.DB.prepare('SELECT site FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first<{site:string}>()
-   if(JSON.stringify(imported?.styles??null)!==JSON.stringify(currentStyles?JSON.parse(currentStyles.site).styles??null:null))return json({error:'Only the native owner changes site styles, including imports.'},403)
+   const currentSite=await env.DB.prepare('SELECT site FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first<{site:string}>()
+   const current=currentSite?JSON.parse(currentSite.site):null
+   if(JSON.stringify(imported?.styles??null)!==JSON.stringify(current?.styles??null))return json({error:'Only the native owner changes site styles, including imports.'},403)
+   if(imported&&notificationSettings(imported)!==notificationSettings(current))return json({error:'Only the native owner changes form notification recipients, including imports.'},403)
    if(imported?.customCode||imported?.pages.some(page=>page.customCode))return json({error:'Only a native owner authors custom code, including imports.'},403)
   }
   if(action==='library'){
@@ -284,8 +287,18 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    const row=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
    if(!row)throw Error('Prepare a site first.')
    const site=revision(row).site,id=String(input.formId||crypto.randomUUID())
-   const form=normalizeForms([{id,name:input.formName,submit:input.submitLabel,confirmation:input.confirmation,redirect:input.redirect||undefined,fields:JSON.parse(String(input.fields))}])![0]
-   result=await prepare(env.DB,actor.id,{...site,forms:[...(site.forms??[]).filter(form=>form.id!==id),form]},String(input.base??''));notice='Form draft saved. Choose its page placements, then publish.';back='/app/sites'
+   const recipients=input.notificationRecipients===undefined
+    ? (id===defaultContactFormId?site.contactNotificationRecipients:site.forms?.find(form=>form.id===id)?.notificationRecipients)
+    : notificationRecipientsFromForm(input.notificationRecipients)
+   if(id===defaultContactFormId){
+    result=await prepare(env.DB,actor.id,{...site,contactNotificationRecipients:recipients},String(input.base??''))
+    notice='Contact form draft saved. Publish to apply it.'
+   }else{
+    const form=normalizeForms([{id,name:input.formName,submit:input.submitLabel,confirmation:input.confirmation,redirect:input.redirect||undefined,fields:JSON.parse(String(input.fields)),notificationRecipients:recipients}])![0]
+    result=await prepare(env.DB,actor.id,{...site,forms:[...(site.forms??[]).filter(form=>form.id!==id),form]},String(input.base??''))
+    notice='Form draft saved. Choose its page placements, then publish.'
+   }
+   back='/app/sites'
   }else if(action==='access'){
    if(!owner||scopes)return json({error:'Native owner only.'},403)
    const row=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
@@ -331,6 +344,7 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    if((!owner||scopes)&&input.site?.styles!==undefined&&JSON.stringify(input.site.styles)!==JSON.stringify(previousAccess?.styles))return json({error:'Only the native owner changes site styles.'},403)
    const proposed=normalizeSite(input.site?{...input.site,...(!owner&&actor.role!=='admin'&&previousAccess?.posts?{posts:previousAccess.posts}:{})}:await siteFromForm(env.DB,input))
    if((!owner||scopes)&&JSON.stringify(proposed.styles??null)!==JSON.stringify(previousAccess?.styles??null))return json({error:'Only the native owner changes site styles.'},403)
+   if((!owner||scopes)&&notificationSettings(proposed)!==notificationSettings(previousAccess))return json({error:'Only the native owner changes form notification recipients.'},403)
    if((!owner||scopes)&&(JSON.stringify(proposed.customCode??null)!==JSON.stringify(previousAccess?.customCode??null)||proposed.pages.some(page=>JSON.stringify(page.customCode??null)!==JSON.stringify(previousAccess?.pages.find(old=>(old.id??old.slug)===(page.id??page.slug))?.customCode??null))))return json({error:'Only the owner authors custom code.'},403)
    if(!owner&&(JSON.stringify(proposed.forms??null)!==JSON.stringify(previousAccess?.forms??null)||JSON.stringify(proposed.access??null)!==JSON.stringify(previousAccess?.access??null)||proposed.pages.some(page=>JSON.stringify(page.access??null)!==JSON.stringify(previousAccess?.pages.find(old=>(old.id??old.slug)===(page.id??page.slug))?.access??null))))return json({error:'Only the owner changes access.'},403)
    if(!caps.includes('settings:write')){

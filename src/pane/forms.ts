@@ -1,9 +1,10 @@
 import type { Site } from './model'
 import { escape,key } from './ui/kit'
 import {marketingField,consentLabel,consentSchema} from './marketing-consent'
+import { normalizeNotificationRecipients } from './form-notifications'
 export const fieldTypes=['text','email','phone','address','choice','date','file','consent','email-consent','sms-consent'] as const
 export type FormField={key:string;type:typeof fieldTypes[number];label:string;help:string;placeholder:string;required:boolean;error?:string;options?:string[];business?:string;frequency?:string}
-export type SiteForm={id:string;name:string;submit:string;confirmation:string;redirect?:string;fields:FormField[]}
+export type SiteForm={id:string;name:string;submit:string;confirmation:string;redirect?:string;fields:FormField[];notificationRecipients?:string[]}
 export type Upload={id:string;name:string;type:string;size:number;hash:string;chunks:string[]}
 export type FormState={values:Record<string,string>;errors:Record<string,string>}
 export function normalizeForms(value:unknown):SiteForm[]|undefined{
@@ -24,7 +25,8 @@ export function normalizeForms(value:unknown):SiteForm[]|undefined{
   for(const type of ['email-consent','sms-consent'])if(fields.filter(field=>field.type===type).length>1)throw Error('Offer each marketing channel once per form.')
   if(fields.some(marketingField)&&!fields.some(field=>field.type==='email'&&field.required))throw Error('Marketing choices need a required email field for person privacy requests.')
   if(fields.some(field=>field.type==='sms-consent')&&!fields.some(field=>field.type==='phone'))throw Error('SMS consent needs a phone field.')
-  return {id:form.id,name:form.name.trim(),submit:form.submit.trim(),confirmation:form.confirmation.trim(),...(form.redirect?{redirect:form.redirect}:{}),fields}
+  const notificationRecipients=normalizeNotificationRecipients(form.notificationRecipients)
+  return {id:form.id,name:form.name.trim(),submit:form.submit.trim(),confirmation:form.confirmation.trim(),...(form.redirect?{redirect:form.redirect}:{}),fields,...(notificationRecipients?{notificationRecipients}:{})}
  })
  if(new Set(forms.map(form=>form.id)).size!==forms.length)throw Error('Use unique form identities.')
  return forms

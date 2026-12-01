@@ -14,6 +14,7 @@ import { normalizeCode, codeFromForm } from './custom-code'
 import { normalizeComponents, resolveComponents, componentsFromForm } from './components'
 import { normalizeSections, sectionText } from './sections'
 import { normalizeForms } from './forms'
+import { normalizeNotificationRecipients } from './form-notifications'
 import { normalizeAccess, normalizeRule } from './access'
 import { normalizePromotion, promotionFromForm } from './promotions'
 import { normalizeLocale, normalizeBusiness, localeFromForm, businessFromForm } from './locale'
@@ -61,6 +62,8 @@ export function normalizeSite(value: unknown): Site {
  })
  const analyticsCampaigns = normalizeCampaigns(input.analyticsCampaigns), goals = normalizeGoals(input.goals,pages), analytics = normalizeAnalytics(input.analytics), responseDays = normalizeResponseDays(input.responseDays)
  const site: Site = {...(input.styles?{styles:normalizeStyles(input.styles)}:{}),...(input.template?{template:templateById(input.template).id}:{}),...(input.brand?{brand:normalizeBrand(input.brand)}:{}),...(input.media?{media:normalizeMedia(input.media)}:{}),...(normalizeCode(input.customCode)?{customCode:normalizeCode(input.customCode)}:{}),...(components ? {components} : {}),...(input.forms ? {forms:normalizeForms(input.forms)} : {}),...(input.access ? {access:normalizeAccess(input.access)} : {}),...(input.promotion !== undefined ? {promotion:normalizePromotion(input.promotion,pages,input.automations?.timeZone??'America/Chicago')} : {}), ...(input.locale ? {locale:normalizeLocale(input.locale)} : {}), ...normalizePageOrganization(input,pages), ...(input.automations !== undefined ? {automations: normalizeAutomations(input.automations)} : {}), ...(input.navigation ? {navigation: normalizeNavigation(input.navigation,pages)} : {}), ...(input.socials ? {socials: normalizeSocials(input.socials)} : {}), ...(analyticsCampaigns.length ? {analyticsCampaigns} : {}), ...(analytics ? {analytics} : {}), ...(goals.length ? {goals} : {}), ...(responseDays ? {responseDays} : {}), name: input.name.normalize('NFC').trim(), description: input.description.normalize('NFC').trim(), pages, ...(input.robots !== undefined ? {robots: normalizeRobots(input.robots)} : {}), ...(input.redirects !== undefined ? {redirects: normalizeRedirects(input.redirects)} : {})}
+ const contactNotificationRecipients = normalizeNotificationRecipients(input.contactNotificationRecipients)
+ if (contactNotificationRecipients) site.contactNotificationRecipients = contactNotificationRecipients
  Object.assign(site,normalizeLifecycle(input))
  if(input.libraryFiles!==undefined)site.libraryFiles=normalizeLibraryFiles(input.libraryFiles)
  Object.assign(site,normalizePostCollections(input,(page,media=site.media)=>normalizeSite({name:site.name,description:site.description,media,pages:[page]}).pages[0]))

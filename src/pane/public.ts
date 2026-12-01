@@ -21,6 +21,7 @@ import { visitDimensions } from './visit-dimensions'
 import { recordGoal } from './goal-data'
 import { followUpDue } from './followups'
 import { deliverAcknowledgment } from './acknowledgment'
+import { deliverFormNotifications } from './form-notifications'
 import { pageEmbedOrigins } from './embeds'
 import { runtimeBindings, type Bindings } from '../auth.server'
 import { slugs, revision } from './content'
@@ -118,12 +119,14 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   if(verification!=='verified')return rejectForm(env,slug,verification,f,submission)
   const acknowledgment=page?.acknowledgment,received=Date.now()
   const consent=marketingConsent(form,values,{inquiryId:id,receivedAt:new Date(received).toISOString(),page:slug,pageId:page?.id??slug,revisionId:String(row.id)})
+  const notificationRecipients=form?form.notificationRecipients:site.contactNotificationRecipients
+  const enquiry={id,name,email,message,submission,consent,received:new Date(received).toISOString(),acknowledgment,followUp:followUpDue(site,received),notificationRecipients}
   if(env.PANE_LIVE){
    let attribution:unknown={};try{const text=String(f.get('attribution')??'');if(text.length<=2000)attribution=JSON.parse(text||'{}')}catch{}
-   await liveCall(env,'/accept',{id,name,email,message,submission,consent,received:new Date(received).toISOString(),acknowledgment:acknowledgment??null,followUp:followUpDue(site,received),goals:optedOut(request)?[]:(site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug).map(goal=>({id:goal.id,page:slug})),dimensions:visitDimensions(request,attribution,site.analyticsCampaigns),uploads})
+   await liveCall(env,'/accept',{...enquiry,goals:optedOut(request)?[]:(site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug).map(goal=>({id:goal.id,page:slug})),dimensions:visitDimensions(request,attribution,site.analyticsCampaigns),uploads})
    return new Response(null,{status:303,headers:{location:codeConfirmation(site,slug,form?.redirect)}})
   }
-  const messageStatement=enquiryStatement(env.DB,{id,name,email,message,submission,consent,received:new Date(received).toISOString(),acknowledgment,followUp:followUpDue(site,received)})
+  const messageStatement=enquiryStatement(env.DB,enquiry)
   const [stored]=await env.DB.batch([messageStatement,...uploadStatements(env.DB,id,message,uploads)])
   // A goal counts once per stored message, from the submitting page view's own attribution; never for opt-outs.
   const goals=optedOut(request)||!stored.meta.changes ? [] : (site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug)
@@ -133,7 +136,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
    const dimensions=visitDimensions(request,attribution,site.analyticsCampaigns)
    for(const goal of goals) await recordGoal(env.DB,goal.id,slug,dimensions)
   }
-  await deliverAcknowledgment(env,id)
+  await Promise.all([deliverAcknowledgment(env,id),deliverFormNotifications(env,id)])
   return new Response(null,{status:303,headers:{location:codeConfirmation(site,slug,form?.redirect)}})
  }
  if(!['GET','HEAD'].includes(request.method))return json({error:'Method not allowed.'},405)

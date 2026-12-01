@@ -1006,8 +1006,8 @@ Core · target · **partial** · Cites BASE-MAIL-001 · Register R-4
 **Acceptance.**
 1. Submit a form three times, sending its notification once through each of the installation relay, a Google Workspace test account and a Microsoft 365 test account, and see each notification accepted by its provider with Reply-To set; reply from the inbox and see the reply recorded on the enquiry; a failed send is shown as failed, with the enquiry kept.
 
-**Evidence.** `src/pane/views.ts`; `src/pane/data.ts`
-**Gap.** Enquiries appear in the workspace inbox only; no notification email or reply.
+**Evidence.** `tests/pane.test.mjs` — “published forms retain each recipient’s notification outcome through provider rejection and replay”; inbox reply history in `src/pane/inquiry-replies.ts`.
+**Gap.** The managed RER relay does not support Reply-To. Google Workspace and Microsoft 365 delivery and live tenant receipts remain outstanding.
 
 #### FORM-004 — Automatic acknowledgment to the sender
 

@@ -29,6 +29,10 @@ test('native owner sign-in and role sessions protect direct handlers',async()=>{
   if(role==='admin')admin=confirmed.headers.get('set-cookie').split(';')[0];else member=confirmed.headers.get('set-cookie').split(';')[0]
   assert.equal((await json('/auth/confirm',{token},'')).status,400)
  }
+ for(const cookie of [admin,member]){
+  assert.equal((await json('/app/forms',{formId:'native:contact',notificationRecipients:'recipient@example.test'},cookie)).status,403)
+  assert.equal((await json('/api/pane/prepare',{site:{...fixture,contactNotificationRecipients:['recipient@example.test']}},cookie)).status,403)
+ }
  for(const cookie of [member]){
   for(const path of ['/api/pane/templates/start','/app/templates/start'])assert.equal((await json(path,{template:'restaurant-1',name:'synthetic-pane-1'},cookie)).status,403,'Read-only members cannot start a template')
   assert.equal((await f.request('/app/templates',{headers:{Cookie:cookie}})).status,403)
@@ -363,6 +367,91 @@ test('an approved form acknowledgment reaches the provider once with owner wordi
  const localId = crypto.randomUUID()
  await f.request('/site/contact', {method: 'POST', headers: {Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded'}, body: new URLSearchParams({'cf-turnstile-response':'synthetic-pane-3',idempotency: localId, name: 'Avery', email: 'avery@example.test', message: 'Local proof'})})
  assert.equal((await data()).messages.find(message => message.id === localId).acknowledgment_status, 'suppressed')
+})
+
+test('published forms retain each recipient’s notification outcome through provider rejection and replay', async () => {
+ const hosted = 'https://pane.example.test'
+ for (const isolatedLive of [false, true]) {
+  const deliveries = []
+  const app = await runtime({isolatedLive, bindings: {AUTH_ORIGIN: hosted, AUTH_LOCAL: 'false', MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: 'synthetic-pane-1', MAIL_FROM: 'studio@example.test'}, outboundService: async request => {
+   assert.equal(request.url, 'https://api.sendgrid.com/v3/mail/send')
+   const payload = await request.json()
+   assert.equal(payload.personalizations[0].to.length, 1)
+   const recipient = payload.personalizations[0].to[0].email
+   deliveries.push({recipient, replyTo: payload.reply_to, deliveryId: payload.custom_args.rer_delivery_id})
+   return new Response(null, {status: recipient === 'former@example.test' ? 400 : 202, headers: {'x-message-id': 'synthetic-pane-2'}})
+  }})
+  let cookie = ''
+  const post = (path, body) => app.request(hosted + path, {method: 'POST', headers: {Cookie: cookie, Origin: hosted, 'Content-Type': body instanceof URLSearchParams ? 'application/x-www-form-urlencoded' : 'application/json'}, body: body instanceof URLSearchParams ? body : JSON.stringify(body)})
+  const get = path => app.request(hosted + path, {headers: {Cookie: cookie}})
+  const dashboard = async () => (await get('/api/pane')).json()
+  const tick = async () => assert.equal((await (await app.mf.getWorker()).scheduled({scheduledTime: new Date(), cron: '* * * * *'})).outcome, 'ok')
+  const submit = (slug, id, email = 'visitor@example.test') => app.request(hosted+'/site/'+slug, {method: 'POST', headers: {Origin: hosted, 'Content-Type': 'application/x-www-form-urlencoded'}, body: new URLSearchParams({idempotency: id, name: 'Avery', email, message: 'Please repair my dining table.', 'cf-turnstile-response': 'synthetic-pane-3:'+createHash('sha256').update(slug).digest('hex')})})
+  const fields = ['name', 'email', 'message'].map(key => ({key, label: key, type: key === 'email' ? 'email' : 'text', help: '', placeholder: '', required: true}))
+  const form = {id: 'repairs', name: 'Repair request', submit: 'Send request', confirmation: 'Thanks', fields}
+  const save = (base, recipients, defaultContact = false) => post('/app/forms', new URLSearchParams({base, formId: defaultContact ? 'native:contact' : form.id, formName: form.name, submitLabel: form.submit, confirmation: form.confirmation, fields: JSON.stringify(fields), notificationRecipients: recipients}))
+
+  try {
+   const signed = await post('/auth/bootstrap', {token: settings.SETUP_TOKEN, displayName: 'Studio owner'})
+   assert.equal(signed.status, 303)
+   cookie = signed.headers.get('set-cookie').split(';')[0]
+   assert.equal((await post('/setup', new URLSearchParams({confirm: 'yes'}))).status, 303)
+   const site = structuredClone(fixture)
+   site.forms = [form]
+   site.pages.find(page => page.slug === 'about').formId = form.id
+   const prepared = await post('/api/pane/prepare', {site})
+   assert.equal(prepared.status, 200)
+   const original = await prepared.json()
+   assert.equal((await post('/api/pane/publish', {revision: original.id})).status, 200)
+   assert.equal((await save(original.id, 'invalid@example.test; extra@example.test')).status, 400)
+   assert.equal((await save(original.id, 'intake@example.test, former@example.test\nINTAKE@example.test')).status, 303)
+   const formDraft = (await dashboard()).draft
+   assert.equal((await save(formDraft.id, 'contact@example.test', true)).status, 303)
+   const draft = (await dashboard()).draft
+   assert.match(await (await get('/app/sites')).text(), /<textarea name="notificationRecipients"[^>]*>intake@example\.test\nformer@example\.test<\/textarea>/)
+   assert.match(await (await get('/app/sites')).text(), /<textarea name="notificationRecipients"[^>]*>contact@example\.test<\/textarea>/)
+   assert.equal((await submit('about', crypto.randomUUID())).status, 303)
+   if (isolatedLive) await tick()
+   assert.equal(deliveries.length, 0, 'The draft cannot send notifications')
+   assert.equal((await post('/api/pane/publish', {revision: draft.id})).status, 200)
+   assert.doesNotMatch(await (await get('/site/about')).text(), /intake@example\.test|former@example\.test/)
+
+   if (isolatedLive) await app.db.prepare('ALTER TABLE pane_messages RENAME TO synthetic_unavailable_messages').run()
+   const id = crypto.randomUUID()
+   const requests = await Promise.all([submit('about', id), submit('about', id)])
+   assert.deepEqual(requests.map(response => response.status), [303, 303])
+   if (isolatedLive) {
+    assert.equal(deliveries.length, 0, 'A queued inquiry sends after durable storage recovers')
+    await app.db.prepare('ALTER TABLE synthetic_unavailable_messages RENAME TO pane_messages').run()
+   }
+   // A later publication cannot change the first receipt's recipients, even while intake is queued.
+   assert.equal((await save(draft.id, 'later@example.test')).status, 303)
+   assert.equal((await post('/api/pane/publish', {revision: (await dashboard()).draft.id})).status, 200)
+   assert.equal((await submit('about', id, 'changed@example.test')).status, 303)
+   if (isolatedLive) await tick()
+   const stored = (await dashboard()).messages.filter(message => message.id === id)
+   assert.equal(stored.length, 1)
+   assert.equal(stored[0].email, 'visitor@example.test')
+   assert.match(stored[0].message, /Please repair my dining table/)
+   assert.deepEqual(JSON.parse(stored[0].notifications).map(({recipient, status}) => [recipient, status]), [
+    ['intake@example.test', 'accepted'], ['former@example.test', 'failed'],
+   ])
+   const inbox = await (await get('/app/inquiries')).text()
+   const inquiry = inbox.slice(inbox.indexOf('id="inquiry-'+id+'"')).split('</div></li>')[0]
+   assert.match(inquiry, /Please repair my dining table/)
+   assert.match(inquiry, /intake@example\.test · <strong>Accepted by provider<\/strong>/)
+   assert.match(inquiry, /former@example\.test · <strong>Failed<\/strong>/)
+   assert.deepEqual(deliveries.map(({recipient}) => recipient).sort(), ['former@example.test', 'intake@example.test'])
+   assert.ok(deliveries.every(delivery => delivery.replyTo.email === 'visitor@example.test'))
+   assert.equal(new Set(deliveries.map(delivery => delivery.deliveryId)).size, 2)
+
+   assert.equal((await submit('about', id)).status, 303)
+   assert.equal((await submit('contact', crypto.randomUUID())).status, 303)
+   assert.equal((await submit('about', crypto.randomUUID())).status, 303)
+   if (isolatedLive) { await tick(); await tick() }
+   assert.deepEqual(deliveries.map(({recipient}) => recipient).sort(), ['contact@example.test', 'former@example.test', 'intake@example.test', 'later@example.test'])
+  } finally { await app.mf.dispose() }
+ }
 })
 
 test('one visitor\'s burst of enquiries is refused without blocking other visitors, and retried enquiries are not charged again',async()=>{
