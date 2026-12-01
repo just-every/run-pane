@@ -1,6 +1,6 @@
 import {brandHead} from './brand'
 import { isProtected } from './access'
-import { liveSnapshot } from './outage'
+import { publishedRevision } from './outage'
 import { capabilities } from './roles'
 import { activePages, homeSlug, pagePath } from './pages'
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
@@ -10,11 +10,6 @@ import { document } from './views'
 import { escape } from './ui/kit'
 import { searchView } from './search-view'
 
-async function liveRevision(env: Bindings): Promise<Revision | null> {
- if(env.PANE_LIVE)return liveSnapshot(env)
- const row = await env.DB.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()
- return row ? revision(row) : null
-}
 const text = (body: string, type: string, status = 200) => new Response(body, {status, headers: {'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'}})
 
 export async function searchResponse(request: Request, original: Bindings): Promise<Response | null> {
@@ -23,7 +18,7 @@ export async function searchResponse(request: Request, original: Bindings): Prom
  const env = runtimeBindings(original), origin = new URL(env.AUTH_ORIGIN).origin
  if (path !== '/app/search') {
   if (!['GET', 'HEAD'].includes(request.method)) return text('Method not allowed.', 'text/plain', 405)
-  const live = await liveRevision(env)
+  const live = await publishedRevision(env)
   if (!live) return text('Website not published.', 'text/plain', 404)
   const body = path === '/robots.txt' ? (live.site.robots ?? 'User-agent: *\nAllow: /site\n') + `\nSitemap: ${origin}/sitemap.xml\n` : `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${activePages(live.site).filter(page => !isProtected(live.site,page) && !page.hidden && page.slug!==live.site.notFound && !page.search?.noindex).map(page => `<url><loc>${escape(origin + pagePath(live.site,page.slug))}</loc><lastmod>${escape(live.created_at)}</lastmod></url>`).join('')}</urlset>`
   return text(request.method === 'HEAD' ? '' : body, path === '/robots.txt' ? 'text/plain; charset=utf-8' : 'application/xml; charset=utf-8')
@@ -60,7 +55,7 @@ export async function searchMetadata(request: Request, response: Response, origi
  const env = runtimeBindings(original), parts = url.pathname.split('/')
  let draft: Revision | null
  if (preview) { const row = await env.DB.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(parts[2]).first(); draft = row ? revision(row) : null }
- else draft = await liveRevision(env)
+ else draft = await publishedRevision(env)
  if (!draft) return response
  const page = activePages(draft.site).find(page => page.slug === (preview ? decodeURIComponent(parts.slice(3).join('/')) || homeSlug(draft.site) : decodeURIComponent(parts.slice(2).join('/')) || homeSlug(draft.site)))
  if (!page) return response

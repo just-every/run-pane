@@ -12,7 +12,7 @@ import { customCodeSource, codeConfirmation } from './custom-code'
 import { typedForm,validateForm,boundedForm,uploadStatements,type Upload } from './forms'
 import { accessResponse, pageRules } from './access'
 import { promotionMarkup } from './promotions'
-import { liveCall, liveSnapshot } from './outage'
+import { liveCall, publishedRevision } from './outage'
 import { rejectForm, verifyForm,limited,contactLimited,visitor } from './form-protection'
 import { activeBanners } from './schedules'
 import { escape } from './ui/kit'
@@ -23,7 +23,8 @@ import { followUpDue } from './followups'
 import { deliverAcknowledgment } from './acknowledgment'
 import { pageEmbedOrigins } from './embeds'
 import { runtimeBindings, type Bindings } from '../auth.server'
-import { slugs, revision } from './content'
+import { slugs } from './content'
+import type {Page, Site} from './model'
 import { document } from './views'
 import { publicPage } from './public-view'
 import { siteSearch } from './site-search'
@@ -37,12 +38,11 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  if(request.method==='POST'&&(url.origin!==canonical||request.headers.get('Origin')!==canonical))return json({error:'Same-origin request required.'},403)
  let slug: string
  try {slug=path==='/site'?'':decodeURIComponent(path.slice(6))} catch {return notFound()}
- const snapshot=env.PANE_LIVE?await liveSnapshot(env):null
- const row=env.PANE_LIVE?snapshot:await env.DB.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()
+ const row=await publishedRevision(env)
  if(!row&&(url.searchParams.has('pane-image')||url.searchParams.has('pane-brand')||url.searchParams.has('pane-font')))return new Response(null,{status:404,headers:{'cache-control':'private, no-store'}})
  if(!row && path !== '/site' && !slugs.includes(slug) && slug !== 'search') return notFound()
  if(!row) return document('Website not published','<div class="public-site"><div class="public-shell"><main class="public-main" id="main"><h1>This website is getting ready</h1><p>The business has not published its first version.</p></main></div></div>','site')
- const site=snapshot?snapshot.site:revision(row).site
+ const site=row.site
  const styled=(response:Response)=>styleResponse(response,site,path+'?pane-revision='+row.id)
  if (!slug) slug=homeSlug(site)!
  const selectedPage=activePages(site).find(page=>page.slug===slug)
@@ -55,23 +55,8 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  if(approvedPost&&request.method==='POST'&&url.searchParams.has('like'))return likePost(request,env,site,approvedPost.id)
  if(approvedPost&&request.method==='POST')return submitComment(request,env,site,approvedPost.id)
  const page=activePages(site).find(page=>page.slug===slug)??approvedPost?.content
- if(url.searchParams.has('pane-font'))return fontResponse(url.searchParams.get('pane-revision')===String(row.id)?site.styles?.fonts:undefined,url.searchParams.get('pane-font'),request.method)
- if(url.searchParams.has('pane-brand')){
-  const key=url.searchParams.get('pane-brand'),image=key&&['logo','favicon','social'].includes(key)?site.brand?.[key as keyof NonNullable<typeof site.brand>]:undefined
-  if(!image||!['GET','HEAD'].includes(request.method))return new Response(null,{status:404,headers:{'cache-control':'private, no-store'}})
-  const bytes=Uint8Array.from(atob(image.src.split(',')[1]),c=>c.charCodeAt(0))
-  return new Response(request.method==='HEAD'?null:bytes,{headers:{'content-type':'image/png','content-length':String(bytes.length),'cache-control':'private, no-store','x-content-type-options':'nosniff','vary':'Cookie'}})
- }
- const collection=await collectionResponse(request,site);if(collection)return styled(collection)
- if(url.searchParams.has('pane-image')){
-  if(!['GET','HEAD'].includes(request.method)||!page)return new Response(null,{status:404})
-  const [blockId,assetId]=(url.searchParams.get('pane-image')??'').split(':')
-  const block=page.sections?.flatMap(section=>section.blocks).find(block=>block.id===blockId)
-  const image=assetId&&block?.gallery?.items.some(item=>item.asset===assetId)?site.media?.find(asset=>asset.id===assetId)?.image:block?.image
-  return preparedImageResponse(image,url.searchParams.get('width'),request.method==='HEAD')
- }
-
- const blog=await blogResponse(request,site,env);if(blog)return styled(blog)
+ const representation=await publishedRepresentation(request,env,site,row.id,page)
+ if(representation)return styled(representation)
 
  if(path==='/site/visit' && request.method==='POST') {
   if(optedOut(request))return new Response(null,{status:204})
@@ -137,7 +122,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   return new Response(null,{status:303,headers:{location:codeConfirmation(site,slug,form?.redirect)}})
  }
  if(!['GET','HEAD'].includes(request.method))return json({error:'Method not allowed.'},405)
- const banners=snapshot?snapshot.banners??[]:await activeBanners(env.DB,String(row.id))
+ const banners=env.PANE_LIVE?row.banners??[]:await activeBanners(env.DB,row.id)
  const announcements=banners.length ? `<div class="public-site"><aside class="public-shell public-announcements" aria-label="Announcements">${banners.map(banner=>`<p class="notice">${escape(banner.text)}</p>`).join('')}</aside></div>` : ''
  if(slug==='search') {
   const query=url.searchParams.get('q')??''
@@ -162,4 +147,26 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  }
  const privateHeaders=new Headers(response.headers);privateHeaders.set('cache-control','private, no-store');privateHeaders.set('vary','Cookie')
  return new Response(request.method==='HEAD'?null:response.body,{status:response.status,headers:privateHeaders})
+}
+
+/** Render an approved public representation after the caller has applied access rules. */
+export async function publishedRepresentation(request:Request,env:Bindings,site:Site,revisionId:string,page?:Page,staticCopy=false):Promise<Response|null>{
+ const url=new URL(request.url)
+ if(url.searchParams.has('pane-font'))return fontResponse(url.searchParams.get('pane-revision')===revisionId?site.styles?.fonts:undefined,url.searchParams.get('pane-font'),request.method)
+ if(url.searchParams.has('pane-brand')){
+  const key=url.searchParams.get('pane-brand'),image=key&&['logo','favicon','social'].includes(key)?site.brand?.[key as keyof NonNullable<typeof site.brand>]:undefined
+  if(!image||!['GET','HEAD'].includes(request.method))return new Response(null,{status:404,headers:{'cache-control':'private, no-store'}})
+  const bytes=Uint8Array.from(atob(image.src.split(',')[1]),c=>c.charCodeAt(0))
+  return new Response(request.method==='HEAD'?null:bytes,{headers:{'content-type':'image/png','content-length':String(bytes.length),'cache-control':'private, no-store','x-content-type-options':'nosniff','vary':'Cookie'}})
+ }
+ const collection=await collectionResponse(request,site,staticCopy);if(collection)return collection
+ if(url.searchParams.has('pane-image')){
+  if(!['GET','HEAD'].includes(request.method)||!page)return new Response(null,{status:404})
+  const [blockId,assetId]=(url.searchParams.get('pane-image')??'').split(':')
+  const block=page.sections?.flatMap(section=>section.blocks).find(block=>block.id===blockId)
+  const image=assetId&&block?.gallery?.items.some(item=>item.asset===assetId)?site.media?.find(asset=>asset.id===assetId)?.image:block?.image
+  return preparedImageResponse(image,url.searchParams.get('width'),request.method==='HEAD')
+ }
+
+ const blog=await blogResponse(request,site,env,staticCopy);return blog
 }

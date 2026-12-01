@@ -10,7 +10,7 @@ import { findPersonData,erasePersonData } from './privacy'
 import { DurableObject } from 'cloudflare:workers'
 import type { Bindings } from '../auth.server'
 import type { Revision } from './model'
-import { publish, revokePublication, DraftConflict } from './content'
+import { publish, revokePublication, DraftConflict, revision } from './content'
 import { auditedDatabase } from './audit'
 import { deliverAcknowledgment } from './acknowledgment'
 import { recordGoal } from './goal-data'
@@ -23,6 +23,11 @@ export async function liveSnapshot(env:Bindings):Promise<(Revision&{banners?:{te
  if(response.status===404){const seeded=await liveStore(env).fetch('https://pane.internal/seed',{method:'POST',body:'{}'});if(seeded.status===404)return null;if(!seeded.ok)throw Error('Published snapshot unavailable.');return seeded.json()}
  if(!response.ok)throw Error('Published snapshot unavailable.')
  return response.json()
+}
+export async function publishedRevision(env:Bindings):Promise<(Revision&{banners?:{text:string}[]})|null>{
+ if(env.PANE_LIVE)return liveSnapshot(env)
+ const row=await env.DB.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()
+ return row?revision(row):null
 }
 export async function liveCall(env:Bindings,path:string,value:unknown){
  const response=await liveStore(env).fetch('https://pane.internal'+path,{method:'POST',body:JSON.stringify(value)})

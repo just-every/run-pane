@@ -51,6 +51,7 @@ import { crawlChallenge, crawlSource } from './import-crawl'
 import { planMoveIn, applyMoveIn, undoMoveIn, readMoveInReport } from './imports'
 import { replyToInquiry } from './inquiry-replies'
 import { updateInquiry } from './followups'
+import { staticSiteDownload } from './static-export'
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'cache-control':'no-store'}})
 export async function paneResponse(request:Request,original:Bindings):Promise<Response|null> {
  const url=new URL(request.url),path=url.pathname,api=path==='/api/pane'||path.startsWith('/api/pane/'),preview=path.startsWith('/preview/')
@@ -85,6 +86,11 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    }
   }
   if(request.method==='GET'&&['/app/submissions/export','/api/pane/submissions/export'].includes(path))return await submissionCsv(env.DB,url.searchParams)
+  if(path==='/app/sites/export'){
+   if(!owner)return json({error:'Native owner only.'},403)
+   if(request.method!=='GET')return json({error:'Method not allowed.'},405)
+   return await staticSiteDownload(env,canonical)
+  }
   const collectionReply=await collectionPrivateResponse(request,env,actor,!!scopes);if(collectionReply)return collectionReply
   if(request.method==='GET'&&['/app/content/trash','/api/pane/content/trash','/app/content/history','/api/pane/content/history'].includes(path)){
    const query=Object.fromEntries(url.searchParams),kind=query.kind??(caps.includes('pages:write')?'page':'post')

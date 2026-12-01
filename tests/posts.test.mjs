@@ -719,3 +719,163 @@ test('owner WXR comment transfers preserve private reviewed metadata, explicit r
   const activity=await ok(await get('/api/pane/activity'));assert.ok(activity.some(row=>row.action==='comment.import'&&row.actor==='Transfer owner'));assert.ok(activity.some(row=>row.action==='comment.import-release'&&row.actor==='Transfer owner'));assert.ok(!JSON.stringify(activity).includes(address(10)))
  }finally{await f.mf.dispose()}
 })
+
+test('EXPORT-001: an owner downloads the public site and serves its pages, posts, items and assets on a plain file server',async()=>{
+ const {createServer}=await import('node:http')
+ const {once}=await import('node:events')
+ const {mkdir,mkdtemp,rm,writeFile}=await import('node:fs/promises')
+ const {dirname,extname,resolve,sep}=await import('node:path')
+ const {unzipSync}=await import('fflate')
+ const {parse}=await import('parse5')
+ const {origin}=await import('./runtime.mjs')
+ const f=await runtime({assets:true,isolatedLive:true})
+ let owner,server,directory
+ const path='/app/sites/export'
+ const get=(target,cookie=owner)=>f.request(target,{headers:{Cookie:cookie??''}})
+ const call=(target,input,cookie=owner)=>f.request(target,{method:'POST',headers:{Origin:origin,Cookie:cookie??'','Content-Type':'application/json'},body:JSON.stringify(input)})
+ const ok=async response=>{assert.equal(response.status,200,await response.clone().text());return response.json()}
+ const state=()=>get('/api/pane').then(ok)
+ try{
+  const boot=await call('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Export owner'},'')
+  assert.equal(boot.status,303,boot.status===303?'':await boot.text());owner=boot.headers.get('set-cookie').split(';')[0]
+  assert.equal((await f.request('/setup',{method:'POST',headers:{Origin:origin,Cookie:owner,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})).status,303)
+  const signedOut=await get(path,'');assert.equal(signedOut.status,303);assert.match(signedOut.headers.get('location'),/^\/signin/)
+  assert.equal((await get(path)).status,404)
+
+  let delivered
+  const auth=createOperatorAuth({db:f.db,config:{...settings,origin,local:true},clientIp:()=>'127.0.0.1',mailSender:{send:async mail=>{delivered=mail;return {status:'accepted',provider:'test-network-edge',providerMessageId:null}}}})
+  await auth.invite(new Request(origin+'/auth/invite',{method:'POST',headers:{Host:new URL(origin).host,Origin:origin,Cookie:owner}}),{email:'export-admin@example.test',displayName:'Export admin',role:'admin'})
+  const adminToken=new URL(delivered.text.match(/http:\/\/[^\s]+/)[0]).searchParams.get('token')
+  const admin=(await call('/auth/confirm',{token:adminToken},'')).headers.get('set-cookie').split(';')[0]
+
+  const png=await readFile('public/brand/icon-192.png')
+  const privatePng=await readFile('public/brand/icon-512.png')
+  const font=await readFile('tests/fonts/synthetic-pane.woff')
+  const image={src:'data:image/png;base64,'+png.toString('base64'),width:192,height:192,decorative:false,alt:'Workshop photograph'}
+  const secretImage={...image,width:512,height:512,src:'data:image/png;base64,'+privatePng.toString('base64')}
+  const imagePage=(image,caption)=>({body:image.alt+'\n'+caption,sections:[{id:'photos',kind:'text',ratio:'1:1',blocks:[{id:'photo',kind:'image',text:image.alt,caption,image,column:1,span:12,row:1,order:0}]}]})
+  const site=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
+  const about=site.pages.find(page=>page.slug==='about')
+  Object.assign(about,imagePage(image,'A finished chair'),{id:'about',slug:'studio/about'})
+  Object.assign(site.pages.find(page=>page.slug==='services'),imagePage(secretImage,'Protected photograph'),{title:'Private service title',access:{mode:'members'}})
+  site.pages.push({slug:'vault/notes',title:'Private folder title',body:'Private folder details',folder:'Vault'})
+  site.pages.push({slug:'hours/map',title:'Direct-link directions',body:'The side entrance is on Cedar Street.',hidden:true})
+  const home=site.pages.find(page=>page.slug==='home')
+  home.links=[{label:'Studio notes',url:'/site/news'},{label:'Browse the catalog',url:origin+'/site/catalog'},{label:'About the studio',url:'/site/old-about'},{label:'Directions',url:'/site/hours/map'},{label:'Private service title',url:'/site/services'},{label:'Private folder title',url:'/site/vault/notes'}]
+  home.searchBox=true
+  site.access={mode:'open',title:'Private site',message:'Private notice',folders:{Vault:{mode:'members'}},members:[]}
+  site.redirects=[{from:'/site/old-about',to:'/site/studio/about',status:301}]
+  site.blogs=[{id:'news',prefix:'news',title:'Studio notes',comments:false,pageSize:1}]
+  site.brand={favicon:{src:image.src,width:image.width,height:image.height}}
+  const fontId='font-0b87ead6-c730-49d5-8d2a-013f6ca5deed'
+  site.styles={heading:fontId,fonts:[{id:fontId,name:'Export fixture font',format:'woff',data:font.toString('base64')}]}
+  const pdf=Buffer.from('%PDF-1.4\nPublic studio guide\n%%EOF')
+  const privatePdf=Buffer.from('%PDF-1.4\nPrivate studio guide\n%%EOF')
+  const file='47f18062-412b-4a3a-bc02-707a6799085d'
+  site.libraryFiles=[[file,'studio-guide.pdf',pdf],['d08e88ba-4a34-4137-91f6-4d4d32e14232','private-guide.pdf',privatePdf]].map(([id,name,bytes])=>({id,name,type:'application/pdf',size:bytes.length,data:bytes.toString('base64')}))
+
+  const initial=await ok(await call('/api/pane/prepare',{site}))
+  assert.equal((await get(path)).status,404)
+  assert.doesNotMatch(await (await get('/app/sites')).text(),/Download static website/)
+  await ok(await call('/api/pane/publish',{revision:initial.id}))
+  assert.match(await (await get('/app/sites')).text(),/href="\/app\/sites\/export" download>Download static website/)
+  assert.doesNotMatch(await (await get('/app/sites',admin)).text(),/Download static website/)
+  assert.equal((await get(path,admin)).status,403)
+
+  const post=async(slug,extra={},publish=true)=>{
+   const row=await ok(await call('/api/pane/posts/save',{base:(await state()).draft.id,blog:'news',byline:'Studio team',authorSlug:'studio',categories:['Café & Care'],tags:['Workshop'],excerpt:'Stories from the studio.',content:{slug,title:slug,body:'A story from the workshop.'},...extra}))
+   const id=row.posts.at(-1).id
+   if(publish){
+    const reviewed=await ok(await call('/api/pane/posts/submit',{base:row.base,id}))
+    await ok(await call('/api/pane/posts/publish',{base:reviewed.base,id,review:reviewed.posts.find(post=>post.id===id).review}))
+   }
+   return id
+  }
+  const second=await post('earlier-story')
+  await post('chair-story',{featuredImage:image,content:{slug:'chair-story',title:'The restored chair',...postBody(image,{post:second,file})}})
+  await post('private-draft-post',{},false)
+
+  const collection=async(action,input)=>ok(await call('/api/pane/collections'+action,{base:(await state()).draft.id,...input}))
+  await collection('/schema',{id:'catalog',prefix:'catalog',title:'Catalog',fields:[{id:'image',label:'Photo',type:'image'},{id:'details',label:'Details',type:'text'}]})
+  await collection('/items/save',{collection:'catalog',id:'chair',slug:'chair',title:'Oak chair',values:{image,details:'A freshly restored oak chair.'}})
+  await collection('/items/publish',{collection:'catalog',id:'chair'})
+  await collection('/items/save',{collection:'catalog',id:'private',slug:'private-draft-item',title:'Private draft item',values:{details:'Private item detail'}})
+  const current=(await state()).draft
+  current.site.pages.find(page=>page.slug==='home').body='Private current page edits'
+  current.site.pages.push({slug:'private-draft-page',title:'Private draft page',body:'Private page details'})
+  const draft=await ok(await call('/api/pane/prepare',{site:current.site,base:current.id}))
+
+  const download=await get(path+'?revision='+encodeURIComponent(draft.id))
+  assert.equal(download.status,200,download.ok?'':await download.text())
+  assert.equal(download.headers.get('content-type'),'application/zip')
+  assert.equal(download.headers.get('content-disposition'),'attachment; filename="pane-static-website.zip"')
+  assert.equal(download.headers.get('cache-control'),'private, no-store')
+  const entries=unzipSync(new Uint8Array(await download.arrayBuffer()))
+  const html=Object.entries(entries).filter(([name])=>name.endsWith('.html')).map(([,bytes])=>Buffer.from(bytes).toString()).join('\n')
+  assert.doesNotMatch(html,/Private current page edits|Private draft item|private-draft|Private page details|Private service title|Private folder (?:title|details)|Protected photograph|<form|pane-tracker|pane-turnstile/)
+  assert.ok(!Object.values(entries).some(bytes=>Buffer.from(bytes).equals(privatePng)||Buffer.from(bytes).equals(privatePdf)))
+  assert.ok(!Object.keys(entries).some(name=>/\/services\/|vault\/notes|private-draft/.test(name)))
+
+  await mkdir('.cache',{recursive:true})
+  directory=await mkdtemp(resolve('.cache/static-website-'))
+  const root=resolve(directory,'download')
+  for(const [name,bytes] of Object.entries(entries)){
+   const file=resolve(root,name)
+   assert.ok(file.startsWith(root+sep),'ZIP entries stay in their extraction directory')
+   await mkdir(dirname(file),{recursive:true});await writeFile(file,bytes)
+  }
+  const types={'.html':'text/html','.css':'text/css','.png':'image/png','.pdf':'application/pdf','.woff':'font/woff','.woff2':'font/woff2','.mjs':'text/javascript','.js':'text/javascript','.svg':'image/svg+xml'}
+  server=createServer(async(request,response)=>{
+   const pathname=new URL(request.url,'http://localhost').pathname
+   const file=resolve(directory,'.'+decodeURIComponent(pathname.endsWith('/')?pathname+'index.html':pathname))
+   if(!file.startsWith(root+sep)){response.writeHead(404).end();return}
+   try{const bytes=await readFile(file);response.writeHead(200,{'content-type':types[extname(file)]??'application/octet-stream'}).end(bytes)}
+   catch{response.writeHead(404).end()}
+  }).listen(0,'127.0.0.1')
+  await once(server,'listening')
+  const base=new URL('http://127.0.0.1:'+server.address().port+'/download/')
+  const pending=[base],visited=new Map()
+  function follow(value,source){
+   if(!value||value.startsWith('#')||value.startsWith('data:')||/^(https?:|tel:|mailto:)/.test(value))return
+   const linked=new URL(value,source);linked.hash=''
+   assert.ok(linked.href.startsWith(base.href),'Link stays under the static mount: '+linked.href)
+   assert.equal(linked.search,'','Static links and assets use ordinary file URLs')
+   pending.push(linked)
+  }
+  function cssLinks(css,url){for(const match of css.matchAll(/url\(["']?([^'")]+)["']?\)/g))follow(match[1],url)}
+  function htmlLinks(node,url){
+   for(const attr of node.attrs??[]){
+    if(['src','href'].includes(attr.name))follow(attr.value,url)
+    if(attr.name==='srcset')for(const value of attr.value.split(','))follow(value.trim().split(/\s+/)[0],url)
+   }
+   if(node.tagName==='style')cssLinks(node.childNodes[0]?.value??'',url)
+   for(const child of node.childNodes??[])htmlLinks(child,url)
+  }
+  for(const url of pending){
+   if(visited.has(url.href))continue
+   const response=await fetch(url);assert.equal(response.status,200,url.href)
+   const type=response.headers.get('content-type'),bytes=Buffer.from(await response.arrayBuffer())
+   visited.set(url.href,{type,bytes})
+   if(type==='text/html')htmlLinks(parse(bytes.toString()),url)
+   if(type==='text/css')cssLinks(bytes.toString(),url)
+  }
+  for(const [route,marker] of [['','Made to last'],['site/studio/about/index.html','A finished chair'],['site/news/index.html','earlier-story'],['site/news/chair-story/index.html','Decorating celebration cakes'],['site/catalog/chair/index.html','A freshly restored oak chair.'],['site/hours/map/index.html','Direct-link directions']]){
+   assert.ok(visited.get(new URL(route,base).href)?.bytes.toString().includes(marker),route+' was followed from the exported home')
+  }
+  assert.ok([...visited.keys()].some(url=>url.includes('/category/')),'Unicode blog archive links work')
+  for(const [type,expected] of [['image/png',png],['application/pdf',pdf],['font/woff',font]])assert.ok([...visited.values()].some(entry=>entry.type===type&&entry.bytes.equals(expected)),type+' bytes served')
+  for(const route of ['site/services/index.html','site/vault/notes/index.html','site/news/private-draft-post/index.html','site/catalog/private-draft-item/index.html'])assert.equal((await fetch(new URL(route,base))).status,404)
+
+  const live=(await state()).live
+  const closed=await ok(await call('/api/pane/prepare',{site:{...live.site,access:{...live.site.access,mode:'coming-soon'}},base:draft.id}))
+  await ok(await call('/api/pane/publish',{revision:closed.id}))
+  assert.equal((await get(path)).status,404)
+  assert.doesNotMatch(await (await get('/app/sites')).text(),/Download static website/)
+  await ok(await call('/api/pane/publication-revoke',{revision:closed.id,confirm:'revoke-publication'}))
+  assert.equal((await get(path)).status,404)
+ }finally{
+  if(server?.listening)await new Promise((done,fail)=>server.close(error=>error?fail(error):done()))
+  if(directory)await rm(directory,{recursive:true,force:true})
+  await f.mf.dispose()
+ }
+})

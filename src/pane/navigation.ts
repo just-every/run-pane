@@ -108,9 +108,9 @@ function menuMarkup(items: MenuItem[], pageUrl: (slug: string) => string, slug?:
 }
 
 /** CSS switches between desktop and native mobile details at the pane's container width. */
-export function renderNavigation(site: NavigationSite, slug: string, pageUrl: (slug: string) => string): string {
+export function renderNavigation(site: NavigationSite, slug: string, pageUrl: (slug: string) => string, search = true): string {
  const navigation = normalizeNavigation(site.navigation, site.pages,true)
- const menu = menuMarkup([...navigation.main, {label: 'Search', url: '/site/search'}], pageUrl, slug)
+ const menu = menuMarkup(search?[...navigation.main,{label:'Search',url:'/site/search'}]:navigation.main,pageUrl,slug)
  const socials = navigation.headerSocials ? socialLinks(site) : ''
  return `<div class="public-navigation"><nav class="public-menu-desktop" aria-label="Website">${menu}${socials}</nav><details class="public-menu-mobile"><summary>${icon('menu')}<span>Menu</span></summary><nav aria-label="Website">${menu}${socials}</nav></details></div>`
 }

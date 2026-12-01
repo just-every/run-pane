@@ -69,9 +69,10 @@ export async function commentAction(env:Bindings,actor:{id:string;displayName:st
  await env.DB.batch(ids.flatMap(id=>action==='delete'?[env.DB.prepare('INSERT OR IGNORE INTO pane_erased_comments(id) VALUES(?)').bind(id),env.DB.prepare('DELETE FROM pane_comments WHERE id=?').bind(id)]:[action==='edit'?env.DB.prepare('UPDATE pane_comments SET body=? WHERE id=?').bind(String(input.body).trim(),id):env.DB.prepare('UPDATE pane_comments SET state=? WHERE id=?').bind(action==='approve'?'approved':'spam',id)]))
  return {saved:true}
 }
-export async function commentMarkup(env:Bindings,site:Site,post:string){
+export async function commentMarkup(env:Bindings,site:Site,post:string,staticCopy=false){
  const rows=(await commentList(env.DB,post)).filter(row=>row.state==='approved'&&!row.import_pending),render=(row:Comment)=>`<article id="comment-${escape(row.id)}"><h3>${escape(row.name)}${row.actor?' · Post author':''}</h3><p>${escape(row.body).replaceAll('\n','<br>')}</p></article>`
  const list=rows.filter(row=>!row.parent).map(row=>render(row)+`<div class="comment-replies">${rows.filter(reply=>reply.parent===row.id).map(render).join('')}</div>`).join('')
+ if(staticCopy)return list?`<section id="comments" class="public-site" aria-labelledby="comments-heading"><div class="public-shell"><h2 id="comments-heading">Comments</h2>${list}</div></section>`:''
  const open=await commentsOpen(env.DB,site,post),published=site.blogPosts!.find(item=>item.id===post)!,settings=await commentSettings(env.DB,published.blog)
  const count=await env.DB.prepare('SELECT count FROM pane_post_likes WHERE post=?').bind(post).first<{count:number}>()
  const likes=settings.likes?`<form method="post" action="${escape(blogPostPath(site,published))}?like=1#comments"><p><span data-like-count>${count?.count??0}</span> likes</p><button class="secondary">Like this post</button></form>`:''
