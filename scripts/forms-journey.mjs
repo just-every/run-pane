@@ -109,7 +109,7 @@ try{
  await exports.getByLabel('Find by form',{exact:true}).selectOption(exportForms[0].id)
  await exports.getByLabel('Field key',{exact:true}).fill('message')
  await exports.getByLabel('Exact answer',{exact:true}).fill('A comma, a "quote" and a new line')
- await exports.getByRole('button',{name:'Find submissions',exact:true}).click()
+ await exports.getByRole('button',{name:'Apply filters',exact:true}).click()
  await page.locator('.message').filter({hasText:'A comma, a "quote" and a new line'}).waitFor()
  assert.equal(new URL(page.url()).search,'','The exact answer stays out of the URL')
  assert.equal(await page.locator('.message').count(),1,'The field filter finds the older receipt')

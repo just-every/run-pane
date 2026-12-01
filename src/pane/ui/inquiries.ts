@@ -50,7 +50,7 @@ function submissionTools(data: Dashboard): string {
  <label>Field key<input name="field" value="${escape(filter.field)}" maxlength="40" aria-describedby="submission-search-help"></label>
  <label>Exact answer<textarea name="answer" rows="2" maxlength="5000" aria-describedby="submission-search-help">${escape(filter.answer)}</textarea></label>
  <p id="submission-search-help" class="help">Choose a form to search by field key and exact answer. If you enter a key and leave the answer blank, Pane finds empty answers. Find keys in Form settings or in CSV columns starting with field:.</p>
- <div class="form-actions"><button type="submit" class="secondary">Find submissions</button><a href="/app/inquiries">Clear filters</a></div>
+ <div class="form-actions"><button type="submit" class="secondary">Apply filters</button><a href="/app/inquiries">Clear filters</a></div>
  </form></details>
  <details><summary>Download submissions</summary><form method="post" action="/app/submissions/export" class="edit-form">
  ${filter.field ? fields + '<p class="help">Uses the current form and exact answer filter.</p>' : `<label>Form<select name="form" aria-label="Form" required>${options}</select></label>`}

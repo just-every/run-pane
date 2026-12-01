@@ -29,6 +29,8 @@ Pane pins Node 22.20.0 and pnpm 10.12.4. rer selects those versions without
 changing your global Node installation. Supported computers are macOS, Linux
 and Windows with WSL2. A first launch installs and sets up the checkout; allow
 ten minutes. If interrupted, repeat `rer dev` to resume.
+If either tool download fails, use the
+[npm fallback](../RUN-LOCALLY.md#run-it-locally).
 
 The terminal prints `RER_READY` with the app address and a private `RER_OPEN`
 link. Open the latter on the same computer to sign in as the local owner.

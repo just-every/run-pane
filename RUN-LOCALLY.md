@@ -9,6 +9,18 @@ the exact pnpm version declared in `package.json` when it is missing, using
 `$HOME/.rer/pnpm`; no global pnpm installation or sudo is needed.
 Package-mode seeds pin an exact `@runeditrun/rer` devDependency. The checkout's `OPERATIONS.json` argv and `package.json` aliases select the version that `rer VERB` runs.
 
+If the automatic Node or pnpm download fails and your npm registry is
+reachable, install the pinned tools to a directory outside the checkout.
+For this edition, run the following from the checkout root:
+
+```sh
+npm install --prefix "$HOME/.rer/pane-tools" --no-save node@22.20.0 pnpm@10.12.4
+export PATH="$HOME/.rer/pane-tools/node_modules/.bin:$HOME/.local/bin:$PATH"
+rer dev
+```
+
+Use the same shell for build and verification so both see the pinned tools.
+
 ## Launch with one command
 
 From a runnable edition's root, `rer dev` is the whole launch. It installs

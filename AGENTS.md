@@ -99,9 +99,11 @@ flags, private state, deployment inputs and remote limitations.
 
 ## Work on this foundation
 
-Choose and verify the edition UX before adding product functionality. This
-source includes minimal real owner/operator auth, D1 and silent development
-mail suppression. It has no product domain or background jobs.
+Verify the existing edition workflow before changing it. Pane has a public
+site, an owner workspace, immutable site revisions, a D1 enquiry inbox and
+scheduled rules. When adapting a business, start with the
+[agent guide](docs/AGENT.md) and [Atlas Robotics example](examples/atlas-robotics/README.md).
+Development mail stays suppressed.
 
 When adding private HTTP routes or Start functions, reuse native sessions and
 enforce authorization in every server function handler, including direct

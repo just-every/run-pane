@@ -1087,6 +1087,10 @@ test('composable Pane roles are invited natively and enforced across workspace, 
     ['/api/pane/submissions/export?form=native%3Acontact',row.inbox?200:403],['/app/submissions/export?form=native%3Acontact',row.inbox?200:403],['/app/comments',row.comments?200:403],['/api/pane/comments',row.comments?200:403],['/app/posts',row.posts?200:403],['/api/pane/posts',row.posts?200:403],['/api/pane/activity',403],['/api/pane/activity/export',403],['/api/pane/roles',403],['/api/pane/tokens',403],
    ])
    for(const [path,status] of expected)assert.equal((await get(path,cookie)).status,status,row.roles+': '+path)
+   for(const path of ['/app/inquiries','/app/submissions/export']){
+    const response=await app.request(hosted+path,{method:'POST',headers:{Cookie:cookie,Origin:hosted,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({form:'native:contact',field:'message',answer:'Synthetic enquiry'})})
+    assert.equal(response.status,row.inbox?200:403,row.roles+': POST '+path)
+   }
    if(!row.pages&&(row.posts||row.inbox||row.reports))assert.equal((await get('/app',cookie)).headers.get('location'),row.posts?'/app/posts':row.inbox?'/app/inquiries':'/app/sites')
    const status=await (await get('/api/pane',cookie)).json()
    assert.equal(status.activity,undefined);assert.equal(status.imports.length,0)
