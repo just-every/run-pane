@@ -14,19 +14,31 @@ const data=async()=> (await owner.request.get(origin+'/api/pane')).json()
 async function call(path,value){const response=await owner.request.post(origin+path,{headers:{Origin:origin},data:value});assert.ok(response.ok(),await response.text());return response.json()}
 async function capture(tab,name,width){assert.equal(await tab.locator('a,button,summary').evaluateAll(nodes=>nodes.filter(node=>node.checkVisibility()&&!node.textContent.trim()&&node.querySelector('svg')&&!node.dataset.tip).length),0,name+' icon tooltip audit');assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,name+' overflow');await tab.screenshot({path:resolve(folder,`${name}-${width}.png`),fullPage:true})}
 async function publish(){const current=await data();await call('/api/pane/publish',{revision:current.draft.id})}
-async function fill(){await live.getByLabel('Your name (required)',{exact:true}).fill('Synthetic visitor');await live.getByLabel('Email address (required)',{exact:true}).fill('synthetic-pane-71@example.test');await live.getByLabel('Project details (required)',{exact:true}).fill('Please repair my chair.')}
+async function fill(name='Synthetic visitor'){await live.getByLabel('Your name (required)',{exact:true}).fill(name);await live.getByLabel('Email address (required)',{exact:true}).fill('synthetic-pane-71@example.test');await live.getByLabel('Project details (required)',{exact:true}).fill('Please repair my chair.')}
 try{
  await fixture.bootstrap(owner);await page.goto(origin+'/setup');await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click();await page.waitForURL('**/app')
- const site=JSON.parse(await readFile('fixtures/static-site.json','utf8'));await call('/api/pane/prepare',{site});await publish()
+ const site=JSON.parse(await readFile('fixtures/static-site.json','utf8'));site.automations={timeZone:'America/Chicago',banners:[]};await call('/api/pane/prepare',{site});await publish()
  await page.goto(origin+'/app/sites');const settings=page.getByRole('region',{name:'Form settings'});await settings.getByText('Create a form',{exact:true}).click()
  await settings.getByLabel('Form name',{exact:true}).fill('Workshop quote');await settings.getByLabel('Confirmation message',{exact:true}).fill('Your workshop request has arrived.')
  const phone=settings.locator('[data-fields] > fieldset').nth(2);await phone.getByLabel('Help text',{exact:true}).fill('Use the number where we can reach you.');await phone.getByLabel('Validation message',{exact:true}).fill('A reachable US phone is required.')
+ await settings.getByRole('button',{name:'Add field',exact:true}).click()
+ const service=settings.locator('[data-fields] > fieldset').last()
+ await service.getByLabel('Field key',{exact:true}).fill('service')
+ await service.getByLabel('Field type',{exact:true}).selectOption('choice')
+ await service.getByLabel('Field label',{exact:true}).fill('Service')
+ await service.getByLabel('Choice options',{exact:true}).fill('Repair\nNew furniture')
  for(const [key,type,label] of [['email_marketing','email-consent','Send me studio news by email.'],['sms_marketing','sms-consent','Send me studio updates by text.']]){
   await settings.getByRole('button',{name:'Add field',exact:true}).click();const field=settings.locator('[data-fields] > fieldset').last()
   await field.getByLabel('Field key',{exact:true}).fill(key);await field.getByLabel('Field type',{exact:true}).selectOption(type);await field.getByLabel('Field label',{exact:true}).fill(label)
   assert.equal(await field.getByLabel('Required field',{exact:true}).isEnabled(),false)
   if(type==='sms-consent'){await field.getByLabel('SMS business name',{exact:true}).fill('Cedar Street Studio');await field.getByLabel('SMS message frequency',{exact:true}).fill('Up to four messages per month')}
  }
+ const routing=settings.getByRole('group',{name:'Conditional routing'})
+ assert.equal(await routing.getByLabel('Exact answer').isEnabled(),false)
+ await routing.getByLabel('Match field').selectOption({label:'Service'})
+ await routing.getByLabel('Exact answer').fill('Repair')
+ await routing.getByLabel('Assign matching enquiries to').selectOption({label:'Browser proof owner'})
+ await routing.getByLabel('Follow up within (business days)').fill('2')
  await page.setViewportSize({width:1440,height:1000});await capture(page,'form-builder',1440)
  await settings.getByRole('button',{name:'Save form draft',exact:true}).click();await page.waitForURL(url=>url.searchParams.has('notice'))
  const form=(await data()).draft.site.forms[0]
@@ -39,26 +51,31 @@ try{
  for(const width of [1440,390]){
   await page.setViewportSize({width,height:1000});await live.setViewportSize({width,height:1000})
   await page.goto(origin+'/app/sites');await settings.getByText('Workshop quote',{exact:true}).click();await page.evaluate(axe);assert.deepEqual(await settings.evaluate(async node=>(await axe.run(node)).violations.map(item=>item.id)),[],'Form settings pass axe');assert.ok(await settings.locator('label,button,p').evaluateAll(nodes=>nodes.filter(node=>node.checkVisibility()).every(node=>parseFloat(getComputedStyle(node).fontSize)>=13)));await capture(page,'saved-form-builder',width);await settings.locator('details[open] [data-fields] > fieldset').last().screenshot({path:resolve(folder,'sms-consent-settings-'+width+'.png')})
+  assert.equal(await settings.locator('details[open]').getByLabel('Match field').inputValue(),'service')
   await page.goto(origin+'/app?page=about');await page.getByText('Form placement',{exact:true}).click();await capture(page,'form-placement',width)
-  await live.goto(origin+'/site/about');await fill();
+  const visitorName='Routing visitor '+width
+  await live.goto(origin+'/site/about');await fill(visitorName);await live.getByLabel('Service',{exact:true}).selectOption('Repair')
   const emailChoice=live.getByRole('checkbox',{name:'Send me studio news by email.',exact:true}),smsChoice=live.getByRole('checkbox',{name:/Send me studio updates by text/})
   assert.equal(await emailChoice.isChecked(),false);assert.equal(await smsChoice.isChecked(),false)
   await emailChoice.focus();await live.keyboard.press('Space');assert.equal(await emailChoice.isChecked(),true);await live.keyboard.press('Tab');assert.equal(await smsChoice.evaluate(node=>node===document.activeElement),true);assert.equal(await smsChoice.isChecked(),false)
   await live.evaluate(axe);assert.deepEqual((await live.evaluate(()=>axe.run(document.querySelector('.contact-section'),{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}))).violations,[])
   assert.ok(await live.locator('.contact-section label,.contact-section p,.contact-section button').evaluateAll(nodes=>nodes.filter(node=>node.checkVisibility()).every(node=>parseFloat(getComputedStyle(node).fontSize)>=13)));await capture(live,'marketing-choices-keyboard',width)
  await live.getByLabel('Email address (required)',{exact:true}).fill('invalid-email');await live.getByRole('button',{name:'Request quote',exact:true}).click()
-  await live.getByText('Enter a valid email address.',{exact:true}).waitFor();assert.equal(await live.getByLabel('Your name (required)',{exact:true}).inputValue(),'Synthetic visitor')
+  await live.getByText('Enter a valid email address.',{exact:true}).waitFor();assert.equal(await live.getByLabel('Your name (required)',{exact:true}).inputValue(),visitorName)
   const number=live.getByLabel('US phone (required)',{exact:true});assert.equal(await number.getAttribute('aria-invalid'),'true');await live.getByText('A reachable US phone is required.',{exact:true}).waitFor();assert.match(await number.getAttribute('aria-describedby'),/field-phone-help field-phone-error/)
   await capture(live,'field-errors-retained-answers',width)
   await live.getByLabel('Email address (required)',{exact:true}).fill('synthetic-pane-71@example.test');await number.fill('312 555 0123')
   await live.getByLabel('Project PDF',{exact:true}).setInputFiles({name:'wrong.txt',mimeType:'text/plain',buffer:Buffer.from('wrong')});await live.getByRole('button',{name:'Request quote',exact:true}).click();await live.getByText('Choose a PDF file.',{exact:true}).waitFor();await capture(live,'file-type-error',width)
   await live.getByLabel('Project PDF',{exact:true}).setInputFiles({name:'project.pdf',mimeType:'application/pdf',buffer:Buffer.alloc(5*1024*1024+1)});await live.getByRole('button',{name:'Request quote',exact:true}).click();await live.getByText('Choose a file of 5 MB or smaller.',{exact:true}).waitFor();await capture(live,'file-size-error',width)
   await live.getByLabel('Project PDF',{exact:true}).setInputFiles({name:'project.pdf',mimeType:'application/pdf',buffer:pdf});await live.getByRole('button',{name:'Request quote',exact:true}).click();await live.waitForURL(url=>url.searchParams.has('sent'));await live.getByRole('status').filter({hasText:'Your workshop request has arrived.'}).waitFor();await capture(live,'confirmation',width)
-  await page.goto(origin+'/app/inquiries');const receipt=(await data()).messages[0],consent=JSON.parse(receipt.marketing_consent)
+  await page.goto(origin+'/app/inquiries');const receipt=(await data()).messages.find(row=>row.name===visitorName),consent=JSON.parse(receipt.marketing_consent)
+  const routed=page.locator('.message').filter({has:page.getByRole('heading',{name:visitorName,exact:true})})
+  assert.match(await routed.innerText(),/Owner Browser proof owner/)
+  assert.equal(await routed.getByLabel('Follow up by (America/Chicago)').inputValue(),'2030-06-24T07:00')
   assert.deepEqual(consent.choices.map(choice=>[choice.channel,choice.granted]),[['email',true],['sms',false]]);assert.equal(consent.inquiryId,receipt.id);assert.equal(consent.page,'about');assert.equal(consent.receivedAt,receipt.created_at)
-  const detail=page.locator('.message').first().getByText('Marketing consent records',{exact:true});await detail.click();assert.match(await page.locator('.message').first().innerText(),/SMS: Not consented/);await capture(page,'recorded-marketing-choices',width)
-  const file=page.getByRole('link',{name:'project.pdf',exact:true}).first();const downloadEvent=page.waitForEvent('download');await file.click();const download=await downloadEvent,downloadPath=resolve(folder,'private-project-'+width+'.pdf');await download.saveAs(downloadPath);assert.deepEqual(await readFile(downloadPath),pdf);await capture(page,'private-file-inbox',width)
-  const stored=(await data()).messages[0].files[0],locked=await visitor.request.get(origin+'/api/pane/files/'+stored.id);assert.equal(locked.status(),401)
+  const detail=routed.getByText('Marketing consent records',{exact:true});await detail.click();assert.match(await routed.innerText(),/SMS: Not consented/);await capture(page,'recorded-marketing-choices',width)
+  const file=routed.getByRole('link',{name:'project.pdf',exact:true});const downloadEvent=page.waitForEvent('download');await file.click();const download=await downloadEvent,downloadPath=resolve(folder,'private-project-'+width+'.pdf');await download.saveAs(downloadPath);assert.deepEqual(await readFile(downloadPath),pdf);await capture(page,'private-file-inbox',width)
+  const locked=await visitor.request.get(origin+'/api/pane/files/'+receipt.files[0].id);assert.equal(locked.status(),401)
   await live.goto(origin+'/site/contact');await live.getByRole('heading',{name:'Workshop quote',exact:true}).waitFor();assert.equal(await live.getByLabel('US phone (required)',{exact:true}).getAttribute('aria-describedby'),'field-phone-help');await capture(live,'second-placement',width)
   const direct=await visitor.request.post(origin+'/site/contact',{headers:{Origin:origin},multipart:{idempotency:crypto.randomUUID(),name:'Kept answer',email:'bad-email',phone:'',message:'Please keep this answer.'}});assert.equal(direct.status(),400)
   await live.setContent(await direct.text());assert.equal(await live.getByLabel('Your name (required)',{exact:true}).inputValue(),'Kept answer');assert.equal(await live.getByLabel('US phone (required)',{exact:true}).getAttribute('aria-invalid'),'true');await capture(live,'direct-post-errors',width)

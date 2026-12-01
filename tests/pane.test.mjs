@@ -1762,6 +1762,73 @@ test('reusable typed forms preserve invalid answers, enforce every field type, a
   assert.equal((await app.request('/site/contact',{method:'POST',headers:{Origin:'https://foreign.invalid'},body:new FormData()})).status,403)
  }finally{await app.mf.dispose()}
 })
+test('published form routing assigns matching enquiries and keeps their original follow-up on replay',async t=>{
+ const now=Date.parse('2027-03-12T20:00:00Z')
+ const defaultDue=Date.parse('2027-03-15T19:00:00Z'),matchedDue=Date.parse('2027-03-16T19:00:00Z')
+ for(const isolatedLive of [false,true])await t.test(isolatedLive?'durable intake':'direct intake',async()=>{
+  const {app,cookie,call,draft,submit}=await formFixture({isolatedLive,now})
+  try{
+   let invitation
+   const auth=createOperatorAuth({db:app.db,config:{...settings,origin,local:true},clock:()=>now,clientIp:()=>'127.0.0.1',mailSender:{send:async message=>{invitation=message;return {status:'accepted',provider:'test-network-edge',providerMessageId:null}}}})
+   await auth.invite(new Request(origin+'/auth/invite',{method:'POST',headers:{Host:new URL(origin).host,Origin:origin,Cookie:cookie}}),{email:'routing-admin@example.test',displayName:'Routing admin',role:'admin'})
+   const confirmed=await call('/auth/confirm',{token:new URL(invitation.text.match(/http:\/\/[^\s]+/)[0]).searchParams.get('token')})
+   assert.equal(confirmed.status,303)
+   const adminCookie=confirmed.headers.get('set-cookie').split(';')[0]
+   const get=path=>app.request(path,{headers:{Cookie:cookie}})
+   const read=async()=> (await get('/api/pane')).json()
+   const people=Object.fromEntries((await read()).assignees.map(person=>[person.role,person.id]))
+   const save=(base,changes={},credential=cookie)=>app.request('/app/forms',{method:'POST',headers:{Origin:origin,Cookie:credential,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({
+    base,formId:quoteDefinition.id,formName:quoteDefinition.name,submitLabel:quoteDefinition.submit,confirmation:quoteDefinition.confirmation,fields:JSON.stringify(quoteDefinition.fields),
+    routingField:'service',routingAnswer:'Repair',routingAssignee:people.admin,routingDays:'2',...changes,
+   })})
+   const publish=async revision=>assert.equal((await call('/api/pane/publish',{revision},cookie)).status,200)
+   const send=async (id,name,service='Repair')=>assert.equal((await submit('contact',{name,service},undefined,id)).status,303)
+   const flush=async()=>{
+    if(!isolatedLive)return
+    const worker=await app.mf.getWorker()
+    assert.equal((await worker.scheduled({scheduledTime:new Date(now),cron:'* * * * *'})).outcome,'ok')
+   }
+   const before=await (await get('/app/sites')).text()
+   assert.match(before,/<legend>Conditional routing<\/legend>/)
+   assert.match(before,/<option value="service">Service<\/option>/)
+   assert.equal((await save(draft.id,{},adminCookie)).status,403)
+   assert.equal((await save(draft.id,{routingAssignee:'different-installation'})).status,400)
+   assert.equal((await save(draft.id,{routingAnswer:'Other'})).status,400)
+   assert.equal((await save(draft.id)).status,303)
+   const routed=(await read()).draft
+   const settingsPage=await (await get('/app/sites')).text()
+   assert.match(settingsPage,/<option value="service" selected>Service<\/option>/)
+   assert.match(settingsPage,/<option value="[^"]+" selected>Routing admin<\/option>/)
+
+   const draftOnly=crypto.randomUUID(),matching=crypto.randomUUID(),unmatched=crypto.randomUUID(),fresh=crypto.randomUUID()
+   await send(draftOnly,'Draft-only routing')
+   await publish(routed.id)
+   await send(matching,'Matched routing')
+   await send(unmatched,'Unmatched routing','New furniture')
+   // The durable path drains only after the live rule has changed and the receipt has been replayed.
+   assert.equal((await save(routed.id,{routingAnswer:'New furniture',routingAssignee:people.owner,routingDays:'3'})).status,303)
+   await publish((await read()).draft.id)
+   await send(matching,'Replayed routing','New furniture')
+   await send(fresh,'New route','New furniture')
+   await flush()
+   await send(matching,'Replayed routing after delivery','New furniture')
+   await flush()
+
+   const {messages}=await read()
+   assert.equal(messages.length,4)
+   const receipts=Object.fromEntries(messages.map(row=>[row.id,[row.name,row.assignee,row.follow_up_at]]))
+   assert.deepEqual(receipts[matching],['Matched routing',people.admin,matchedDue])
+   assert.deepEqual(receipts[unmatched],['Unmatched routing',null,defaultDue])
+   assert.deepEqual(receipts[draftOnly],['Draft-only routing',null,defaultDue])
+   assert.deepEqual(receipts[fresh],['New route',people.owner,Date.parse('2027-03-17T19:00:00Z')])
+   const inbox=await (await get('/app/inquiries')).text()
+   const matchedCard=inbox.split('<li class="card message">').find(card=>card.includes('<h2>Matched routing</h2>'))
+   assert.match(matchedCard,/Owner Routing admin/)
+   assert.match(matchedCard,/Reply by /)
+   assert.match(matchedCard,/value="2027-03-16T15:00"/)
+  }finally{await app.mf.dispose()}
+ })
+})
 // An independent CSV reader checks embedded newlines and escaped quote fidelity.
 function submissionRows(text){
  const rows=[];let row=[],value='',quoted=false

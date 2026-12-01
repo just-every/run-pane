@@ -50,7 +50,7 @@ import { moveReview, moveReport } from './ui/moves'
 import { crawlChallenge, crawlSource } from './import-crawl'
 import { planMoveIn, applyMoveIn, undoMoveIn, readMoveInReport } from './imports'
 import { replyToInquiry } from './inquiry-replies'
-import { updateInquiry } from './followups'
+import { requireInquiryAssignee, updateInquiry } from './followups'
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'cache-control':'no-store'}})
 export async function paneResponse(request:Request,original:Bindings):Promise<Response|null> {
  const url=new URL(request.url),path=url.pathname,api=path==='/api/pane'||path.startsWith('/api/pane/'),preview=path.startsWith('/preview/')
@@ -284,7 +284,11 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    const row=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
    if(!row)throw Error('Prepare a site first.')
    const site=revision(row).site,id=String(input.formId||crypto.randomUUID())
-   const form=normalizeForms([{id,name:input.formName,submit:input.submitLabel,confirmation:input.confirmation,redirect:input.redirect||undefined,fields:JSON.parse(String(input.fields))}])![0]
+   const saved=site.forms?.find(form=>form.id===id)
+   const routing=input.routingField===undefined?saved?.routing:input.routingField===''?undefined:
+    {field:input.routingField,answer:input.routingAnswer,assignee:input.routingAssignee,days:typeof input.routingDays==='string'?Number(input.routingDays):input.routingDays}
+   const form=normalizeForms([{id,name:input.formName,submit:input.submitLabel,confirmation:input.confirmation,redirect:input.redirect||undefined,fields:JSON.parse(String(input.fields)),routing}])![0]
+   if(form.routing)await requireInquiryAssignee(env.DB,form.routing.assignee)
    result=await prepare(env.DB,actor.id,{...site,forms:[...(site.forms??[]).filter(form=>form.id!==id),form]},String(input.base??''));notice='Form draft saved. Choose its page placements, then publish.';back='/app/sites'
   }else if(action==='access'){
    if(!owner||scopes)return json({error:'Native owner only.'},403)
@@ -333,6 +337,9 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    if((!owner||scopes)&&JSON.stringify(proposed.styles??null)!==JSON.stringify(previousAccess?.styles??null))return json({error:'Only the native owner changes site styles.'},403)
    if((!owner||scopes)&&(JSON.stringify(proposed.customCode??null)!==JSON.stringify(previousAccess?.customCode??null)||proposed.pages.some(page=>JSON.stringify(page.customCode??null)!==JSON.stringify(previousAccess?.pages.find(old=>(old.id??old.slug)===(page.id??page.slug))?.customCode??null))))return json({error:'Only the owner authors custom code.'},403)
    if(!owner&&(JSON.stringify(proposed.forms??null)!==JSON.stringify(previousAccess?.forms??null)||JSON.stringify(proposed.access??null)!==JSON.stringify(previousAccess?.access??null)||proposed.pages.some(page=>JSON.stringify(page.access??null)!==JSON.stringify(previousAccess?.pages.find(old=>(old.id??old.slug)===(page.id??page.slug))?.access??null))))return json({error:'Only the owner changes access.'},403)
+   for(const form of proposed.forms??[]){
+    if(form.routing&&form.routing.assignee!==previousAccess?.forms?.find(saved=>saved.id===form.id)?.routing?.assignee)await requireInquiryAssignee(env.DB,form.routing.assignee)
+   }
    if(!caps.includes('settings:write')){
     const latest=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
     const current=latest?revision(latest).site:null

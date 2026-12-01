@@ -24,6 +24,10 @@ export function normalizeResponseDays(value: unknown): number | undefined {
 const operators = async (db: D1Database) => (await db.prepare("SELECT id,email,display_name,role FROM oa_operators WHERE status='active' ORDER BY created_at,id").all<Operator>()).results
 const siteOwner = (all: Operator[]) => all.find(operator => operator.role === 'owner')
 
+export async function requireInquiryAssignee(db: D1Database, id: string) {
+ if (!await db.prepare("SELECT id FROM oa_operators WHERE id=? AND status='active' AND role IN ('owner','admin')").bind(id).first()) throw Error('Assign an enquiry to an active owner or admin.')
+}
+
 /** The caller is an owner or admin; enquiries are assigned only to people who can act on them. */
 export async function updateInquiry(db: D1Database, input: Record<string, unknown>, site: Site | null | undefined, now = Date.now()) {
  const id = String(input.id ?? ''), row = await db.prepare('SELECT status FROM pane_messages WHERE id=?').bind(id).first<{status: InquiryStatus}>()
@@ -36,7 +40,7 @@ export async function updateInquiry(db: D1Database, input: Record<string, unknow
  }
  if (input.assignee !== undefined) {
   const assignee = String(input.assignee)
-  if (assignee && !(await operators(db)).some(operator => operator.id === assignee && operator.role !== 'member')) throw Error('Assign an enquiry to an active owner or admin.')
+  if (assignee) await requireInquiryAssignee(db, assignee)
   sets.push('assignee=?'); values.push(assignee || null)
  }
  let followUp: number | null | undefined

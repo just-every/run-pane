@@ -1236,6 +1236,7 @@ When AI assistance is connected, the actual-service inventory and privacy starte
 
 **Acceptance.**
 1. Create a rule that posts quote requests over $5,000 to a Nook channel, a Slack test channel and a Microsoft Teams test channel and tags them; submit two forms and see only the large one posted to all three and tagged.
+2. In Form settings, save and publish a rule that matches a quote form answer, assigns the enquiry to an active workspace owner or admin, and sets a business-day follow-up. See the assignee and deadline in Inquiries. Confirm an unmatched submission uses the standard follow-up and a replay leaves the original assignment and deadline intact.
 
 #### AUTO-002 — Scheduled automations
 
@@ -1578,8 +1579,8 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 11 | 5 | 0 | 16 |
-| Target and push further | 32 | 40 | 48 | 120 |
-| All | 43 | 45 | 48 | 136 |
+| Target and push further | 32 | 41 | 47 | 120 |
+| All | 43 | 46 | 47 | 136 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -1697,7 +1698,7 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | `LOCALE-001` | US defaults | target | done | `scripts/scheduling-journey.mjs` — “Business-local scheduling journey” |  |
 | `MOBILE-001` | Responsive owner workspace on a phone | target | partial | `scripts/browser-journey.mjs` | The current workspace is checked for overflow at 390 wide; the target editor, inbox replies and approvals on a phone are not built. |
 | `MOBILE-002` | Native iOS and Android owner app | target | missing |  | No native app. |
-| `AUTO-001` | Form-triggered automations | target | missing |  | No automations. |
+| `AUTO-001` | Form-triggered automations | target | partial | `tests/pane.test.mjs` — “published form routing assigns matching enquiries and keeps their original follow-up on replay”; `scripts/forms-journey.mjs` — configure and publish a rule and see the assignee and deadline in Inquiries at desktop and mobile widths | Published reusable forms support one exact-answer rule for inbox assignment and a business-day follow-up. Numeric conditions, tagging, external CRM and team chat actions, and the multi-provider acceptance journey remain open. |
 | `AUTO-002` | Scheduled automations | target | done | `scripts/scheduling-journey.mjs` — “Business-local scheduling journey” |  |
 | `AUTO-003` | Share new posts to social accounts | target | missing |  | No social connections. |
 | `AUTO-004` | Site problem alerts | target | missing |  | No alerts. |

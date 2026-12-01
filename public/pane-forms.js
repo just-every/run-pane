@@ -23,5 +23,29 @@ document.querySelectorAll('[data-form-builder]').forEach(form=>{
  function add(value={}){const node=template.content.firstElementChild.cloneNode(true);for(const [name,answer] of Object.entries(value)){const field=node.querySelector('[data-field="'+name+'"]');if(field){if(field.type==='checkbox')field.checked=answer;else field.value=Array.isArray(answer)?answer.join('\n'):answer}}const type=node.querySelector('[data-field=type]'),required=node.querySelector('[data-field=required]');function marketing(){const enabled=['email-consent','sms-consent'].includes(type.value);node.querySelector('[data-sms-settings]').hidden=type.value!=='sms-consent';node.querySelector('[data-marketing-help]').hidden=!enabled;required.disabled=enabled;if(enabled)required.checked=false}type.addEventListener('change',marketing);marketing();node.querySelector('[data-remove]').addEventListener('click',()=>node.remove());list.append(node)}
  JSON.parse(form.querySelector('[data-initial-fields]').textContent).forEach(add)
  form.querySelector('[data-add]').addEventListener('click',()=>add())
+ const routing=form.querySelector('[data-routing]'),matchField=routing?.querySelector('[name=routingField]')
+ if(matchField){
+  function routingControls(){
+   for(const control of routing.querySelectorAll('input,textarea,select:not([name=routingField])')){
+    control.required=Boolean(matchField.value)
+    control.disabled=!matchField.value
+   }
+  }
+  function routingFields(){
+   const selected=matchField.value
+   const choices=new Map()
+   for(const field of list.children){
+    const key=field.querySelector('[data-field=key]').value
+    if(key&&field.querySelector('[data-field=type]').value!=='file')choices.set(key,field.querySelector('[data-field=label]').value||key)
+   }
+   if(selected&&!choices.has(selected))choices.set(selected,selected+' (field unavailable)')
+   matchField.replaceChildren(new Option('No routing rule',''),...[...choices].map(([key,label])=>new Option(label,key)))
+   matchField.value=selected
+  }
+  list.addEventListener('input',event=>{if(event.target.matches('[data-field=key],[data-field=type],[data-field=label]'))routingFields()})
+  list.addEventListener('click',event=>{if(event.target.matches('[data-remove]'))routingFields()})
+  matchField.addEventListener('change',routingControls)
+  routingControls()
+ }
  form.addEventListener('submit',()=>{form.querySelector('[name=fields]').value=JSON.stringify([...list.children].map(node=>Object.fromEntries([...node.querySelectorAll('[data-field]')].map(field=>[field.dataset.field,field.type==='checkbox'?field.checked:field.dataset.field==='options'?field.value.split(/\r?\n/).filter(Boolean):field.value]))))})
 })

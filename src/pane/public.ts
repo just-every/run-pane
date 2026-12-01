@@ -1,6 +1,6 @@
 import {styleResponse} from './style-response'
 import {fontResponse} from './fonts'
-import {submissionRecord,enquiryStatement,type Submission} from './submission-export'
+import {submissionRecord,enquiryFollowUp,enquiryStatement,type Submission} from './submission-export'
 import {marketingConsent} from './marketing-consent'
 import {collectionResponse} from './collection-public'
 import {submitComment,likePost} from './comments'
@@ -19,7 +19,6 @@ import { escape } from './ui/kit'
 import { activePages, homeSlug, pagePath } from './pages'
 import { visitDimensions } from './visit-dimensions'
 import { recordGoal } from './goal-data'
-import { followUpDue } from './followups'
 import { deliverAcknowledgment } from './acknowledgment'
 import { pageEmbedOrigins } from './embeds'
 import { runtimeBindings, type Bindings } from '../auth.server'
@@ -117,13 +116,15 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   const verification=await verifyForm(env,String(f.get('cf-turnstile-response')??''),id,slug)
   if(verification!=='verified')return rejectForm(env,slug,verification,f,submission)
   const acknowledgment=page?.acknowledgment,received=Date.now()
-  const consent=marketingConsent(form,values,{inquiryId:id,receivedAt:new Date(received).toISOString(),page:slug,pageId:page?.id??slug,revisionId:String(row.id)})
+  const receivedAt=new Date(received).toISOString()
+  const consent=marketingConsent(form,values,{inquiryId:id,receivedAt,page:slug,pageId:page?.id??slug,revisionId:String(row.id)})
+  const enquiry={id,name,email,message,submission,consent,received:receivedAt,acknowledgment:acknowledgment??null,...enquiryFollowUp(site,form,submission,received)}
   if(env.PANE_LIVE){
    let attribution:unknown={};try{const text=String(f.get('attribution')??'');if(text.length<=2000)attribution=JSON.parse(text||'{}')}catch{}
-   await liveCall(env,'/accept',{id,name,email,message,submission,consent,received:new Date(received).toISOString(),acknowledgment:acknowledgment??null,followUp:followUpDue(site,received),goals:optedOut(request)?[]:(site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug).map(goal=>({id:goal.id,page:slug})),dimensions:visitDimensions(request,attribution,site.analyticsCampaigns),uploads})
+   await liveCall(env,'/accept',{...enquiry,goals:optedOut(request)?[]:(site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug).map(goal=>({id:goal.id,page:slug})),dimensions:visitDimensions(request,attribution,site.analyticsCampaigns),uploads})
    return new Response(null,{status:303,headers:{location:codeConfirmation(site,slug,form?.redirect)}})
   }
-  const messageStatement=enquiryStatement(env.DB,{id,name,email,message,submission,consent,received:new Date(received).toISOString(),acknowledgment,followUp:followUpDue(site,received)})
+  const messageStatement=enquiryStatement(env.DB,enquiry)
   const [stored]=await env.DB.batch([messageStatement,...uploadStatements(env.DB,id,message,uploads)])
   // A goal counts once per stored message, from the submitting page view's own attribution; never for opt-outs.
   const goals=optedOut(request)||!stored.meta.changes ? [] : (site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug)

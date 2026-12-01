@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 45 | 44 | 132 |
+| Core | 43 | 46 | 43 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 45 | 48 | 136 |
+| Full target | 43 | 46 | 47 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -1477,15 +1477,16 @@ Core · target · **missing** · Register R-9
 
 #### AUTO-001 — Form-triggered automations
 
-Core · target · **missing** · Cites BASE-OPS-003, BASE-OPS-004
+Core · target · **partial** · Cites BASE-OPS-003, BASE-OPS-004
 
 **Requirement.** The owner sets rules on form submission: acknowledge the sender, notify people, create a follow-up task, post to Nook, Slack or Microsoft Teams, route to a CRM or tag the enquiry, with conditions on form and field values.
 
 **Acceptance.**
 1. Create a rule that posts quote requests over $5,000 to a Nook channel, a Slack test channel and a Microsoft Teams test channel and tags them; submit two forms and see only the large one posted to all three and tagged.
+2. In Form settings, save and publish a rule that matches a quote form answer, assigns the enquiry to an active workspace owner or admin, and sets a business-day follow-up. See the assignee and deadline in Inquiries. Confirm an unmatched submission uses the standard follow-up and a replay leaves the original assignment and deadline intact.
 
-**Evidence.** None.
-**Gap.** No automations.
+**Evidence.** `tests/pane.test.mjs` — “published form routing assigns matching enquiries and keeps their original follow-up on replay”; `scripts/forms-journey.mjs` — configure and publish a rule and see the assignee and deadline in Inquiries at desktop and mobile widths
+**Gap.** Published reusable forms support one exact-answer rule for inbox assignment and a business-day follow-up. Numeric conditions, tagging, external CRM and team chat actions, and the multi-provider acceptance journey remain open.
 
 #### AUTO-002 — Scheduled automations
 

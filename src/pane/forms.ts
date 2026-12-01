@@ -3,9 +3,31 @@ import { escape,key } from './ui/kit'
 import {marketingField,consentLabel,consentSchema} from './marketing-consent'
 export const fieldTypes=['text','email','phone','address','choice','date','file','consent','email-consent','sms-consent'] as const
 export type FormField={key:string;type:typeof fieldTypes[number];label:string;help:string;placeholder:string;required:boolean;error?:string;options?:string[];business?:string;frequency?:string}
-export type SiteForm={id:string;name:string;submit:string;confirmation:string;redirect?:string;fields:FormField[]}
+type FormRouting={field:string;answer:string;assignee:string;days:number}
+export type SiteForm={id:string;name:string;submit:string;confirmation:string;redirect?:string;fields:FormField[];routing?:FormRouting}
 export type Upload={id:string;name:string;type:string;size:number;hash:string;chunks:string[]}
 export type FormState={values:Record<string,string>;errors:Record<string,string>}
+function answerError(field:FormField,value:string) {
+ if(!value)return field.required?'Complete this required field.':undefined
+ if(value.length>(field.type==='address'?500:field.type==='text'?2000:254))return 'Shorten this answer.'
+ if(field.type==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))return 'Enter a valid email address.'
+ if(field.type==='phone'&&!/^(?:\+?1)?[2-9]\d{2}[2-9]\d{6}$/.test(value.replace(/[ ()\-.]/g,'')))return 'Enter a valid US phone number.'
+ if(field.type==='date'&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number.isNaN(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value))return 'Enter a valid date.'
+ if(field.type==='choice'&&!field.options!.includes(value))return 'Choose one of the listed options.'
+ if((field.type==='consent'||marketingField(field))&&value!=='yes')return 'Choose this box explicitly.'
+}
+function normalizeRouting(value:unknown,fields:FormField[]):FormRouting|undefined {
+ if(value===undefined)return undefined
+ if(!value||typeof value!=='object')throw Error('Provide a form routing rule.')
+ const {field,answer,assignee,days}=value as Partial<FormRouting>
+ const source=fields.find(candidate=>candidate.key===field&&candidate.type!=='file')
+ if(!source)throw Error('Choose an answer field from this form for routing.')
+ const match=typeof answer==='string'?answer.trim():''
+ if(!match||answerError(source,match))throw Error('Enter an exact answer valid for the routing field.')
+ if(typeof assignee!=='string'||!assignee.trim()||assignee.length>100)throw Error('Choose an enquiry assignee.')
+ if(typeof days!=='number'||!Number.isInteger(days)||days<1||days>10)throw Error('Set the follow-up within 1 to 10 business days.')
+ return {field:source.key,answer:match,assignee,days}
+}
 export function normalizeForms(value:unknown):SiteForm[]|undefined{
  if(value===undefined)return undefined
  if(!Array.isArray(value))throw Error('Provide a list of forms.')
@@ -24,7 +46,8 @@ export function normalizeForms(value:unknown):SiteForm[]|undefined{
   for(const type of ['email-consent','sms-consent'])if(fields.filter(field=>field.type===type).length>1)throw Error('Offer each marketing channel once per form.')
   if(fields.some(marketingField)&&!fields.some(field=>field.type==='email'&&field.required))throw Error('Marketing choices need a required email field for person privacy requests.')
   if(fields.some(field=>field.type==='sms-consent')&&!fields.some(field=>field.type==='phone'))throw Error('SMS consent needs a phone field.')
-  return {id:form.id,name:form.name.trim(),submit:form.submit.trim(),confirmation:form.confirmation.trim(),...(form.redirect?{redirect:form.redirect}:{}),fields}
+  const routing=normalizeRouting(form.routing,fields)
+  return {id:form.id,name:form.name.trim(),submit:form.submit.trim(),confirmation:form.confirmation.trim(),...(form.redirect?{redirect:form.redirect}:{}),fields,...(routing?{routing}:{})}
  })
  if(new Set(forms.map(form=>form.id)).size!==forms.length)throw Error('Use unique form identities.')
  return forms
@@ -53,13 +76,8 @@ export async function validateForm(form:SiteForm,fields:FormData,id:string){
    const name=raw.name.replace(/[\x00-\x1f\x7f]/g,'').slice(0,200)
    uploads.push({id:id+'-'+field.key,name,type:'application/pdf',size:bytes.length,hash,chunks});answers.push(field.label+': '+name+' ('+bytes.length+' bytes)');continue
   }
-  if(field.required&&!value)state.errors[field.key]='Complete this required field.'
-  else if(value.length> (field.type==='address'?500:field.type==='text'?2000:254))state.errors[field.key]='Shorten this answer.'
-  else if(value&&field.type==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))state.errors[field.key]='Enter a valid email address.'
-  else if(value&&field.type==='phone'&&!/^(?:\+?1)?[2-9]\d{2}[2-9]\d{6}$/.test(value.replace(/[ ()\-.]/g,'')))state.errors[field.key]='Enter a valid US phone number.'
-  else if(value&&field.type==='date'&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number.isNaN(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value))state.errors[field.key]='Enter a valid date.'
-  else if(value&&field.type==='choice'&&!field.options!.includes(value))state.errors[field.key]='Choose one of the listed options.'
-  else if(value&&(field.type==='consent'||marketingField(field))&&value!=='yes')state.errors[field.key]='Choose this box explicitly.'
+  const error=answerError(field,value)
+  if(error)state.errors[field.key]=error
   answers.push(field.label+': '+value)
  }
  const marketing=form.fields.filter(marketingField)

@@ -1,18 +1,31 @@
 import type { Site } from './model'
 import type { SiteForm, Upload } from './forms'
 import type { MarketingConsent } from './marketing-consent'
+import { followUpDue, responseWindow } from './followups'
+import { addBusinessDays } from './schedule-time'
 
 export type Submission = {formId:string;formName:string;page:string;fields:{key:string;label:string;type:string;value:string}[]}
+export type EnquiryFollowUp = {followUp:number;routing?:{assignee:string;due:number}}
 /** Capture the published schema and validated values before inbox text is flattened. */
 export function submissionRecord(form:SiteForm|undefined,page:string,values:Record<string,string>,uploads:Upload[]=[]):Submission {
  return {formId:form?.id??'native:contact',formName:form?.name??'Contact',page,
   fields:form?form.fields.map(field=>({key:field.key,label:field.label,type:field.type,value:field.type==='file'?uploads.find(file=>file.id.endsWith('-'+field.key))?.name??'':values[field.key]??''})):
    ['name','email','message'].map(key=>({key,label:key,type:key==='email'?'email':'text',value:values[key]??''}))}
 }
+/** Resolve the published rule against the validated answers at receipt time. */
+export function enquiryFollowUp(site:Site,form:SiteForm|undefined,submission:Submission,received:number):EnquiryFollowUp {
+ const followUp=followUpDue(site,received),rule=form?.routing
+ if(!rule||!submission.fields.some(field=>field.key===rule.field&&field.value===rule.answer))return {followUp}
+ return {followUp,routing:{assignee:rule.assignee,due:addBusinessDays(received,rule.days,responseWindow(site).zone)}}
+}
 /** The original receipt, structured values and inbox copy commit atomically. */
-export function enquiryStatement(db:D1Database,message:{id:string;name:string;email:string;message:string;received:string;acknowledgment:unknown;followUp:number;submission?:Submission;consent?:MarketingConsent}) {
- return db.prepare('INSERT OR IGNORE INTO pane_messages(id,name,email,message,created_at,acknowledgment,acknowledgment_status,follow_up_at,form_id,submission,marketing_consent) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM pane_erased_messages WHERE id=?)')
-  .bind(message.id,message.name,message.email,message.message,message.received,message.acknowledgment?JSON.stringify(message.acknowledgment):null,message.acknowledgment?'pending':'not_requested',message.followUp,message.submission?.formId??null,message.submission?JSON.stringify(message.submission):null,message.consent?JSON.stringify(message.consent):null,message.id)
+export function enquiryStatement(db:D1Database,message:EnquiryFollowUp&{id:string;name:string;email:string;message:string;received:string;acknowledgment:unknown;submission?:Submission;consent?:MarketingConsent}) {
+ // Eligibility is checked with the insert, including when a queued receipt drains after a team change.
+ return db.prepare(`INSERT OR IGNORE INTO pane_messages(id,name,email,message,created_at,acknowledgment,acknowledgment_status,follow_up_at,assignee,form_id,submission,marketing_consent)
+  SELECT ?,?,?,?,?,?,?,CASE WHEN operator.id IS NULL THEN ? ELSE ? END,operator.id,?,?,?
+  FROM (SELECT 1) LEFT JOIN oa_operators operator ON operator.id=? AND operator.status='active' AND operator.role IN ('owner','admin')
+  WHERE NOT EXISTS(SELECT 1 FROM pane_erased_messages WHERE id=?)`)
+  .bind(message.id,message.name,message.email,message.message,message.received,message.acknowledgment?JSON.stringify(message.acknowledgment):null,message.acknowledgment?'pending':'not_requested',message.followUp,message.routing?.due??null,message.submission?.formId??null,message.submission?JSON.stringify(message.submission):null,message.consent?JSON.stringify(message.consent):null,message.routing?.assignee??null,message.id)
 }
 export async function submissionForms(db:D1Database,site?:Site) {
  const records=(await db.prepare(`SELECT form_id,MIN(json_extract(submission,'$.formName')) AS form_name FROM pane_messages WHERE submission IS NOT NULL AND NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=pane_messages.id) GROUP BY form_id ORDER BY form_id`).all<{form_id:string;form_name:string}>()).results
