@@ -173,6 +173,7 @@ test('SEO-003: the sitemap lists live posts and collection items through publica
   for (const path of [postPath, itemPath, stockPath]) {
    const response = await app.request(path)
    assert.equal(response.status, 200)
+   if (path === stockPath) assert.doesNotMatch(response.headers.get('content-security-policy'), /frame-src/)
    assert.ok((await response.text()).includes(`rel="canonical" href="${origin + path}"`))
    const staging = await app.request('http://staging.example' + path)
    assert.equal(staging.status, 200)

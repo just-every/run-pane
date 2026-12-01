@@ -3416,7 +3416,7 @@
       "executable": false
     },
     "src/pane/collection-public.ts": {
-      "sha256": "b7d002cdfdb088ce85b2933bdedb538925d1e88ee21983fa2afdee9b60477a2e",
+      "sha256": "7b8f60c78c7cc5ab1770f9d7889e46237934a6bfa6fd0fd4e55cb1365064b511",
       "executable": false
     },
     "src/pane/collection-starters.ts": {
@@ -4152,7 +4152,7 @@
       "executable": false
     },
     "tests/search.test.mjs": {
-      "sha256": "3482943eaadc0d3aac06f312fb2b9b8b2524ea307b0e15bad7d9f9e830dc0f86",
+      "sha256": "6630477965c55cd572d94fff6ea31a37487fccde9d21bb0c21eb4c1f6dfc13d3",
       "executable": false
     },
     "tsconfig.json": {

@@ -43,7 +43,7 @@ export async function collectionResponse(request:Request,site:Site,env:Bindings)
  const markup=publicPage(publicSite,page.slug,'live',gpc,quiet)
  const origin=new URL(env.AUTH_ORIGIN).origin
  const metadata=item?collectionTemplateHead(collection,item,page,origin):''
- const rendered=await document(collection.template&&item?page.title:page.title+' · '+site.name,markup,'site',pageEmbedOrigins(page),undefined,site.locale?.locale,metadata)
+ const rendered=await document(collection.template&&item?page.title:page.title+' · '+site.name,markup,'site',pageEmbedOrigins(page),undefined,site.locale?.locale,collection.template?metadata:'')
  const response=metadata?new HTMLRewriter().on('head',{element(element){element.append(metadata,{html:true})}}).transform(rendered):rendered
  const headers=new Headers(response.headers)
  headers.set('cache-control','private, no-store');headers.set('vary','Cookie')
