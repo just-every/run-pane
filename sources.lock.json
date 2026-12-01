@@ -136,7 +136,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "9e5713537277f3735884c56e7c453615579227d8b22807b8cdc6ea2fac7f1173",
+      "sha256": "9dd12e602f0c48be69ffe04b41cbb09fee609d9e80b00d6cb65fde8073a5a319",
       "executable": false
     },
     "AGENTS.md": {
@@ -160,7 +160,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "7e96753771aef8f7452dfbbaeced8ae1e26ddeaad019db2ef6352c4071bc240c",
+      "sha256": "a468614df4d183a41b5475f644a1b6c41d31f7a55540ecd3f19f1536e6a71d05",
       "executable": false
     },
     "deploy-demo.json": {
@@ -188,7 +188,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "333da15af56ff7115d94d59ba3121a1487760dc95efa600d6e3b9aec8d0721a6",
+      "sha256": "59614d85f1933904bf7a4c103eb31afc9111cd0b9c0598a6e00e29b9d65eaafb",
       "executable": false
     },
     "docs/contract/COVERAGE.json": {
@@ -3612,7 +3612,7 @@
       "executable": false
     },
     "src/pane/locale.ts": {
-      "sha256": "d1032cc758e544313bff81fad608df91754dc4316ff462b78be0c3792f548f54",
+      "sha256": "7a3d8c569b447bb8408bfb5de56d3ec757f5cd9767d99f9848b3629e1e612b0b",
       "executable": false
     },
     "src/pane/marketing-consent.ts": {
@@ -3776,7 +3776,7 @@
       "executable": false
     },
     "src/pane/templates.ts": {
-      "sha256": "a251dea852d59ebcc827394813f5d4c4a476860db1d2a20b79cfbbb872f6edd0",
+      "sha256": "bca1563956e9b6db9a3db3f1b239e91afc545f72977dd9ca9d6b83aef8c9fbe0",
       "executable": false
     },
     "src/pane/ui/access-settings.ts": {
@@ -3868,7 +3868,7 @@
       "executable": false
     },
     "src/pane/ui/locale-settings.ts": {
-      "sha256": "d825d20bdae3afe67b3f8d50f47224833aa9d4b0e5d347516ada1faaf778257f",
+      "sha256": "fd97cc097a11f8bdbdb9079d7bc8eb0ddb40cb9cb9e2fbfb771d0c80f9176b89",
       "executable": false
     },
     "src/pane/ui/marketing-consent.ts": {
@@ -4136,7 +4136,7 @@
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "35e116bc57b11dd3877df80c10e61d12fcbc7db4aea61d99e18b15e4bb860611",
+      "sha256": "7fe14762af55be49fc168c440153b7b7fd3029125fffc222157c331c8b9710ba",
       "executable": false
     },
     "tests/post-fixture.mjs": {

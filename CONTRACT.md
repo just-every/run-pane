@@ -1578,8 +1578,8 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 11 | 5 | 0 | 16 |
-| Target and push further | 32 | 40 | 48 | 120 |
-| All | 43 | 45 | 48 | 136 |
+| Target and push further | 32 | 41 | 47 | 120 |
+| All | 43 | 46 | 47 | 136 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -1701,7 +1701,7 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | `AUTO-002` | Scheduled automations | target | done | `scripts/scheduling-journey.mjs` — “Business-local scheduling journey” |  |
 | `AUTO-003` | Share new posts to social accounts | target | missing |  | No social connections. |
 | `AUTO-004` | Site problem alerts | target | missing |  | No alerts. |
-| `AI-001` | Draft a whole site from business facts | target | missing |  | Whole-site generation from verified business facts is not implemented; current owner assistance is scoped by AI-002 and AI-003. |
+| `AI-001` | Draft a whole site from business facts | target | partial | `tests/pane.test.mjs` — “AI-001: guided business facts stay private until the owner approves an edited draft” | The business questionnaire creates an editable, unpublished home page, weekly opening hours and one page per confirmed service. It uses the supplied prices, descriptions and service area and adds navigation, search titles and marked photo placeholders. Only the native owner can publish. The full acceptance still needs team and review inputs, tone, owner photo intake during the questionnaire, generated collections and public structured data, plus the company-policy path for agent publication. |
 | `AI-002` | Writing, alt text and translation assist | target | partial | `scripts/ai-journey.mjs` — “AI-003 and AI-002 browser journey”; `scripts/ai-journey.mjs` — “editorInitiation” | The cited native editor and provider-fake journeys show the held functional workflow and retained input/history riders. Missing journey: the same AI-002 job through the shared agent registry under the all-autonomous and held company policies, without a hard-coded native-only decision gate. |
 | `AI-003` | Search and content suggestions | target | partial | `scripts/ai-journey.mjs` — “AI-003 and AI-002 browser journey” | The cited native editor and provider-fake journeys show the held functional workflow and retained input/history riders. Missing journey: the same AI-003 job through the shared agent registry under the all-autonomous and held company policies, without a hard-coded native-only decision gate. |
 | `AI-005` | Selected assistance inputs and disclosure | target | partial | `scripts/ai-riders.mjs` — “riderProof”; `tests/search.test.mjs` — “native page writers initiate private assistance within their current grant and retain actor-owned decisions”; `tests/search.test.mjs` — “native authors write and submit only own posts and use assistance without exposing other content” | The cited native editor and provider-fake journeys show the held functional workflow and retained input/history riders. Missing journey: the same AI-005 job through the shared agent registry under the all-autonomous and held company policies, without a hard-coded native-only decision gate. |

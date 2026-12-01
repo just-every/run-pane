@@ -13,8 +13,8 @@ A claim is done when every clause behind it is done, missing when every one is m
 | 5 | Page 87 published; Wix move-in keeps business email. | `PAGE-001` done; `PUBLISH-003` done; `IMPORT-003` partial; `DOMAIN-003` missing | partial |
 | 6 | A studio booking connects to the existing class schedule. | `LINK-001` missing; `STATS-002` done | partial |
 | 7 | Five trades run their own sites. | `STYLE-001` partial; `DEPLOY-001` partial | partial |
-| 8 | Twelve interview answers produce a complete eight-page studio draft with verified Google and Strap facts. | `AGENT-001` missing; `AI-001` missing | missing |
-| 9 | Every fact is sourced and confirmed; placeholder photos are marked and replaceable. | `AGENT-001` missing; `AI-001` missing; `MEDIA-001` partial | partial |
+| 8 | Twelve interview answers produce a complete eight-page studio draft with verified Google and Strap facts. | `AGENT-001` missing; `AI-001` partial | partial |
+| 9 | Every fact is sourced and confirmed; placeholder photos are marked and replaceable. | `AGENT-001` missing; `AI-001` partial; `MEDIA-001` partial | partial |
 | 10 | Build a services page from hero, columns, gallery, booking, form and FAQ blocks. | `PAGE-002` partial; `PAGE-012` done; `PAGE-014` partial; `LINK-001` missing; `FORM-001` done | partial |
 | 11 | Arrange a separate phone layout, review from a phone and publish English and Spanish. | `PAGE-005` done; `PAGE-007` partial; `ROLE-002` missing; `SEO-010` missing; `MOBILE-001` partial | partial |
 | 12 | Migration keeps pages, posts, comment state/threading, events, galleries, media and form fields/recipients. | `IMPORT-002` missing; `IMPORT-005` done; `CMS-010` partial; `CMS-009` missing | partial |
@@ -34,4 +34,4 @@ A claim is done when every clause behind it is done, missing when every one is m
 | 26 | The launched site's sitemap is sent to Google Search Console and Bing. | `SEO-007` missing | missing |
 | 27 | Correct the Google profile's opening hours and keep site holiday hours and banners current from confirmed business facts. | `SEO-008` missing; `AGENT-002` missing | missing |
 
-Claims: 27; 0 done, 19 partial, 8 missing.
+Claims: 27; 0 done, 20 partial, 7 missing.

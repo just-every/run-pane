@@ -98,9 +98,9 @@ export function guidedTemplateSite(input: Record<string, unknown>): Site {
  ], description)
  const hoursPage = page('hours', 'Hours and service area', [section('opening-hours', [
   ...(area ? [paragraph('service-area-heading', 'Service area', 'h2'), paragraph('service-area', area)] : []),
-  ...(hours.some(Boolean) ? [link('hours-home', 'Back to home', 'home')] : [paragraph('closed', 'Closed every day')]),
+  link('hours-home', 'Back to home', 'home'),
  ])])
- hoursPage.business = business
+ hoursPage.business = {...business, showHours: true}
  const servicePages = services.map(({slug, label, summary, price}) => {
   const servicePage = page(slug, label, [
    section('service', [...(summary ? [paragraph('description', summary)] : []), photo]),
