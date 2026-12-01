@@ -1,6 +1,7 @@
 import {linkedBody,bodyEmbed} from './pane-body-markup.mjs'
 import {galleryMarkup} from './pane-gallery-markup.mjs'
 import {richMarkup} from './pane-rich.mjs'
+import {collectionListItems} from './pane-collection-list.mjs'
 // The server and canvas share this renderer. Values have passed section validation.
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const height=value=>({auto:'auto',small:'160px',medium:'320px',large:'480px',full:'100vh'}[value??'auto'])
@@ -24,6 +25,11 @@ export function layoutRules(sections){return sections.flatMap(section=>{
 export function layoutCss(sections){return layoutRules(sections).join('')}
 function blockMarkup(block,index,imageUrl,media,options){
  const resolve=options?.resolveLink,attributes=`data-block="${escape(block.id)}" data-reading-index="${index}"`
+ if(block.kind==='collection'){
+  const items=collectionListItems(options?.collectionLists,block.collectionList)
+  const contents=items.map(item=>`<li><a href="${escape(item.href)}">${escape(item.title)}</a>${item.date?` <time datetime="${escape(item.date)}">${escape(item.date)}</time>`:''}</li>`).join('')
+  return `<div ${attributes} data-collection-block="${block.collectionList.layout}">${contents?`<ul role="list">${contents}</ul>`:options?.editCollections?'<p>No matching collection items.</p>':''}</div>`
+ }
  if(block.kind==='video')return `<div ${attributes} data-video-block>${bodyEmbed(block,options?.embedMarkup)}</div>`
  if(block.kind==='button')return `<div ${attributes} data-button-block>${linkedBody(escape(block.text),block.link,resolve,true)}</div>`
  if(block.kind==='quote'||block.attribution!==undefined)return `<figure ${attributes} data-quote-block><blockquote data-block-text>${block.content?richMarkup(block.content,resolve):escape(block.text)}</blockquote>${block.attribution?`<figcaption>${escape(block.attribution)}</figcaption>`:''}</figure>`

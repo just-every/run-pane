@@ -121,3 +121,9 @@
 
 
 .rer-themed .pane .public-site .public-menu-cta{background:var(--pn-fuchsia-deep)}
+
+.pane [data-collection-block] > ul { display: grid; gap: .75rem; margin: 0; padding: 0; list-style: none; }
+.pane [data-collection-block] li { min-width: 0; overflow-wrap: anywhere; }
+.pane [data-collection-block] time { display: block; font-size: .875em; }
+.pane [data-collection-block="grid"] > ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.pane [data-collection-block="grid"] li { padding: 1rem; border: 1px solid currentColor; border-radius: .5rem; }

@@ -37,7 +37,8 @@ function schema(value:unknown):CollectionSchema{
 }
 function item(value:unknown,schema:CollectionSchema):CollectionItem{
  const input=collectionObject(value,'a collection item')
- collectionKeys(input,['id','slug','title','values'],'collection item')
+ collectionKeys(input,['id','slug','title','featured','values'],'collection item')
+ if(input.featured!==undefined&&typeof input.featured!=='boolean')throw Error('Featured must be true or false.')
  const source=collectionObject(input.values,'collection item values'),values:Record<string,unknown>={}
  const allowed=schema.fields.map(field=>field.id)
  collectionKeys(source,allowed,'collection item value')
@@ -45,7 +46,7 @@ function item(value:unknown,schema:CollectionSchema):CollectionItem{
   const value=normalizeCollectionValue(field,Object.hasOwn(source,field.id)?source[field.id]:undefined)
   if(value!==undefined)values[field.id]=value
  }
- const normalized={id:collectionId(input.id),slug:cleanSlug(input.slug),title:collectionText(input.title,'Item title',120),values}
+ const normalized={id:collectionId(input.id),slug:cleanSlug(input.slug),title:collectionText(input.title,'Item title',120),...(input.featured===true?{featured:true}:{}),values}
  validateTemplateItem(schema,normalized)
  return normalized
 }

@@ -6,9 +6,15 @@ import {richText} from '../../public/pane-rich.mjs'
 /** Revision data for the first native section door. Media and visual controls follow. */
 export type RichNode = {tag:'text';text:string} | {tag:'a';href:string;newTab:boolean;children:RichNode[]} | {tag:'p'|'p-large'|'p-small'|'h1'|'h2'|'h3'|'h4'|'blockquote'|'pre'|'ul'|'ol'|'li'|'strong'|'em'|'u'|'s'|'br';children:RichNode[];align?:'left'|'center'|'right'|'justify'}
 export type PhoneBlock = {column?:number;span?:number;row?:number;order?:number;align?:TextBlock['align'];vertical?:TextBlock['vertical'];hidden?:boolean}
+export type CollectionList = {
+ collection:string; layout:'list'|'grid'; featuredOnly:boolean; limit?:number;
+ filter?:{field:string; value:string|number};
+ sort?:{field:string; direction:'asc'|'desc'};
+ date?:{field:string; mode:'upcoming'|'past'|'today'|'next'; days?:number};
+}
 export type TextBlock = {
  phone?: PhoneBlock;
- id: string; kind: 'text'|'image'|'gallery'|'quote'|'video'|'button'; caption?:string; attribution?:string; link?:BodyLink; embed?:Embed; gallery?:Gallery; image?:ImageContent; text: string; format?: 'p'|'h1'|'h2'|'h3'|'h4'|'blockquote'|'pre'|'p-large'|'p-small'|'div'; content?: RichNode[];
+ id: string; kind: 'text'|'image'|'gallery'|'quote'|'video'|'button'|'collection'; caption?:string; attribution?:string; link?:BodyLink; embed?:Embed; gallery?:Gallery; image?:ImageContent; collectionList?:CollectionList; text: string; format?: 'p'|'h1'|'h2'|'h3'|'h4'|'blockquote'|'pre'|'p-large'|'p-small'|'div'; content?: RichNode[];
  column: number; span: number; row: number; order: number;
  align: 'left' | 'center' | 'right' | 'justify'; vertical: 'start' | 'center' | 'end';
 }
@@ -31,6 +37,38 @@ const choice = <T extends string>(value: unknown, values: readonly T[], fallback
  if (value === undefined) return fallback
  if (!values.includes(value as T)) throw Error('Unsupported section layout value.')
  return value as T
+}
+function normalizeCollectionList(value:unknown):CollectionList {
+ const settings=(raw:unknown,keys:string[])=>{
+  const input=object(raw)
+  if(Object.keys(input).some(key=>!keys.includes(key)))throw Error('Unsupported collection list setting.')
+  return input
+ }
+ const fieldId=(value:unknown)=>{
+  if(typeof value!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(value)||['__proto__','prototype','constructor'].includes(value))throw Error('Choose a collection or field.')
+  return value
+ }
+ const input=settings(value,['collection','layout','featuredOnly','limit','filter','sort','date'])
+ if(input.featuredOnly!==undefined&&typeof input.featuredOnly!=='boolean')throw Error('Choose whether to show featured items only.')
+ const result:CollectionList={collection:fieldId(input.collection),layout:choice(input.layout,['list','grid'],'list'),featuredOnly:input.featuredOnly===true}
+ if(input.limit!==undefined)result.limit=number(input.limit,1,1000,1000)
+ if(input.filter!==undefined){
+  const filter=settings(input.filter,['field','value'])
+  const value=filter.value
+  if(!(typeof value==='string'&&value.length<=20000)&&!(typeof value==='number'&&Number.isFinite(value)))throw Error('Enter a text or numeric filter value.')
+  result.filter={field:fieldId(filter.field),value:typeof value==='string'?value.normalize('NFC').trim():value as number}
+ }
+ if(input.sort!==undefined){
+  const sort=settings(input.sort,['field','direction'])
+  result.sort={field:sort.field==='@title'?'@title':fieldId(sort.field),direction:choice(sort.direction,['asc','desc'],'asc')}
+ }
+ if(input.date!==undefined){
+  const date=settings(input.date,['field','mode','days'])
+  const mode=choice(date.mode,['upcoming','past','today','next'],'upcoming')
+  if(mode!=='next'&&date.days!==undefined)throw Error('A day count requires the next days filter.')
+  result.date={field:fieldId(date.field),mode,...(mode==='next'?{days:number(date.days,1,365,7)}:{})}
+ }
+ return result
 }
 function phone(value:unknown, block:boolean):Record<string,unknown>|undefined {
  if(value===undefined)return undefined
@@ -93,8 +131,10 @@ export function normalizeSections(value: unknown): Section[] | undefined {
   if (section.background !== undefined && (typeof section.background !== 'string' || !/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(section.background))) throw Error('Use a hex section background with 3, 4, 6 or 8 digits.')
   const blocks = section.blocks.map(raw => {
    const block = object(raw)
-   if (Object.keys(block).some(key => !['caption','attribution','link','embed','phone','gallery','image','id','kind','text','column','span','row','order','align','vertical','format','content'].includes(key))) throw Error('Unsupported block field.')
-   if (!['text','image','gallery','quote','video','button'].includes(String(block.kind)) || typeof block.text !== 'string' || (['text','quote','video','button'].includes(String(block.kind))&&!block.text.trim())) throw Error('Choose a text block with content or a prepared image.')
+   if (Object.keys(block).some(key => !['caption','attribution','link','embed','phone','gallery','image','collectionList','id','kind','text','column','span','row','order','align','vertical','format','content'].includes(key))) throw Error('Unsupported block field.')
+   if (!['text','image','gallery','quote','video','button','collection'].includes(String(block.kind)) || typeof block.text !== 'string' || (['text','quote','video','button'].includes(String(block.kind))&&!block.text.trim())) throw Error('Choose a text block with content or a prepared image.')
+   const collectionList=block.kind==='collection'?normalizeCollectionList(block.collectionList):undefined
+   if(block.collectionList!==undefined&&block.kind!=='collection'||collectionList&&block.text.trim())throw Error('Collection list content comes from the selected collection.')
    const gallery=block.kind==='gallery'?normalizeGallery(block.gallery):undefined
    const image=block.kind==='image'?normalizeImage(block.image):undefined
    if(block.image!==undefined&&block.kind!=='image'||block.gallery!==undefined&&block.kind!=='gallery')throw Error('Media must match its block type.')
@@ -116,7 +156,7 @@ export function normalizeSections(value: unknown): Section[] | undefined {
    if (characters > 20000) throw Error('Section text exceeds 20,000 characters.')
    const column = number(block.column,1,12,1), span = number(block.span,1,12,12)
    if (column + span > 13) throw Error('A block must fit the twelve-column grid.')
-   return {...(block.phone===undefined?{}:{phone:phone(block.phone,true)}),id:identity(block.id),kind:block.kind as TextBlock['kind'],...(caption===undefined?{}:{caption}),...(attribution===undefined?{}:{attribution}),...(link?{link}:{}),...(embed?{embed}:{}),...(gallery?{gallery}:{}),...(image?{image}:{}),...(content?{content}:{}),...(block.format===undefined?{}:{format:choice(block.format,['p','h1','h2','h3','h4','blockquote','pre','p-large','p-small','div'] as const,'p')}),text,column,span,row:number(block.row,1,100,1),order:number(block.order,0,100,0),align:choice(block.align,['left','center','right','justify'] as const,'left'),vertical:choice(block.vertical,['start','center','end'] as const,'start')}
+   return {...(block.phone===undefined?{}:{phone:phone(block.phone,true)}),id:identity(block.id),kind:block.kind as TextBlock['kind'],...(caption===undefined?{}:{caption}),...(attribution===undefined?{}:{attribution}),...(link?{link}:{}),...(embed?{embed}:{}),...(gallery?{gallery}:{}),...(image?{image}:{}),...(collectionList?{collectionList}:{}),...(content?{content}:{}),...(block.format===undefined?{}:{format:choice(block.format,['p','h1','h2','h3','h4','blockquote','pre','p-large','p-small','div'] as const,'p')}),text,column,span,row:number(block.row,1,100,1),order:number(block.order,0,100,0),align:choice(block.align,['left','center','right','justify'] as const,'left'),vertical:choice(block.vertical,['start','center','end'] as const,'start')}
   })
   return {id,...(section.phone===undefined?{}:{phone:phone(section.phone,false)}),...(section.height===undefined?{}:{height:choice(section.height,['auto','small','medium','large','full'] as const,'auto')}),...(section.component ? {component:String(section.component)} : {}),kind:choice(section.kind,['text','columns'] as const,'text'),ratio:choice(section.ratio,['1:1','1:2','2:1','1:1:1'] as const,'1:1'),gap:number(section.gap,0,160,24),paddingTop:number(section.paddingTop,0,240,32),paddingBottom:number(section.paddingBottom,0,240,32),...(section.background === undefined ? {} : {background:String(section.background).toLowerCase()}),blocks}
  })

@@ -30,7 +30,9 @@ export async function saveCollectionTemplate(db:D1Database,actor:string,input:Re
  return prepare(db,actor,{...row.site,collections},row.id)
 }
 export async function saveCollectionItem(db:D1Database,actor:string,input:Record<string,unknown>){
- const row=await current(db,input.base),collections=upsertCollectionItem(row.site.collections,collectionId(input.collection),{id:input.id,slug:input.slug,title:input.title,values:input.values})
+ const row=await current(db,input.base),id=collectionId(input.collection)
+ const previous=row.site.collections?.find(collection=>collection.id===id)?.items.find(item=>item.id===input.id)
+ const collections=upsertCollectionItem(row.site.collections,id,{id:input.id,slug:input.slug,title:input.title,featured:input.featured===undefined?previous?.featured:input.featured,values:input.values})
  return prepare(db,actor,{...row.site,collections},row.id)
 }
 export async function saveCollectionBody(db:D1Database,actor:string,input:Record<string,unknown>){
