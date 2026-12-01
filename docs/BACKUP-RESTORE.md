@@ -80,10 +80,11 @@ Keep an up-to-date backup after erasing data, and manage older copies accordingl
    migrations under `migrations/core/`. If you add tables containing business
    data, update the archive policy in `scripts/pane-policy.mjs` and test
    export and restore for them.
-4. Run `rer install` and `rer dev` on the merged checkout to apply migrations to the **restored
-   data in place**. Repeat the checks from step 2, submit a fresh enquiry and
-   verify the adapted workflow. Stop it and run `rer verify`. Record the
-   tested source revision before repeating the upgrade on the real copy.
+4. Run `rer install` and `rer dev` on the merged checkout to apply migrations
+   to the **restored data in place**. Repeat the checks from step 2, submit a
+   fresh enquiry and verify the adapted workflow. Stop it and run `rer verify`.
+   Record the tested source revision before repeating the upgrade on the real
+   copy.
 5. If the upgrade fails, keep the failed store for diagnosis. Restore the
    pre-upgrade archive into an empty checkout at its recorded pre-upgrade
    commit. Reverting Git alone leaves migrated D1 data on disk.
@@ -103,10 +104,11 @@ It prepares published revisions, a rollback, an unpublished draft and completed
 and undone imports through native authenticated routes, then runs the documented
 `rer export` and `rer import` commands. It compares every retained revision's
 identity, snapshot, hash, actor and timestamp, the live selection, approvals and
-all import journal and original-custody records. A fresh native owner sign-in
-reopens the restored workspace and retained import reports; the source session
-cannot sign in at the destination. A separate populated installation refuses
-import and retains all its existing product and owner records.
+all import journal and original-custody records. It also checks the adaptation's
+confirmation page and reproduces its filtered field CSV after restore. A fresh
+native owner sign-in reopens the restored workspace and retained import reports.
+The source session cannot sign in at the destination. A separate populated
+installation refuses import and retains its existing product and owner records.
 
 Run it after building the application:
 

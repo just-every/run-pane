@@ -49,3 +49,22 @@ them. Vane is cookie-free and counts page views and conversion goals. Google
 Analytics shows visitors a choice, loads only after they choose **Allow
 analytics**, and sends page views and goals. Visitors who send Global Privacy
 Control or Do Not Track get neither. Clear a field and publish to disconnect.
+## Find and export structured submissions
+
+Open **Inquiries** and expand **Find submissions**. Choose a form to see its
+latest submissions. For a category or other typed answer, enter its field key
+and the exact saved answer as well. The comparison is case-sensitive and
+matches the captured receipt, including answers from earlier form versions.
+The form filter runs before the 100-message display limit.
+
+Expand **Download submissions** to download that form as CSV. When an exact
+answer filter is active, the download uses it too. Optional UTC dates select
+whole days, inclusive, and the download includes matching rows beyond the
+inbox display limit. Column names use `field:KEY` in key order. They include
+the published form's fields and keys found in retained submissions, even for
+an empty date range. Rows without a field get a blank cell. Inquiries from
+before structured receipts remain available in the unfiltered inbox and
+native backups.
+
+The CSV is a private data extract. Keep it outside Git and use the
+[native archive](BACKUP-RESTORE.md) to restore an installation.

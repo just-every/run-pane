@@ -109,9 +109,26 @@ export async function archiveTransportJourney({browser=false,folder}={}){
    const job=await owner.call('/api/pane/import/apply',{source,fingerprint:plan.fingerprint});jobs.push(await owner.call('/api/pane/import/dry-run',{job:job.id}))
    if(undo){await owner.call('/api/pane/import/undo',{job:job.id});jobs[index-1]=await owner.call('/api/pane/import/dry-run',{job:job.id})}
   }
-  await owner.call('/api/pane/prepare',{site:{...site,name:'synthetic-pane-draft'}})
+  const example=JSON.parse(await readFile('examples/atlas-robotics/site.json','utf8'))
+  const adapted={...example,name:site.name}
+  const live=await owner.call('/api/pane/prepare',{site:adapted})
+  await owner.call('/api/pane/publish',{revision:live.id})
+  const form=adapted.forms[0],submissionId=crypto.randomUUID(),answer='Planning a pilot'
+  const post=new URLSearchParams({idempotency:submissionId,name:'Synthetic archive visitor',email:'archive-visitor@example.test',
+   deployment_stage:answer,message:'A warehouse pilot enquiry.',
+   'cf-turnstile-response':'synthetic-pane-3:'+createHash('sha256').update('contact').digest('hex')})
+  const accepted=await app.request('/site/contact',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:post})
+  assert.equal(accepted.status,303)
+  assert.equal(accepted.headers.get('location'),form.redirect)
+  const filter=new URLSearchParams({form:form.id,field:'deployment_stage',answer})
+  const csvPath='/app/submissions/export?'+filter
+  const csv=async(cookie)=>(await app.request(csvPath,{headers:{Cookie:cookie}})).text()
+  const beforeCsv=await csv(owner.cookie)
+  assert.match(beforeCsv,/field:deployment_stage/)
+  assert.ok(beforeCsv.includes(submissionId)&&beforeCsv.includes(answer))
+  await owner.call('/api/pane/prepare',{site:{...adapted,name:'synthetic-pane-draft'}})
   const before=await tables(app.db,historyTable),state=await owner.data(),oldCookie=owner.cookie
-  assert.ok(before.pane_revisions.length>=4);assert.equal(before.pane_approvals.length,3)
+  assert.ok(before.pane_revisions.length>=4);assert.equal(before.pane_approvals.length,4)
   assert.deepEqual(jobs.map(job=>job.state),['undone','completed'])
   assert.ok(Object.entries(before).some(([name,rows])=>name.startsWith('ik_')&&name.includes('original')&&rows.length),'Import custody contains retained originals')
   for(const row of before.pane_revisions){assert.equal(createHash('sha256').update(row.site).digest('hex'),row.hash);assert.ok(row.actor);assert.ok(Number.isFinite(Date.parse(row.created_at)))}
@@ -130,6 +147,9 @@ export async function archiveTransportJourney({browser=false,folder}={}){
   assert.equal((await app.request('/setup',{method:'POST',headers:{Cookie:restored.cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})).status,303)
   const after=await restored.data()
   for(const field of ['revisions','live','draft','approvals','imports','people'])assert.deepEqual(after[field],state[field],'Authenticated restored '+field)
+  assert.deepEqual(after.messages,state.messages,'Captured enquiry and its structured receipt survive restore')
+  assert.equal(await csv(restored.cookie),beforeCsv,'Restored field filter and CSV reproduce the original extraction')
+  assert.match(await (await app.request(form.redirect)).text(),/What happens next/,'Restored workflow destination is live')
   for(const job of jobs)assert.deepEqual(await restored.call('/api/pane/import/dry-run',{job:job.id}),job,'Retained import report reopens from its exact original bytes')
   assert.equal((await app.request('/app',{headers:{Cookie:restored.cookie}})).status,200)
   assert.match(await (await app.request('/site')).text(),/synthetic-pane-live/)
@@ -148,7 +168,7 @@ export async function archiveTransportJourney({browser=false,folder}={}){
   assert.match(await (await app.request('/site')).text(),/synthetic-pane-occupied/)
   await app.mf.dispose();app=await runtime({installation:source})
   assert.deepEqual(await tables(app.db,historyTable),before,'Export and every restore attempt leave the source immutable records exact')
-  console.log('PROBE BACKUP-001 transport: rer export and rer import -> live revision, every immutable snapshot and hash and actor and timestamp, approvals, completed and undone import custody reconcile; fresh native owner sign-in and retained reports reopen.')
+  console.log('PROBE BACKUP-001 transport: rer export and rer import -> immutable revisions, approvals, import custody, adapted form receipt and filtered CSV reconcile; fresh native owner sign-in and retained reports reopen.')
   console.log('PROBE BACKUP-001 refusal: rer import into occupied destination -> exit 4; every existing product and owner record unchanged; source sessions excluded and source history unchanged.')
  }finally{await app?.mf.dispose();await rm(scratch,{recursive:true,force:true})}
 }

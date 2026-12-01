@@ -14,6 +14,23 @@ Paid entitlements remain a future Stall or Nectar connection. Pane neither sells
 
 Create a form in Form settings. Add fields with text, email, US phone, address, choice, date, PDF or consent types. Set each label, help text, placeholder, required flag and optional validation message. Choice options are entered one per line. Set the submit label and a confirmation message or a local site redirect. In each page editor, choose the saved form under Form placement. The same form can appear on multiple pages.
 
+Use a **field key** such as `deployment_stage` for each question. Keep it
+stable when editing the label or wording. A renamed key is a new field for
+search and CSV, and a changed choice label becomes a new exact answer.
+Pane retains the submitted key, label and value even when you edit or retire
+the form. The [Atlas example](../examples/atlas-robotics/site.json) shows
+the JSON fields an agent can put in a full site snapshot. The field key
+`name` supplies the sender name and the first answered email field supplies
+the reply address.
+
+To send visitors to a next-steps page after acceptance, add the destination to
+the draft and choose its `/site/…` path under **Confirmation redirect**.
+Keep the target accessible to the people submitting the form. A page outside
+navigation still has a direct URL. Preview the destination directly at
+`/preview/REVISION/PAGE-SLUG` and publish the whole draft to apply the
+destination and form together. A submit test requires the published form.
+Leave the redirect empty to show the confirmation message on the form page.
+
 Both browser and server validate answers. Errors appear beside fields and are linked as accessible descriptions; other textual answers remain filled. For security, choose an upload again after an error. Each form permits one PDF of at most 5 MB. Pane checks its declared type, file extension and PDF signature; download is forced as an attachment with nosniff and a sandbox policy. This is a format check, not a malware-scanning claim.
 
 Accepted files are stored privately in bounded chunks in the existing D1 database and durable intake, never in public assets. Permitted inbox readers download them from the enquiry. Files join person export, explicit erasure, replay fencing and native installation archives. The existing archive limitation for pending durable intake still applies: drain pending enquiries before taking an installation archive. Keep the current erasure journal when restoring an older archive into a fresh destination.

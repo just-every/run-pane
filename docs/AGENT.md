@@ -10,23 +10,30 @@ Store the session's Cookie header value in a private mode-0600 file outside
 the checkout. Do not commit it or put it in command arguments. The helper does
 not read browser cookies or print credentials.
 
-Use the origin printed by `rer dev`; the port below is an example. Pass an
-actual whole-site JSON file, including `name`, `description` and all five pages:
+Use the origin printed by `rer dev`. Pass a whole-site JSON file containing
+`name`, `description` and `pages`, plus any settings and form placements you
+want on that revision:
 
 ```sh
 node scripts/pane.mjs status --origin http://127.0.0.1:8787 --session-file /private/path/session
 node scripts/pane.mjs prepare --origin http://127.0.0.1:8787 --session-file /private/path/session --input /private/path/site.json
 ```
 
-The [example site export](../fixtures/static-site.json) shows the whole-site
-shape. Owners, admins and assigned editors may prepare; unassigned members remain read-only. The helper returns JSON
-and a nonzero exit status when the request fails.
+The [starter fixture](../fixtures/static-site.json) shows a basic snapshot.
+The [Atlas Robotics example](../examples/atlas-robotics/site.json) also sets
+public style, form fields and a confirmation route. Use examples on a fresh
+installation. For edits to an existing installation, read `draft.site` from
+`status` through a native owner session and preserve settings and pages you
+are keeping. Pass the current revision as `base` alongside `site` in
+`POST /api/pane/prepare` to reject concurrent edits. Keep snapshots private
+because they can include drafts and private settings stored in revisions.
+Use a [native archive](BACKUP-RESTORE.md) for a restorable installation backup.
 
 ## Review the draft
 
-`status` returns revision IDs. In your running app, a preview is at
-`/preview/REVISION/home`, with the other four page slugs available through its
-navigation. Open the preview as an owner, admin or assigned editor, inspect every page, then
+`status` returns revision IDs. In your running app, preview a page at
+`/preview/REVISION/PAGE-SLUG`, for example `/preview/REVISION/home`. Open the
+preview as an owner, admin or assigned editor, inspect every page, then
 return to the workspace and choose **Approve & publish** yourself.
 
 ## Other helper commands

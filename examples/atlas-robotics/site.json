@@ -1,0 +1,65 @@
+{
+  "name": "Atlas Robotics",
+  "description": "Berlin-built autonomous mobile robots for warehouse teams across Europe.",
+  "styles": {
+    "primary": "#155e63"
+  },
+  "pages": [
+    {
+      "slug": "home",
+      "title": "Move more with the warehouse you have",
+      "body": "Atlas Robotics builds autonomous mobile robots that move totes between picking, packing and replenishment stations. Our Berlin team helps warehouse operators introduce automation while their sites stay running."
+    },
+    {
+      "slug": "about",
+      "title": "Built and supported in Berlin",
+      "body": "Our 120-person team designs robots, fleet software and integration tools in Berlin. Deployment engineers work alongside site teams to map traffic, test handoffs and train shift leads before a pilot goes live."
+    },
+    {
+      "slug": "services",
+      "title": "Pilot, integrate and scale",
+      "body": "Start with one route and a measurable handoff. We review aisle clearances, tote dimensions and peak-hour throughput, then connect the pilot fleet to your warehouse management system. Existing customers can request rollout or service support."
+    },
+    {
+      "slug": "hours",
+      "title": "Berlin office hours",
+      "body": "Our deployment desk reads enquiries Monday to Friday, 09:00 to 17:00 Berlin time. For an urgent stop at a live site, use the service number in your support agreement."
+    },
+    {
+      "slug": "contact",
+      "title": "Talk to our deployment team",
+      "body": "Tell us what needs to move and where. Include the warehouse city and the stage of your project. Leave customer names, access details and facility drawings out of this form.",
+      "formId": "warehouse-enquiry"
+    },
+    {
+      "slug": "deployment-next-steps",
+      "title": "What happens next",
+      "body": "Thanks for contacting Atlas Robotics. Our deployment desk reviews your request and directs it to the right team. For an initial site assessment, have a typical tote size, the start and end points of one route, and your busiest shift’s tote volume to hand.",
+      "hidden": true,
+      "search": { "noindex": true }
+    }
+  ],
+  "forms": [
+    {
+      "id": "warehouse-enquiry",
+      "name": "Warehouse enquiry",
+      "submit": "Send warehouse enquiry",
+      "confirmation": "Thanks for contacting Atlas Robotics.",
+      "redirect": "/site/deployment-next-steps",
+      "fields": [
+        { "key": "name", "type": "text", "label": "Your name", "help": "", "placeholder": "", "required": true },
+        { "key": "email", "type": "email", "label": "Work email", "help": "", "placeholder": "", "required": true },
+        {
+          "key": "deployment_stage",
+          "type": "choice",
+          "label": "Deployment stage",
+          "help": "Choose the stage that best describes this warehouse.",
+          "placeholder": "",
+          "required": true,
+          "options": ["Assessing feasibility", "Planning a pilot", "Expanding a live fleet"]
+        },
+        { "key": "message", "type": "text", "label": "Warehouse and project details", "help": "", "placeholder": "", "required": true }
+      ]
+    }
+  ]
+}

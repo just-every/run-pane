@@ -42,14 +42,13 @@ sign-in uses the checkout’s private key; keep `RER_OPEN` private. Private
 settings are kept in `.dev.vars` with mode 0600 and are not copied into build output.
 
 Local export creates a private archive with an integrity receipt and explicit
-exclusions. The foundation has no product-domain tables or background jobs; an
-edition's archive contains the supported domain tables and resources that its
-adapter declares. Owner/auth, outbox, bookkeeping, private settings and
-transient runtime state are excluded. Import validates and restores atomically
-into an empty destination; confirmed reset preserves export archives. Run setup
-after restore to establish a fresh owner. Each first-party seed verifies local
-export/import/export equivalence across its supported resources. Remote transfer
-is available only when the adapter declares complete resource coverage.
+exclusions. Pane's archive includes declared domain tables and durable owner
+records. Active sessions, outbox, bookkeeping, private settings and transient
+runtime state are excluded. Import validates and restores atomically into an
+empty destination. Confirmed reset preserves export archives. Start the
+restored installation to establish a fresh local owner session. See
+[Back up and restore](docs/BACKUP-RESTORE.md) for the upgrade rehearsal and
+remote transfer limits.
 
 Preserve ambiguous state and applied migration history. Never place a remote
 credential, owner secret or local resource ID in source. A schema change needs
