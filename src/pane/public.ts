@@ -30,6 +30,7 @@ import { siteSearch } from './site-search'
 const json = (v:unknown,status=200) => Response.json(v,{status,headers:{'cache-control':'no-store'}})
 const notFound = () => document('Not found','<div class="public-site"><div class="public-shell"><main class="public-main" id="main"><h1>Page not found</h1><p><a href="/site">Back to the home page</a></p></main></div></div>','site').then(r=>new Response(r.body,{status:404,headers:r.headers}))
 const optedOut=(request:Request)=>request.headers.get('DNT')==='1'||request.headers.get('Sec-GPC')==='1'
+const announcementMarkup=(messages:string[]) => messages.length ? `<div class="public-site"><aside class="public-shell public-announcements" aria-label="Announcements">${messages.map(message=>`<p class="notice">${escape(message)}</p>`).join('')}</aside></div>` : ''
 export async function publicResponse(request:Request,original:Bindings):Promise<Response|null> {
  const url=new URL(request.url),path=url.pathname
  if(path !== '/site' && !path.startsWith('/site/')) return null
@@ -62,7 +63,13 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   const bytes=Uint8Array.from(atob(image.src.split(',')[1]),c=>c.charCodeAt(0))
   return new Response(request.method==='HEAD'?null:bytes,{headers:{'content-type':'image/png','content-length':String(bytes.length),'cache-control':'private, no-store','x-content-type-options':'nosniff','vary':'Cookie'}})
  }
- const collection=await collectionResponse(request,site);if(collection)return styled(collection)
+ const now=Date.now(),closure=activeHolidayClosure(site,now),view={now,closure}
+ const closureMessages=closure?[holidayClosureBanner(site,closure.date)]:[]
+ const withClosureAnnouncement=(response:Response)=>{
+  if(!closureMessages.length||!response.body||!response.headers.get('content-type')?.startsWith('text/html'))return response
+  return new HTMLRewriter().on('body',{element(element){element.prepend(announcementMarkup(closureMessages),{html:true})}}).transform(response)
+ }
+ const collection=await collectionResponse(request,site);if(collection)return styled(withClosureAnnouncement(collection))
  if(url.searchParams.has('pane-image')){
   if(!['GET','HEAD'].includes(request.method)||!page)return new Response(null,{status:404})
   const [blockId,assetId]=(url.searchParams.get('pane-image')??'').split(':')
@@ -71,7 +78,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   return preparedImageResponse(image,url.searchParams.get('width'),request.method==='HEAD')
  }
 
- const blog=await blogResponse(request,site,env);if(blog)return styled(blog)
+ const blog=await blogResponse(request,site,env);if(blog)return styled(withClosureAnnouncement(blog))
 
  if(path==='/site/visit' && request.method==='POST') {
   if(optedOut(request))return new Response(null,{status:204})
@@ -102,7 +109,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
    if(!/^[a-f0-9-]{36}$/.test(id))return json({error:'Invalid submission receipt.'},400)
    const checked=await validateForm(form,f,id)
    if(Object.keys(checked.state.errors).length){
-    const response=await styled(await document(site.name,publicPage(site,slug,'live',false,true,env.TURNSTILE_SITE_KEY,checked.state,path+'?pane-revision='+row.id),'site'))
+    const response=await styled(await document(site.name,announcementMarkup(closureMessages)+publicPage(site,slug,'live',false,true,env.TURNSTILE_SITE_KEY,checked.state,path+'?pane-revision='+row.id,view),'site'))
     const headers=new Headers(response.headers);headers.set('content-security-policy',headers.get('content-security-policy')!.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com").replace("connect-src 'self'","connect-src 'self' https://challenges.cloudflare.com")+'; frame-src https://challenges.cloudflare.com');headers.set('x-robots-tag','noindex, nofollow');headers.set('cache-control','private, no-store')
     return new Response(response.body,{status:400,headers})
    }
@@ -137,10 +144,8 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   return new Response(null,{status:303,headers:{location:codeConfirmation(site,slug,form?.redirect)}})
  }
  if(!['GET','HEAD'].includes(request.method))return json({error:'Method not allowed.'},405)
- const now=Date.now(),closure=activeHolidayClosure(site,now)
- const banners=[...(snapshot?snapshot.banners??[]:await activeBanners(env.DB,String(row.id)))]
- if(closure)banners.unshift({text:holidayClosureBanner(site,closure.date)})
- const announcements=banners.length ? `<div class="public-site"><aside class="public-shell public-announcements" aria-label="Announcements">${banners.map(banner=>`<p class="notice">${escape(banner.text)}</p>`).join('')}</aside></div>` : ''
+ const banners=snapshot?snapshot.banners??[]:await activeBanners(env.DB,String(row.id))
+ const announcements=announcementMarkup([...closureMessages,...banners.map(banner=>banner.text)])
  if(slug==='search') {
   const query=url.searchParams.get('q')??''
   const response=await styled(await document(`Search · ${site.name}`,announcements+siteSearch({...site,pages:site.pages.filter(page=>!pageRules(site,page).length)},query),'site',undefined,undefined,site.locale?.locale))
@@ -150,13 +155,13 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   const missing=site.notFound && activePages(site).find(page=>page.slug===site.notFound)
   if(!missing)return notFound()
   const missingGate=await accessResponse(request,env,site,missing);if(missingGate)return missingGate
-  const response=await styled(await document(site.name,announcements+publicPage(site,missing.slug,'live',request.headers.get('Sec-GPC')==='1',optedOut(request),env.TURNSTILE_SITE_KEY,undefined,path+'?pane-revision='+row.id,now),'site',pageEmbedOrigins(missing),optedOut(request) ? undefined : site.analytics,site.locale?.locale,optedOut(request)?'':customCodeSource(site,missing)+tags(site).map(tagSource).join(''),optedOut(request)?undefined:tagSources(site)))
+  const response=await styled(await document(site.name,announcements+publicPage(site,missing.slug,'live',request.headers.get('Sec-GPC')==='1',optedOut(request),env.TURNSTILE_SITE_KEY,undefined,path+'?pane-revision='+row.id,view),'site',pageEmbedOrigins(missing),optedOut(request) ? undefined : site.analytics,site.locale?.locale,optedOut(request)?'':customCodeSource(site,missing)+tags(site).map(tagSource).join(''),optedOut(request)?undefined:tagSources(site)))
   const headers=new Headers(response.headers);headers.set('x-robots-tag','noindex, nofollow')
   return new Response(request.method==='HEAD'?null:response.body,{status:404,headers})
  }
  const notice=(form||page.kind==='contact'||slug==='contact')&&url.searchParams.has('sent')?'<div class="public-site public-sent"><div class="public-shell"><p class="notice" role="status">'+escape(form?.confirmation??'Thank you. Your message has been received.')+'</p></div></div>':''
  const embed=page.embed
- const response=await styled(await document(site.name,announcements+notice+publicPage(site,slug,'live',request.headers.get('Sec-GPC')==='1',optedOut(request),env.TURNSTILE_SITE_KEY,undefined,path+'?pane-revision='+row.id,now)+promotionMarkup(site,slug),'site',pageEmbedOrigins(page),optedOut(request) ? undefined : site.analytics,site.locale?.locale,optedOut(request)?'':customCodeSource(site,page!)+tags(site).map(tagSource).join(''),optedOut(request)?undefined:tagSources(site)))
+ const response=await styled(await document(site.name,announcements+notice+publicPage(site,slug,'live',request.headers.get('Sec-GPC')==='1',optedOut(request),env.TURNSTILE_SITE_KEY,undefined,path+'?pane-revision='+row.id,view)+promotionMarkup(site,slug),'site',pageEmbedOrigins(page),optedOut(request) ? undefined : site.analytics,site.locale?.locale,optedOut(request)?'':customCodeSource(site,page!)+tags(site).map(tagSource).join(''),optedOut(request)?undefined:tagSources(site)))
  if(form||page.kind==='contact'||slug==='contact'){
   const headers=new Headers(response.headers);headers.set('vary','Cookie');headers.set('cache-control','private, no-store');const policy=headers.get('content-security-policy')!
   headers.set('content-security-policy',policy.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com").replace("connect-src 'self'","connect-src 'self' https://challenges.cloudflare.com")+(embed||(!optedOut(request)&&(site.customCode||page.customCode))?' https://challenges.cloudflare.com':'; frame-src https://challenges.cloudflare.com'))

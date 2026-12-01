@@ -101,16 +101,20 @@ export async function archiveTransportJourney({browser=false,folder}={}){
   app=await runtime({installation:source})
   const owner=await bootstrap(app),site=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
   site.name='synthetic-pane-live'
+  site.automations={timeZone:'America/Denver',banners:[],closures:[{date:'2099-12-25',page:'hours'}]}
   const first=await owner.call('/api/pane/prepare',{site});await owner.call('/api/pane/publish',{revision:first.id})
   const second=await owner.call('/api/pane/prepare',{site:{...site,name:'synthetic-pane-second'}});await owner.call('/api/pane/publish',{revision:second.id});await owner.call('/api/pane/rollback',{revision:first.id})
   const jobs=[]
   for(const [index,undo] of [[1,true],[2,false]]){
    const source=JSON.stringify({...site,name:'synthetic-pane-import-'+index}),plan=await owner.call('/api/pane/import/dry-run',{source})
    const job=await owner.call('/api/pane/import/apply',{source,fingerprint:plan.fingerprint});jobs.push(await owner.call('/api/pane/import/dry-run',{job:job.id}))
+   assert.deepEqual((await owner.data()).draft.site.automations,site.automations,'Static JSON Move-in preserves the closure definition')
    if(undo){await owner.call('/api/pane/import/undo',{job:job.id});jobs[index-1]=await owner.call('/api/pane/import/dry-run',{job:job.id})}
   }
   await owner.call('/api/pane/prepare',{site:{...site,name:'synthetic-pane-draft'}})
   const before=await tables(app.db,historyTable),state=await owner.data(),oldCookie=owner.cookie
+  assert.deepEqual(state.live.site.automations,site.automations,'The published holiday dates and time zone are in the native archive source')
+  assert.deepEqual(state.draft.site.automations,site.automations)
   assert.ok(before.pane_revisions.length>=4);assert.equal(before.pane_approvals.length,3)
   assert.deepEqual(jobs.map(job=>job.state),['undone','completed'])
   assert.ok(Object.entries(before).some(([name,rows])=>name.startsWith('ik_')&&name.includes('original')&&rows.length),'Import custody contains retained originals')
@@ -139,7 +143,7 @@ export async function archiveTransportJourney({browser=false,folder}={}){
   // A different installation with its own records must survive an attempted overwrite.
   await execute('pnpm',['exec','wrangler','d1','migrations','apply','foundation','--local','--persist-to','.wrangler/state','--config','wrangler.jsonc'],{cwd:occupied,timeout:120000,maxBuffer:2000000,env:installationEnvironment()})
   app=await runtime({installation:occupied});const existing=await bootstrap(app)
-  const saved=await existing.call('/api/pane/prepare',{site:{...site,name:'synthetic-pane-occupied'}});await existing.call('/api/pane/publish',{revision:saved.id})
+  const saved=await existing.call('/api/pane/prepare',{site:{...site,automations:undefined,name:'synthetic-pane-occupied'}});await existing.call('/api/pane/publish',{revision:saved.id})
   const records=await tables(app.db,productTable)
   await app.mf.dispose();app=undefined
   await assert.rejects(command(occupied,['import','--input',archive,'--yes']),error=>error.code===4&&/target_not_empty|empty installation/.test(error.message),'Occupied destination refuses the documented import')

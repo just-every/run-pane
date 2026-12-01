@@ -37,6 +37,10 @@ test('native owner sign-in and role sessions protect direct handlers',async()=>{
  assert.equal((await json('/api/pane/prepare',{site:fixture},member)).status,403)
  assert.equal((await json('/api/pane/review',{page:'home'},member)).status,403)
  assert.equal((await json('/api/pane/publish',{revision:'missing'},admin)).status,403)
+ const closureSite={...fixture,automations:{timeZone:'America/Chicago',banners:[],closures:[{date:'2099-12-25',page:'hours'}]}}
+ assert.equal((await json('/api/pane/prepare',{site:closureSite},admin)).status,403)
+ assert.equal((await json('/api/pane/import/dry-run',{source:JSON.stringify(closureSite)},admin)).status,403)
+ assert.equal((await f.request('/app/prepare',{method:'POST',headers:{Cookie:admin,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({holidayClosure:'confirm',holidayClosureDate:'2099-12-25'})})).status,403)
  assert.equal((await json('/api/pane/prepare',{site:fixture},owner,{Origin:'https://elsewhere.invalid'})).status,403)
  assert.equal((await data()).revisions.length,0)
  for(const path of ['/site/contact','/site/visit']){
@@ -821,6 +825,22 @@ test('approved business-local schedules drive banners and reminders while drafts
   assert.ok((await state()).schedules.reminders.some(reminder=>reminder.occurrence==='2027-07-01T09:00'&&reminder.pages.some(page=>page.id==='home')))
   const noSchedules=await (await post('/api/pane/prepare',{site:fixture})).json()
   await post('/api/pane/publish',{revision:noSchedules.id});assert.equal((await html()).includes('Spring workshop offer'),false)
+  const confirm=(date,base=noSchedules.id,source=origin)=>app.request('/app/prepare',{method:'POST',redirect:'manual',headers:{Cookie:cookie,Origin:source,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({base,holidayClosure:'confirm',holidayClosureDate:date})})
+  assert.equal((await confirm('2027-02-29')).status,400,'Invalid February dates are refused')
+  assert.equal((await confirm('2027-11-25',noSchedules.id,'https://elsewhere.invalid')).status,403)
+  assert.equal((await confirm('2027-11-25',first.id)).status,409,'Stale confirmation cannot overwrite the current draft')
+  assert.equal((await state()).draft.id,noSchedules.id)
+  const scoped=await (await post('/api/pane/tokens/create',{name:'Schedule test',scopes:['draft:write'],days:1})).json()
+  const proposed={...noSchedules.site,automations:{timeZone:'America/Chicago',banners:[],closures:[{date:'2027-11-25',page:'hours'}]}}
+  assert.equal((await app.request('/api/pane/prepare',{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+scoped.token,'Content-Type':'application/json'},body:JSON.stringify({base:noSchedules.id,site:proposed})})).status,403)
+  assert.equal((await confirm('2027-11-25')).status,303)
+  const changed=await state()
+  assert.deepEqual(changed.draft.site.automations,proposed.automations,'Older sites without schedule settings default holiday closures to Chicago')
+  assert.equal(changed.live.id,noSchedules.id)
+  const withoutHours=await (await post('/api/pane/prepare',{base:changed.draft.id,site:{...changed.draft.site,pages:changed.draft.site.pages.filter(page=>page.slug!=='hours')}})).json()
+  const removed=await app.request('/app/prepare',{method:'POST',redirect:'manual',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({base:withoutHours.id,holidayClosure:'2027-11-25'})})
+  assert.equal(removed.status,303,'The owner can remove a closure after its page is deleted')
+  assert.equal((await state()).draft.site.automations.closures,undefined)
  } finally {await app.mf.dispose()}
 })
 

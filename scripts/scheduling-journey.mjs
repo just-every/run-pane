@@ -23,24 +23,31 @@ async function holidayClosureJourney(source){
  hours.body='See our regular opening hours below.'
  hours.business={hours:['','','','','','09:00-17:00','10:00-14:00'],prices:[],phone:'',street:'',city:'',region:'',postal:'',country:''}
  baseline.automations={timeZone:'America/Denver',banners:[]}
+ baseline.blogs=[{id:'news',prefix:'news',title:'Workshop news',pageSize:10,comments:false}]
+ baseline.collections=[{id:'team',prefix:'team',title:'Workshop team',fields:[{id:'name',label:'Name',type:'text'}],items:[]}]
  const initial=await (await post('/api/pane/prepare',{site:baseline})).json()
  assert.equal((await post('/api/pane/publish',{revision:initial.id})).status(),200)
  await page.goto(origin+'/app');await page.getByText('Schedules',{exact:true}).click()
  const controls=page.locator('[data-schedule-settings]')
  await controls.getByLabel('Closure date',{exact:true}).fill('2026-10-02')
  assert.equal((await dashboard()).draft.id,initial.id,'Filling the date does not confirm the closure')
+ await page.getByText('Site name and description',{exact:true}).click()
+ const description=baseline.description+' Visit us downtown.'
+ await page.getByLabel('Description',{exact:true}).fill(description)
  const confirmation=page.waitForResponse(response=>response.url()===origin+'/app/prepare'&&response.request().method()==='POST')
  await controls.getByRole('button',{name:'Confirm closure and review draft'}).click()
  assert.equal((await confirmation).status(),303)
- await page.waitForURL('**/preview/*/hours')
+ await page.waitForURL(url=>url.pathname.endsWith('/hours')&&url.searchParams.get('review')==='holiday-closure')
  const banner='Cedar Street Studio is closed on October 2, 2026.'
  const preview=page.getByRole('region',{name:'Holiday hours'})
  await preview.getByText('Closed October 2, 2026',{exact:true}).waitFor()
  await preview.getByText(`Scheduled banner: ${banner}`,{exact:true}).waitFor()
- const draft=(await dashboard()).draft
+ const [draft,autosaved]=(await dashboard()).revisions
  assert.deepEqual(draft.site.automations.closures,[{date:'2026-10-02',page:'hours'}])
- assert.deepEqual(draft.site.pages,initial.site.pages,'The closure preserves the regular weekly schedule and page content')
- assert.equal(draft.id,page.url().split('/').at(-2))
+ assert.deepEqual(draft.site.pages,autosaved.site.pages,'The closure preserves the regular weekly schedule and page content')
+ assert.equal(autosaved.site.automations.closures,undefined)
+ assert.equal(draft.site.description,description,'Confirming also waits for unrelated pending edits to save')
+ assert.equal(draft.id,new URL(page.url()).pathname.split('/').at(-2))
  assert.equal((await dashboard()).live.id,initial.id)
  for(const width of [1440,390]){
   await page.setViewportSize({width,height:1000});await capture('holiday-closure-draft',width)
@@ -61,18 +68,30 @@ async function holidayClosureJourney(source){
   assert.equal(await exception.count(),0)
   assert.equal(await announcement.count(),0)
   await business.getByText('9:00 AM – 5:00 PM',{exact:true}).waitFor()
-  await page.getByRole('link',{name:'Back to workspace'}).click()
-  await page.getByRole('button',{name:'Approve & publish',exact:true}).click()
+  const newer=await (await post('/api/pane/prepare',{base:draft.id,site:{...draft.site,description:'This later change has yet to be reviewed.'}})).json()
+  assert.ok(newer.id)
+  process.env.PANE_BROWSER_NOW='2026-10-02T05:59:59Z'
+  await page.getByRole('button',{name:'Approve & publish this site revision',exact:true}).click()
   await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.has('notice'))
-  assert.equal((await dashboard()).live.id,draft.id)
+  const approved=await dashboard()
+  assert.equal(approved.live.id,draft.id,'Approval publishes the exact revision shown in preview')
+  assert.equal(approved.draft.id,newer.id,'The newer draft stays private')
+  await openHours()
+  assert.equal(await exception.count(),0)
+  assert.equal(await announcement.count(),0)
+  process.env.PANE_BROWSER_NOW='2026-10-02T06:00:00Z'
   await openHours()
   await exception.getByText('Closed October 2, 2026',{exact:true}).waitFor()
   await announcement.waitFor()
   await business.getByText('Closed today',{exact:true}).waitFor()
   assert.equal(await business.getByText('9:00 AM – 5:00 PM',{exact:true}).count(),0)
-  const home=await (await visitor.request.get(origin+'/site')).text()
-  assert.ok(home.includes(banner))
-  assert.ok(!home.includes('aria-label="Holiday hours"'))
+  for(const path of ['/site','/site/news','/site/team']){
+   const response=await visitor.request.get(origin+path),html=await response.text()
+   assert.equal(response.status(),200,path)
+   assert.ok(html.includes(banner),path+' has the site banner')
+   assert.ok(!html.includes('aria-label="Holiday hours"'),path+' has no Hours-page exception')
+  }
+  assert.ok(!(await (await visitor.request.get(origin+'/site/news/feed.xml')).text()).includes(banner),'The HTML banner does not change the feed')
 
   process.env.PANE_BROWSER_NOW='2026-10-03T05:59:00Z' // Still Friday in Denver, already Saturday in UTC.
   await openHours();await announcement.waitFor();await exception.waitFor()

@@ -64,7 +64,7 @@ function editCard(site: Site, page: Page, base: string, canEdit: boolean, inSync
 }
 
 function alertCard(data: Dashboard, page: Page, change: PageChange, canPreview: boolean, closureChanged: boolean): string {
-  const draft = data.draft!, site = draft.site, preview = canPreview ? `<a class="button primary" href="/preview/${encodeURIComponent(draft.id)}/${page.slug.split('/').map(encodeURIComponent).join('/')}">Preview this page</a>` : ''
+  const draft = data.draft!, site = draft.site, preview = canPreview ? `<a class="button primary" href="/preview/${encodeURIComponent(draft.id)}/${page.slug.split('/').map(encodeURIComponent).join('/')}${closureChanged?'?review=holiday-closure':''}">Preview this page</a>` : ''
   if (!data.live) return `<section class="card alert-card" aria-labelledby="alert-title"><span class="alert-icon" aria-hidden="true">!</span><h2 id="alert-title">Not published yet <span>· ${sitePath(page.slug,site)}</span></h2><p>Nobody can see the site yet. The owner approves the draft to publish the whole site.</p><div class="alert-actions">${preview}</div></section>`
   if (closureChanged && !change.changed) return `<section class="card alert-card"><h2>Holiday closure draft</h2><p>The hours exception and site banner take effect together after the owner approves the site revision.</p><div class="alert-actions">${preview}</div></section>`
   if (!change.changed) return `<section class="card alert-card"><h2>Published</h2><p>Save your changes, then send this page for review.</p>${canPreview?form('/app/page-request-review',hidden('base',draft.id)+hidden('page',pageId(page))+hidden('slug',page.slug),'Send page for review','secondary'):''}</section>`

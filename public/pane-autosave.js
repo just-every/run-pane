@@ -46,6 +46,7 @@ for (const form of document.querySelectorAll('form[data-autosave]')) {
   if (blocked || signature(state()) === saved) return
   if (!form.checkValidity()) { status.textContent = 'Complete the required fields to save your draft.'; return }
   const sent = signature(state()), body = new FormData(form)
+  for (const field of form.querySelectorAll('[data-confirm-only][name]')) body.delete(field.name)
   status.textContent = 'Saving draft…'
   pending = (async () => {
    try {

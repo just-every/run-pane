@@ -5,7 +5,7 @@ import type { Page, Revision, Site } from './model'
 import { activePages, pageId } from './pages'
 import { addMonths, localAt, localInstant, normalizeTimeZone } from './schedule-time'
 
-type HolidayClosure = {date:string;page:string}
+export type HolidayClosure = {date:string;page:string}
 export type Automations = {timeZone:string;banners:{id:string;text:string;start:string;end:string}[];review?:{start:string;months:number};closures?:HolidayClosure[]}
 type ReminderPage = {id:string;title:string;slug:string}
 type ReminderRow = {id:string;revision:string;occurrence:string;occurrence_at:number;time_zone:string;data:string}
@@ -54,16 +54,17 @@ function closureDate(value:unknown):string {
 export function holidayHoursPage(site:Site):Page|undefined {
  const pages = activePages(site)
  return pages.find(page => pageId(page) === 'hours' || page.slug === 'hours')
-  ?? pages.find(page => pageId(page) === 'visit-us' || page.slug === 'visit-us')
   ?? pages.find(page => page.business?.hours.some(Boolean))
+  ?? pages.find(page => pageId(page) === 'visit-us' || page.slug === 'visit-us')
 }
 
-export function changeHolidayClosure(site:Site, page:Page, value:unknown, remove:boolean, zone:unknown):Site {
+export function changeHolidayClosure(site:Site, value:unknown, page?:Page):Site {
  const date = closureDate(value), schedules = site.automations ?? {timeZone:'America/Chicago',banners:[]}
- const timeZone = zone === undefined ? schedules.timeZone : normalizeTimeZone(zone)
- const closures = (schedules.closures ?? []).filter(closure => closure.date !== date)
- if (!remove) closures.push({date,page:pageId(page)})
- return {...site,automations:{...schedules,timeZone,closures}}
+ const current = schedules.closures ?? []
+ if (!page && !current.some(closure => closure.date === date)) throw Error('Holiday closure not found.')
+ const closures = current.filter(closure => closure.date !== date)
+ if (page) closures.push({date,page:pageId(page)})
+ return {...site,automations:{...schedules,closures}}
 }
 
 export function activeHolidayClosure(site:Site, now:number):HolidayClosure|undefined {

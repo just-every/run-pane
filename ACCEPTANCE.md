@@ -1628,7 +1628,7 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 **Acceptance.**
 1. Under the held company policy, change an Orbit service price and profile holiday hours, inspect one sourced draft changing only the affected page, item and structured data, and complete its policy decision.
 
-**Evidence.** `scripts/scheduling-journey.mjs` — “Business-local scheduling journey” (one owner-confirmed date creates a private Hours exception and matching site banner; owner approval releases both for the business-local date and regular hours return the next day).
+**Evidence.** `scripts/scheduling-journey.mjs` — “Business-local scheduling journey” (one owner-confirmed date creates a private Hours exception and matching site banner. Approval binds the exact previewed revision. Both appear for the business-local date and regular hours return the next day).
 **Gap.** Automated fact monitoring, comparison with Google Business Profile, Orbit and Dial, and the sourced change set under company policy remain open.
 
 #### AGENT-003 — Prove every enquiry reaches a person
