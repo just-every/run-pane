@@ -16,7 +16,8 @@ import { liveCall, liveSnapshot } from './outage'
 import { rejectForm, verifyForm,limited,contactLimited,visitor } from './form-protection'
 import { activeBanners } from './schedules'
 import { escape } from './ui/kit'
-import { activePages, homeSlug, pagePath } from './pages'
+import { activePages, homeSlug } from './pages'
+import { isSpanishPage } from './page-translations'
 import { visitDimensions } from './visit-dimensions'
 import { recordGoal } from './goal-data'
 import { followUpDue } from './followups'
@@ -27,6 +28,7 @@ import { slugs, revision } from './content'
 import { document } from './views'
 import { publicPage } from './public-view'
 import { siteSearch } from './site-search'
+import { searchMetadata } from './search'
 const json = (v:unknown,status=200) => Response.json(v,{status,headers:{'cache-control':'no-store'}})
 const notFound = () => document('Not found','<div class="public-site"><div class="public-shell"><main class="public-main" id="main"><h1>Page not found</h1><p><a href="/site">Back to the home page</a></p></main></div></div>','site').then(r=>new Response(r.body,{status:404,headers:r.headers}))
 const optedOut=(request:Request)=>request.headers.get('DNT')==='1'||request.headers.get('Sec-GPC')==='1'
@@ -54,7 +56,8 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  const approvedPost=site.blogPosts?.find(post=>blogPostPath(site,post)===path)
  if(approvedPost&&request.method==='POST'&&url.searchParams.has('like'))return likePost(request,env,site,approvedPost.id)
  if(approvedPost&&request.method==='POST')return submitComment(request,env,site,approvedPost.id)
- const page=activePages(site).find(page=>page.slug===slug)??approvedPost?.content
+ const page=selectedPage??approvedPost?.content
+ const locale=selectedPage&&isSpanishPage(selectedPage)?'es':site.locale?.locale
  if(url.searchParams.has('pane-font'))return fontResponse(url.searchParams.get('pane-revision')===String(row.id)?site.styles?.fonts:undefined,url.searchParams.get('pane-font'),request.method)
  if(url.searchParams.has('pane-brand')){
   const key=url.searchParams.get('pane-brand'),image=key&&['logo','favicon','social'].includes(key)?site.brand?.[key as keyof NonNullable<typeof site.brand>]:undefined
@@ -102,7 +105,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
    if(!/^[a-f0-9-]{36}$/.test(id))return json({error:'Invalid submission receipt.'},400)
    const checked=await validateForm(form,f,id)
    if(Object.keys(checked.state.errors).length){
-    const response=await styled(await document(site.name,publicPage(site,slug,'live',false,true,env.TURNSTILE_SITE_KEY,checked.state,path+'?pane-revision='+row.id),'site'))
+    const response=await styled(await document(site.name,publicPage(site,slug,'live',false,true,env.TURNSTILE_SITE_KEY,checked.state,path+'?pane-revision='+row.id),'site',undefined,undefined,locale))
     const headers=new Headers(response.headers);headers.set('content-security-policy',headers.get('content-security-policy')!.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com").replace("connect-src 'self'","connect-src 'self' https://challenges.cloudflare.com")+'; frame-src https://challenges.cloudflare.com');headers.set('x-robots-tag','noindex, nofollow');headers.set('cache-control','private, no-store')
     return new Response(response.body,{status:400,headers})
    }
@@ -154,7 +157,8 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  }
  const notice=(form||page.kind==='contact'||slug==='contact')&&url.searchParams.has('sent')?'<div class="public-site public-sent"><div class="public-shell"><p class="notice" role="status">'+escape(form?.confirmation??'Thank you. Your message has been received.')+'</p></div></div>':''
  const embed=page.embed
- const response=await styled(await document(site.name,announcements+notice+publicPage(site,slug,'live',request.headers.get('Sec-GPC')==='1',optedOut(request),env.TURNSTILE_SITE_KEY,undefined,path+'?pane-revision='+row.id)+promotionMarkup(site,slug),'site',pageEmbedOrigins(page),optedOut(request) ? undefined : site.analytics,site.locale?.locale,optedOut(request)?'':customCodeSource(site,page!)+tags(site).map(tagSource).join(''),optedOut(request)?undefined:tagSources(site)))
+ const rendered=await styled(await document(site.name,announcements+notice+publicPage(site,slug,'live',request.headers.get('Sec-GPC')==='1',optedOut(request),env.TURNSTILE_SITE_KEY,undefined,path+'?pane-revision='+row.id)+promotionMarkup(site,slug),'site',pageEmbedOrigins(page),optedOut(request) ? undefined : site.analytics,locale,optedOut(request)?'':customCodeSource(site,page!)+tags(site).map(tagSource).join(''),optedOut(request)?undefined:tagSources(site)))
+ const response=selectedPage?await searchMetadata(request,rendered,original,{site,page:selectedPage}):rendered
  if(form||page.kind==='contact'||slug==='contact'){
   const headers=new Headers(response.headers);headers.set('vary','Cookie');headers.set('cache-control','private, no-store');const policy=headers.get('content-security-policy')!
   headers.set('content-security-policy',policy.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com").replace("connect-src 'self'","connect-src 'self' https://challenges.cloudflare.com")+(embed||(!optedOut(request)&&(site.customCode||page.customCode))?' https://challenges.cloudflare.com':'; frame-src https://challenges.cloudflare.com'))

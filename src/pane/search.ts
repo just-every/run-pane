@@ -2,10 +2,11 @@ import {brandHead} from './brand'
 import { isProtected } from './access'
 import { liveSnapshot } from './outage'
 import { capabilities } from './roles'
-import { activePages, homeSlug, pagePath } from './pages'
+import { activePages, homeSlug, pageId, pagePath } from './pages'
+import { publishedTranslation, translationPages } from './page-translations'
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
 import { prepare, revision } from './content'
-import type { Revision } from './model'
+import type { Page, Revision, Site } from './model'
 import { document } from './views'
 import { escape } from './ui/kit'
 import { searchView } from './search-view'
@@ -17,6 +18,34 @@ async function liveRevision(env: Bindings): Promise<Revision | null> {
 }
 const text = (body: string, type: string, status = 200) => new Response(body, {status, headers: {'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'}})
 
+function alternates(site: Site, page: Page, origin: string, element: 'link' | 'xhtml:link') {
+ const pair = publishedTranslation(site, page)
+ if (!pair || pair.english.search?.noindex || pair.spanish.search?.noindex) return ''
+ const english = origin + pagePath(site,pair.english.slug), spanish = origin + pagePath(site,pair.spanish.slug)
+ if ([pair.english.search?.canonical, pair.spanish.search?.canonical].some((url,index) => url && url !== [english,spanish][index])) return ''
+ const close = element === 'link' ? '>' : '/>'
+ return Object.entries({en:english, es:spanish, 'x-default':english}).map(([language,href]) =>
+  `<${element} rel="alternate" hreflang="${language}" href="${escape(href)}"${close}`).join('')
+}
+
+function sitemap(live: Revision, origin: string) {
+ const {site} = live
+ const urls = activePages(site).filter(page => !isProtected(site,page) && !page.hidden && page.slug!==site.notFound && !page.search?.noindex)
+ return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.map(page => `<url><loc>${escape(origin + pagePath(site,page.slug))}</loc><lastmod>${escape(live.created_at)}</lastmod>${alternates(site,page,origin,'xhtml:link')}</url>`).join('')}</urlset>`
+}
+
+function translationSettings(site: Site, form: FormData) {
+ const {english, spanish} = translationPages(site)
+ const choices = new Set(spanish.map(pageId))
+ return english.flatMap(page => {
+  const english = pageId(page), field = `${page.slug}.spanish`
+  const spanish = form.has(field) ? form.get(field) : site.pageTranslations?.find(pair => pair.english === english)?.spanish
+  if (!spanish) return []
+  if (typeof spanish !== 'string' || !choices.has(spanish)) throw Error('Choose a Spanish draft page from this site.')
+  return [{english, spanish}]
+ })
+}
+
 export async function searchResponse(request: Request, original: Bindings): Promise<Response | null> {
  const url = new URL(request.url), path = url.pathname
  if (!['/sitemap.xml', '/robots.txt', '/app/search'].includes(path)) return null
@@ -25,7 +54,7 @@ export async function searchResponse(request: Request, original: Bindings): Prom
   if (!['GET', 'HEAD'].includes(request.method)) return text('Method not allowed.', 'text/plain', 405)
   const live = await liveRevision(env)
   if (!live) return text('Website not published.', 'text/plain', 404)
-  const body = path === '/robots.txt' ? (live.site.robots ?? 'User-agent: *\nAllow: /site\n') + `\nSitemap: ${origin}/sitemap.xml\n` : `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${activePages(live.site).filter(page => !isProtected(live.site,page) && !page.hidden && page.slug!==live.site.notFound && !page.search?.noindex).map(page => `<url><loc>${escape(origin + pagePath(live.site,page.slug))}</loc><lastmod>${escape(live.created_at)}</lastmod></url>`).join('')}</urlset>`
+  const body = path === '/robots.txt' ? (live.site.robots ?? 'User-agent: *\nAllow: /site\n') + `\nSitemap: ${origin}/sitemap.xml\n` : sitemap(live,origin)
   return text(request.method === 'HEAD' ? '' : body, path === '/robots.txt' ? 'text/plain; charset=utf-8' : 'application/xml; charset=utf-8')
  }
  if (request.method === 'POST' && (url.origin !== origin || request.headers.get('Origin') !== origin)) return text('Same-origin request required.', 'text/plain', 403)
@@ -42,7 +71,7 @@ export async function searchResponse(request: Request, original: Bindings): Prom
    if (!latest || latest.id !== base) return text('A newer draft exists. Reload search settings before saving.', 'text/plain', 409)
    const draft = revision(latest)
    if(!caps.includes('settings:write')&&form.has('robots')&&String(form.get('robots'))!==(draft.site.robots??''))return text('Only owners and admins can change robots rules.','text/plain',403)
-   const site = {...draft.site, ...(caps.includes('settings:write')?{robots:String(form.get('robots')??'')}:{}), pages: draft.site.pages.map(page => page.deleted ? page : ({...page, search: {title: String(form.get(`${page.slug}.title`) ?? ''), description: String(form.get(`${page.slug}.description`) ?? ''), canonical: String(form.get(`${page.slug}.canonical`) ?? ''), noindex: form.has(`${page.slug}.noindex`)}}))}
+   const site = {...draft.site, pageTranslations:translationSettings(draft.site,form), ...(caps.includes('settings:write')?{robots:String(form.get('robots')??'')}:{}), pages: draft.site.pages.map(page => page.deleted ? page : ({...page, search: {title: String(form.get(`${page.slug}.title`) ?? ''), description: String(form.get(`${page.slug}.description`) ?? ''), canonical: String(form.get(`${page.slug}.canonical`) ?? ''), noindex: form.has(`${page.slug}.noindex`)}}))}
    await prepare(env.DB, session.operator.id, site,base)
    return new Response(null, {status: 303, headers: {location: '/app/search?saved=1'}})
   } catch (error) { return text(error instanceof Error ? error.message : 'Invalid search settings.', 'text/plain', 400) }
@@ -52,27 +81,33 @@ export async function searchResponse(request: Request, original: Bindings): Prom
  return document('Search settings', searchView(revision(row), origin, url.searchParams.has('saved') ? 'Search draft prepared. Review and publish it from Sites.' : '',caps.includes('settings:write')))
 }
 
-/** Add search metadata only to business documents; workspace output stays separate. */
-export async function searchMetadata(request: Request, response: Response, original: Bindings): Promise<Response> {
- const url = new URL(request.url), preview = url.pathname.startsWith('/preview/'), live = url.pathname === '/site' || url.pathname.startsWith('/site/')
+/** Live metadata uses the very same revision as the rendered page. */
+export async function searchMetadata(request: Request, response: Response, original: Bindings, live?: {site: Site; page: Page}): Promise<Response> {
+ const url = new URL(request.url), preview = url.pathname.startsWith('/preview/')
  if (preview) { const headers = new Headers(response.headers); headers.set('x-robots-tag', 'noindex, nofollow'); response = new Response(response.body, {status: response.status, headers}) }
  if ((!preview && !live) || request.method !== 'GET' || response.status !== 200 || !response.headers.get('content-type')?.includes('text/html')) return response
- const env = runtimeBindings(original), parts = url.pathname.split('/')
- let draft: Revision | null
- if (preview) { const row = await env.DB.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(parts[2]).first(); draft = row ? revision(row) : null }
- else draft = await liveRevision(env)
- if (!draft) return response
- const page = activePages(draft.site).find(page => page.slug === (preview ? decodeURIComponent(parts.slice(3).join('/')) || homeSlug(draft.site) : decodeURIComponent(parts.slice(2).join('/')) || homeSlug(draft.site)))
- if (!page) return response
- const search = page.search ?? {}, canonical = search.canonical || new URL(pagePath(draft.site,page.slug), original.AUTH_ORIGIN).href
+ const env = runtimeBindings(original), origin = new URL(env.AUTH_ORIGIN).origin
+ let site = live?.site, page = live?.page
+ if (preview) {
+  const parts = url.pathname.split('/')
+  const row = await env.DB.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(parts[2]).first()
+  if (!row) return response
+  site = revision(row).site
+  const slug = decodeURIComponent(parts.slice(3).join('/')) || homeSlug(site)
+  page = activePages(site).find(page => page.slug === slug)
+ }
+ if (!site || !page) return response
+ const search = page.search ?? {}, canonical = search.canonical || new URL(pagePath(site,page.slug), original.AUTH_ORIGIN).href
  if(!preview&&response.headers.get('x-robots-tag')?.includes('noindex'))return response
- const noindex = isProtected(draft.site,page) || preview || url.origin !== new URL(env.AUTH_ORIGIN).origin || !!original.RER_DEV_ORIGIN || search.noindex
+ const noindex = isProtected(site,page) || preview || url.origin !== origin || !!original.RER_DEV_ORIGIN || search.noindex
  const headers = new Headers(response.headers)
- if(draft.site.brand)headers.set('content-security-policy',(headers.get('content-security-policy')??'').replace("img-src 'self'","img-src 'self' data:"))
+ if(site.brand)headers.set('content-security-policy',(headers.get('content-security-policy')??'').replace("img-src 'self'","img-src 'self' data:"))
  if (noindex) headers.set('x-robots-tag', 'noindex, nofollow')
- const title = search.title || draft.site.name
+ const title = search.title || site.name
+ const description = search.description || site.description
+ const metadata = `${brandHead(site,url.origin,title,description,canonical)}<meta name="description" content="${escape(description)}"><link rel="canonical" href="${escape(canonical)}">${noindex ? '<meta name="robots" content="noindex, nofollow">' : alternates(site,page,origin,'link')}`
  const updated = new Response(response.body, {status: response.status, headers})
  return new HTMLRewriter().on('title', {element(element) {element.setInnerContent(title)}}).on('head', {element(element) {
-  element.append(`${brandHead(draft!.site,url.origin,title,search.description||draft!.site.description,canonical)}<meta name="description" content="${escape(search.description || draft.site.description)}"><link rel="canonical" href="${escape(canonical)}">${noindex ? '<meta name="robots" content="noindex, nofollow">' : ''}`, {html: true})
+  element.append(metadata, {html: true})
  }}).transform(updated)
 }
