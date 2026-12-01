@@ -11,6 +11,8 @@ const sectionFields=['kind','ratio','gap','paddingTop','paddingBottom','height',
 const current=()=>sections.find(section=>section.id===sectionId)??sections[0]
 const block=()=>current().blocks.find(block=>block.id===blockId)
 const device=form.querySelector('[data-layout-device]')
+const formPicker=form.querySelector('[data-canvas-form]'),addForm=form.querySelector('[data-add-form]')
+const formNames=new Map(Array.from(formPicker?.options??[],option=>[option.value,option.textContent]))
 const isPhone=()=>device.value==='390'
 const mobileSectionFields=['gap','paddingTop','paddingBottom','height']
 const mobileBlockFields=['column','span','row','order','align','vertical']
@@ -42,17 +44,25 @@ function settings(){
  for(const button of form.querySelectorAll('[data-text-command]'))button.disabled=!['text','quote'].includes(block()?.kind)
  for(const item of sections){const node=canvas.querySelector(`[data-section="${item.id}"]`);node?.toggleAttribute('data-phone-override',!!item.phone);for(const text of item.blocks)canvas.querySelector(`[data-block="${text.id}"]`)?.toggleAttribute('data-phone-override',!!text.phone)}
  form.querySelector('[data-device-status]').textContent=isPhone()?'Phone settings are independent. Outlined selections with a phone override keep their layout when desktop changes.':'Desktop and tablet use desktop settings. Phone overrides are preserved.'
- form.querySelector('[data-layout-selection]').textContent=((block()??current()).phone?'Phone override · ':'')+(blockId?(block()?.format==='div'?'Text block selected. Place the caret in a paragraph to align it independently.':'Text block selected. Edit text on the page or change its layout.'):'Section selected. Drag it or use Move earlier and Move later.')
+ const selected=block()
+ const message=selected?.kind==='form'
+  ? 'Form block selected. Drag it or use Move earlier and Move later.'
+  : blockId?(selected?.format==='div'?'Text block selected. Place the caret in a paragraph to align it independently.':'Block selected. Change its content or layout.'): 'Section selected. Drag it or use Move earlier and Move later.'
+ form.querySelector('[data-layout-selection]').textContent=((selected??current()).phone?'Phone override · ':'')+message
 }
 function render(){
  const style=content.querySelector('style[data-pane-layout]'),sheet=style.sheet
  while(sheet.cssRules.length)sheet.deleteRule(0)
  for(const rule of layoutRules(sections))sheet.insertRule(rule,sheet.cssRules.length)
  for(const node of [...content.children])if(node!==style)node.remove()
- content.insertAdjacentHTML('beforeend',layoutMarkup(sections,undefined,galleries?.media()??JSON.parse(form.querySelector('[data-media-state]').value)))
+ content.insertAdjacentHTML('beforeend',layoutMarkup(sections,undefined,galleries?.media()??JSON.parse(form.querySelector('[data-media-state]').value),{formName:id=>formNames.get(id)}))
  for(const section of content.querySelectorAll('[data-section]')){section.draggable=true;section.tabIndex=0;section.setAttribute('aria-label','Section '+(sections.findIndex(item=>item.id===section.dataset.section)+1))}
  for(const node of content.querySelectorAll('[data-image-block],[data-gallery],[data-video-block],[data-button-block],[data-quote-block]')){node.tabIndex=0;node.setAttribute('aria-label',node.hasAttribute('data-gallery')?'Gallery block':'Image block')}
- for(const node of content.querySelectorAll('[data-block]:not([data-image-block]):not([data-gallery]):not([data-video-block]):not([data-button-block]):not([data-quote-block]),[data-block-text]')){node.contentEditable='true';node.draggable=true;node.setAttribute('role','textbox');node.setAttribute('aria-label','Block text');node.setAttribute('aria-multiline','true')}
+ for(const node of content.querySelectorAll('[data-block]:not([data-image-block]):not([data-gallery]):not([data-video-block]):not([data-button-block]):not([data-quote-block]):not([data-form-block]),[data-block-text]')){node.contentEditable='true';node.draggable=true;node.setAttribute('role','textbox');node.setAttribute('aria-label','Block text');node.setAttribute('aria-multiline','true')}
+ for(const node of content.querySelectorAll('[data-form-block]')){
+  node.draggable=true;node.tabIndex=0;node.setAttribute('role','group')
+  node.setAttribute('aria-label',node.querySelector('strong').textContent+' form block')
+ }
  for(const node of content.querySelectorAll('[data-quote-block]'))node.draggable=true
  for(const button of content.querySelectorAll('[data-gallery-open]')){button.removeAttribute('data-gallery-open');button.dataset.tip='Select image';button.setAttribute('aria-label','Select '+button.getAttribute('aria-label').replace(/^Enlarge /,''))}
  syncReadingOrder(content);settings()
@@ -60,6 +70,19 @@ function render(){
 function commit(redraw=true){field.value=JSON.stringify(sections);field.dispatchEvent(new Event('input',{bubbles:true}));if(redraw)render()}
 canvas.addEventListener('click',event=>{const section=event.target.closest('[data-section]');if(!section)return;sectionId=section.dataset.section;blockId=event.target.closest('[data-block]')?.dataset.block;const item=event.target.closest('[data-gallery-index]');if(item)galleries?.select(Number(item.dataset.galleryIndex));settings()})
 canvas.addEventListener('focusin',event=>{const section=event.target.closest('[data-section]');if(!section)return;sectionId=section.dataset.section;blockId=event.target.closest('[data-block]')?.dataset.block;settings()})
+if(formPicker){
+ const update=()=>{addForm.disabled=!formPicker.value}
+ formPicker.addEventListener('change',update)
+ update()
+ addForm.addEventListener('click',()=>{
+  if(!formPicker.value)return
+  const section=current(),row=Math.max(...section.blocks.map(block=>block.row))+1
+  const added={...newBlock(),kind:'form',text:'',formId:formPicker.value,row}
+  section.blocks.push(added);blockId=added.id
+  commit()
+  canvas.querySelector(`[data-block="${blockId}"]`).focus()
+ })
+}
 // Only these semantic nodes cross the authoring boundary. Pasted scripts and
 // active content are discarded, including their text; attributes never survive.
 function readRich(root){

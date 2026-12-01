@@ -53,7 +53,7 @@ export async function changeLibrary(db:D1Database,actor:string,input:Record<stri
    if(page.importedHtml!==undefined||page.layout!==undefined)throw Error('Open this page in the visual canvas before placing a library file.')
    const sections=page.sections??normalizeSections([{id:crypto.randomUUID(),kind:'text',blocks:[{id:crypto.randomUUID(),kind:'text',text:page.body,column:1,span:12,row:1}]}])!
    const block=kind==='image'?{id:crypto.randomUUID(),kind:'gallery',text:'',column:1,span:12,row:1,gallery:{layout:'grid',columns:1,phoneColumns:1,gap:16,phoneGap:12,lightbox:false,items:[{asset:id,caption:asset.caption??''}]}}:{id:crypto.randomUUID(),kind:'button',text:asset.caption??asset.name,column:1,span:12,row:1,link:{href:'file:'+id,newTab:false}}
-   page.sections=normalizeSections([...sections,{id:crypto.randomUUID(),kind:'text',blocks:[block]}])
+   page.sections=normalizeSections([...sections,{id:crypto.randomUUID(),kind:'text',blocks:[block]}],site.forms??[])
    page.body=sectionText(page.sections!)
   }else throw Error('Choose a library action.')
  }

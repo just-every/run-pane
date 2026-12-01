@@ -24,6 +24,11 @@ export function layoutRules(sections){return sections.flatMap(section=>{
 export function layoutCss(sections){return layoutRules(sections).join('')}
 function blockMarkup(block,index,imageUrl,media,options){
  const resolve=options?.resolveLink,attributes=`data-block="${escape(block.id)}" data-reading-index="${index}"`
+ if(block.kind==='form'){
+  const markup=options?.formMarkup?.(block.id)
+  const name=options?.formName?.(block.formId)
+  return `<div ${attributes} data-form-block>${markup??`<p class="contact-section"><strong>${escape(name??'Reusable form')}</strong></p>`}</div>`
+ }
  if(block.kind==='video')return `<div ${attributes} data-video-block>${bodyEmbed(block,options?.embedMarkup)}</div>`
  if(block.kind==='button')return `<div ${attributes} data-button-block>${linkedBody(escape(block.text),block.link,resolve,true)}</div>`
  if(block.kind==='quote'||block.attribution!==undefined)return `<figure ${attributes} data-quote-block><blockquote data-block-text>${block.content?richMarkup(block.content,resolve):escape(block.text)}</blockquote>${block.attribution?`<figcaption>${escape(block.attribution)}</figcaption>`:''}</figure>`

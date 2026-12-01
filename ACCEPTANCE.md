@@ -981,8 +981,9 @@ Core · target · **done** · Cites BASE-INPUT-001, BASE-INPUT-003, BASE-ACCESSI
 **Acceptance.**
 1. Build a quote form with a file upload and a US phone field, place it on two pages, submit it with a 5 MB PDF, and see the submission and file in the inbox; an oversized or wrong-type file is refused.
 2. Mark the phone field required with help text, then submit with it empty and with an invalid email, in the browser and by a direct POST: both are refused, the page shows each field's message linked by `aria-describedby`, the other answers stay filled, and the help text is the field's accessible description.
+3. Insert an existing quote form in a page's visual canvas and move it above a gallery using drag and keyboard controls. Reopen the saved draft and see the same block order. The draft preview shows the form with submission disabled. Approve the page, submit the live form, and see the inquiry recorded under the quote form in the inbox.
 
-**Evidence.** `scripts/forms-journey.mjs` — “Typed form browser journey”; `tests/pane.test.mjs` — “reusable typed forms preserve invalid answers, enforce every field type, accept a private five MB PDF and refuse unsafe files through public doors”
+**Evidence.** `scripts/forms-journey.mjs` — “Typed form browser journey”; `tests/pane.test.mjs` — “reusable typed forms preserve invalid answers, enforce every field type, accept a private five MB PDF and refuse unsafe files through public doors”; `scripts/canvas-forms-journey.mjs` — “Canvas form browser journey” (drag and keyboard placement, draft isolation, selected page approval, and per-form validation and inbox attribution)
 **Gap.** None.
 
 #### FORM-002 — Spam protection

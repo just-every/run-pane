@@ -1,6 +1,6 @@
 import {normalizeTags,tagsFromForm} from './tags'
 import { pagePath } from './pages'
-import { typedForm } from './forms'
+import { pageForms } from './forms'
 import { parseFragment } from 'parse5'
 import type { Site, Page } from './model'
 import { escape } from './ui/kit'
@@ -63,14 +63,16 @@ export function verificationTags(site:Site,page:Page):{name:string;content:strin
 }
 
 function thankGoals(site:Site,page:Page):{page:string;name:string;value:number}[] {
+ const destination=pagePath(site,page.slug)
  return site.pages.flatMap(source=>{
-  const redirect=typedForm(site,source.slug)?.redirect
-  if(redirect?redirect!==pagePath(site,page.slug):source.slug!==page.slug)return []
+  const placements=pageForms(site,source), sourcePath=pagePath(site,source.slug)
+  const destinations=placements.length?placements.map(({form})=>form.redirect??sourcePath):[sourcePath]
+  if(!destinations.includes(destination))return []
   return (site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===source.slug).map(goal=>({page:source.slug,name:goal.name,value:1}))
  })
 }
-export function codeConfirmation(site:Site,slug:string,redirect?:string):string {
- if(!redirect)return pagePath(site,slug)+'?sent=1'
+export function codeConfirmation(site:Site,slug:string,redirect?:string,blockId?:string):string {
+ if(!redirect)return pagePath(site,slug)+'?sent=1'+(blockId?'&pane-form='+encodeURIComponent(blockId):'')
  const target=site.pages.find(page=>pagePath(site,page.slug)===redirect)
  return target&&(site.customCode||target.customCode)?redirect+'?sent='+encodeURIComponent(slug):redirect
 }

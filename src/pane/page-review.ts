@@ -1,5 +1,6 @@
 import {restoredRedirects,restorePublishedMenu} from './lifecycle-publication'
 import {requireImageDescriptions} from './accessibility'
+import {pageForms} from './forms'
 import type { Dashboard, Revision, Site } from './model'
 import { activePages, pageId, pagePath } from './pages'
 import { contentHash, DraftConflict, revision, revisionStatement, approvalStatements, normalizeSite } from './content'
@@ -37,6 +38,7 @@ export async function publishPage(db:D1Database,actor:string,base:string,id:stri
  if(!page || page.deleted || !reviewed || JSON.stringify(page)!==JSON.stringify(reviewed))throw Error('Request review again after changing this page.')
  if(JSON.stringify(reviewedSite.media??null)!==JSON.stringify(live.site.media??null))throw Error('Publish shared image library changes with the whole site.')
  if(JSON.stringify(reviewedSite.components??null)!==JSON.stringify(live.site.components??null)||JSON.stringify(reviewedSite.customCode??null)!==JSON.stringify(live.site.customCode??null))throw Error('Publish shared component or custom code changes with the whole site.')
+ if(pageForms(reviewedSite,page).some(({form})=>JSON.stringify(form)!==JSON.stringify(live.site.forms?.find(saved=>saved.id===form.id))))throw Error('Publish changes to this page’s reusable forms with the whole site.')
  const previous=live.site.pages.find(candidate=>pageId(candidate)===id)
  // Shared organization stays a separate explicit whole-site approval.
  if(previous && page.slug!==previous.slug)throw Error('Publish URL changes with the site organization and reviewed redirects.')

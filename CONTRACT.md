@@ -851,6 +851,7 @@ The primary journey: Move the existing business site in, inspect its content and
 **Acceptance.**
 1. Build a quote form with a file upload and a US phone field, place it on two pages, submit it with a 5 MB PDF, and see the submission and file in the inbox; an oversized or wrong-type file is refused.
 2. Mark the phone field required with help text, then submit with it empty and with an invalid email, in the browser and by a direct POST: both are refused, the page shows each field's message linked by `aria-describedby`, the other answers stay filled, and the help text is the field's accessible description.
+3. Insert an existing quote form in a page's visual canvas and move it above a gallery using drag and keyboard controls. Reopen the saved draft and see the same block order. The draft preview shows the form with submission disabled. Approve the page, submit the live form, and see the inquiry recorded under the quote form in the inbox.
 
 #### FORM-002 — Spam protection
 
@@ -1658,7 +1659,7 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | `SEO-008` | Google Business Profile consistency | target | missing |  | No Google Business Profile connection. |
 | `SEO-009` | Per-page search checks | target | done | `scripts/search-journey.mjs` — “Search journey”; `scripts/components-code-journey.mjs` — “Gallery, brand and content checks” |  |
 | `SEO-010` | Multilingual sites with per-language URLs | target | missing |  | No languages or translated pages. |
-| `FORM-001` | Form builder with multiple forms | target | done | `scripts/forms-journey.mjs` — “Typed form browser journey”; `tests/pane.test.mjs` — “reusable typed forms preserve invalid answers, enforce every field type, accept a private five MB PDF and refuse unsafe files through public doors” |  |
+| `FORM-001` | Form builder with multiple forms | target | done | `scripts/forms-journey.mjs` — “Typed form browser journey”; `tests/pane.test.mjs` — “reusable typed forms preserve invalid answers, enforce every field type, accept a private five MB PDF and refuse unsafe files through public doors”; `scripts/canvas-forms-journey.mjs` — “Canvas form browser journey” (drag and keyboard placement, draft isolation, selected page approval, and per-form validation and inbox attribution) |  |
 | `FORM-002` | Spam protection | target | done | `tests/pane.test.mjs` — “form protection refuses and separately counts honeypot, per-form bursts and invalid provider proofs” |  |
 | `FORM-003` | Enquiry email to named recipients and reply | target | partial | `src/pane/views.ts`; `src/pane/data.ts` | Enquiries appear in the workspace inbox only; no notification email or reply. |
 | `FORM-004` | Automatic acknowledgment to the sender | target | done | `tests/pane.test.mjs` — “an approved form acknowledgment reaches the provider once with owner wording and durable independent status” |  |
