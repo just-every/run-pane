@@ -2420,15 +2420,18 @@ test('STYLE-003 previews a template switch, keeps live content and URLs, and res
   assert.equal((await app.request('/setup',{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})).status,303)
   const initial=await result(await post('/api/pane/templates/start',{template:'restaurant-1',name:'Riverbend Bakery'}))
   const source=structuredClone(initial.site)
+  delete source.templateDesign
   const [home,services,visit]=source.pages
   const png=await readFile('public/brand/icon-192.png')
   const image={src:'data:image/png;base64,'+png.toString('base64'),width:png.readUInt32BE(16),height:png.readUInt32BE(20),decorative:false,alt:'Cake on display'}
-  const photo={id:'cake-photo',kind:'image',image,text:image.alt,caption:'Saturday cake counter',column:2,span:8,row:1,phone:{span:10}}
+  const photo={id:'cake-photo',kind:'image',image,text:image.alt,caption:'Saturday cake counter',column:2,span:8,row:1,phone:{span:10},
+   link:{href:'/site/service-directory/chocolate-cake',newTab:false}}
   home.title='Riverbend Bakery'
   home.sections[0].blocks[0].text='Welcome to Riverbend'
   home.sections.push({id:'cake-display',kind:'text',blocks:[photo]})
   home.body=home.sections.flatMap(section=>section.blocks.map(block=>[block.text,block.caption].filter(Boolean).join('\n'))).join('\n\n')
   services.slug='offerings/celebration-cakes'
+  delete services.sections[0].background
   visit.formId='cake-order'
   source.forms=[{id:'cake-order',name:'Order a cake',submit:'Send cake request',confirmation:'Thank you for your cake request.',fields:[
    {key:'name',type:'text',label:'Your name',help:'',placeholder:'',required:true},
@@ -2458,6 +2461,9 @@ test('STYLE-003 previews a template switch, keeps live content and URLs, and res
   const stale=await get(review(prior.id))
   assert.equal(stale.status,409)
   assert.match(await stale.text(),/Template preview expired/)
+  const stalePreview=await get(preview(prior.id,'home'))
+  assert.equal(stalePreview.status,409)
+  assert.match(await stalePreview.text(),/href="\/app\/templates">Choose a template/)
   assert.equal((await post('/api/pane/templates/switch',{base:prior.id,template})).status,409)
   const before=await state(),reviewHtml=await html(review(draft.id))
   assert.match(reviewHtml,/Content keeping its layout[\s\S]*Riverbend Bakery<\/a> · Cake on display/)
@@ -2473,6 +2479,7 @@ test('STYLE-003 previews a template switch, keeps live content and URLs, and res
   assert.match(renderedPreview,/Custom cakes baked to order/)
   assert.match(renderedPreview, /\[data-block="home-heading"\]\{[^}]*text-align:center/)
   assert.match(renderedPreview,/alt="Cake on display"[\s\S]*Saturday cake counter/)
+  assert.match(renderedPreview,/href="\.\/service-directory%2Fchocolate-cake"/)
   assert.match(renderedPreview,/href="\.\/offerings%2Fcelebration-cakes"/)
   assert.match(await html(preview(draft.id,services.slug)),/Menu/)
   assert.match(await html(preview(draft.id,'service-directory/chocolate-cake')),/Chocolate with raspberry filling/)
@@ -2485,11 +2492,16 @@ test('STYLE-003 previews a template switch, keeps live content and URLs, and res
   assert.match(saved.headers.get('location'),/^\/app\/sites\?notice=/)
   const switched=(await state()).draft
   assert.equal(switched.site.template,template)
+  assert.equal(switched.site.templateDesign,true)
   assert.equal(switched.site.description,draftSite.description)
   assert.deepEqual(switched.site.collections,prior.site.collections)
   assert.deepEqual(switched.site.forms,prior.site.forms)
   assert.deepEqual(switched.site.pages.map(({sections,...page})=>page),prior.site.pages.map(({sections,...page})=>page))
   assert.deepEqual(switched.site.pages[0].sections.at(-1),prior.site.pages[0].sections.at(-1),'The unplaced image section keeps its layout and content')
+  assert.equal(switched.site.pages[1].sections[0].background,undefined,'The intro still inherits its background')
+  assert.equal(switched.site.pages[0].sections[0].background,prior.site.pages[0].sections[0].background)
+  const importPreview=await result(await post('/api/pane/import/dry-run',{source:JSON.stringify(switched.site)}))
+  assert.deepEqual(importPreview.site,switched.site,'Native site JSON keeps the design and its content through the importer')
   assert.equal((await state()).live.id,prior.id)
   assert.equal((await post('/api/pane/templates/switch',{base:draft.id,template})).status,409,'Replaying the save does not create another revision')
 
@@ -2520,7 +2532,7 @@ test('STYLE-003 previews a template switch, keeps live content and URLs, and res
 
   await result(await post('/api/pane/rollback',{revision:prior.id}))
   assert.deepEqual((await state()).live,prior)
-  assert.match(await liveHome(),/data-template-variant="0"/)
+  assert.doesNotMatch(await liveHome(),/data-template-variant=/,'Rollback restores a legacy template without applying new styling')
   assert.match(await liveHome(),/\[data-block="home-heading"\]\{[^}]*text-align:left/)
   await verifyLiveContent()
  }finally{await app.mf.dispose()}

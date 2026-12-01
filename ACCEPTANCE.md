@@ -496,7 +496,7 @@ Core · target · **done**
 **Acceptance.**
 1. Switch a populated site between two templates, read the pre-switch list, publish, and see every page and item present; roll back to the previous template.
 
-**Evidence.** `tests/pane.test.mjs` — “STYLE-003 previews a template switch, keeps live content and URLs, and restores the earlier design” (private unsaved preview, retained-layout list, stale-save refusal, page and collection URLs, image bytes, live form submission and rollback); `scripts/templates-journey.mjs` — owner review, preview at 1440 and 390, save, approve and restore
+**Evidence.** `tests/pane.test.mjs` — “STYLE-003 previews a template switch, keeps live content and URLs, and restores the earlier design” (private unsaved preview, retained layouts and section backgrounds, stale review and save refusal, native JSON import fidelity, page and collection URLs, image bytes, live form submission and legacy-design rollback); `scripts/templates-journey.mjs` — owner review, preview at 1440 and 390, save, approve and restore
 **Gap.** None.
 
 #### STYLE-004 — Logo, favicon and brand kit

@@ -218,7 +218,7 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    const imported=parseImportDocument(typeof input.source==='string'?input.source:JSON.stringify(input.source)).site
    const current=await latestContent(env.DB)
    if(JSON.stringify(imported?.styles??null)!==JSON.stringify(current?.site.styles??null))return json({error:'Only the native owner changes site styles, including imports.'},403)
-   if(imported?.template&&imported.template!==current?.site.template)return json({error:'Only the native owner changes the site template, including imports.'},403)
+   if(imported&&(imported.template!==current?.site.template||imported.templateDesign!==current?.site.templateDesign))return json({error:'Only the native owner changes the site template, including imports.'},403)
    if(imported?.customCode||imported?.pages.some(page=>page.customCode))return json({error:'Only a native owner authors custom code, including imports.'},403)
   }
   if(action==='library'){
@@ -357,9 +357,13 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    if(!owner&&actor.role!=='admin'&&input.site?.posts!==undefined)return json({error:'Your role cannot change posts.'},403)
    if(!owner&&input.site&&['blogs','libraryFiles','blogPosts'].some(key=>input.site[key]!==undefined&&JSON.stringify(input.site[key]??null)!==JSON.stringify(previousAccess?.[key as keyof typeof previousAccess]??null)))return json({error:'Only the native owner can change blog settings or the file library.'},403)
    if(input.site)input.site={...input.site,blogPosts:previousAccess?.blogPosts,...(!owner?{blogs:previousAccess?.blogs,libraryFiles:previousAccess?.libraryFiles}:{})}
+   if((!owner||scopes)&&input.site){
+    input.site.template ??= previousAccess?.template
+    input.site.templateDesign ??= previousAccess?.templateDesign
+   }
    if((!owner||scopes)&&input.site?.styles!==undefined&&JSON.stringify(input.site.styles)!==JSON.stringify(previousAccess?.styles))return json({error:'Only the native owner changes site styles.'},403)
    const proposed=normalizeSite(input.site?{...input.site,...(!owner&&actor.role!=='admin'&&previousAccess?.posts?{posts:previousAccess.posts}:{})}:await siteFromForm(env.DB,input))
-   if((!owner||scopes)&&proposed.template!==previousAccess?.template)return json({error:'Only the native owner changes the site template.'},403)
+   if((!owner||scopes)&&(proposed.template!==previousAccess?.template||proposed.templateDesign!==previousAccess?.templateDesign))return json({error:'Only the native owner changes the site template.'},403)
    if((!owner||scopes)&&JSON.stringify(proposed.styles??null)!==JSON.stringify(previousAccess?.styles??null))return json({error:'Only the native owner changes site styles.'},403)
    if((!owner||scopes)&&(JSON.stringify(proposed.customCode??null)!==JSON.stringify(previousAccess?.customCode??null)||proposed.pages.some(page=>JSON.stringify(page.customCode??null)!==JSON.stringify(previousAccess?.pages.find(old=>(old.id??old.slug)===(page.id??page.slug))?.customCode??null))))return json({error:'Only the owner authors custom code.'},403)
    if(!owner&&(JSON.stringify(proposed.forms??null)!==JSON.stringify(previousAccess?.forms??null)||JSON.stringify(proposed.access??null)!==JSON.stringify(previousAccess?.access??null)||proposed.pages.some(page=>JSON.stringify(page.access??null)!==JSON.stringify(previousAccess?.pages.find(old=>(old.id??old.slug)===(page.id??page.slug))?.access??null))))return json({error:'Only the owner changes access.'},403)
@@ -369,7 +373,8 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
     if(latest&&input.base!==latest.id)throw new DraftConflict(latest?revision(latest):null)
     for(const key of ['posts','blogs','libraryFiles','brand','promotion','locale','automations','goals','analyticsCampaigns','analytics','responseDays','robots'] as const)if(JSON.stringify(proposed[key]??null)!==JSON.stringify(current?.[key]??null))return json({error:'Only owners and admins can change business settings.'},403)
    }
-   result=await prepare(env.DB,actor.id,proposed, action==='autosave' ? String(input.base??'') : typeof input.base==='string' ? input.base : undefined)
+   const expectedBase=action==='autosave'?String(input.base??''):typeof input.base==='string'?input.base:!owner||scopes?String(currentAccess?.id??''):undefined
+   result=await prepare(env.DB,actor.id,proposed,expectedBase)
    if(action==='autosave')return json(visibleRevision(result as import('./model').Revision,caps,actor))
    notice='Draft prepared. Preview it before publishing.'
    if(typeof input.slug==='string')back='/app?page='+encodeURIComponent(input.slug)
@@ -445,7 +450,7 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
  } catch(error) {
   if(error instanceof MediaInUse)return json({error:error.message,uses:error.uses},409)
   if(error instanceof PostDenied)return json({error:error.message},403)
-  if(error instanceof DraftConflict&&path.startsWith('/app/templates/')&&path!=='/app/templates/start'){
+  if(error instanceof DraftConflict&&(path==='/app/templates/review'||path==='/app/templates/switch'||path.startsWith('/preview/template-switch/'))){
    const data=await dashboardData(env.DB,actor.displayName,actor.role,actor.id)
    const response=await document('Template preview expired',shell(data,'sites','<h1>Template preview expired</h1><p>A newer draft was saved. Choose a template again to preview it with those changes.</p><a class="button secondary" href="/app/templates">Choose a template</a>'))
    return new Response(response.body,{status:409,headers:response.headers})

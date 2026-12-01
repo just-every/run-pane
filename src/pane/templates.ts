@@ -19,11 +19,8 @@ type SectionRole = 'intro' | 'details' | 'next'
 function placeSection(section: Section, variant: number, role: SectionRole): Section {
  const split = variant === 1 || variant === 3
  const columns = variant === 0 ? 1 : variant === 3 ? 2 : 3
- const background = role === 'intro' && !section.background
-  ? (variant === 4 ? '#f7f2f6' : '#ffffff')
-  : section.background
  return {
-  ...section, background,
+  ...section,
   kind: (role === 'intro' && split || role === 'details' && columns > 1) ? 'columns' : 'text',
   ratio: role === 'intro' && variant === 3 ? '1:2' : '1:1',
   gap: role === 'next' ? 16 : 24,
@@ -45,7 +42,10 @@ export function templateSite(id:unknown,name:unknown):Site {
  const block=(id:string,text:string,format:'p'|'h2'='p'):TextBlock=>({id,kind:'text',text,format,column:1,span:12,row:1,order:0,align:'left',vertical:'start'})
  const sections=(page:string):Section[]=>{
   const intro=page==='home'?['Welcome to '+name.trim(),'Introduce your '+template.name.toLowerCase()+', the people you help and what visitors can do next.']:page==='services'?[template.offering,'Replace this starting content with the services, choices and information your business offers.']:['Plan your visit','Add your address, opening hours, accessibility information and the best way to contact your team.']
-  const section=(role:SectionRole,blocks:TextBlock[])=>placeSection({id:page+'-'+role,kind:'text',ratio:'1:1',gap:0,paddingTop:0,paddingBottom:0,blocks},template.variant,role)
+  const section=(role:SectionRole,blocks:TextBlock[])=>placeSection({
+   id:page+'-'+role,kind:'text',ratio:'1:1',gap:0,paddingTop:0,paddingBottom:0,blocks,
+   ...(role==='intro'?{background:template.variant===4?'#f7f2f6':'#ffffff'}:{}),
+  },template.variant,role)
   return [
    section('intro',[block(page+'-heading',intro[0],'h2'),block(page+'-intro-text',intro[1])]),
    section('details',template.items.flatMap((item,index)=>[
@@ -59,7 +59,7 @@ export function templateSite(id:unknown,name:unknown):Site {
   ]
  }
  const pages=['home','services','visit-us'].map(slug=>{const content=sections(slug==='visit-us'?'visit':slug);return {id:slug,slug,title:slug==='home'?template.name:slug==='services'?template.offering:'Visit and contact',body:sectionText(content),sections:content}})
- return {template:template.id,name:name.trim(),description:'Add a short description of your business.',home:'home',pages}
+ return {template:template.id,templateDesign:true,name:name.trim(),description:'Add a short description of your business.',home:'home',pages}
 }
 
 function sectionRole(blocks: TextBlock[]): SectionRole | undefined {
@@ -75,8 +75,6 @@ export function templateSwitch(site: Site, id: unknown) {
  const template = templateById(id)
  if (site.template === template.id) throw Error('Choose a different template.')
  const retained: {slug:string; title:string; label:string; reason:string}[] = []
- const previous = templates.find(item => item.id === site.template)
- const oldBackground = previous?.variant === 4 ? '#f7f2f6' : previous ? '#ffffff' : undefined
  const pages = site.pages.map(page => {
   if (page.deleted) return page
   const keep = (label:string, reason:string) => retained.push({slug:page.slug,title:page.title,label,reason})
@@ -94,14 +92,12 @@ export function templateSwitch(site: Site, id: unknown) {
     keep(firstText?.slice(0,80) || section.id,reason ?? 'This section does not fit the template’s section layouts.')
     return section
    }
-   // Replace the previous template's intro background while preserving local colors.
-   const source = role === 'intro' && section.background === oldBackground ? {...section,background:undefined} : section
-   return placeSection(source,template.variant,role)
+   return placeSection(section,template.variant,role)
   })
   return {...page,sections}
  })
  // Catalog starters seed schemas. A switch retains the existing collection inventory.
- return {template, retained, site: {...site,template:template.id,collections:site.collections??[],pages}}
+ return {template, retained, site: {...site,template:template.id,templateDesign:true as const,collections:site.collections??[],pages}}
 }
 
 export const templateReviewPath = (base:string,template:string) =>
