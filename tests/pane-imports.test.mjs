@@ -272,16 +272,16 @@ test('Squarespace XML and captured pages combine in Moves with a reviewed URL ma
  const xml=`<rss xmlns:wp="http://wordpress.org/export/1.2/" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Synthetic florist</title><link>${old}</link><wp:wxr_version>1.2</wp:wxr_version>
  ${entry(1,'page','welcome','/','<p>Incomplete XML home</p>')}
  ${entry(2,'page','studio','/old-studio/','<p>Incomplete XML studio</p>')}
- ${entry(3,'page','press','/press','<h2>Press kit</h2><p><a href="/">Florist home</a></p>')}
+ ${entry(3,'page','press','/press','<h2>Press kit</h2><p><a href="/">Florist home</a></p><div class="sqs-block sqs-block-newsletter"><form action="/press-opt-in"><button>Legacy press signup</button></form></div>')}
  ${entry(4,'post','story','/news/story','<p>Blog source</p>')}
  ${entry(5,'page','private','/private','<h2>Unpublished source</h2>','draft')}
  ${entry(6,'page','updates','/updates','<h2>Studio updates</h2>')}
  ${entry(7,'page','home','/home','<h2>At home with flowers</h2>')}
  </channel></rss>`
- const capture={origin:old,sitemap:'<urlset>'+['/','/old-studio','/flowers/care','/press','/unavailable','/news/story'].map(path=>`<url><loc>${old}${path}</loc></url>`).join('')+'</urlset>',documents:[
+ const capture={origin:old,sitemap:'<urlset>'+['/','/old-studio','/flowers/care','/press','/press/?ref=menu','/unavailable','/news/story'].map(path=>`<url><loc>${old}${path}</loc></url>`).join('')+'</urlset>',documents:[
   {url:old+'/',title:'Published homepage',html:'<header>Old site navigation</header><main><div class="sqs-block html-block sqs-block-html" data-block-type="2"><h1>Seasonal flowers</h1><p><a href="/old-studio?ref=home#hours">Visit the studio</a> or read <a href="/flowers/care">flower care</a>.</p></div><div class="sqs-block sqs-block-form"><form action="/legacy-enquiry"><button>Legacy submit</button></form></div><div class="sqs-block sqs-block-gallery">Old gallery</div><div class="sqs-block sqs-block-calendar">Old calendar</div><script>window.syntheticPane=true</script></main>'},
   {url:old+'/old-studio',title:'Published studio',html:'<main><h2 id="hours">Studio hours</h2><p>Tuesdays and Fridays.</p></main>'},
-  {url:old+'/flowers/care',title:'Flower care',html:'<main><h3>Fresh stems</h3><p><a href="/">Florist home</a></p></main>'},
+  {url:old+'/flowers/care',title:'Flower care',html:'<header>Old site navigation</header><div id="page"><h3>Fresh stems</h3><p><a href="/">Florist home</a></p></div>'},
   {url:old+'/news/story',title:'Published blog story',html:'<main><h2>Blog story</h2></main>'},
   {url:old+'/updates',title:'Published updates',html:'<main><iframe src="/newsletter">Signup widget</iframe></main>'}
  ]}
@@ -313,11 +313,14 @@ test('Squarespace XML and captured pages combine in Moves with a reviewed URL ma
  const reviewHtml=await review.text()
  assert.match(reviewHtml,/Review your move-in/)
  assert.match(reviewHtml,/old-studio\/<\/code>[^<]*Target: <code>\/site\/studio<\/code>/)
+ assert.match(reviewHtml,/Other source URLs <code>https:\/\/synthetic-pane-squarespace\.example\/old-studio<\/code>/)
+ assert.match(reviewHtml,/Other source URLs <code>https:\/\/synthetic-pane-squarespace\.example\/press\/\?ref=menu<\/code>/)
  assert.match(reviewHtml,/\/home<\/code>[^<]*Target: <code>\/site\/home<\/code>/)
  assert.match(reviewHtml,/\/flowers\/care<\/code>[^<]*Target: <code>\/site\/flowers\/care<\/code>/)
  assert.match(reviewHtml,/Sitemap URL has no captured HTML or XML page body\./)
- for(const type of ['form','gallery','calendar','iframe'])assert.match(reviewHtml,new RegExp('Squarespace '+type+' block was skipped'))
+ for(const type of ['form','gallery','calendar','iframe','newsletter'])assert.match(reviewHtml,new RegExp('Squarespace '+type+' block was skipped'))
  assert.match(reviewHtml,/Old form destination: <code>\/legacy-enquiry<\/code>/)
+ assert.match(reviewHtml,/Old form destination: <code>\/press-opt-in<\/code>/)
  assert.match(reviewHtml,/No published HTML was captured for this page\. This page uses its XML export body\./)
  assert.match(reviewHtml,/Captured HTML was skipped\. No supported visible body remains\. This page uses its XML export body\./)
  assert.deepEqual(await data(),before,'Review creates no draft or import job')
@@ -339,6 +342,9 @@ test('Squarespace XML and captured pages combine in Moves with a reviewed URL ma
  assert.equal(report.counts.page.applied,6)
  assert.equal(report.counts.post.applied,0)
  assert.equal(report.inventory.find(item=>item.oldUrl===old+'/private').target,null)
+ assert.deepEqual(report.inventory.find(item=>item.target==='/site/studio').oldUrlAliases,[old+'/old-studio'])
+ assert.deepEqual(report.inventory.find(item=>item.target==='/site/press').oldUrlAliases,[old+'/press/?ref=menu'])
+ assert.ok(report.inventory.some(item=>item.kind==='form'&&item.destination==='/press-opt-in'&&/newsletter block was skipped/.test(item.reason)))
  assert.ok(!report.failures.some(issue=>['rendered-heading','rendered-link','link','anchor'].includes(issue.check)))
  const preview='/preview/'+report.revision
  assert.equal((await f.request(preview)).status,303)
@@ -356,9 +362,13 @@ test('Squarespace XML and captured pages combine in Moves with a reviewed URL ma
  assert.match(await studio.text(),/<h2 id="hours">Studio hours<\/h2>/)
  const care=await f.request(preview+'/flowers/care',{headers:{Cookie:owner}})
  assert.equal(care.status,200)
- assert.match(await care.text(),/<h3>Fresh stems<\/h3>[\s\S]*?<a href="\.\.\/home-2">Florist home<\/a>/)
+ const careHtml=await care.text()
+ assert.match(careHtml,/<h3>Fresh stems<\/h3>[\s\S]*?<a href="\.\.\/home-2">Florist home<\/a>/)
+ assert.doesNotMatch(careHtml,/Old site navigation/)
  const press=await f.request(preview+'/press',{headers:{Cookie:owner}})
- assert.match(await press.text(),/<h2>Press kit<\/h2>/)
+ const pressHtml=await press.text()
+ assert.match(pressHtml,/<h2>Press kit<\/h2>/)
+ assert.doesNotMatch(pressHtml,/Legacy press signup|press-opt-in/)
  assert.deepEqual(state.live,before.live)
  assert.equal(await (await f.request('/site')).text(),liveHtml)
  assert.equal((await f.request('/site/studio')).status,404)

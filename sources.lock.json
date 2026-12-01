@@ -136,7 +136,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "ddb288e972dbf4d2d1d8d2943eacb58af0817bc475ec2b07504d8232e6efc028",
+      "sha256": "0dce6e5b6778c34660b1689b13f1862f59f15ffc8961b522d96982e7673f65bc",
       "executable": false
     },
     "AGENTS.md": {
@@ -160,7 +160,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "90b7a4b48a2b6dd0ae8abfbaa6aafec663bdb87e3f42725f900771a46f5026be",
+      "sha256": "5fcbd9fe7465c31c1d7831e3e547edb566fe37bb30c816c4d6488c98e928a2f4",
       "executable": false
     },
     "deploy-demo.json": {
@@ -232,7 +232,7 @@
       "executable": false
     },
     "docs/MOVE-IN.md": {
-      "sha256": "f43c32b6228e959633f43db77a7c05e6255a71958dfbde0328918d163a914162",
+      "sha256": "09b76ad4e471b4a9f30a4ad60c675233a1371e1897d6f2403d76bb0c99e00601",
       "executable": false
     },
     "docs/PROVENANCE.md": {
@@ -4128,7 +4128,7 @@
       "executable": false
     },
     "tests/pane-imports.test.mjs": {
-      "sha256": "c2b06c1405102f40b96bc4fde4bc17bb8f78626cd5055f2fe5b75638100d4165",
+      "sha256": "a7ad3b05efe7d767683c9ca266e99c4a927942befd7ecfa5a278886c8b439dfe",
       "executable": false
     },
     "tests/pane.test.mjs": {
