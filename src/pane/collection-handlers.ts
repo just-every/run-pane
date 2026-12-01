@@ -60,7 +60,7 @@ export async function collectionPrivateResponse(request:Request,env:Bindings,act
   }else if(action==='/template'){
    allow(input,['collection','template']);result=await saveCollectionTemplate(db,actor.id,{...input,template:parsed(input.template)});back=destination(input.collection)
   }else if(action==='/items/save'){
-   allow(input,['collection','id','slug','title','values']);result=await saveCollectionItem(db,actor.id,{...input,values:parsed(input.values)});back=destination(input.collection,input.id)
+   allow(input,['collection','id','slug','title','featured','values']);result=await saveCollectionItem(db,actor.id,{...input,featured:api?input.featured:parsed(input.featured),values:parsed(input.values)});back=destination(input.collection,input.id)
   }else if(action==='/body'){
    allow(input,['collection','item','id','field','sections','media'])
    if(input.item!==undefined&&input.id!==undefined&&input.item!==input.id)throw Error('Choose one description item.')

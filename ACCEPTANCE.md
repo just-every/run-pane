@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 45 | 44 | 132 |
+| Core | 44 | 45 | 43 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 45 | 48 | 136 |
+| Full target | 44 | 45 | 47 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -593,7 +593,7 @@ Core · target · **done** · Cites BASE-INPUT-001, BASE-ROLE-001, BASE-ACCESSIB
 
 #### CMS-003 — Collection lists and filters on any page
 
-Core · target · **missing**
+Core · target · **done**
 
 **Requirement.** Any page can show a list or grid of collection items, filtered, sorted, limited and optionally featured (for example the three newest projects or testimonials for one service). Date fields support relative filters evaluated at request time in the business's time zone (upcoming only, past only, today, the next N days), so a list of upcoming items stays correct without republishing.
 
@@ -601,8 +601,8 @@ Core · target · **missing**
 1. Place a filtered, sorted list of three featured projects on the home page and a full filterable list on a projects page; change an item and see both update in the next revision.
 2. Place an upcoming-only list of dated items, let the clock pass one item's date in America/Chicago, and see that item leave the list without a new publication.
 
-**Evidence.** None.
-**Gap.** Collection-list authoring, filtering and date-relative evaluation remain unimplemented.
+**Evidence.** `tests/posts.test.mjs` — “collection grids and lists follow approved items and the Chicago calendar” (native canvas autosave, private preview, filtered and sorted featured grid limited to three, full filtered projects list, both pages update on selective item publication, and upcoming, past, today and next-days results change at Chicago midnight with the live revision unchanged); `scripts/collection-list-journey.mjs` — native featured item and collection block authoring, durable settings, item links, dynamic dates and accessible responsive rendering at 1440 and 390
+**Gap.** None.
 
 #### CMS-004 — Blog with categories, tags and authors
 

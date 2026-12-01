@@ -719,3 +719,88 @@ test('owner WXR comment transfers preserve private reviewed metadata, explicit r
   const activity=await ok(await get('/api/pane/activity'));assert.ok(activity.some(row=>row.action==='comment.import'&&row.actor==='Transfer owner'));assert.ok(activity.some(row=>row.action==='comment.import-release'&&row.actor==='Transfer owner'));assert.ok(!JSON.stringify(activity).includes(address(10)))
  }finally{await f.mf.dispose()}
 })
+
+test('collection grids and lists follow approved items and the Chicago calendar',async()=>{
+ let clock=Date.parse('2026-03-09T04:59:00Z'),owner
+ const origin='http://127.0.0.1:8787',f=await runtime({isolatedLive:true,now:()=>clock})
+ const call=(path,data,cookie=owner)=>f.request(path,{method:'POST',headers:{Origin:origin,Cookie:cookie??'','Content-Type':'application/json'},body:JSON.stringify(data)})
+ const get=(path,cookie='')=>f.request(path,{headers:{Cookie:cookie}})
+ const ok=async response=>{assert.equal(response.status,200,await response.clone().text());return response.json()}
+ const state=async()=>ok(await get('/api/pane',owner))
+ const saveCanvas=async(base,slug,blocks)=>{
+  const body=new FormData()
+  for(const [key,value] of Object.entries({base,slug,pageId:slug,sections:JSON.stringify([{id:slug+'-section',blocks}])}))body.set(key,value)
+  return ok(await f.request('/app/autosave',{method:'POST',headers:{Origin:origin,Cookie:owner,Accept:'application/json'},body}))
+ }
+ const block=(id,settings,row=1)=>({id,kind:'collection',text:'',row,collectionList:{collection:'projects',...settings}})
+ const read=async(path,id,cookie='')=>{
+  const response=await get(path,cookie)
+  assert.equal(response.status,200)
+  assert.match(response.headers.get('cache-control'),/no-store/)
+  const html=await response.text()
+  const markup=html.match(new RegExp('<div data-block="'+id+'"[^>]*data-collection-block="(list|grid)">(.*?)</div>'))
+  assert.ok(markup,'The configured block is served in the page HTML')
+  return {layout:markup[1],links:[...markup[2].matchAll(/<li><a href="([^"]+)">([^<]+)<\/a>/g)].map(([,href,title])=>[href,title]),dates:[...markup[2].matchAll(/datetime="([^"]+)"/g)].map(match=>match[1])}
+ }
+ const path=(id,title)=>['/site/projects/'+id,title]
+ try{
+  const signed=await call('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Collection list owner'},'')
+  assert.equal(signed.status,303);owner=signed.headers.get('set-cookie').split(';')[0]
+  assert.equal((await f.request('/setup',{method:'POST',headers:{Origin:origin,Cookie:owner,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})).status,303)
+  const site=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
+  site.automations={timeZone:'America/Chicago',banners:[]}
+  site.pages.push({slug:'projects',title:'Projects',body:'All furniture projects.'},{slug:'calendar',title:'Project dates',body:'Project dates.'})
+  const project=(id,title,featured,category,date)=>({id,slug:id,title,featured,values:{category,...(date?{date}:{})}})
+  site.collections=[{id:'projects',title:'Projects',prefix:'projects',fields:[{id:'date',label:'Project date',type:'date'},{id:'category',label:'Category',type:'option',options:['Furniture','Other']}],items:[
+   project('march-8','March 8 project',true,'Furniture','2026-03-08'),
+   project('march-12','March 12 project',true,'Furniture','2026-03-12'),
+   project('march-9','March 9 project',true,'Furniture','2026-03-09'),
+   project('march-7','March 7 project',true,'Furniture','2026-03-07'),
+   project('march-10','March 10 project',false,'Furniture','2026-03-10'),
+   project('other','Other project',true,'Other','2026-03-20'),
+   project('undated','Undated project',false,'Furniture')
+  ]}]
+  const initial=await ok(await call('/api/pane/prepare',{site}))
+  await ok(await call('/api/pane/publish',{revision:initial.id}))
+  const canvas=await get('/app/canvas?page=home',owner)
+  assert.equal(canvas.status,200)
+  assert.match(await canvas.text(),/Add collection list/)
+  const category={field:'category',value:'Furniture'}
+  const draftHome=await saveCanvas(initial.id,'home',[block('featured',{layout:'grid',featuredOnly:true,filter:category,sort:{field:'date',direction:'desc'},limit:3})])
+  const draftProjects=await saveCanvas(draftHome.id,'projects',[block('all-projects',{filter:category,sort:{field:'date',direction:'asc'}})])
+  const dateModes=['upcoming','today','past','next']
+  const draftCalendar=await saveCanvas(draftProjects.id,'calendar',dateModes.map((mode,index)=>block(mode,{filter:category,sort:{field:'date',direction:'asc'},date:{field:'date',mode,...(mode==='next'?{days:2}:{})}},index+1)))
+  assert.doesNotMatch(await (await get('/site')).text(),/data-collection-block/,'Canvas saves are private until approval')
+  const firstGrid=[path('march-12','March 12 project'),path('march-9','March 9 project'),path('march-8','March 8 project')]
+  const previewRoot='/preview/'+draftCalendar.id
+  assert.deepEqual((await read(previewRoot+'/home','featured',owner)).links,firstGrid.map(([href,title])=>[previewRoot+href.slice('/site'.length),title]))
+  assert.equal((await get(previewRoot+'/projects/march-12',owner)).status,200)
+  await ok(await call('/api/pane/publish',{revision:draftCalendar.id}))
+  assert.deepEqual(await read('/site','featured'),{layout:'grid',links:firstGrid,dates:[]})
+  const full=await read('/site/projects','all-projects')
+  assert.equal(full.layout,'list')
+  assert.deepEqual(full.links.map(([href])=>href),['march-7','march-8','march-9','march-10','march-12','undated'].map(id=>'/site/projects/'+id))
+  const hrefs=async id=>(await read('/site/calendar',id)).links.map(([href])=>href.split('/').at(-1))
+  assert.deepEqual(await hrefs('upcoming'),['march-8','march-9','march-10','march-12'])
+  assert.deepEqual(await hrefs('today'),['march-8'])
+  assert.deepEqual(await hrefs('past'),['march-7'])
+  assert.deepEqual(await hrefs('next'),['march-8','march-9'])
+  assert.deepEqual((await read('/site/calendar','upcoming')).dates,['2026-03-08','2026-03-09','2026-03-10','2026-03-12'])
+
+  const draft=await ok(await call('/api/pane/collections/items/save',{base:draftCalendar.id,collection:'projects',id:'march-10',slug:'march-10',title:'Revised March 10 project',featured:true,values:{category:'Furniture',date:'2026-03-10'}}))
+  assert.deepEqual((await read('/site','featured')).links,firstGrid)
+  assert.deepEqual(await read('/site/projects','all-projects'),full)
+  const approved=await ok(await call('/api/pane/collections/items/publish',{base:draft.id,collection:'projects',id:'march-10'}))
+  assert.deepEqual((await read('/site','featured')).links,[firstGrid[0],path('march-10','Revised March 10 project'),firstGrid[1]])
+  assert.deepEqual((await read('/site/projects','all-projects')).links,full.links.map(entry=>entry[0].endsWith('march-10')?path('march-10','Revised March 10 project'):entry))
+  assert.equal((await get('/site/projects/march-10')).status,200)
+  const published=(await state()).live
+  assert.equal(published.id,approved.id)
+  clock=Date.parse('2026-03-09T05:00:00Z')
+  assert.deepEqual(await hrefs('upcoming'),['march-9','march-10','march-12'])
+  assert.deepEqual(await hrefs('today'),['march-9'])
+  assert.deepEqual(await hrefs('past'),['march-7','march-8'])
+  assert.deepEqual(await hrefs('next'),['march-9','march-10'])
+  assert.equal((await state()).live.id,published.id,'Crossing local midnight changes results without publishing')
+ }finally{await f.mf.dispose()}
+})

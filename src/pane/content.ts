@@ -43,10 +43,11 @@ export function normalizeSite(value: unknown): Site {
  const components = normalizeComponents(input.components)
  const pages = input.pages.map(raw => {
   const page=resolveComponents(raw,components??[])
-  if (!page || typeof page.title !== 'string' || !page.title.trim() || page.title.length > 120 || typeof page.body !== 'string' || !page.body.trim() || page.body.length > 20000) throw new Error('Every page needs a title and body (up to 20,000 characters).')
+  if (!page || typeof page.title !== 'string' || !page.title.trim() || page.title.length > 120 || typeof page.body !== 'string' || page.body.length > 20000) throw new Error('Every page needs a title and body (up to 20,000 characters).')
   if(page.policyStarter!==undefined&&!['privacy','terms','accessibility'].includes(page.policyStarter))throw Error('Invalid policy starter.')
   if(page.customCode?.tags!==undefined)throw Error('Configure marketplace tags in site settings.')
   const sections = normalizeSections(page.sections)
+  if(!page.body.trim()&&!sections?.some(section=>section.blocks.some(block=>block.kind==='collection')))throw Error('Every page needs a body or collection list.')
   if (sections && (page.importedHtml !== undefined || page.layout !== undefined)) throw Error('Sections cannot be combined with an imported body or starter layout.')
   if (sections && sectionText(sections) !== page.body.normalize('NFC').trim()) throw Error('Section text must match the page body in reading order.')
   const slug = cleanSlug(page.slug)
