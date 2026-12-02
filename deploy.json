@@ -80,6 +80,10 @@
   "crons": [
     "* * * * *"
   ],
+  "turnstile": {
+    "siteKey": "TURNSTILE_SITE_KEY",
+    "secret": "TURNSTILE_SECRET"
+  },
   "publicSettings": [
     "MAIL_PROVIDER",
     "MAIL_FROM",

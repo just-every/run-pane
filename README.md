@@ -76,7 +76,7 @@ An agent setting Pane up for a business gives `rer setup` what it already knows 
 }
 ```
 
-Setup prints what it applied and what it assumed; tell the owner those in one line. On its first start Pane publishes the business's first version of its five pages from those details (Home, About, Services with prices, Hours and location, and Contact with its form, whose messages arrive in the **Inbox** once the deployment has its Cloudflare Turnstile keys, `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` in `rer deploy`'s environment; without them the form refuses to send), recorded as the installer's version, so `/site` opens to customers at once. It publishes only on an installation where nothing was ever prepared or published; from then on the owner edits, republishes or rolls back under **Versions** as usual.
+Setup prints what it applied and what it assumed; tell the owner those in one line. On its first start Pane publishes the business's first version of its five pages from those details (Home, About, Services with prices, Hours and location, and Contact with its form, whose messages arrive in the **Inbox** once `rer deploy` has made the form's Turnstile widget), recorded as the installer's version, so `/site` opens to customers at once. It publishes only on an installation where nothing was ever prepared or published; from then on the owner edits, republishes or rolls back under **Versions** as usual.
 
 ## Do the first jobs
 
@@ -156,6 +156,13 @@ To deploy without outbound email, set `MAIL_PROVIDER=none`. Otherwise configure
 your mail provider and verified sender through setup. Commit reviewed source
 before a real deploy. `rer signin` supplies the hosted owner's one-time sign-in
 link when mail is off. The deployed Worker's `/site` is the business website.
+The contact form needs a Cloudflare Turnstile widget for its spam check, and
+`rer deploy` makes it for the Worker's own address and sets `TURNSTILE_SITE_KEY`
+and `TURNSTILE_SECRET` (declared as `turnstile` in `deploy.json`). With your own
+Cloudflare token, give the token the `Turnstile: Edit` permission; a deploy under
+a Business grant gets the widget from the Business. If the deploy cannot make it,
+its last lines name the one thing missing, and until then the form tells
+visitors plainly that it cannot take messages yet.
 Business-site custom domains are outside the current release. The separate public
 run site includes the landing page, `/run` and these docs. It is published at
 [https://run-pane.com](https://run-pane.com), and its run page is

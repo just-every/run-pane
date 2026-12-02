@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 — 2026-12-02
+
+Pane's contact form gets its Cloudflare Turnstile widget from rer deploy (rer 0.2.174): under a Business grant the Business makes it for the Worker's own address, with your own Cloudflare token rer makes it (the token needs `Turnstile: Edit`). Until the widget exists the form says plainly that it cannot take messages yet, instead of failing at Send. An agent setting Pane up for a business can give `rer setup` the business's details as `company` in its answers file (name, about line, services, hours, contact): on its first start Pane publishes the five pages from them as the installer's first version, on an installation where nothing was ever published, and setup prints what it applied and assumed. No migrations change; reinstall dependencies and redeploy the existing Worker.
+
 ## 0.1.1 — 2026-12-02
 
 Pane installs, verifies and deploys with rer 0.2.164, which never needs `/bin/ps`, so a coding agent's sandbox that refuses process listing no longer stops set-up. No migrations change; reinstall dependencies and redeploy the existing Worker.
