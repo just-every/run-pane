@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3 — 2026-12-02
+
+Backups taken after Pane published a company's first version restore again: rer 0.2.178 keeps first-run's applied marker out of archives, so `rer import` into an empty installation no longer refuses them. The first-run about line, services and opening hours are optional, so a production deploy does not stop for them; each page says plainly what to ask when they were not given. Also: a draft site from confirmed hours, services and prices; a reviewed Squarespace move-in into a private draft with its old links; accessible FAQ blocks in the visual editor; paired English and Spanish drafts, each approved; posts, collection items and bilingual alternates in site search and the sitemap; section backgrounds from the protected media library; and a readable guided draft form at 390 px. No migrations change; reinstall dependencies and redeploy the existing Worker.
+
 ## 0.1.2 — 2026-12-02
 
 Pane's contact form gets its Cloudflare Turnstile widget from rer deploy (rer 0.2.174): under a Business grant the Business makes it for the Worker's own address, with your own Cloudflare token rer makes it (the token needs `Turnstile: Edit`). Until the widget exists the form says plainly that it cannot take messages yet, instead of failing at Send. An agent setting Pane up for a business can give `rer setup` the business's details as `company` in its answers file (name, about line, services, hours, contact): on its first start Pane publishes the five pages from them as the installer's first version, on an installation where nothing was ever published, and setup prints what it applied and assumed. No migrations change; reinstall dependencies and redeploy the existing Worker.
