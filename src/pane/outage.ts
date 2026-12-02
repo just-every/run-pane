@@ -168,7 +168,9 @@ export class PaneLive extends DurableObject<Bindings>{
    return Response.json({queued:true})
   }
   if(path==='/drain')return this.ctx.blockConcurrencyWhile(async()=>{
-   const queued=await storage.list<QueuedEnquiry>({prefix:'message:',limit:100})
+   const receipt=typeof input.id==='string'?'message:'+input.id:undefined
+   const queuedMessage=receipt?await storage.get<QueuedEnquiry>(receipt):undefined
+   const queued=receipt?new Map(queuedMessage?[[receipt,queuedMessage]]:[]):await storage.list<QueuedEnquiry>({prefix:'message:',limit:100})
    const db=auditedDatabase(this.env.DB,null,'enquiry.delivery')
    for(const [key,message] of queued){
     const uploads=await Promise.all((message.uploads??[]).map(async file=>({...file,chunks:[...(await storage.list<string>({prefix:'file:'+file.id+':'})).entries()].sort(([a],[b])=>Number(a.split(':').at(-1))-Number(b.split(':').at(-1))).map(([,value])=>value)})))
@@ -181,8 +183,10 @@ export class PaneLive extends DurableObject<Bindings>{
     for(const file of message.uploads??[])for(const chunk of (await storage.list({prefix:'file:'+file.id+':'})).keys())await storage.delete(chunk)
    }
    // Per-minute counters are operational state; keep only the current window.
-   const current='rate:'+new Date().toISOString().slice(0,16)
-   for(const key of (await storage.list({prefix:'rate:'})).keys())if(!key.startsWith(current))await storage.delete(key)
+   if(!receipt){
+    const current='rate:'+new Date().toISOString().slice(0,16)
+    for(const key of (await storage.list({prefix:'rate:'})).keys())if(!key.startsWith(current))await storage.delete(key)
+   }
    return Response.json({drained:queued.size})
   })
   return new Response(null,{status:404})

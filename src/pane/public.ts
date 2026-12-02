@@ -125,6 +125,8 @@ export async function publicResponse(request:Request,original:Bindings & { [loca
   if(env.PANE_LIVE){
    let attribution:unknown={};try{const text=String(f.get('attribution')??'');if(text.length<=2000)attribution=JSON.parse(text||'{}')}catch{}
    await liveCall(env,'/accept',{id,name,email,message,submission,consent,received:new Date(received).toISOString(),acknowledgment:acknowledgment??null,followUp:followUpDue(site,received),goals:optedOut(request)?[]:(site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug).map(goal=>({id:goal.id,page:slug})),dimensions:visitDimensions(request,attribution,site.analyticsCampaigns),uploads})
+   // A rehearsal must be in the inbox and the D1 backup when the browser gets its receipt.
+   if(localContact)await liveCall(env,'/drain',{id})
    return new Response(null,{status:303,headers:{location:codeConfirmation(site,slug,form?.redirect)}})
   }
   const messageStatement=enquiryStatement(env.DB,{id,name,email,message,submission,consent,received:new Date(received).toISOString(),acknowledgment,followUp:followUpDue(site,received)})
