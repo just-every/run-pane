@@ -159,7 +159,8 @@ test('ACCESS-002: mutations require the canonical origin; accepted contact is du
  oldArchive=await exportData(f.db)
 })
 test('built Worker requires Turnstile even with the local rehearsal flag',async()=>{
- const built=await runtime({bindings:{PANE_LOCAL_CONTACT:'true',RER_DEV_ORIGIN:origin,TURNSTILE_SITE_KEY:'',TURNSTILE_SECRET:''}})
+ const devKey=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')
+ const built=await runtime({bindings:{PANE_LOCAL_CONTACT:'true',RER_DEV_ORIGIN:origin,RER_DEV_KEY:devKey,TURNSTILE_SITE_KEY:'',TURNSTILE_SECRET:''}})
  try {
   const bootstrap=await built.request('/auth/bootstrap',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({token:settings.SETUP_TOKEN,displayName:'Workshop owner',returnTo:'/app'})})
   assert.equal(bootstrap.status,303)
@@ -171,12 +172,13 @@ test('built Worker requires Turnstile even with the local rehearsal flag',async(
   assert.equal(prepare.status,200)
   const {id}=await prepare.json()
   assert.equal((await built.request('/api/pane/publish',{method:'POST',headers,body:JSON.stringify({revision:id})})).status,200)
-  const page=await built.request('/site/contact')
+  assert.equal((await built.request('/__dev/key')).status,404)
+  const devAccess={'x-rer-dev-key':devKey}
+  const page=await built.request('/site/contact',{headers:devAccess})
   assert.equal(page.status,200)
   const html=await page.text()
   assert.match(html,/data-turnstile-key=""/)
-  assert.doesNotMatch(html,/Local rehearsal/)
-  const submit=await built.request('/site/contact',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({idempotency:crypto.randomUUID(),name:'Visitor',email:'visitor@example.test',message:'Please estimate a chair repair.'})})
+  const submit=await built.request('/site/contact',{method:'POST',headers:{...devAccess,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({idempotency:crypto.randomUUID(),name:'Visitor',email:'visitor@example.test',message:'Please estimate a chair repair.'})})
   assert.equal(submit.status,503)
   const dashboard=await built.request('/api/pane',{headers:{Cookie:cookie}})
   assert.equal(dashboard.status,200)
@@ -1763,6 +1765,55 @@ async function formFixture({marketing=false,...options}={}){
  }
  return {app,call,cookie,site,draft,submit}
 }
+test('published forms stop taking enquiries when their page is deleted and stay detached if its URL is reused',async()=>{
+ const {app,call,cookie,site,draft,submit}=await formFixture()
+ const publish=async base=>{
+  const prepared=await call('/api/pane/prepare',{site,base},cookie)
+  assert.equal(prepared.status,200)
+  const {id}=await prepared.json()
+  assert.equal((await call('/api/pane/publish',{revision:id},cookie)).status,200)
+  return id
+ }
+ try{
+  assert.equal((await submit('about')).status,303)
+  const about=site.pages.find(page=>page.slug==='about')
+  about.deleted=true
+  const deletion=await publish(draft.id)
+  assert.equal((await app.request('/site/about')).status,404)
+  assert.equal((await submit('about')).status,405)
+  site.pages.push({id:'new-about',slug:'about',title:'Our new workshop',body:'Meet the team at our new workshop.'})
+  await publish(deletion)
+  const replacement=await app.request('/site/about')
+  assert.equal(replacement.status,200)
+  const html=await replacement.text()
+  assert.match(html,/Our new workshop/)
+  assert.doesNotMatch(html,/data-typed-form/)
+  assert.equal((await submit('about')).status,405)
+  const dashboard=await (await app.request('/api/pane',{headers:{Cookie:cookie}})).json()
+  assert.equal(dashboard.messages.length,1)
+ }finally{await app.mf.dispose()}
+})
+test('a typed form on the chosen home page verifies against its published slug',async()=>{
+ const {app,call,cookie,site,draft}=await formFixture()
+ try{
+  site.home='about'
+  const prepared=await call('/api/pane/prepare',{site,base:draft.id},cookie)
+  assert.equal(prepared.status,200)
+  const {id}=await prepared.json()
+  assert.equal((await call('/api/pane/publish',{revision:id},cookie)).status,200)
+  const page=await app.request('/site')
+  assert.equal(page.status,200)
+  const html=await page.text()
+  const receipt=html.match(/name="idempotency" value="([^"]+)"/)[1]
+  const slug=html.match(/data-form="([^"]+)"/)[1]
+  const proof='synthetic-pane-3:'+createHash('sha256').update(slug).digest('hex')
+  const form=new URLSearchParams({idempotency:receipt,name:'Synthetic visitor',email:'visitor@example.test',phone:'312 555 0123',service:'Repair',consent:'yes',message:'Please repair my chair.','cf-turnstile-response':proof})
+  const submit=await app.request('/site',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:form})
+  assert.equal(submit.status,303)
+  const dashboard=await (await app.request('/api/pane',{headers:{Cookie:cookie}})).json()
+  assert.deepEqual(dashboard.messages.map(message=>message.id),[receipt])
+ }finally{await app.mf.dispose()}
+})
 test('reusable typed forms preserve invalid answers, enforce every field type, accept a private five MB PDF and refuse unsafe files through public doors',async()=>{
  const {app,cookie,submit}=await formFixture()
  try{

@@ -3508,7 +3508,7 @@
       "executable": false
     },
     "src/pane/forms.ts": {
-      "sha256": "9bc9f937ae6c8949c07449485c6556465d1bfa50f96441a7f0fce1faefcb2201",
+      "sha256": "17201a6603947ba795c6e2630813ec652396c2e9c9013034497c61724e113b7a",
       "executable": false
     },
     "src/pane/gallery.ts": {
@@ -3704,7 +3704,7 @@
       "executable": false
     },
     "src/pane/public-view.ts": {
-      "sha256": "7d53b752fbe541c5afcee3ac12681bb8cfef09b2fec85e3204330be00e7f52c7",
+      "sha256": "c40ea506c58e23ccbe80fbf7eaeb6004d6cc6bc4280c59647ce650c8ec98b168",
       "executable": false
     },
     "src/pane/public.ts": {
@@ -4136,7 +4136,7 @@
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "084bb03755ed9ff2398eb656b3460b28571e89158c140bd12f61f34d55db4e7b",
+      "sha256": "645d37eaf7e123b8256415e9380be107507f775d040bca4ef834fb47e47e111f",
       "executable": false
     },
     "tests/post-fixture.mjs": {
