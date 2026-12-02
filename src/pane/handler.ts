@@ -49,6 +49,7 @@ import { shell } from './ui/shell'
 import { moveReview, moveReport } from './ui/moves'
 import { crawlChallenge, crawlSource } from './import-crawl'
 import { planMoveIn, applyMoveIn, undoMoveIn, readMoveInReport } from './imports'
+import { squarespaceImport } from './squarespace-import'
 import { replyToInquiry } from './inquiry-replies'
 import { updateInquiry } from './followups'
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'cache-control':'no-store'}})
@@ -170,7 +171,8 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    return new Response(JSON.stringify(rows),{headers:{'content-type':'application/json','cache-control':'no-store',...(path.endsWith('/export')?{'content-disposition':'attachment; filename="pane-activity.json"'}:{})}})
   }
   if(request.method==='GET') {
-   const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id),caps,actor)
+   const inboxPage=path==='/app/inquiries' ? Math.max(1,Math.min(100000,Number.parseInt(url.searchParams.get('inboxPage')??'',10)||1)) : undefined
+   const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id,inboxPage),caps,actor)
    if(env.PANE_LIVE&&owner){const review=await env.PANE_LIVE.get(env.PANE_LIVE.idFromName('published-site')).fetch('https://pane.internal/review');Object.assign(data,await review.json())}
    if(path==='/app/templates'){if(!owner&&actor.role!=='admin')return json({error:'Native owner or admin only.'},403);return document('Templates',shell(data,'sites',templateCatalog(data)))}
    if(path==='/app/canvas')return adobeResponse(await document('Visual canvas',canvasEditor(data,url.searchParams.get('page')??''),'site'),data.draft?.site.styles)
@@ -369,6 +371,9 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    const identity={id:actor.id,role:actor.role,version:current.version}
    if(action==='import/crawl-challenge')result=await crawlChallenge(env,identity,input)
    else {const captured=await crawlSource(env,identity,input);result={...captured,plan:await planMoveIn(env.DB,actor,captured.source)}}
+  } else if(action==='import/squarespace-plan'||action==='import/squarespace-apply') {
+   if(!api||!owner||scopes)return json({error:'Native owner session required to import private Squarespace records.'},403)
+   return json(await squarespaceImport(env.DB,actor,input,action==='import/squarespace-apply'))
   } else if(action==='import/dry-run') {
    if(input.job){
     const saved=await readMoveInReport(env.DB,actor,String(input.job))

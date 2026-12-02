@@ -41,6 +41,8 @@ authorization and recorded approval paths as the app:
 | `import-plan` | `--input FILE` | Owner or admin |
 | `import-apply` | `--input FILE --fingerprint HASH` | Owner or admin |
 | `import-undo` | `--job ID` | Owner or admin; the job's original operator |
+| `squarespace-plan` | `--input FILE --kind KIND --source-id ID` | Native owner session |
+| `squarespace-apply` | Same input options and `--fingerprint HASH` | Native owner session |
 | `publish` | `--revision ID` | Owner |
 | `rollback` | `--revision ID` (a revision that was live before) | Owner |
 | `erase` | `--id ID` | Owner |
@@ -267,3 +269,8 @@ are proved. A newer save fences the stack and decisions, preserving the newer
 content. Revoking the author or editor grant takes effect on the next request,
 including history, pending decisions and undo. AI activity retains identifiers
 and sanitized outcomes, never the selected text, model output or image bytes.
+
+For Squarespace, use the existing import commands for the downloaded WordPress
+XML. Use `squarespace-plan` and `squarespace-apply` for the form and
+people CSVs. The [Squarespace move-in guide](MOVE-IN.md#move-in-from-squarespace)
+lists the options and receipt.

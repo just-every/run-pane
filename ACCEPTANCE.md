@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 43 | 45 | 44 | 132 |
+| Core | 43 | 47 | 42 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 43 | 45 | 48 | 136 |
+| Full target | 43 | 47 | 46 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -1293,7 +1293,7 @@ Core · target · **partial** · Rules D-1, D-2, D-3 · Register R-8
 
 #### IMPORT-002 — XML-export site builder import
 
-Core · target · **missing** · Rules D-1, D-2, D-3 · Register R-8
+Core · target · **partial** · Rules D-1, D-2, D-3 · Register R-8
 
 **Requirement.** Pane imports an XML-export site builder site from its WXR publishing platform-format export plus a crawl of the published site for what the export omits, keeping the URL map. Each XML-export site builder blog page becomes its own blog (`CMS-004`) with its posts, feed URL and comments (`CMS-010`). Restaurant menu blocks become items in a menu-items collection (`CMS-001`) with section, name, description and USD price, shown through a collection list (`CMS-003`). Calendar (events) pages are imported into the events collection (`CMS-009`) with each event's title, description, image, start and end time in the site's time zone, location and its register or buy link, read from the calendar page's published event data, and old event URLs redirect to the new event pages. Gallery pages and gallery sections are rebuilt as gallery blocks (`PAGE-012`) with their images and captions, and other page layouts are rebuilt as sections from the crawl, with XML-export site builder blocks mapped to the `PAGE-014` catalog (text with its heading levels, formatting, lists and links; button, quote, line, spacer, accordion, social links, audio, code, chart, scrolling text and shape blocks) and every link and button target kept. Blog post bodies are mapped the same way into the `CMS-011` editor, keeping inline images with their captions, quotes, video embeds, buttons and links. Each XML-export site builder form block becomes a working `FORM-001` form on the same page with the same fields in the same order, each field's type, label, description and required setting, the submit label, the confirmation message or redirect, and the notification recipients (`FORM-003`); a field type with no equivalent is listed in the report. Products are written to a Stall product import file (or listed with their Stripe or PayPal replacements) because checkout belongs to Stall (`LINK-002`), and scheduling blocks keep their Acuity link (`LINK-001`). Whatever still cannot map is listed in the report (`IMPORT-005`), never left as an unexplained to-do.
 
@@ -1302,8 +1302,8 @@ Core · target · **missing** · Rules D-1, D-2, D-3 · Register R-8
 2. Apply the import and inspect every content type against D-3, including each retained exception, old URL and rendered rich body; its applied counts equal the report.
 3. In addition: each blog page is its own blog with its own feed and every comment on its post with threading and state; every event is in the events collection with correct local times, its old URL redirecting to it and the upcoming split right; the 20 menu items are in the menu-items collection with their prices; the scheduling block keeps its Acuity link; the product is in a Stall import file; a post holding headings, a list, two inline images with captions, a quote, a YouTube video, a button and links to a service page, another post and a PDF passes the link, heading, list and inline-image checks; and a contact form block with a required field and a field description becomes a `FORM-001` form that refuses the empty required field and delivers a test submission to the same recipient.
 
-**Evidence.** None.
-**Gap.** No XML-export site builder import.
+**Evidence.** `tests/pane-imports.test.mjs` — “Squarespace WordPress XML preserves five published page bodies and reports everything without a native target”; `fixtures/imports/squarespace/wordpress.xml`
+**Gap.** Squarespace’s WordPress XML yields a reviewed unpublished draft with five reconciled layout pages, links and an old-URL map. Missing file targets, media, blog posts, comments, authors and taxonomy are reported. Source widgets, full blog and collection migration, media delivery, and verified redirects and cutover remain open.
 
 #### IMPORT-003 — Crawl-only site builder import
 
@@ -1359,7 +1359,7 @@ Core · target · **missing** · Cites BASE-INPUT-001
 
 #### IMPORT-007 — Enquiry and subscriber history import
 
-Core · target · **missing** · Cites BASE-INPUT-001
+Core · target · **partial** · Cites BASE-INPUT-001
 
 **Requirement.** An owner moving in brings their history: past form submissions exported from XML-export site builder (form storage and contacts), crawl-only site builder (form submissions CSV) or hosted WXR publishing platform (form responses CSV) import into the inbox with their original dates, form and fields, marked as imported and not re-notified; and the old platform's newsletter subscriber list imports into Mango or Mailchimp (`LINK-003`) with each subscriber's original consent date and source carried and unsubscribed or bounced contacts kept suppressed, never re-subscribed. Analytics history can come too: a monthly visits-by-page CSV exported from XML-export site builder Analytics (or crawl-only site builder or hosted WXR publishing platform stats) imports as a baseline that `STATS-001` charts before Pane's own counts begin, marked as imported; without one, the migration report (`IMPORT-005`) says that traffic and sales history stays with the old platform.
 
@@ -1367,8 +1367,8 @@ Core · target · **missing** · Cites BASE-INPUT-001
 1. Import an XML-export site builder form-submissions CSV of 200 rows and a subscriber list with 20 unsubscribed contacts; see the 200 enquiries in the inbox with original dates and no notifications sent, and see the subscribers in Mango and in a Mailchimp test audience with consent dates and source kept and the 20 unsubscribed contacts suppressed.
 2. Import a 12-month XML-export site builder Analytics visits-by-page CSV and see each month's visits per page in `STATS-001`, labeled imported, matching the CSV's totals.
 
-**Evidence.** None.
-**Gap.** Only the static-site JSON move-in exists; no submission or subscriber import.
+**Evidence.** `tests/pane-imports.test.mjs` — “Squarespace CSV reconciles every inbox row, preserves exact fields, and respects authorization, replay and erasure” and “Squarespace subscriber and member exports reconcile privately without changing identities or mailing people”
+**Gap.** Native owner import preserves dated form submissions and original fields in the inbox. A per-row receipt identifies missing dates, bad rows and separately held upload bytes. The fixture carries 200 of 203 enquiries with no notifications. Newsletter and membership rows are inventoried and reported for their owning products. Active account continuity, consent handoff and analytics import remain open.
 
 ### Portability, privacy and US norms
 

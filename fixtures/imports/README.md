@@ -37,3 +37,20 @@ through the authenticated built Worker rather than parser-only calls.
   source script, handler, iframe and image references remain inert. Images stay
   reported as unfetched; the readonly imported body does not claim PAGE-014 or
   CMS-011 rich editing.
+
+
+- `squarespace/` models the downloads for Fieldwork Studio using invented
+  example.com identities. The WordPress XML contains five layout pages, eight
+  journal posts including an older archive entry, three comments, one author
+  and one category. The pages include an image reference and a PDF link.
+  The form-block CSV uses form-defined fields, plus a submitted-at column
+  with offset-bearing timestamps. It has 200 usable rows, including one
+  identical repeat, and three unusable rows. Two upload references omit
+  file bytes. A form-defined project status includes archived and deleted
+  answers. Squarespace omits deleted submissions and page drafts from its
+  downloads. The test also exercises non-public WXR states separately.
+  The three mailing-list CSVs sit at the point after unpacking the downloaded
+  ZIP. The member CSV uses the member areas, member since and subscriber
+  since headings listed in Squarespace's membership export instructions.
+  See the [Squarespace move-in guide](../../docs/MOVE-IN.md#move-in-from-squarespace)
+  for the source documentation.

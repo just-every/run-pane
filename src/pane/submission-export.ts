@@ -2,6 +2,7 @@ import type { Site } from './model'
 import type { SiteForm, Upload } from './forms'
 import type { MarketingConsent } from './marketing-consent'
 
+export const importedEnquiryPrefix = 'squarespace-'
 export type Submission = {formId:string;formName:string;page:string;fields:{key:string;label:string;type:string;value:string}[]}
 /** Capture the published schema and validated values before inbox text is flattened. */
 export function submissionRecord(form:SiteForm|undefined,page:string,values:Record<string,string>,uploads:Upload[]=[]):Submission {

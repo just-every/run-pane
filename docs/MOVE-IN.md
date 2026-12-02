@@ -170,6 +170,75 @@ existing `imports:write` scope are required. Reopening uses the current stored
 snapshot, so later changes are detected. Undo leaves the source/report in
 custody and shows zero applied content.
 
+## Move in from Squarespace
+
+Download the **WordPress** site export from Squarespace's Import & export
+content panel. Send that XML file as downloaded to Pane's `import-plan`
+and `import-apply` commands. The reviewed apply creates an unpublished
+draft. Use the owner's preview before approving publication. Pane can use the
+old page link when the export has no slug, and it reports non-public and
+duplicate pages without adding them to the draft. The report also lists posts,
+comments, source author and taxonomy records, media, and links whose target
+did not move. Image and PDF bytes need their own transfer. Squarespace exports
+one blog and omits drafts, style settings, and several block types. Compare the
+report with your source site to account for content outside the export.
+
+[Squarespace site content export](https://support.squarespace.com/hc/en-us/articles/206566687-Export-your-site-content)
+
+On Squarespace, open each form block and choose **Export Submissions**. Feed
+the original CSV to the owner-session helper. Use a stable source ID unique
+to that Squarespace site and form. Reuse it every time that form is exported.
+Use the form's original name for the inbox and CSV export.
+
+```sh
+node scripts/pane.mjs squarespace-plan \
+  --origin http://127.0.0.1:8787 --session-file /private/path/session \
+  --kind form --source-id fieldwork.example.com/contact#project-enquiry \
+  --form 'Project enquiry' --input /private/path/project-enquiry.csv
+
+node scripts/pane.mjs squarespace-apply \
+  --origin http://127.0.0.1:8787 --session-file /private/path/session \
+  --kind form --source-id fieldwork.example.com/contact#project-enquiry \
+  --form 'Project enquiry' --input /private/path/project-enquiry.csv \
+  --fingerprint REVIEWED_FINGERPRINT
+```
+
+The CSV reader accepts UTF-8 (including a BOM), quoted commas and multiline
+answers. It keeps every header and answer, the original date cell, and the
+equivalent UTC inbox time. Headers such as `Submitted At` and `Email` map
+automatically. Use `--date-column`, `--email-column`, or `--upload-column`
+for different labels. Dates need an explicit offset, for example
+`2025-10-02T09:16:31-07:00`. A missing or ambiguous timestamp, a malformed
+row, or an invalid mapped email has an individual receipt entry. A file can
+contain up to 512,000 bytes and 5,000 records. The source export supplies
+references for uploads, so the inbox keeps their text privately and the
+receipt identifies each missing attachment. Imported records start in
+Needs reply with no automatic acknowledgment or follow-up. The owner can
+read original fields in Inquiries and download all rows for each source
+form. Pane's person export and erasure also cover imported enquiries.
+
+An identical apply writes zero records. With the same source ID, repeat exports
+match by original header/value pairs and occurrence, so two genuinely identical
+submissions remain two records. Changed answers count as new rows since the
+form export supplies no stable submission ID. A previously erased row stays
+erased on replay. Keep the export and receipts private. Take a native backup
+before applying an enquiry import so you can restore the pre-import inbox.
+
+[Squarespace form-block CSV and upload behavior](https://support.squarespace.com/hc/en-us/articles/206566737-Form-blocks)
+
+Squarespace's mailing-list ZIP includes separate subscribed, unsubscribed and
+cleaned CSVs. Pass an extracted CSV with `--kind subscribed`, `unsubscribed`,
+or `cleaned`. Use `--kind members` for the membership-orders CSV and
+`--kind contacts` for a contacts CSV. These files use the same plan/apply
+receipt and give a per-row reason. The company's Mango move owns newsletter
+consent and suppression, Nectar or Stall owns memberships, and Orbit owns
+contacts. Pane's staff sign-in is separate. No invitation, opt-in,
+subscription, payment, or email is triggered by this move.
+
+[Squarespace mailing-list ZIP](https://support.squarespace.com/hc/en-us/articles/360001280708-Build-mailing-lists) ·
+[Squarespace membership order export](https://support.squarespace.com/hc/en-us/articles/360050832691-Managing-members) ·
+[Squarespace contacts export](https://support.squarespace.com/hc/en-us/articles/360046485652-The-Contacts-panel)
+
 ## Offline published-site captures
 
 Pane also reads its own `wix-snapshot-v1`, `webflow-snapshot-v1`,

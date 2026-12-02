@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/">
+  <channel>
+    <title>Fieldwork Studio</title><link>https://fieldwork.example.com/</link><description>Landscape design and stewardship</description><language>en-US</language>
+    <wp:wxr_version>1.2</wp:wxr_version><wp:base_site_url>https://fieldwork.example.com/</wp:base_site_url><wp:base_blog_url>https://fieldwork.example.com/</wp:base_blog_url>
+    <wp:author><wp:author_id>7</wp:author_id><wp:author_login><![CDATA[zoe-laurent]]></wp:author_login><wp:author_email>studio@example.com</wp:author_email><wp:author_display_name><![CDATA[Zoë Laurent]]></wp:author_display_name></wp:author>
+    <wp:category><wp:term_id>12</wp:term_id><wp:category_nicename>journal</wp:category_nicename><wp:cat_name><![CDATA[Journal]]></wp:cat_name></wp:category>
+    <item>
+      <title>Fieldwork Studio</title><link>https://fieldwork.example.com/</link><guid isPermaLink="false">https://fieldwork.example.com/</guid>
+      <pubDate>Tue, 12 Mar 2024 16:30:00 +0000</pubDate><dc:creator><![CDATA[zoe-laurent]]></dc:creator>
+      <content:encoded><![CDATA[<h2>Spaces for everyday life</h2><p>Fieldwork Studio designs public gardens and gathering places. Meet <a href="/about#team">our équipe</a>.</p>]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded>
+      <wp:post_id>1</wp:post_id><wp:post_date>2024-03-12 09:30:00</wp:post_date><wp:post_date_gmt>2024-03-12 16:30:00</wp:post_date_gmt>
+      <wp:post_name>home</wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent>
+      <wp:post_type>page</wp:post_type>
+    </item>
+    <item>
+      <title>Our équipe</title><link>https://fieldwork.example.com/about</link><guid isPermaLink="false">https://fieldwork.example.com/about</guid>
+      <pubDate>Tue, 12 Mar 2024 16:30:00 +0000</pubDate><dc:creator><![CDATA[zoe-laurent]]></dc:creator>
+      <content:encoded><![CDATA[<h2 id="team">Meet the team</h2><p>Zoë Laurent and 李明 lead our landscape and accessibility teams.</p><p><em>Design begins with listening.</em></p>]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded>
+      <wp:post_id>2</wp:post_id><wp:post_date>2024-03-12 09:30:00</wp:post_date><wp:post_date_gmt>2024-03-12 16:30:00</wp:post_date_gmt>
+      <wp:post_name></wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent>
+      <wp:post_type>page</wp:post_type>
+    </item>
+    <item>
+      <title>Design &amp; stewardship</title><link>https://fieldwork.example.com/services</link><guid isPermaLink="false">https://fieldwork.example.com/services</guid>
+      <pubDate>Tue, 12 Mar 2024 16:30:00 +0000</pubDate><dc:creator><![CDATA[zoe-laurent]]></dc:creator>
+      <content:encoded><![CDATA[<h2>What we do</h2><ul><li>Community gardens</li><li>Rainwater planning</li><li>Long-term site stewardship</li></ul><p>Read our <a href="/s/field-notes.pdf">field guide PDF</a>.</p>]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded>
+      <wp:post_id>3</wp:post_id><wp:post_date>2024-03-12 09:30:00</wp:post_date><wp:post_date_gmt>2024-03-12 16:30:00</wp:post_date_gmt>
+      <wp:post_name>services</wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent>
+      <wp:post_type>page</wp:post_type>
+    </item>
+    <item>
+      <title>Site visits &amp; hours</title><link>https://fieldwork.example.com/hours</link><guid isPermaLink="false">https://fieldwork.example.com/hours</guid>
+      <pubDate>Tue, 12 Mar 2024 16:30:00 +0000</pubDate><dc:creator><![CDATA[zoe-laurent]]></dc:creator>
+      <content:encoded><![CDATA[<h2>Studio hours</h2><p>Tuesday–Saturday, 09:00–17:30 Pacific. Closed on public holidays.</p><p><strong>Visits by appointment.</strong></p>]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded>
+      <wp:post_id>4</wp:post_id><wp:post_date>2024-03-12 09:30:00</wp:post_date><wp:post_date_gmt>2024-03-12 16:30:00</wp:post_date_gmt>
+      <wp:post_name>hours</wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent>
+      <wp:post_type>page</wp:post_type>
+    </item>
+    <item>
+      <title>Contact Fieldwork</title><link>https://fieldwork.example.com/contact</link><guid isPermaLink="false">https://fieldwork.example.com/contact</guid>
+      <pubDate>Tue, 12 Mar 2024 16:30:00 +0000</pubDate><dc:creator><![CDATA[zoe-laurent]]></dc:creator>
+      <content:encoded><![CDATA[<h2>Tell us about your project</h2><p>Send a message or email <a href="mailto:studio@example.com">studio@example.com</a>.</p><p><img src="https://assets.example.com/fieldwork-garden.jpg" alt="A planted courtyard"></p>]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded>
+      <wp:post_id>5</wp:post_id><wp:post_date>2024-03-12 09:30:00</wp:post_date><wp:post_date_gmt>2024-03-12 16:30:00</wp:post_date_gmt>
+      <wp:post_name>contact</wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent>
+      <wp:post_type>page</wp:post_type>
+    </item>
+    <item>
+      <title>From the archive: Winter garden notes</title><link>https://fieldwork.example.com/journal/journal-6</link><guid isPermaLink="false">https://fieldwork.example.com/journal/journal-6</guid>
+      <pubDate>Sat, 12 Mar 2022 16:30:00 +0000</pubDate><dc:creator><![CDATA[zoe-laurent]]></dc:creator>
+      <content:encoded><![CDATA[<p>Notes from the Fieldwork crew, with <a href="/services">project examples</a>.</p>]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded>
+      <wp:post_id>6</wp:post_id><wp:post_date>2022-03-12 09:30:00</wp:post_date><wp:post_date_gmt>2022-03-12 16:30:00</wp:post_date_gmt>
+      <wp:post_name>journal-6</wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent>
+      <wp:post_type>post</wp:post_type>
+      <wp:comment><wp:comment_id>101</wp:comment_id><wp:comment_author><![CDATA[Róża Dąbrowska]]></wp:comment_author>
+        <wp:comment_author_email>reader101@example.com</wp:comment_author_email>
+        <wp:comment_date>2024-03-12 16:30:00</wp:comment_date><wp:comment_date_gmt>2024-03-12 23:30:00</wp:comment_date_gmt>
+        <wp:comment_content><![CDATA[We appreciated the garden tour.]]></wp:comment_content><wp:comment_approved>1</wp:comment_approved><wp:comment_parent>0</wp:comment_parent>
+      </wp:comment>
+      <wp:comment><wp:comment_id>102</wp:comment_id><wp:comment_author><![CDATA[Anaïs Voss]]></wp:comment_author>
+        <wp:comment_author_email>reader102@example.com</wp:comment_author_email>
+        <wp:comment_date>2024-03-12 16:30:00</wp:comment_date><wp:comment_date_gmt>2024-03-12 23:30:00</wp:comment_date_gmt>
+        <wp:comment_content><![CDATA[We appreciated the garden tour.]]></wp:comment_content><wp:comment_approved>1</wp:comment_approved><wp:comment_parent>101</wp:comment_parent>
+      </wp:comment>
+      <wp:comment><wp:comment_id>103</wp:comment_id><wp:comment_author><![CDATA[Miro Jan]]></wp:comment_author>
+        <wp:comment_author_email>reader103@example.com</wp:comment_author_email>
+        <wp:comment_date>2024-03-12 16:30:00</wp:comment_date><wp:comment_date_gmt>2024-03-12 23:30:00</wp:comment_date_gmt>
+        <wp:comment_content><![CDATA[We appreciated the garden tour.]]></wp:comment_content><wp:comment_approved>0</wp:comment_approved><wp:comment_parent>0</wp:comment_parent>
+      </wp:comment>
+    </item>
+    <item>
+      <title>Listening session</title><link>https://fieldwork.example.com/journal/journal-7</link><guid isPermaLink="false">https://fieldwork.example.com/journal/journal-7</guid>
+      <pubDate>Tue, 12 Mar 2024 16:30:00 +0000</pubDate><dc:creator><![CDATA[zoe-laurent]]></dc:creator>
+      <content:encoded><![CDATA[<p>Notes from the Fieldwork crew, with <a href="/services">project examples</a>.</p>]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded>
+      <wp:post_id>7</wp:post_id><wp:post_date>2024-03-12 09:30:00</wp:post_date><wp:post_date_gmt>2024-03-12 16:30:00</wp:post_date_gmt>
+      <wp:post_name>journal-7</wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent>
+      <wp:post_type>post</wp:post_type>
+    </item>
+    <item>
+      <title>An accessible path</title><link>https://fieldwork.example.com/journal/journal-8</link><guid isPermaLink="false">https://fieldwork.example.com/journal/journal-8</guid>
+      <pubDate>Tue, 12 Mar 2024 16:30:00 +0000</pubDate><dc:creator><![CDATA[zoe-laurent]]></dc:creator>
+      <content:encoded><![CDATA[<p>Notes from the Fieldwork crew, with <a href="/services">project examples</a>.</p>]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded>
+      <wp:post_id>8</wp:post_id><wp:post_date>2024-03-12 09:30:00</wp:post_date><wp:post_date_gmt>2024-03-12 16:30:00</wp:post_date_gmt>
+      <wp:post_name>journal-8</wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent>
+      <wp:post_type>post</wp:post_type>
+    </item>
+    <item>
+      <title>Rain garden diaries</title><link>https://fieldwork.example.com/journal/journal-9</link><guid isPermaLink="false">https://fieldwork.example.com/journal/journal-9</guid>
+      <pubDate>Tue, 12 Mar 2024 16:30:00 +0000</pubDate><dc:creator><![CDATA[zoe-laurent]]></dc:creator>
+      <content:encoded><![CDATA[<p>Notes from the Fieldwork crew, with <a href="/services">project examples</a>.</p>]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded>
+      <wp:post_id>9</wp:post_id><wp:post_date>2024-03-12 09:30:00</wp:post_date><wp:post_date_gmt>2024-03-12 16:30:00</wp:post_date_gmt>
+      <wp:post_name>journal-9</wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent>
+      <wp:post_type>post</wp:post_type>
+    </item>
+    <item>
+      <title>Spring workshops</title><link>https://fieldwork.example.com/journal/journal-10</link><guid isPermaLink="false">https://fieldwork.example.com/journal/journal-10</guid>
+      <pubDate>Tue, 12 Mar 2024 16:30:00 +0000</pubDate><dc:creator><![CDATA[zoe-laurent]]></dc:creator>
+      <content:encoded><![CDATA[<p>Notes from the Fieldwork crew, with <a href="/services">project examples</a>.</p>]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded>
+      <wp:post_id>10</wp:post_id><wp:post_date>2024-03-12 09:30:00</wp:post_date><wp:post_date_gmt>2024-03-12 16:30:00</wp:post_date_gmt>
+      <wp:post_name>journal-10</wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent>
+      <wp:post_type>post</wp:post_type>
+    </item>
+    <item>
+      <title>Block planting</title><link>https://fieldwork.example.com/journal/journal-11</link><guid isPermaLink="false">https://fieldwork.example.com/journal/journal-11</guid>
+      <pubDate>Tue, 12 Mar 2024 16:30:00 +0000</pubDate><dc:creator><![CDATA[zoe-laurent]]></dc:creator>
+      <content:encoded><![CDATA[<p>Notes from the Fieldwork crew, with <a href="/services">project examples</a>.</p>]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded>
+      <wp:post_id>11</wp:post_id><wp:post_date>2024-03-12 09:30:00</wp:post_date><wp:post_date_gmt>2024-03-12 16:30:00</wp:post_date_gmt>
+      <wp:post_name>journal-11</wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent>
+      <wp:post_type>post</wp:post_type>
+    </item>
+    <item>
+      <title>Elderberry walk</title><link>https://fieldwork.example.com/journal/journal-12</link><guid isPermaLink="false">https://fieldwork.example.com/journal/journal-12</guid>
+      <pubDate>Tue, 12 Mar 2024 16:30:00 +0000</pubDate><dc:creator><![CDATA[zoe-laurent]]></dc:creator>
+      <content:encoded><![CDATA[<p>Notes from the Fieldwork crew, with <a href="/services">project examples</a>.</p>]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded>
+      <wp:post_id>12</wp:post_id><wp:post_date>2024-03-12 09:30:00</wp:post_date><wp:post_date_gmt>2024-03-12 16:30:00</wp:post_date_gmt>
+      <wp:post_name>journal-12</wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent>
+      <wp:post_type>post</wp:post_type>
+    </item>
+    <item>
+      <title>Year in review</title><link>https://fieldwork.example.com/journal/journal-13</link><guid isPermaLink="false">https://fieldwork.example.com/journal/journal-13</guid>
+      <pubDate>Tue, 12 Mar 2024 16:30:00 +0000</pubDate><dc:creator><![CDATA[zoe-laurent]]></dc:creator>
+      <content:encoded><![CDATA[<p>Notes from the Fieldwork crew, with <a href="/services">project examples</a>.</p>]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded>
+      <wp:post_id>13</wp:post_id><wp:post_date>2024-03-12 09:30:00</wp:post_date><wp:post_date_gmt>2024-03-12 16:30:00</wp:post_date_gmt>
+      <wp:post_name>journal-13</wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent>
+      <wp:post_type>post</wp:post_type>
+    </item>
+  </channel>
+</rss>

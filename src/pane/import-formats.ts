@@ -1,3 +1,4 @@
+import { csvRows } from './import-csv'
 import { assertNoCredentials } from '../modules/import-kit/src/provenance/identity.ts'
 import { XMLParser, XMLValidator } from 'fast-xml-parser'
 import { importedBody, importedText } from './import-body'
@@ -50,11 +51,23 @@ function wordpress(source:string):ImportDocument{
  const channel=xml(source)?.rss?.channel
  if(!channel||!['1.2','1.1','1.0'].includes(text(channel['wp:wxr_version']).trim()))throw Error('Expected a WordPress WXR export.')
  const origin=originUrl(channel['wp:base_site_url']??channel.link),items:InventoryItem[]=[],pages:Page[]=[]
+ const usedIds=new Set<string>()
  for(const [index,entry] of array(channel.item).entries()){
   const type=text(entry['wp:post_type']),kind:ImportKind=type==='page'?'page':type==='post'?'post':type==='attachment'?'media':type==='nav_menu_item'?'menu':'unsupported'
   const oldUrl=sourceUrl(kind==='media'?(entry['wp:attachment_url']??entry.link):entry.link,origin),html=text(entry['content:encoded']),fidelity=htmlFidelity(html,oldUrl??origin??'https://source.invalid')
-  const item:InventoryItem={id:'wxr-'+(text(entry['wp:post_id'])||index),kind,title:text(entry.title)||type,...(oldUrl?{oldUrl}:{}),fidelity,...(kind!=='page'?{reason:reasons[kind]??'Unsupported WordPress post type: '+type}:{})}
-  if(kind==='page')fillPage(item,text(entry['wp:post_name']),fidelity.text,pages,html)
+  const state=text(entry['wp:status']).trim(),password=text(entry['wp:post_password'])
+  const sourceId='wxr-'+(text(entry['wp:post_id'])||index)
+  const id=usedIds.has(sourceId)?sourceId+'-row-'+(index+1):sourceId
+  usedIds.add(id)
+  const item:InventoryItem={id,kind,title:text(entry.title)||type,...(oldUrl?{oldUrl}:{}),...(state?{state}:{}),fidelity,...(kind!=='page'?{reason:reasons[kind]??'Unsupported WordPress post type: '+type}:{})}
+  if(kind==='page'){
+   // Squarespace exports can supply the page path in the link without a WordPress slug.
+   const path=oldUrl&&origin&&new URL(oldUrl).origin===origin?new URL(oldUrl).pathname.replace(/^\/+|\/+$/g,''):undefined
+   const slug=text(entry['wp:post_name']).trim()||(path===''?'home':path??'')
+   if(password||state&&state!=='publish')item.reason='Source page is '+(password?'password-protected':state)+'; it was kept out of the publishable draft.'
+   else if(oldUrl&&items.some(prior=>prior.oldUrl===oldUrl&&prior.targetSlug))item.reason='Duplicate source page address.'
+   else fillPage(item,slug,fidelity.text,pages,html)
+  }
   if(/\[[a-z][\w-]*(?:[\s\]]|\/)/i.test(html))items.push({id:item.id+'-shortcodes',kind:'unsupported',title:item.title,reason:'WordPress shortcodes/plugin blocks are retained as source text, not executed.'})
   items.push(item)
   for(const [n,action] of htmlForms(html,oldUrl??origin??'https://source.invalid').entries())items.push({id:item.id+'-form-'+n,kind:'form',title:'Form on '+item.title,...(oldUrl?{oldUrl}:{}),destination:action,reason:reasons.form})
@@ -67,7 +80,16 @@ function wordpress(source:string):ImportDocument{
  }
  for(const [n,author] of array(channel['wp:author']).entries())items.push({id:'author-'+n,kind:'author',title:text(author['wp:author_display_name'])||text(author['wp:author_login']),reason:reasons.author})
  for(const key of ['wp:category','wp:tag','wp:term'])for(const [n,term] of array(channel[key]).entries())items.push({id:key+'-'+n,kind:'taxonomy',title:text(term['wp:cat_name']??term['wp:tag_name']??term['wp:term_name']),reason:reasons.taxonomy})
- return finish('wordpress-wxr',text(channel.title)||'Imported WordPress site',text(channel.description).slice(0,500),pages,items,origin)
+ const document=finish('wordpress-wxr',text(channel.title)||'Imported WordPress site',text(channel.description).slice(0,500),pages,items,origin)
+ const movedUrls=new Set(items.filter(item=>item.targetSlug).map(item=>item.oldUrl))
+ const unavailable=items.flatMap(item=>item.targetSlug?(item.fidelity?.links??[]).flatMap((link,index)=>{
+  const url=new URL(link,item.oldUrl??origin)
+  if(url.origin!==origin||movedUrls.has(url.href.split('#')[0]))return []
+  return [{id:item.id+'-link-'+index,kind:'unsupported' as const,title:'Unavailable link on '+item.title,oldUrl:url.href,
+   reason:'The source destination has no imported page or file. Its link label is kept as text.'}]
+ }):[])
+ document.items.push(...unavailable)
+ return document
 }
 function staticJson(raw:any):ImportDocument{
  const site=normalizeSite(raw),origin=originUrl(raw.migration?.origin),items:InventoryItem[]=site.pages.map((page,index)=>({id:'page-'+index,kind:'page',title:page.title,...(!page.deleted?{targetSlug:page.slug}:{reason:'Deleted source page is retained in trash, not an active page.'}),oldUrl:sourceUrl(raw.pages[index].oldUrl,origin)??pagePath(site,page.slug),fidelity:page.importedHtml?htmlFidelity(page.importedHtml,'https://source.invalid'):{text:page.body,links:page.links?.map(link=>link.url)??[],headings:[],lists:[],images:[],buttons:[],formatting:[]}}))
@@ -132,22 +154,6 @@ function snapshot(raw:any):ImportDocument {
   }
  }
  return finish(raw.format,text(raw.name)||'Imported site',text(raw.description),pages,items,origin)
-}
-/** Quoted CSV fields retain commas, escaped quotes, CRLF and embedded newlines. */
-function csvRows(source:string):string[][]{
- const rows:string[][]=[];let row:string[]=[],field='',quoted=false,closed=false
- const cell=()=>{row.push(field);field='';closed=false},line=()=>{cell();if(row.some(value=>value!==''))rows.push(row);row=[]}
- source=source.replace(/^\uFEFF/,'')
- for(let i=0;i<source.length;i++){
-  const c=source[i]
-  if(quoted){if(c!=='"')field+=c;else if(source[i+1]==='"'){field+='"';i++}else{quoted=false;closed=true}}
-  else if(c===',')cell()
-  else if(c==='\r'||c==='\n'){line();if(c==='\r'&&source[i+1]==='\n')i++}
-  else if(closed){if(c!==' '&&c!=='\t')throw Error('Text after CSV closing quote.')}
-  else if(c==='"'){if(field)throw Error('CSV quote must start a field.');quoted=true}
-  else field+=c
- }
- if(quoted)throw Error('Unclosed CSV quote.');line();return rows
 }
 export function parseImportDocument(source:string):ImportDocument{
  if(typeof source!=='string'||new TextEncoder().encode(source).byteLength>512000)throw Error('Move-in accepts an export up to 512,000 bytes.')

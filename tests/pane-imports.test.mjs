@@ -263,3 +263,154 @@ test('imported page bodies preserve semantic headings, nested lists, anchors and
  assert.equal((await data()).draft.id,job.report.revision)
  await ok(await call('undo',{job:job.id}))
 })
+
+const squarespaceFixture = name => readFile('fixtures/imports/squarespace/'+name,'utf8')
+
+test('Squarespace WordPress XML preserves five published page bodies and reports everything without a native target',async()=>{
+ const source=await squarespaceFixture('wordpress.xml'),before=await data()
+ const plan=await ok(await call('dry-run',{source}))
+ assert.deepEqual(await data(),before)
+ assert.equal(plan.site.name,'Fieldwork Studio')
+ assert.equal(plan.site.description,'Landscape design and stewardship')
+ const pages=[
+  ['home','Fieldwork Studio','Spaces for everyday life Fieldwork Studio designs public gardens and gathering places. Meet our équipe.'],
+  ['about','Our équipe','Meet the team Zoë Laurent and 李明 lead our landscape and accessibility teams. Design begins with listening.'],
+  ['services','Design & stewardship','What we do Community gardens Rainwater planning Long-term site stewardship Read our field guide PDF.'],
+  ['hours','Site visits & hours','Studio hours Tuesday–Saturday, 09:00–17:30 Pacific. Closed on public holidays. Visits by appointment.'],
+  ['contact','Contact Fieldwork','Tell us about your project Send a message or email studio@example.com.'],
+ ]
+ assert.deepEqual(plan.site.pages.map(page=>[page.slug,page.title,page.body]),pages)
+ const {id,state,report}=await ok(await call('apply',{source,fingerprint:plan.fingerprint}))
+ assert.equal(state,'completed')
+ assert.equal(report.counts.page.source,5);assert.equal(report.counts.page.applied,5)
+ for(const [kind,count] of Object.entries({post:8,comment:3,author:1,taxonomy:1,media:1,unsupported:1})){
+  assert.equal(report.counts[kind].source,count,kind);assert.equal(report.counts[kind].applied,0,kind)
+  assert.equal(report.inventory.filter(item=>item.kind===kind&&!item.target&&item.reason).length,count,kind)
+ }
+ assert.match(plan.report.inventory.find(item=>item.oldUrl?.endsWith('/field-notes.pdf')).reason,/no imported page or file/)
+ assert.equal(report.counts['comment:pending'].source,1)
+ assert.equal(report.inventory.find(item=>item.id==='wxr-6-comment-102').fields.parent,'101')
+ assert.deepEqual((await data()).live,before.live)
+ const ownerPreview=await f.request('/preview/'+report.revision,{headers:{Cookie:owner}})
+ assert.match(await ownerPreview.text(),/<a href="\.\/about#team">our équipe<\/a>/)
+ const afterApply=await data()
+ assert.equal((await ok(await call('apply',{source,fingerprint:plan.fingerprint}))).id,id)
+ assert.deepEqual(await data(),afterApply)
+ await ok(await f.request('/api/pane/publish',{method:'POST',headers:{Origin:origin,Cookie:owner,'Content-Type':'application/json'},body:JSON.stringify({revision:report.revision})}))
+ for(const [slug,title] of pages){
+  const route=slug==='home'?'/site':'/site/'+slug
+  const publicPage=await f.request(route);assert.equal(publicPage.status,200,route)
+  assert.ok((await publicPage.text()).includes(title.replaceAll('&','&amp;')),route)
+ }
+ const liveHome=await (await f.request('/site')).text()
+ assert.match(liveHome,/<a href="\/site\/about#team">our équipe<\/a>/)
+ const liveServices=await (await f.request('/site/services')).text()
+ assert.match(liveServices,/<span>field guide PDF<\/span>/)
+ assert.doesNotMatch(liveServices,/href="[^"]*field-notes\.pdf/)
+ const liveContact=await (await f.request('/site/contact')).text()
+ assert.match(liveContact,/href="mailto:studio@example\.com"/)
+ assert.doesNotMatch(liveContact,/src="[^"]*fieldwork-garden\.jpg/)
+})
+
+test('WXR keeps archived, deleted, and duplicate pages out of the publishable inventory',async()=>{
+ const published=await squarespaceFixture('wordpress.xml')
+ const old='<item><title>Old page</title><link>https://fieldwork.example.com/old</link><content:encoded><![CDATA[<p>Old body</p>]]></content:encoded><wp:post_id>2</wp:post_id><wp:post_name>old</wp:post_name><wp:status>STATE</wp:status><wp:post_type>page</wp:post_type></item>'
+ const additions=['draft','trash'].map(state=>old.replace('STATE',state)).join('')+old.replace('STATE','publish').replace('/old</link>','/about</link>')
+ const plan=await ok(await call('dry-run',{source:published.replace('</channel>',additions+'</channel>')}))
+ assert.equal(plan.report.counts.page.source,8)
+ assert.equal(plan.report.counts.page.planned,5)
+ const skipped=plan.report.inventory.filter(item=>item.kind==='page'&&!item.target)
+ assert.equal(new Set(skipped.map(item=>item.id)).size,3)
+ for(const [item,reason] of skipped.map((item,index)=>[item,[/draft/,/trash/,/Duplicate source page address/][index]]))assert.match(item.reason,reason)
+ assert.equal(plan.site.pages.some(page=>page.slug==='old'),false)
+})
+
+test('Squarespace CSV reconciles every inbox row, preserves exact fields, and respects authorization, replay and erasure',async()=>{
+ const source=await squarespaceFixture('project-enquiry.csv')
+ const input={kind:'form',sourceId:'fieldwork.example.com/contact#project-enquiry',form:'Project enquiry',source}
+ const before=await data()
+ const count=async()=> (await f.db.prepare("SELECT COUNT(*) AS total FROM pane_messages WHERE form_id LIKE 'squarespace-%'").first()).total
+ assert.equal(await count(),0)
+ assert.equal((await call('squarespace-plan',input,member)).status,403)
+ assert.equal((await call('squarespace-plan',input,'')).status,401)
+ const foreign=await f.request('/api/pane/import/squarespace-plan',{method:'POST',headers:{Origin:'https://other.example',Cookie:owner,'Content-Type':'application/json'},body:JSON.stringify(input)})
+ assert.equal(foreign.status,403)
+ const plan=await ok(await call('squarespace-plan',input))
+ assert.deepEqual(plan.counts,{source:203,planned:200,carried:0,notCarried:3,written:0})
+ assert.equal(plan.inventory.filter(item=>item.warnings?.length).length,2)
+ assert.ok(plan.inventory.filter(item=>item.state==='not-carried').every(item=>item.reason))
+ assert.doesNotMatch(JSON.stringify(plan),/@example\.com|Please keep the café/)
+ assert.equal(await count(),0)
+ const reviewed={...input,fingerprint:plan.fingerprint}
+ assert.equal((await call('squarespace-apply',{...reviewed,source:source+'\n'})).status,400)
+ assert.equal(await count(),0)
+ const first=await ok(await call('squarespace-apply',reviewed))
+ assert.deepEqual(first.counts,{source:203,planned:200,carried:200,notCarried:3,written:200})
+ const batch=await f.db.prepare('SELECT * FROM pane_messages WHERE form_id=? ORDER BY id').bind(first.formId).all()
+ assert.equal(await count(),200)
+ assert.deepEqual((await data()).live,before.live)
+ const byRow=row=>batch.results.find(item=>item.id===first.inventory.find(entry=>entry.row===row).id)
+ const firstEnquiry=byRow(2)
+ assert.equal(firstEnquiry.name,'Zoë Laurent')
+ assert.equal(firstEnquiry.email,'enquirer-001@example.com')
+ assert.equal(firstEnquiry.created_at,'2025-10-02T16:16:31.000Z')
+ assert.equal(firstEnquiry.message,'Request 1 for our courtyard design, with a shaded path and a rain garden.')
+ const detail=JSON.parse(firstEnquiry.submission)
+ assert.equal(detail.formName,'Project enquiry')
+ assert.deepEqual(detail.fields.map(field=>[field.label,field.value]),[
+  ['Submitted At','2025-10-02T09:16:31-07:00'],['First Name','Zoë'],['Last Name','Laurent'],['Email','enquirer-001@example.com'],
+  ['Message',firstEnquiry.message],['Project status','Active'],['File Upload','https://files.example.com/private/site-plan.pdf']
+ ])
+ assert.equal(byRow(3).created_at,'2025-10-03T03:46:31.000Z')
+ assert.equal(byRow(51).message,byRow(52).message)
+ assert.notEqual(byRow(51).id,byRow(52).id)
+ const long=byRow(201)
+ assert.ok(long.message.length>10000)
+ assert.match(long.message,/“as drawn”\.\nWe would like/)
+ assert.ok(long.message.endsWith('End of the project brief.'))
+ const inboxPage=await (await f.request('/app/inquiries?inboxPage=2',{headers:{Cookie:owner}})).text()
+ assert.match(inboxPage,/101–200 of 200 messages/)
+ assert.match(inboxPage,/Imported from Squarespace · Project enquiry/)
+ assert.match(inboxPage,/Zoë Laurent/)
+ assert.match(inboxPage,/https:\/\/files\.example\.com\/private\/site-plan\.pdf/)
+ assert.doesNotMatch(inboxPage,/href="https:\/\/files\.example\.com/)
+ const exported=await (await f.request('/app/submissions/export?form='+first.formId,{headers:{Cookie:owner}})).text()
+ assert.equal(exported.match(/squarespace-[0-9a-f]{64}","squarespace-/g).length,200)
+ assert.doesNotMatch(await (await f.request('/site/contact')).text(),/enquirer-001|courtyard design/)
+ assert.equal((await f.db.prepare('SELECT COUNT(*) AS total FROM pane_files').first()).total,0)
+ const worker=await f.mf.getWorker()
+ assert.equal((await worker.scheduled({scheduledTime:new Date(),cron:'* * * * *'})).outcome,'ok')
+ assert.deepEqual((await f.db.prepare('SELECT * FROM pane_messages WHERE form_id=? ORDER BY id').bind(first.formId).all()).results,batch.results)
+ for(const row of batch.results){
+  assert.equal(row.acknowledgment_status,'not_requested')
+  assert.equal(row.follow_up_at,null)
+ }
+ const changed={...input,form:'Wrong form name'}
+ const changedPlan=await ok(await call('squarespace-plan',changed))
+ assert.equal(changedPlan.counts.notCarried,203)
+ assert.match(changedPlan.inventory[0].reason,/different fields/)
+ const replay=await ok(await call('squarespace-apply',reviewed))
+ assert.deepEqual(replay.counts,{...first.counts,written:0})
+ assert.deepEqual((await f.db.prepare('SELECT * FROM pane_messages WHERE form_id=? ORDER BY id').bind(first.formId).all()).results,batch.results)
+ const erased=await f.request('/api/pane/messages/erase',{method:'POST',headers:{Origin:origin,Cookie:owner,'Content-Type':'application/json'},body:JSON.stringify({id:firstEnquiry.id})})
+ assert.equal(erased.status,200)
+ const afterErasure=await ok(await call('squarespace-apply',reviewed))
+ assert.equal(afterErasure.counts.carried,199)
+ assert.equal(afterErasure.counts.written,0)
+ assert.match(afterErasure.inventory[0].reason,/replay fence/)
+})
+
+test('Squarespace subscriber and member exports reconcile privately without changing identities or mailing people',async()=>{
+ const operators=await f.db.prepare('SELECT id,role,status FROM oa_operators ORDER BY id').all()
+ const inbox=await data()
+ for(const [kind,count,ownerName] of [['subscribed',84,'Mango'],['unsubscribed',20,'Mango'],['cleaned',4,'Mango'],['members',24,'Nectar']]){
+  const source=await squarespaceFixture(kind+'.csv'),input={source,kind,sourceId:'fieldwork.example.com/'+kind}
+  const plan=await ok(await call('squarespace-plan',input))
+  const applied=await ok(await call('squarespace-apply',{...input,fingerprint:plan.fingerprint}))
+  assert.deepEqual(applied.counts,{source:count,planned:0,carried:0,notCarried:count,written:0})
+  assert.ok(applied.inventory.every(row=>row.state==='not-carried'&&row.reason.includes(ownerName)))
+  assert.doesNotMatch(JSON.stringify(applied),/@example\.com/)
+ }
+ assert.deepEqual((await f.db.prepare('SELECT id,role,status FROM oa_operators ORDER BY id').all()).results,operators.results)
+ assert.deepEqual(await data(),inbox)
+})
