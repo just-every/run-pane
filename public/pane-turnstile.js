@@ -1,6 +1,9 @@
 // The essential anti-spam provider is contacted only on an explicit Send action.
+const NOT_READY='This form cannot take messages yet: its spam check is still being set up.'
 for (const form of document.querySelectorAll('form[data-turnstile-key]')) {
  const button=form.querySelector('button[type="submit"]'), status=form.querySelector('[data-verification-status]')
+ // No widget yet (rer deploy makes it): say so plainly instead of failing at Send.
+ if(!form.dataset.turnstileKey){button.disabled=true;status.textContent=NOT_READY;continue}
  let ready=false,loading=false
  form.addEventListener('submit',event=>{
   if(ready)return

@@ -9,8 +9,8 @@ export async function rejectForm(env:Bindings,form:string,reason:FormRejection['
  if(env.PANE_LIVE)await liveCall(env,'/reject',{form,reason})
  else await env.DB.prepare('INSERT INTO pane_form_rejections(id,form,reason,created_at) VALUES(?,?,?,?)').bind(crypto.randomUUID(),form,reason,new Date().toISOString()).run()
  if(fields)await retainRejected(env,form,reason,fields,submission)
- const unavailable=reason==='unavailable'
- return Response.json({error:unavailable?'Message not sent. Verification is unavailable; please try again later.':reason==='rate'?'Message not sent. Please try again in a minute.':'Message not sent. Spam verification failed; please try again.'},{status:unavailable?503:reason==='rate'?429:403,headers:{'cache-control':'no-store'}})
+ const unavailable=reason==='unavailable',notReady=unavailable&&(!env.TURNSTILE_SITE_KEY||!env.TURNSTILE_SECRET)
+ return Response.json({error:notReady?'Message not sent. This form cannot take messages yet: its spam check is still being set up.':unavailable?'Message not sent. Verification is unavailable; please try again later.':reason==='rate'?'Message not sent. Please try again in a minute.':'Message not sent. Spam verification failed; please try again.'},{status:unavailable?503:reason==='rate'?429:403,headers:{'cache-control':'no-store'}})
 }
 /** The provider validates the token; the installation also binds it to its host and form. */
 export async function verifyForm(env:Bindings,token:string,id:string,form:string):Promise<'verified'|'turnstile'|'unavailable'> {

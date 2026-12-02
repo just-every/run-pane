@@ -800,7 +800,7 @@
       "executable": false
     },
     "public/pane-turnstile.js": {
-      "sha256": "9630a50ec557d5291725d3838ea17072c1399eafb5d4167458351343b92a7fc4",
+      "sha256": "5f3f3507a7c7f47973f186427e7c36d526dfb3d7cfbded2b659060d8944b749b",
       "executable": false
     },
     "public/pane.css": {
@@ -3500,7 +3500,7 @@
       "executable": false
     },
     "src/pane/form-protection.ts": {
-      "sha256": "01a8cba7a157230991a315700bffb08e84343069e405d51b15b5a118161c7a26",
+      "sha256": "9cf099beae02d2d2aa36157de1d0e595f1bd4db4d05620a237795eaf5bc0fe91",
       "executable": false
     },
     "src/pane/forms.ts": {
