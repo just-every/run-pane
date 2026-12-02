@@ -59,6 +59,25 @@ role journeys; they do not grant access on a hosted install.
 For an installation with your real mailbox, run `npx -y @runeditrun/rer setup just-every/run-pane`
 in place of the one line and enter it at the prompt, then `cd run-pane && rer dev`.
 
+## Set it up for a business
+
+An agent setting Pane up for a business gives `rer setup` what it already knows from the business's current website and the proposal, as `company` in the private answers file, and runs `rer setup --answers FILE --non-interactive` (then `rer deploy` to host it):
+
+```json
+{
+  "OWNER_EMAIL": "owner@business.example",
+  "company": {
+    "name": "Ortega Bakery", "about": "A family bakery and cake shop in San Antonio, Texas, baking since 2004.",
+    "timeZone": "America/Chicago", "phone": "+1 210 555 0144", "email": "hello@ortegabakery.example",
+    "address": "2214 Fredericksburg Road, San Antonio, TX 78201", "website": "https://ortegabakery.example",
+    "offers": [{ "name": "Custom cakes", "description": "Birthdays and weddings, 8 to 150 servings.", "price": 45 }],
+    "hours": { "mon": "06:00-18:00", "sat": "06:00-16:00", "sun": "07:00-13:00" }
+  }
+}
+```
+
+Setup prints what it applied and what it assumed; tell the owner those in one line. On its first start Pane publishes the business's first version of its five pages from those details (Home, About, Services with prices, Hours and location, and Contact with its form, whose messages arrive in the **Inbox** once `rer deploy` has made the form's Turnstile widget), recorded as the installer's version, so `/site` opens to customers at once. It publishes only on an installation where nothing was ever prepared or published; from then on the owner edits, republishes or rolls back under **Versions** as usual.
+
 ## Do the first jobs
 
 1. Open your workspace at `/app`. Start with your own five pages or copy the
@@ -137,6 +156,13 @@ To deploy without outbound email, set `MAIL_PROVIDER=none`. Otherwise configure
 your mail provider and verified sender through setup. Commit reviewed source
 before a real deploy. `rer signin` supplies the hosted owner's one-time sign-in
 link when mail is off. The deployed Worker's `/site` is the business website.
+The contact form needs a Cloudflare Turnstile widget for its spam check, and
+`rer deploy` makes it for the Worker's own address and sets `TURNSTILE_SITE_KEY`
+and `TURNSTILE_SECRET` (declared as `turnstile` in `deploy.json`). With your own
+Cloudflare token, give the token the `Turnstile: Edit` permission; a deploy under
+a Business grant gets the widget from the Business. If the deploy cannot make it,
+its last lines name the one thing missing, and until then the form tells
+visitors plainly that it cannot take messages yet.
 Business-site custom domains are outside the current release. The separate public
 run site includes the landing page, `/run` and these docs. It is published at
 [https://run-pane.com](https://run-pane.com), and its run page is

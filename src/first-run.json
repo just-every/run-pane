@@ -1,0 +1,8 @@
+{
+  "opens": "the website at /site (Home, About, Services, Hours and Contact), published as the installer's first version",
+  "takes": {
+    "about": { "label": "about line" },
+    "offers": { "label": "services" },
+    "hours": { "label": "opening hours" }
+  }
+}

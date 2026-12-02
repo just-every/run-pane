@@ -311,11 +311,15 @@ It needs the same Cloudflare account and token used for that test deployment.
 
 ### Contact form verification
 
-Configure a Cloudflare Turnstile widget restricted to the installation hostname.
-Set `TURNSTILE_SITE_KEY` as a public Worker variable and `TURNSTILE_SECRET` as a
-Worker secret through the deployment secret mechanism. Never put the secret in
+`rer deploy` makes the Cloudflare Turnstile widget for the installation's own
+hostname and sets `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` on the Worker
+(`deploy.json` declares it as `turnstile`). Your own Cloudflare token needs the
+`Turnstile: Edit` permission for that; under a Business grant the Business makes
+the widget. A Worker that already holds both keys keeps them, so keys you supply
+through the environment or `--env-file` are used as given. Never put the secret in
 source or client configuration. Published contact forms fail closed if either is
-missing or the provider is unavailable. The widget loads only when Send is
+missing or the provider is unavailable; while the widget is missing, the form says
+plainly that it cannot take messages yet. The widget loads only when Send is
 pressed; it verifies the installation hostname, `pane-contact` action and page
 slug through its SHA-256 form binding (including nested paths). Preview and workspace pages never run Turnstile. Each form permits 20
 attempts per minute independently. Honeypot, rate, verification and provider
