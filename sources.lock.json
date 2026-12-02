@@ -508,7 +508,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "d0aa468668225a393b2fd6aa4dee332e689dba49b1249053d22e04ed8d15d1cf",
+      "sha256": "fcb1ae8c09ad88b4b50444bfd6318efa53557ca94e9f9e5deb5e502d4992db11",
       "executable": false
     },
     "packaging.json": {
@@ -1104,7 +1104,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "bd658e0f6752ccdf863f4670c0525a217f294e49216de11e5cb4b4dfd729ec44",
+      "sha256": "2eb42de11f041e1f32d1aaaa04c14ea08b54044deb0f1ff9bc95fa12b5ef9811",
       "executable": false
     },
     "RELEASE.json": {
@@ -1392,7 +1392,7 @@
       "executable": false
     },
     "scripts/installer/local.mjs": {
-      "sha256": "ef0f9b3972e82e74218f2c9c8d628c759736eef17eca96fe71e80a123fb84bff",
+      "sha256": "7b85dfbec1af523ddec5a15a4d2c981f311fa7366beb4f8fe941d6ffd78abbe1",
       "executable": false
     },
     "scripts/installer/seed.mjs": {
@@ -1432,7 +1432,7 @@
       "executable": false
     },
     "scripts/pane-policy.mjs": {
-      "sha256": "fc330cca5432af692e2b5eaef0194f115dc1b026ab9b29f595dfb56489471435",
+      "sha256": "d35c0fae4284e2012f19771221f2e8c815b3fa99924bd853c30b3bbeb9cf7f35",
       "executable": false
     },
     "scripts/pane.mjs": {
@@ -3464,7 +3464,7 @@
       "executable": false
     },
     "src/pane/content.ts": {
-      "sha256": "9b5cd2caa5ff648c5b479e252e9e3007f183a7e865c589b91dce5415d300fa44",
+      "sha256": "8129360b55eb669623d6e7d23a781c2163b81179996de04d19767731c477653e",
       "executable": false
     },
     "src/pane/custom-code.ts": {
@@ -3496,7 +3496,7 @@
       "executable": false
     },
     "src/pane/first-run.ts": {
-      "sha256": "808bd0dd0a733ae4f9941902686d75c1863fb44d707e0c7f9c32f1718f4522f8",
+      "sha256": "bdd66ea3490b3d3cf4ff248f87265821bfcf2133d5c080c474c3d993e0ed1c2c",
       "executable": false
     },
     "src/pane/followups.ts": {
@@ -3620,7 +3620,7 @@
       "executable": false
     },
     "src/pane/locale.ts": {
-      "sha256": "d1032cc758e544313bff81fad608df91754dc4316ff462b78be0c3792f548f54",
+      "sha256": "ac18c63a613d3ba1eacb9578ce201962977969e369c0a10cb06348092baa2895",
       "executable": false
     },
     "src/pane/marketing-consent.ts": {
@@ -4105,6 +4105,10 @@
     },
     "tests/demo.test.mjs": {
       "sha256": "a6a01e2aff95fc164c5aec7e344149e755d5b4bfd23c2eda4e7cda65a8f8022a",
+      "executable": false
+    },
+    "tests/first-run.test.mjs": {
+      "sha256": "e50ac78ed0696db3069f78b9d52a3bc484473a6949c6b1dfcceb4256c607676b",
       "executable": false
     },
     "tests/fonts/README.md": {

@@ -64,14 +64,17 @@ in place of the one line and enter it at the prompt, then `cd run-pane && rer de
 An agent can run `rer setup --answers FILE --non-interactive` with a private answers
 file containing `OWNER_EMAIL` and a `company` object. Supply the company's name and
 public facts: `about`, `offers`, `people`, `hours` and business contact details.
-Use only facts intended for the site in that object. Setup saves the supplied
-content to tracked source files.
+Use only facts intended for the site in that object. Setup saves them to tracked
+source files. Pane retains service names, prices and durations, and team names and
+roles. Other fields within service and team entries are removed during setup.
 
 After `rer dev`, the owner opens a five-page draft at `/app`. It includes supplied
 service names, prices and durations, team names and roles, listed hours and contact
 details. Unspecified hours are left out. At **Sites**, preview the draft and choose
-**Approve & publish** to open the public site and contact form at `/site`.
-Existing site revisions take precedence over setup content.
+**Approve & publish** to open the public site at `/site`. Contact form submissions
+require Turnstile configuration. Existing site revisions take precedence over setup
+content. Starter service prices use the company currency. Pane's structured price
+editor supports USD, CAD, GBP and EUR.
 
 ## Do the first jobs
 

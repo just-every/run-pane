@@ -1,5 +1,5 @@
 import { productPolicy } from '../pane-policy.mjs';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { operatorInstaller, developmentTarget, previewTarget } from '@runeditrun/rer/operator-installer';
 import { selectLocalState } from '@runeditrun/rer/local/state';
@@ -12,6 +12,17 @@ export { selectLocalState };
 const lifecycle = operatorInstaller({
  database: 'foundation', features: model.features,
  async prepare({ root, input, store }) {
+  // RER writes the company file before this hook and builds and commits it after.
+  // Retain only the public offer and team fields Pane actually uses.
+  const firstRunPath = join(root, 'src/first-run.json');
+  const firstRun = JSON.parse(await readFile(firstRunPath, 'utf8'));
+  if (firstRun.content) {
+   const { content } = firstRun;
+   const before = JSON.stringify(content);
+   if (content.offers) content.offers = content.offers.map(({ name, minutes, price }) => ({ name, minutes, price }));
+   if (content.people) content.people = content.people.map(({ name, role }) => ({ name, ...(typeof role === 'string' ? { role } : {}) }));
+   if (JSON.stringify(content) !== before) await writeFile(firstRunPath, JSON.stringify(firstRun, null, 2) + '\n');
+  }
   // export and import run prepare without answers; the saved branding stays.
   if (input.APP_NAME === undefined && input.PRIMARY_COLOR === undefined) return;
   await store.step('Saving application branding');
@@ -32,5 +43,5 @@ export const commandAdapter = createCommandAdapter(lifecycle, {
  // scans for the dev layer.
  devIdentity: { entry: 'src/server.dev.ts', output: ['dist'] },
  localOnlyKeys: ['RER_DEV_ORIGIN', 'RER_DEV_IDENTITY'],
- product: model.product.name, input: { names: { email: 'OWNER_EMAIL', name: 'displayName' }, async defaults(root) { const { readFile } = await import('node:fs/promises'); const branding = JSON.parse(await readFile(join(root, 'src/branding.json'), 'utf8')); return { APP_NAME: branding.name, PRIMARY_COLOR: branding.primaryColor }; } },
+ product: model.product.name, input: { names: { email: 'OWNER_EMAIL', name: 'displayName' }, async defaults(root) { const branding = JSON.parse(await readFile(join(root, 'src/branding.json'), 'utf8')); return { APP_NAME: branding.name, PRIMARY_COLOR: branding.primaryColor }; } },
 });

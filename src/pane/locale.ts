@@ -4,11 +4,13 @@ import { localAt } from './schedule-time'
 export type LocaleSettings={locale:string;currency:string;phoneFormat:'US'|'international';addressFormat:'US'|'international';weekStart:0|1}
 export type BusinessContent={hours:string[];prices:{label:string;cents:number}[];phone:string;street:string;city:string;region:string;postal:string;country:string}
 export const usDefaults:LocaleSettings={locale:'en-US',currency:'USD',phoneFormat:'US',addressFormat:'US',weekStart:0}
+export const paneLocales: readonly string[] = ['en-US', 'en-GB', 'es-US', 'fr-CA']
+export const paneCurrencies: readonly string[] = ['USD', 'CAD', 'GBP', 'EUR']
 export function normalizeLocale(value:unknown):LocaleSettings {
  if(value===undefined)return {...usDefaults}
  if(!value || typeof value!=='object')throw Error('Provide locale settings.')
  const input=value as LocaleSettings
- if(!['en-US','en-GB','es-US','fr-CA'].includes(input.locale)||!['USD','CAD','GBP','EUR'].includes(input.currency)||!['US','international'].includes(input.phoneFormat)||!['US','international'].includes(input.addressFormat)||![0,1].includes(input.weekStart))throw Error('Choose supported language, currency, phone, address and calendar settings.')
+ if(!paneLocales.includes(input.locale)||!paneCurrencies.includes(input.currency)||!['US','international'].includes(input.phoneFormat)||!['US','international'].includes(input.addressFormat)||![0,1].includes(input.weekStart))throw Error('Choose supported language, currency, phone, address and calendar settings.')
  return {locale:input.locale,currency:input.currency,phoneFormat:input.phoneFormat,addressFormat:input.addressFormat,weekStart:input.weekStart}
 }
 export function normalizeBusiness(value:unknown):BusinessContent|undefined {

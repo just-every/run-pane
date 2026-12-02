@@ -36,6 +36,7 @@ import type { Site, Revision } from './model'
 import { normalizeSearch, normalizeRobots } from './search-settings'
 // The five pages are a starter template; published snapshots have no fixed inventory.
 export const slugs = ['home','about','services','hours','contact']
+export const pageBodyLimit = 20_000
 export function normalizeSite(value: unknown): Site {
  const input = value as Site
  if (!input || typeof input !== 'object' || typeof input.name !== 'string' || !input.name.trim() || input.name.length > 120 || typeof input.description !== 'string' || input.description.length > 500 || !Array.isArray(input.pages) || !input.pages.length) throw new Error('Provide a business name, description and pages.')
@@ -43,7 +44,7 @@ export function normalizeSite(value: unknown): Site {
  const components = normalizeComponents(input.components)
  const pages = input.pages.map(raw => {
   const page=resolveComponents(raw,components??[])
-  if (!page || typeof page.title !== 'string' || !page.title.trim() || page.title.length > 120 || typeof page.body !== 'string' || !page.body.trim() || page.body.length > 20000) throw new Error('Every page needs a title and body (up to 20,000 characters).')
+  if (!page || typeof page.title !== 'string' || !page.title.trim() || page.title.length > 120 || typeof page.body !== 'string' || !page.body.trim() || page.body.length > pageBodyLimit) throw new Error('Every page needs a title and body (up to 20,000 characters).')
   if(page.policyStarter!==undefined&&!['privacy','terms','accessibility'].includes(page.policyStarter))throw Error('Invalid policy starter.')
   if(page.customCode?.tags!==undefined)throw Error('Configure marketplace tags in site settings.')
   const sections = normalizeSections(page.sections)
