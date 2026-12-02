@@ -11,14 +11,14 @@ import {runtime,origin,settings} from './runtime.mjs'
 import {createPortability,readArchive} from '@runeditrun/rer/modules/portability'
 import {productPolicy} from '../scripts/pane-policy.mjs'
 import {createOperatorAuth} from '../src/modules/operator-auth/index.mjs'
-let f,owner,member,verifiedCapture
+let f,owner,member,verifiedCapture,outbound=0
 const edge=crawlEdge()
 const source=await readFile('fixtures/imports/migration-report.json','utf8')
 const call=(action,body,cookie=owner)=>f.request('/api/pane/import/'+action,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:cookie??''},body:JSON.stringify(body)})
 const ok=async response=>{assert.equal(response.status,200,await response.clone().text());return response.json()}
 const data=async()=>ok(await f.request('/api/pane',{headers:{Cookie:owner}}))
 before(async()=>{
- f=await runtime({outboundService:edge.fetch})
+ f=await runtime({outboundService:edge.fetch,observeOutbound:()=>{outbound++}})
  const boot=await f.request('/auth/bootstrap',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({token:settings.SETUP_TOKEN,displayName:'synthetic-pane-1'})})
  assert.equal(boot.status,303);owner=boot.headers.get('set-cookie').split(';')[0]
  await f.request('/setup',{method:'POST',headers:{Cookie:owner,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})
@@ -223,16 +223,24 @@ test('controlled crawls refuse private DNS and source redirects without contacti
 })
 
 
-test('verified capture receipts survive installation archive restore and report reads grant no further network authority',async()=>{
- const service=await createPortability({db:f.db,policy:productPolicy}),id=await service.exports.create()
+async function installationArchive(db){
+ const service=await createPortability({db,policy:productPolicy}),id=await service.exports.create()
  while((await service.exports.advance(id,{maxParts:100})).phase==='building'){}
  const records=[];for await(const record of readArchive(await service.exports.download(id)))records.push(record)
+ return records
+}
+async function restoreArchive(db,records){
+ const restore=await createPortability({db,policy:productPolicy}),job=await restore.imports.create(records[0])
+ for(const part of records.filter(record=>record.kind==='part'))await restore.imports.uploadPart(job,part.index,part)
+ const closing=records.at(-1),result=await restore.imports.finalize(job,{contentHash:closing.contentHash,archiveHash:closing.archiveHash})
+ assert.equal(result.phase,'complete')
+}
+
+test('verified capture receipts survive installation archive restore and report reads grant no further network authority',async()=>{
+ const records=await installationArchive(f.db)
  const destination=await runtime({outboundService:()=>{throw Error('Restored report unexpectedly requested the network')}})
  try{
-  const restore=await createPortability({db:destination.db,policy:productPolicy}),job=await restore.imports.create(records[0])
-  for(const part of records.filter(record=>record.kind==='part'))await restore.imports.uploadPart(job,part.index,part)
-  const closing=records.at(-1),result=await restore.imports.finalize(job,{contentHash:closing.contentHash,archiveHash:closing.archiveHash})
-  assert.equal(result.phase,'complete')
+  await restoreArchive(destination.db,records)
   let mail
   const auth=createOperatorAuth({db:destination.db,config:{...settings,origin,local:true},clientIp:()=> '127.0.0.1',mailSender:{send:async message=>{mail=message;return {status:'accepted',provider:'test-network-edge',providerMessageId:null}}}})
   await auth.requestMagicLink(new Request(origin+'/auth/magic-link',{method:'POST',headers:{Host:new URL(origin).host,Origin:origin}}),{email:settings.OWNER_EMAIL,returnTo:'/app'})
@@ -572,4 +580,145 @@ test('an unreadable upload address gets a row exception while the next enquiry m
  const result=await applyForm(input)
  assert.deepEqual(result.counts,{source:2,planned:1,carried:1,notCarried:1,written:1})
  assert.ok(result.inventory[0].reason)
+})
+
+for (const [kind, count] of [['subscribed',84], ['unsubscribed',20], ['cleaned',4], ['members',24]]) {
+ test('Squarespace carries '+kind+' into the selected Pane destination', async()=>{
+  const input={kind, sourceId:'fieldwork.example.com', destination:'pane', source:await squarespaceFixture(kind+'.csv')}
+  const requests=outbound
+  const before=await f.db.prepare('SELECT id,role,status FROM oa_operators ORDER BY id').all()
+  const plan=await ok(await call('squarespace-plan',input))
+  assert.deepEqual(plan.counts,{source:count,planned:count,carried:0,notCarried:0,written:0})
+  const reviewed={...input,fingerprint:plan.fingerprint}
+  assert.equal((await f.db.prepare('SELECT COUNT(*) AS n FROM pane_site_people WHERE kind=? AND source_id=?').bind(kind,input.sourceId).first()).n,0)
+  assert.equal((await call('squarespace-apply',reviewed,member)).status,403)
+  assert.equal((await call('squarespace-apply',{...reviewed,destination:undefined})).status,400)
+  const applied=await ok(await call('squarespace-apply',reviewed))
+  assert.deepEqual(applied.counts,{source:count,planned:count,carried:count,notCarried:0,written:count})
+  assert.ok(applied.inventory.every(row=>row.state==='carried'))
+  assert.doesNotMatch(JSON.stringify(applied),/@example\.com/)
+  const rows=(await f.db.prepare('SELECT kind,email,fields,areas FROM pane_site_people WHERE source_id=? AND kind=? ORDER BY email').bind(input.sourceId,kind).all()).results
+  const [header]=input.source.split('\r\n'),columns=header.split(',')
+  const cell=v=>/[",\n\r]/.test(v)?'"'+v.replaceAll('"','""')+'"':v
+  const lines=rows.map(row=>{
+   const fields=JSON.parse(row.fields)
+   assert.equal(row.email,fields.Email)
+   assert.deepEqual(JSON.parse(row.areas),kind==='members'?fields['Member areas'].split(', '):[])
+   return columns.map(key=>cell(fields[key])).join(',')
+  })
+  assert.equal([header,...lines,''].join('\r\n'),input.source)
+  const replay=await ok(await call('squarespace-apply',reviewed))
+  assert.deepEqual(replay.counts,{...applied.counts,written:0})
+  assert.equal(outbound,requests)
+  assert.deepEqual((await f.db.prepare('SELECT id,role,status FROM oa_operators ORDER BY id').all()).results,before.results)
+ })
+}
+
+test('Squarespace opt-outs and bounces govern the owner’s recipient list regardless of import order or concurrent replay',async()=>{
+ const sourceId='circle.news', segment=(kind,source,list=sourceId)=>({destination:'pane',sourceId:list,kind,source})
+ const read=async()=>ok(await f.request('/api/pane/audience?sourceId='+sourceId,{headers:{Cookie:owner}}))
+ const a='reader-a@example.test',b='reader-b@example.test',c='reader-c@example.test'
+ const active=segment('subscribed','Email,First Name,Consent source,Subscriber since\n'+[a,b,c].map(email=>[email,'Renée','Garden newsletter','2024-02-29'].join(',')).join('\n'))
+ const optout=segment('unsubscribed','Email\n'+a.toUpperCase(),'prior-list')
+ const cleaned=segment('cleaned','Email\n'+b)
+ await applyForm(optout)
+ const planned=await ok(await call('squarespace-plan',active))
+ assert.match(planned.inventory[0].reason,/suppress/)
+ const concurrent=await Promise.all([0,1].map(async()=>ok(await call('squarespace-apply',{...active,fingerprint:planned.fingerprint}))))
+ assert.deepEqual(concurrent.map(x=>x.counts.written).sort(),[0,2])
+ assert.deepEqual((await read()).recipients.map(p=>p.email).sort(),[b,c])
+ await applyForm(cleaned)
+ const replay=await applyForm(active)
+ assert.deepEqual(replay.counts,{source:3,planned:1,carried:1,notCarried:2,written:0})
+ assert.ok(replay.inventory.slice(0,2).every(r=>r.reason.includes('suppress')))
+ const final=await read()
+ const reordered=await applyForm({...active,source:'Consent source,Subscriber since,First Name,Email\nGarden newsletter,2024-02-29,Renée,'+c})
+ assert.deepEqual(reordered.counts,{source:1,planned:1,carried:1,notCarried:0,written:0})
+ assert.equal(final.next,null)
+ assert.deepEqual(final.recipients.map(p=>p.fields),[{Email:c,'First Name':'Renée','Consent source':'Garden newsletter','Subscriber since':'2024-02-29'}])
+ for(const [identity,status] of [[member,403],['',401]])assert.equal((await f.request('/api/pane/audience?sourceId='+sourceId,{headers:{Cookie:identity}})).status,status)
+ const repeatOptOut=await applyForm(segment('unsubscribed','Email,First Name,Custom note\n'+c+',Before,A\n'+c+',After,B','other-list'))
+ assert.equal(repeatOptOut.counts.carried,2)
+ assert.deepEqual((await read()).recipients,[])
+ const dup=await applyForm(segment('subscribed','Email\ndup@example.test\ndup@example.test','duplicate'))
+ assert.deepEqual(dup.counts,{source:2,planned:1,carried:1,notCarried:1,written:1})
+ assert.match(dup.inventory[1].reason,/row 2/)
+ const conflicting=await applyForm(segment('members','Email,Member areas\n'+c+',Circle\n'+c+',Other','ambiguous'))
+ assert.equal(conflicting.counts.notCarried,2)
+ assert.equal(conflicting.counts.written,0)
+ for(const source of ['Email,Member areas\ninvalid,Circle','Email,Member areas\n'+c+',','Email,Member areas,Status\n'+c+',Circle,Expired','Email,Member areas,Password\n'+c+',Circle,'+crypto.randomUUID()]){
+  const refused=await applyForm(segment('members',source))
+  assert.equal(refused.counts.notCarried,1)
+  assert.ok(refused.inventory[0].reason)
+ }
+})
+
+test('an imported member signs in to their original area, never enters the workspace, and loses access after erasure',async()=>{
+ const hosted='https://pane.example.test', relay='https://member-mail.example.test/submit', deliveries=[]
+ const app=await runtime({bindings:{AUTH_ORIGIN:hosted,AUTH_LOCAL:'false',MAIL_PROVIDER:'rer',MAIL_RELAY_URL:relay,MAIL_API_KEY:crypto.randomUUID()},outboundService:async request=>{
+  assert.equal(request.url,relay)
+  deliveries.push(await request.json())
+  return Response.json({messageId:'local-sink'},{status:202})
+ }})
+ let cookie=''
+ const post=(path,body)=>app.request(hosted+path,{method:'POST',headers:{Cookie:cookie,Origin:hosted,'Content-Type':'application/json'},body:JSON.stringify(body)})
+ const get=(path,identity='')=>app.request(hosted+path,{headers:{Cookie:identity}})
+ const submit=(path,values)=>app.request(hosted+path,{method:'POST',headers:{Origin:hosted,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(values)})
+ try{
+  const boot=await post('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Circle owner'})
+  assert.equal(boot.status,303)
+  cookie=boot.headers.get('set-cookie').split(';')[0]
+  const input={kind:'members',sourceId:'circle',destination:'pane',source:await squarespaceFixture('members.csv')}
+  const plan=await ok(await post('/api/pane/import/squarespace-plan',input))
+  const apply=()=>post('/api/pane/import/squarespace-apply',{...input,fingerprint:plan.fingerprint})
+  assert.equal((await ok(await apply())).counts.written,24)
+  const site=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
+  site.pages[1].access={mode:'member-area',sourceId:'circle',area:'Fieldwork Circle'}
+  site.pages[2].access={mode:'member-area',sourceId:'circle',area:'Site Walks'}
+  const draft=await ok(await post('/api/pane/prepare',{site}))
+  await ok(await post('/api/pane/publish',{revision:draft.id}))
+  assert.equal((await get('/site/about')).status,403)
+  assert.equal((await get('/site/about',cookie)).status,403)
+  assert.equal(deliveries.length,0)
+  assert.equal((await app.db.prepare('SELECT COUNT(*) AS n FROM pane_member_proofs').first()).n,0)
+  const email='member-001@example.com'
+  assert.equal((await submit('/site/services?member=request',{email})).status,202)
+  assert.equal(deliveries.length,0)
+  assert.equal((await submit('/site/about?member=request',{email})).status,202)
+  assert.equal(deliveries.length,1)
+  assert.equal(deliveries[0].to,email)
+  const code=deliveries[0].text.split(' ').at(-1)
+  const confirmed=await submit('/site/about?member=confirm',{code})
+  assert.equal(confirmed.status,303)
+  const session=confirmed.headers.get('set-cookie').split(';')[0]
+  assert.equal((await submit('/site/about?member=confirm',{code})).status,403)
+  const allowed=await get('/site/about',session)
+  assert.equal(allowed.status,200)
+  assert.match(allowed.headers.get('cache-control'),/private, no-store/)
+  assert.ok((await allowed.text()).includes(site.pages[1].body))
+  assert.equal((await get('/site/services',session)).status,403)
+  assert.equal((await get('/api/pane',session)).status,401)
+  // Fresh owner proof is required to export and erase personal data.
+  await post('/auth/magic-link',{email:settings.OWNER_EMAIL})
+  const token=new URL(deliveries.at(-1).text.match(/https:\/\/[^\s]+/)[0]).searchParams.get('token')
+  const fresh=await post('/auth/confirm',{token})
+  assert.equal(fresh.status,303)
+  cookie=fresh.headers.get('set-cookie').split(';')[0]
+  const archive=await installationArchive(app.db),restored=await runtime()
+  try{
+   await restoreArchive(restored.db,archive)
+   const restoredAreas=await restored.db.prepare('SELECT areas FROM pane_site_people WHERE email=?').bind(email).first('areas')
+   assert.deepEqual(JSON.parse(restoredAreas),['Fieldwork Circle'])
+   assert.equal((await restored.db.prepare('SELECT COUNT(*) AS n FROM pane_member_proofs').first()).n,0)
+  }finally{await restored.mf.dispose()}
+  const personal=await ok(await post('/api/pane/privacy/export',{email}))
+  assert.equal(personal.sitePeople[0].fields['Member since'],'2024-05-08')
+  const erased=await ok(await post('/api/pane/privacy/erase',{email,confirm:'erase-person-data'}))
+  assert.equal(erased.erasedSitePeople,1)
+  assert.equal((await get('/site/about',session)).status,403)
+  assert.equal((await app.db.prepare('SELECT COUNT(*) AS n FROM pane_member_proofs WHERE email=?').bind(email).first()).n,0)
+  const replay=await ok(await apply())
+  assert.deepEqual(replay.counts,{source:24,planned:23,carried:23,notCarried:1,written:0})
+  assert.match(replay.inventory[0].reason,/erasure/)
+ }finally{await app.mf.dispose()}
 })

@@ -1,8 +1,9 @@
+import { memberAreaResponse,type MemberArea } from './member-area'
 import type { Page, Site } from './model'
 import { operatorAuth, type Bindings } from '../auth.server'
 import { document } from './views'
 import { escape } from './ui/kit'
-export type AccessRule = {mode:'password';salt:string;hash:string}|{mode:'members'}
+export type AccessRule = {mode:'password';salt:string;hash:string}|{mode:'members'}|MemberArea
 export type SiteAccess = {mode:'open'|'password'|'coming-soon';title:string;message:string;password?:AccessRule;folders:Record<string,AccessRule>;members:string[]}
 const hex=(bytes:ArrayBuffer)=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
 async function passwordHash(password:string,salt:string){
@@ -17,6 +18,7 @@ export async function sealPassword(password:string):Promise<AccessRule>{
 export function normalizeRule(value:unknown):AccessRule|undefined {
  if(value===undefined||value===null)return undefined
  const rule=value as AccessRule
+ if(rule.mode==='member-area' && typeof rule.sourceId==='string' && rule.sourceId.trim() && rule.sourceId.length<=240 && typeof rule.area==='string' && rule.area.trim() && rule.area.length<=240)return {mode:'member-area',sourceId:rule.sourceId,area:rule.area}
  if(rule.mode==='members')return {mode:'members'}
  if(rule.mode==='password'&&/^[a-f0-9]{32}$/.test(rule.salt)&&/^[a-f0-9]{64}$/.test(rule.hash))return {mode:'password',salt:rule.salt,hash:rule.hash}
  throw Error('Choose member access or set a password in access settings.')
@@ -25,7 +27,7 @@ export function normalizeAccess(value:SiteAccess|undefined):SiteAccess|undefined
  if(value===undefined)return undefined
  if(!value||!['open','password','coming-soon'].includes(value.mode)||typeof value.title!=='string'||!value.title.trim()||value.title.length>120||typeof value.message!=='string'||value.message.length>2000||!Array.isArray(value.members)||value.members.some(id=>typeof id!=='string'||id.length>240)||!value.folders||typeof value.folders!=='object'||Array.isArray(value.folders))throw Error('Invalid site access settings.')
  const password=normalizeRule(value.password)
- if(password?.mode==='members'||value.mode==='password'&&!password)throw Error('Set a site password before enabling the password gate.')
+ if((password && password.mode!=='password')||value.mode==='password'&&!password)throw Error('Set a site password before enabling the password gate.')
  return {mode:value.mode,title:value.title.trim(),message:value.message,password,folders:Object.fromEntries(Object.entries(value.folders).map(([name,rule])=>[name,normalizeRule(rule)!])),members:[...new Set(value.members)]}
 }
 export function pageRules(site:Site,page?:Page):AccessRule[]{return [page?.folder?site.access?.folders[page.folder]:undefined,page?.access].filter((rule):rule is AccessRule=>!!rule)}
@@ -49,6 +51,11 @@ export async function accessResponse(request:Request,env:Bindings,site:Site,page
  }
  let memberAllowed:boolean|undefined
  for(const [index,rule] of rules.entries()){
+  if(rule?.mode==='member-area'){
+   const response=await memberAreaResponse(request,env,rule)
+   if(response)return response
+   continue
+  }
   if(rule?.mode==='members'){
    if(memberAllowed===undefined){
     // Native admission, revocation and session validation run on every request.
@@ -78,6 +85,7 @@ async function gate(request:Request,site:Site,members:boolean,invalid:boolean,gl
 export async function accessFromForm(site:Site,form:Record<string,any>):Promise<Site>{
  const rule=async(prefix:string,current?:AccessRule)=>{
   const mode=form[prefix+'.mode'];if(mode==='public')return undefined
+  if(mode==='member-area')return normalizeRule({mode,sourceId:form[prefix+'.sourceId'],area:form[prefix+'.area']})
   if(mode==='members')return {mode:'members'} as AccessRule
   if(mode!=='password')throw Error('Choose an access mode.')
   return form[prefix+'.password']?sealPassword(String(form[prefix+'.password'])):current?.mode==='password'?current:Promise.reject(Error('Set a password before protecting this page.'))

@@ -42,6 +42,7 @@ authorization and recorded approval paths as the app:
 | `import-apply` | `--input FILE --fingerprint HASH` | Owner or admin |
 | `import-undo` | `--job ID` | Owner or admin; the job's original operator |
 | `squarespace-plan` | `--input FILE --kind KIND --source-id ID` | Native owner session |
+| `audience` | `--source-id ID` and optional `--after CURSOR` | Native owner session |
 | `squarespace-apply` | Same input options and `--fingerprint HASH` | Native owner session |
 | `publish` | `--revision ID` | Owner |
 | `rollback` | `--revision ID` (a revision that was live before) | Owner |
@@ -272,5 +273,5 @@ and sanitized outcomes, never the selected text, model output or image bytes.
 
 For Squarespace, use the existing import commands for the downloaded WordPress
 XML. Use `squarespace-plan` and `squarespace-apply` for the form and
-people CSVs. The [Squarespace move-in guide](MOVE-IN.md#move-in-from-squarespace)
-lists the options and receipt.
+people CSVs. Select `--destination pane` on both commands to carry subscription,
+suppression or member-area state. [Squarespace move-in guide](MOVE-IN.md#move-in-from-squarespace)

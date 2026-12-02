@@ -1,18 +1,19 @@
+import { importSitePeople, sitePerson, type PeopleKind, type SitePerson } from './site-people'
 import { assertNoCredentials, sha256 } from '../modules/import-kit/src/provenance/identity'
 import { CredentialError } from '../modules/import-kit/src/provenance/credentials'
 import { csvRows } from './import-csv'
 import { importedEnquiryPrefix, type Submission } from './submission-export'
 
 const peopleKinds = {
- subscribed: 'Mango owns newsletter subscriptions. Pane cannot preserve a live subscription.',
- unsubscribed: 'Mango owns opt-outs. This contact remains suppressed in the source and was never subscribed in Pane.',
- cleaned: 'Mango owns bounce suppression. This contact was never subscribed in Pane.',
- members: 'Nectar or Stall owns member access and billing. A Squarespace member is not a Pane staff operator.',
+ subscribed: 'Mango owns newsletter subscriptions. Choose the Pane destination to carry this subscription locally.',
+ unsubscribed: 'Mango owns opt-outs. This contact remains suppressed in the source until moved. Choose the Pane destination to carry this suppression.',
+ cleaned: 'Mango owns bounce suppression. Choose the Pane destination to carry this suppression.',
+ members: 'Nectar or Stall owns member access and billing. Choose the Pane destination to carry site member access.',
  contacts: 'Orbit owns customer contacts. A contact profile is not a form submission or a Pane staff operator.',
 }
 
 type Enquiry = { id: string; name: string; email: string; message: string; createdAt: string; submission: Submission }
-type RecordReceipt = { id: string; row: number; reason?: string; warnings: string[]; enquiry?: Enquiry }
+type RecordReceipt = { id: string; row: number; reason?: string; warnings: string[]; enquiry?: Enquiry; person?: SitePerson }
 type Observation = {
  id: string; present: string|null; name: string|null; email: string|null; message: string|null
  created_at: string|null; form_id: string|null; submission: string|null; erased: number; authorized: number
@@ -54,13 +55,17 @@ function parseFile(input: Record<string, unknown>, actor: string) {
  const [header, ...rows] = csvRows(source,true)
  if (rows.length>5000) throw Error('Move-in accepts at most 5,000 CSV records per file.')
  if (!header?.length || header.some(label=>!label.trim()) || new Set(header).size!==header.length) throw Error('CSV requires unique, nonempty column headers.')
- const fingerprint = sha256(JSON.stringify(['squarespace-csv-v1', actor, kind, sourceId, form??null, dateColumn??null, emailColumn??null, uploadColumn??null, source]))
+ const destination=input.destination
+ if(destination!==undefined && (destination!=='pane'||kind==='form'||kind==='contacts'))throw Error('The Pane people destination accepts mailing-list segments and member exports.')
+ if(destination) assertNoCredentials({source:sourceId})
+ const fingerprint = sha256(JSON.stringify(['squarespace-csv-v1', actor, kind, sourceId, form??null, dateColumn??null, emailColumn??null, uploadColumn??null, ...(destination?[destination]:[]), source]))
  const formKind = kind==='form'
  if (formKind && (typeof form!=='string' || !form.trim() || form.length>120)) throw Error('Supply the original form name.')
  const date = formKind?mappedColumn(header,timestampColumns,dateColumn,'date'):-1
  const uploads = formKind?matchingColumns(header,['fileupload','attachment','uploadedfile'],uploadColumn,'upload'):[]
- const email = formKind?mappedColumn(header,['email','emailaddress','customeremail','youremail'],emailColumn,'email'):-1
+ const email = formKind||destination?mappedColumn(header,['email','emailaddress','customeremail','youremail'],emailColumn,'email'):-1
  const columns = header.map(columnName)
+ const area=destination && kind==='members'?mappedColumn(header,['memberareas'],undefined,'member areas'):-1
  const name = columns.findIndex(label=>['name','fullname'].includes(label))
  const first = columns.findIndex(label=>['firstname','givenname','namefirst','namefirstname'].includes(label))
  const last = columns.findIndex(label=>['lastname','familyname','namelast','namelastname'].includes(label))
@@ -81,14 +86,15 @@ function parseFile(input: Record<string, unknown>, actor: string) {
   const receipt = {id,row:index+2,warnings}
   if (row.length!==header.length) return {...receipt,reason:'Row has a different number of values than the header.'}
   if (!row.some(value=>value.trim())) return {...receipt,reason:'Row is empty.'}
-  if (!formKind) return {...receipt,reason:peopleKinds[kind as keyof typeof peopleKinds]}
+  if (!formKind && !destination) return {...receipt,reason:peopleKinds[kind as keyof typeof peopleKinds]}
   try { assertNoCredentials(values) } catch (error) {
-   if (error instanceof CredentialError) return {...receipt,reason:'The source row contains a credential field or URL and cannot be stored in the inbox.'}
+   if (error instanceof CredentialError) return {...receipt,reason:'The source row contains a credential field or URL and cannot be stored.'}
    if (error instanceof TypeError || (error instanceof Error && error.message==='CREDENTIAL_ENCODING_DEPTH_LIMIT')) {
     return {...receipt,reason:'The row contains an invalid or excessively encoded URL.'}
    }
    throw error
   }
+  if (destination) return {...receipt,...sitePerson(kind as PeopleKind,sourceId,id,values,row[email]??'',columns,row[area]??'')}
   const createdAt = submittedAt(row[date]??'')
   if (!createdAt) return {...receipt,reason:date<0?'The source has no submission date column.':'The date is missing or needs a valid date, time, and UTC offset.'}
   const address = (row[email]??'').trim()
@@ -125,6 +131,8 @@ function differsFromSource(observed: Observation, source: Enquiry): boolean {
 export async function squarespaceImport(db: D1Database, actor: {id:string;version:number}, input: Record<string, unknown>, apply: boolean) {
  const {kind,fingerprint,formId,records} = parseFile(input,actor.id)
  if (apply && input.fingerprint!==fingerprint) throw Error('Review this exact CSV, source ID and field mapping before applying.')
+ if(input.destination==='pane')return {kind,destination:'pane',phase:apply?'applied':'preflight',fingerprint,
+  ...await importSitePeople(db,actor,records,kind as PeopleKind,input.sourceId as string,apply)}
  const enquiries = records.flatMap(row=>row.enquiry?[row.enquiry]:[])
  const read = db.prepare(observe).bind(actor.id,actor.version,JSON.stringify(enquiries.map(row=>row.id)))
  let observed: Observation[] = [], written = 0

@@ -235,14 +235,56 @@ before applying an enquiry import so you can restore the pre-import inbox.
 
 [Squarespace form-block CSV and upload behavior](https://support.squarespace.com/hc/en-us/articles/206566737-Form-blocks)
 
-Squarespace's mailing-list ZIP includes separate subscribed, unsubscribed and
-cleaned CSVs. Pass an extracted CSV with `--kind subscribed`, `unsubscribed`,
-or `cleaned`. Use `--kind members` for the membership-orders CSV and
-`--kind contacts` for a contacts CSV. These files use the same plan/apply
-receipt and give a per-row reason. The company's Mango move owns newsletter
-consent and suppression, Nectar or Stall owns memberships, and Orbit owns
-contacts. Pane's staff sign-in is separate. No invitation, opt-in,
-subscription, payment, or email is triggered by this move.
+### Move the audience and site members
+
+Extract the subscribed, unsubscribed and cleaned CSVs from the Squarespace
+mailing-list ZIP. Use the same stable source ID for all three segments of a list.
+Use the membership-orders CSV and a stable membership source ID for member areas.
+Select `--destination pane` to create the local audience or grant site access.
+Omitting the destination keeps the private inventory-only behavior.
+
+```sh
+node scripts/pane.mjs squarespace-plan \
+  --origin http://127.0.0.1:8787 --session-file /private/path/session \
+  --destination pane --source-id fieldwork/news --kind unsubscribed \
+  --input /private/path/unsubscribed.csv
+
+node scripts/pane.mjs squarespace-apply \
+  --origin http://127.0.0.1:8787 --session-file /private/path/session \
+  --destination pane --source-id fieldwork/news --kind unsubscribed \
+  --input /private/path/unsubscribed.csv --fingerprint REVIEWED_FINGERPRINT
+```
+
+Repeat plan and apply for `cleaned`, then `subscribed`, before using the list.
+A cleaned address or opt-out excludes the address from every list, in either
+import order. Reapplying a subscribed file cannot clear a suppression. The
+native owner's agent can read current recipients (100 per page) with
+`node scripts/pane.mjs audience --origin URL --session-file FILE --source-id ID`.
+Pass the returned `next` value as `--after` until it is null. This is private
+personal data. Use the original subscribed segment as evidence of subscription.
+Pane keeps the original fields, including consent dates and sources when supplied.
+An absent consent date stays absent. Campaign delivery stays with the company's
+newsletter tool.
+
+Repeat with `--kind members --destination pane --source-id fieldwork/members`.
+Each accepted address immediately belongs to its exported areas. In the site's
+access settings choose **Imported member area** for each corresponding page or
+folder, enter the source ID and exact area name, then review and publish. The
+agent can also prepare a page with
+`"access":{"mode":"member-area","sourceId":"fieldwork/members","area":"Fieldwork Circle"}`.
+Squarespace omits member-only content from its site XML, so supply that content
+separately. The member's first visit uses their existing email to request a
+single-use site sign-in code. Import sends no mail and creates no staff accounts,
+invitations, charges or sessions. Member admission grants site access only.
+Paid renewals and campaign operations stay with their existing providers.
+
+Review each receipt for missing addresses or areas, conflicting identities,
+previous erasure and unfamiliar people-export columns. An inventory for
+`--kind contacts` lists profiles to take to Orbit. The native owner's person
+export includes the stored mailing-list and member rows. Erasure removes them,
+ends site member access and fences re-import. Take an installation backup
+before applying. The people import is a snapshot move; later removal from a
+new CSV alone cannot revoke an earlier grant.
 
 [Squarespace mailing-list ZIP](https://support.squarespace.com/hc/en-us/articles/360001280708-Build-mailing-lists) ·
 [Squarespace membership order export](https://support.squarespace.com/hc/en-us/articles/360050832691-Managing-members) ·

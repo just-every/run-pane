@@ -1367,8 +1367,8 @@ Core · target · **partial** · Cites BASE-INPUT-001
 1. Import an XML-export site builder form-submissions CSV of 200 rows and a subscriber list with 20 unsubscribed contacts; see the 200 enquiries in the inbox with original dates and no notifications sent, and see the subscribers in Mango and in a Mailchimp test audience with consent dates and source kept and the 20 unsubscribed contacts suppressed.
 2. Import a 12-month XML-export site builder Analytics visits-by-page CSV and see each month's visits per page in `STATS-001`, labeled imported, matching the CSV's totals.
 
-**Evidence.** `tests/pane-imports.test.mjs` — “Squarespace CSV reconciles every inbox row, preserves exact fields, and respects authorization, replay and erasure” and “Squarespace subscriber and member exports reconcile privately without changing identities or mailing people”
-**Gap.** Native owner import preserves dated form submissions and original fields in the inbox. A per-row receipt identifies missing dates, bad rows and separately held upload bytes. The fixture carries 200 of 203 enquiries with no notifications. Newsletter and membership rows are inventoried and reported for their owning products. Active account continuity, consent handoff and analytics import remain open.
+**Evidence.** `tests/pane-imports.test.mjs` — “Squarespace CSV reconciles every inbox row, preserves exact fields, and respects authorization, replay and erasure” and the Squarespace audience, suppression, member sign-in and erasure journeys
+**Gap.** Native owner import preserves dated form submissions and original fields in the inbox. A per-row receipt identifies missing dates, bad rows and separately held upload bytes. The fixture carries 200 of 203 enquiries with no notifications. With the Pane destination selected, the fixture carries 84 newsletter recipients, 20 opt-outs, four cleaned addresses and 24 active site members with their original areas. Cross-list restrictions, zero-write replay and site-only access are exercised. Mango or Mailchimp handoff, paid billing continuity and analytics import remain open.
 
 ### Portability, privacy and US norms
 

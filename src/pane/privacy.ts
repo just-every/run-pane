@@ -1,3 +1,4 @@
+import { emailFence } from './site-people'
 import { expireRejected } from './rejected-content'
 import { wireDatabase } from '@runeditrun/rer/internal/modules/d1-transport/index.mjs'
 import { erasureStatements,invalidateTransfersStatements } from '@runeditrun/rer/internal/modules/portability/journal.mjs'
@@ -10,6 +11,9 @@ export const personEmail=(value:unknown)=>{
 export async function findPersonData(db:D1Database,email:string,queued:QueuedEnquiry[]=[]){
  await expireRejected(db)
  const rejected=(await db.prepare('SELECT * FROM pane_rejected_content WHERE lower(trim(email))=? ORDER BY created_at,id').bind(email).all<import('./rejected-content').RejectedContent>()).results
+ const sitePeople=(await db.prepare('SELECT id,source_id,kind,email,fields,areas FROM pane_site_people WHERE email=? ORDER BY id').bind(email)
+  .all<{id:string;source_id:string;kind:string;email:string;fields:string;areas:string}>()).results.map(p=>({...p,fields:JSON.parse(p.fields),areas:JSON.parse(p.areas)}))
+ const memberSignIns=(await db.prepare('SELECT purpose,expires FROM pane_member_proofs WHERE email=? AND expires>? ORDER BY expires').bind(email,Date.now()).all()).results
  const comments=(await db.prepare('SELECT * FROM pane_comments WHERE email=? ORDER BY created_at,id').bind(email).all<import('./comments').Comment>()).results
  const messages=(await db.prepare('SELECT * FROM pane_messages WHERE lower(trim(email))=? ORDER BY created_at,id').bind(email).all<Record<string,any>>()).results
  const accounts=(await db.prepare('SELECT id,email,display_name,role,status,version,created_at FROM oa_operators WHERE lower(trim(email))=? ORDER BY id').bind(email).all<Record<string,any>>()).results
@@ -27,7 +31,7 @@ export async function findPersonData(db:D1Database,email:string,queued:QueuedEnq
  const pending=queued.filter(message=>message.email.trim().toLowerCase()===email)
  const marketingConsents=[...messages.filter(message=>message.marketing_consent).map(message=>JSON.parse(message.marketing_consent) as import('./marketing-consent').MarketingConsent),...pending.flatMap(message=>message.consent?[message.consent]:[])]
  const downstream=messages.flatMap(message=>message.acknowledgment_provider?[{service:String(message.acknowledgment_provider),kind:'acknowledgment',messageId:message.id,status:message.acknowledgment_status,receipt:message.acknowledgment_provider_id??null}]:[])
- return {version:1,email,comments,rejected,messages,marketingConsents,files,fileChunks,replies,queued:pending,accounts,roles,externalIdentities,credentials,sessions,signInLinks,nativeCredentials,activity,downstream,crmDeliveries:[],notHeld:['Analytics and embed choices are browser-local and are not associated with an email address.','Marketing choices are recorded locally; no subscription or CRM delivery is initiated.'],retainedAfterErasure:['Value-free message replay receipts and portability tombstones.','Anonymized account placeholder and activity metadata.'],canErase:!accounts.some(account=>account.role==='owner')}
+ return {version:1,email,sitePeople,memberSignIns,comments,rejected,messages,marketingConsents,files,fileChunks,replies,queued:pending,accounts,roles,externalIdentities,credentials,sessions,signInLinks,nativeCredentials,activity,downstream,crmDeliveries:[],notHeld:['Analytics and embed choices are browser-local and are not associated with an email address.','Enquiry checkbox choices are recorded separately from imported mailing-list segments.'],retainedAfterErasure:['Value-free message replay receipts, a hashed address fence for people imports and portability tombstones.','Anonymized account placeholder and activity metadata.'],canErase:!accounts.some(account=>account.role==='owner')}
 }
 export type PersonPrivacy=Awaited<ReturnType<typeof findPersonData>>
 /** All current rows are one guarded D1 batch. A concurrent new record aborts the
@@ -45,6 +49,7 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
    AND NOT EXISTS(SELECT 1 FROM pane_rejected_content WHERE lower(trim(email))=? AND held=1)
    AND (SELECT COUNT(*) FROM pane_rejected_content WHERE lower(trim(email))=?)=?
    AND NOT EXISTS(SELECT 1 FROM pane_rejected_content WHERE lower(trim(email))=? AND id NOT IN (SELECT value FROM json_each(?)))
+   AND (SELECT COUNT(*) FROM pane_site_people WHERE email=?)=?
    AND (SELECT COUNT(*) FROM pane_comments WHERE email=?)=?
    AND NOT EXISTS(SELECT 1 FROM pane_comments WHERE email=? AND id NOT IN (SELECT value FROM json_each(?)))
    AND (SELECT COUNT(*) FROM pane_messages WHERE lower(trim(email))=?)=?
@@ -52,9 +57,10 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
    AND (SELECT COUNT(*) FROM pane_inquiry_replies WHERE message_id IN (SELECT value FROM json_each(?)))=?
    AND (SELECT COUNT(*) FROM oa_operators WHERE lower(trim(email))=?)=?
    AND NOT EXISTS(SELECT 1 FROM oa_operators o JOIN json_each(?) j ON o.id=json_extract(j.value,'$.id') WHERE o.version!=json_extract(j.value,'$.version') OR o.role='owner')
-   THEN 1 ELSE 0 END WHERE id=1`).bind(actor.id,actor.version,actor.sessionId??'',actor.id,Date.now(),email,email,found.rejected.length,email,JSON.stringify(found.rejected.map(row=>row.id)),email,found.comments.length,email,JSON.stringify(found.comments.map(row=>row.id)),email,found.messages.length,email,ids,ids,found.replies.length,email,found.accounts.length,JSON.stringify(found.accounts)),
+   THEN 1 ELSE 0 END WHERE id=1`).bind(actor.id,actor.version,actor.sessionId??'',actor.id,Date.now(),email,email,found.rejected.length,email,JSON.stringify(found.rejected.map(row=>row.id)),email,found.sitePeople.length,email,found.comments.length,email,JSON.stringify(found.comments.map(row=>row.id)),email,found.messages.length,email,ids,ids,found.replies.length,email,found.accounts.length,JSON.stringify(found.accounts)),
  ]
  for(const id of messageIds)statements.push(...await erasureStatements(wire,'pane_messages',{id}),wire.prepare('INSERT OR IGNORE INTO pane_erased_messages(id,created_at) VALUES(?,?)').bind(id,new Date(now).toISOString()))
+ for(const person of found.sitePeople)statements.push(...await erasureStatements(wire,'pane_site_people',{id:person.id}))
  for(const comment of found.comments)statements.push(...await erasureStatements(wire,'pane_comments',{id:comment.id}),wire.prepare('INSERT OR IGNORE INTO pane_erased_comments(id) VALUES(?)').bind(comment.id))
  for(const file of found.files)statements.push(...await erasureStatements(wire,'pane_files',{id:file.id}))
  for(const chunk of found.fileChunks)statements.push(...await erasureStatements(wire,'pane_file_chunks',{id:chunk.id}))
@@ -62,6 +68,9 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
  // A retained anonymized account/activity row cannot carry a row tombstone: the
  // shared redaction checkpoint refuses older archives while newer ones restore.
  statements.push(...await erasureStatements(wire,'rer_portability_state',{id:1}),...await invalidateTransfersStatements(wire),
+  wire.prepare('INSERT OR IGNORE INTO pane_erased_site_people(id) VALUES(?)').bind(emailFence(email)),
+  wire.prepare('DELETE FROM pane_site_people WHERE email=?').bind(email),
+  wire.prepare('DELETE FROM pane_member_proofs WHERE email=?').bind(email),
   wire.prepare('DELETE FROM pane_rejected_content WHERE lower(trim(email))=?').bind(email),
   wire.prepare('DELETE FROM pane_comments WHERE email=?').bind(email),
   wire.prepare('DELETE FROM pane_messages WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
@@ -81,5 +90,5 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
   wire.prepare('UPDATE oa_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id IN (SELECT value FROM json_each(?)) OR issuer_id IN (SELECT value FROM json_each(?))').bind(now,people,people),
  )
  await wire.batch(statements)
- return {erasedComments:found.comments.length,erasedMessages:messageIds.length,erasedReplies:found.replies.length,anonymizedAccounts:found.accounts.length,downstream:found.downstream,crmDeliveries:found.crmDeliveries,backupFence:true,retained:found.retainedAfterErasure}
+ return {erasedSitePeople:found.sitePeople.length,erasedComments:found.comments.length,erasedMessages:messageIds.length,erasedReplies:found.replies.length,anonymizedAccounts:found.accounts.length,downstream:found.downstream,crmDeliveries:found.crmDeliveries,backupFence:true,retained:found.retainedAfterErasure}
 }

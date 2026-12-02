@@ -1,3 +1,4 @@
+import { audienceRecipients } from './site-people'
 import {adobeResponse} from './adobe-fonts'
 import {siteStyleCss} from './site-styles'
 import {layoutCss} from '../../public/pane-layout.mjs'
@@ -76,6 +77,10 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    const required=request.method==='GET'?({'/api/pane':'status:read','/api/pane/pages':'pages:read','/api/pane/collections':'collections:read'} as Record<string,string>)[path]:
     path==='/api/pane/prepare'||path==='/api/pane/autosave'?'draft:write':path.startsWith('/api/pane/import/')?'imports:write':undefined
    if(!required||!scopes.includes(required))return json({error:'Token scope refused.'},403)
+  }
+  if(request.method==='GET'&&path==='/api/pane/audience'){
+   if(!owner||scopes)return json({error:'Native owner only.'},403)
+   return json(await audienceRecipients(env.DB,url.searchParams))
   }
   if(['/app/library','/api/pane/library'].includes(path)){
    if(!owner||scopes)return json({error:'Native owner only.'},403)
