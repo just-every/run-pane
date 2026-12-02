@@ -137,6 +137,13 @@ To deploy without outbound email, set `MAIL_PROVIDER=none`. Otherwise configure
 your mail provider and verified sender through setup. Commit reviewed source
 before a real deploy. `rer signin` supplies the hosted owner's one-time sign-in
 link when mail is off. The deployed Worker's `/site` is the business website.
+The contact form needs a Cloudflare Turnstile widget for its spam check, and
+`rer deploy` makes it for the Worker's own address and sets `TURNSTILE_SITE_KEY`
+and `TURNSTILE_SECRET` (declared as `turnstile` in `deploy.json`). With your own
+Cloudflare token, give the token the `Turnstile: Edit` permission; a deploy under
+a Business grant gets the widget from the Business. If the deploy cannot make it,
+its last lines name the one thing missing, and until then the form tells
+visitors plainly that it cannot take messages yet.
 Business-site custom domains are outside the current release. The separate public
 run site includes the landing page, `/run` and these docs. It is published at
 [https://run-pane.com](https://run-pane.com), and its run page is
