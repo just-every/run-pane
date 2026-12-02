@@ -305,6 +305,7 @@
 
 /* Preserve the workspace palette with enough contrast for small action text. */
 .rer-themed .pane .screen-pages .primary,
+.rer-themed .pane #guided-draft .primary,
 .rer-themed .pane .screen-pages .device-toggle label:has(input:checked) {
  background: color-mix(in srgb, var(--pn-action) 95%, var(--pn-ink));
 }
@@ -314,3 +315,7 @@
 
 /* Canvas actions use the existing darker brand token for readable white labels. */
 .rer-themed .pane .canvas-tools button:not(.secondary){background:var(--pn-fuchsia-deep);border-color:var(--pn-fuchsia-deep)}
+
+/* The guided draft's time-zone list and fieldset must fit a 390 px screen. */
+.pane #guided-draft fieldset { min-width: 0; }
+.pane #guided-draft :is(input:not([type=checkbox]),select) { width: 100%; min-width: 0; max-width: 100%; }
