@@ -6,6 +6,7 @@ import { goalReports } from './goal-data'
 import { responseWindow } from './followups'
 import type { Dashboard } from './model'
 import { revision } from './content'
+import { firstRunActor } from './first-run'
 export async function dashboardData(db:D1Database,name:string,role:string,operatorId?:string):Promise<Dashboard> {
  const [revs, live, messages, visits, approvals, imports, operators, traffic, replies] = await Promise.all([
   db.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 50').all(),
@@ -21,6 +22,8 @@ export async function dashboardData(db:D1Database,name:string,role:string,operat
  for(const message of messages.results)message.files=(await db.prepare('SELECT id,name,size FROM pane_files WHERE message_id=? ORDER BY id').bind(message.id).all()).results
  const revisions = revs.results.map(revision)
  const liveRevision = live ? revision(live) : null
+ const people = Object.fromEntries(operators.results.map(operator => [operator.id, operator.display_name]))
+ if (liveRevision?.actor === firstRunActor || revisions.some(row => row.actor === firstRunActor)) people[firstRunActor] = 'Company setup'
  const schedules = await scheduleOverview(db,revisions[0]??null,liveRevision)
  const goals = await goalReports(db,(liveRevision??revisions[0])?.site.goals)
  const roleLabel=(person:typeof operators.results[number])=>person.roles!==null&&person.role==='member'?(JSON.parse(person.roles).join(', ')||'No content permissions'):person.role
@@ -30,5 +33,5 @@ export async function dashboardData(db:D1Database,name:string,role:string,operat
  const spamRetention=role==='owner'?Boolean((await db.prepare('SELECT enabled FROM pane_spam_settings WHERE id=1').first<{enabled:number}>())?.enabled):undefined
  const formRejections=role==='owner'?(await db.prepare('SELECT * FROM pane_form_rejections ORDER BY created_at DESC,id DESC LIMIT 100').all<import('./form-protection').FormRejection>()).results:[]
  const formRejectionCount=(await db.prepare('SELECT COUNT(*) AS total FROM pane_form_rejections').first<{total:number}>())?.total??0
-  return {rejectedContent,spamRetention,ownershipPeople:role==='owner'?operators.results.filter(o=>o.role!=='owner'&&o.status==='active').map(o=>({id:o.id,name:o.display_name,email:o.email})):undefined,pageRequests,formRejectionCount,formRejections,locale:(liveRevision??revisions[0])?.site.locale?.locale??'en-US',timeZone:responseWindow((liveRevision??revisions[0])?.site).zone,roleLabel:current?roleLabel(current):role,replies:replies.results,activity:role==='owner'?await activity(db):undefined,name,role,traffic,goals,schedules,revisions,draft:revisions[0]??null,live:live?revision(live):null,messages:messages.results as any,visits:visits.results as any,approvals:approvals.results as any,imports:imports.results as any,people:Object.fromEntries(operators.results.map(o=>[o.id,o.display_name])),assignees:operators.results.filter(o=>o.status==='active'&&o.role!=='member').map(o=>({id:o.id,name:o.display_name,role:o.role})),replyWindow:responseWindow((liveRevision??revisions[0])?.site),team:operators.results.filter(o=>o.status==='active').map(o=>({name:o.display_name,role:roleLabel(o)}))}
+  return {rejectedContent,spamRetention,ownershipPeople:role==='owner'?operators.results.filter(o=>o.role!=='owner'&&o.status==='active').map(o=>({id:o.id,name:o.display_name,email:o.email})):undefined,pageRequests,formRejectionCount,formRejections,locale:(liveRevision??revisions[0])?.site.locale?.locale??'en-US',timeZone:responseWindow((liveRevision??revisions[0])?.site).zone,roleLabel:current?roleLabel(current):role,replies:replies.results,activity:role==='owner'?await activity(db):undefined,name,role,traffic,goals,schedules,revisions,draft:revisions[0]??null,live:live?revision(live):null,messages:messages.results as any,visits:visits.results as any,approvals:approvals.results as any,imports:imports.results as any,people,assignees:operators.results.filter(o=>o.status==='active'&&o.role!=='member').map(o=>({id:o.id,name:o.display_name,role:o.role})),replyWindow:responseWindow((liveRevision??revisions[0])?.site),team:operators.results.filter(o=>o.status==='active').map(o=>({name:o.display_name,role:roleLabel(o)}))}
 }

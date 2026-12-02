@@ -13,6 +13,9 @@ import { runSchedules } from './pane/schedules'
 import { runFollowUps } from './pane/followups'
 import { documentPermissions } from './pane/document-security'
 import { withDemo } from './modules/demo/index.mjs'
+import { withFirstRun, type FirstRunContent } from '@runeditrun/rer/modules/first-run'
+import firstRun from './first-run.json'
+import { applyFirstRun } from './pane/first-run'
 import { searchResponse, searchMetadata } from './pane/search'
 import { paneResponse } from './pane/handler'
 import { publicResponse } from './pane/public'
@@ -42,7 +45,7 @@ async function linkCallbackBody(request: Request) {
   return body
 }
 
-export default withDemo<Bindings, ExportedHandler<Bindings>>({
+const worker = {
   async scheduled(controller, env) {
     const bindings={...runtimeBindings(env),DB:auditedDatabase(env.DB,null,'schedule.change')}
     const postSweep=await Promise.allSettled([env.PANE_LIVE?liveCall(bindings,'/post-schedules',{now:controller.scheduledTime}):runPostSchedules(bindings.DB,controller.scheduledTime)])
@@ -96,4 +99,9 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     // an empty Start route tree otherwise answers unknown documents with 200.
     return rejectedResponse(request, await api.fetch(request, env, execution))
   },
-} satisfies ExportedHandler<Bindings>, { seed: seedDemo })
+} satisfies ExportedHandler<Bindings>
+
+export default withDemo<Bindings, typeof worker>(withFirstRun<Bindings, typeof worker>(worker, {
+  content: (firstRun as { content?: FirstRunContent }).content,
+  apply: applyFirstRun,
+}), { seed: seedDemo })

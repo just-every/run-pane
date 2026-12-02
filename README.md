@@ -59,10 +59,25 @@ role journeys; they do not grant access on a hosted install.
 For an installation with your real mailbox, run `npx -y @runeditrun/rer setup just-every/run-pane`
 in place of the one line and enter it at the prompt, then `cd run-pane && rer dev`.
 
+## Start with company details
+
+An agent can run `rer setup --answers FILE --non-interactive` with a private answers
+file containing `OWNER_EMAIL` and a `company` object. Supply the company's name and
+public facts: `about`, `offers`, `people`, `hours` and business contact details.
+Use only facts intended for the site in that object. Setup saves the supplied
+content to tracked source files.
+
+After `rer dev`, the owner opens a five-page draft at `/app`. It includes supplied
+service names, prices and durations, team names and roles, listed hours and contact
+details. Unspecified hours are left out. At **Sites**, preview the draft and choose
+**Approve & publish** to open the public site and contact form at `/site`.
+Existing site revisions take precedence over setup content.
+
 ## Do the first jobs
 
-1. Open your workspace at `/app`. Start with your own five pages or copy the
-   documented example from [fixtures/static-site.json](fixtures/static-site.json).
+1. Open your workspace at `/app`. Review your company draft, start with your own
+   five pages or copy the documented example from
+   [fixtures/static-site.json](fixtures/static-site.json).
    The five route slugs are `home`, `about`, `services`, `hours`, `contact`.
    **Start your site** takes a title and text for each page, while **Moves**
    accepts the **whole fixture**. Page bodies are plain text;

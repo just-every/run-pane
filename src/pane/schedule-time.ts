@@ -7,8 +7,11 @@ function formatter(zone: string) {
  if (!value) { value = new Intl.DateTimeFormat('en-CA', {timeZone: zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}); formatters.set(zone,value) }
  return value
 }
+export function supportsScheduleTimeZone(value: unknown): value is string {
+ return typeof value === 'string' && usZones.has(value)
+}
 export function normalizeTimeZone(value: unknown): string {
- if (typeof value !== 'string' || !usZones.has(value)) throw Error('Choose a US IANA time zone, such as America/Chicago, America/New_York or Pacific/Guam.')
+ if (!supportsScheduleTimeZone(value)) throw Error('Choose a US IANA time zone, such as America/Chicago, America/New_York or Pacific/Guam.')
  try { return formatter(value).resolvedOptions().timeZone } catch { throw Error(`The time zone ${value} is unavailable. Choose another US IANA time zone.`) }
 }
 function parts(at: number, zone: string): Record<string, number> {

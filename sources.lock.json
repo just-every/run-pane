@@ -1104,7 +1104,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "4dafcf03266c968a0459089c7921e2e519c5b025c661c697b8a4c0aa58b99b63",
+      "sha256": "bd658e0f6752ccdf863f4670c0525a217f294e49216de11e5cb4b4dfd729ec44",
       "executable": false
     },
     "RELEASE.json": {
@@ -1609,6 +1609,10 @@
     },
     "src/family/website/README.md": {
       "sha256": "84abac66e4a87409fe44223296a73279af8284cc6921e072ad751f1b8927e4c8",
+      "executable": false
+    },
+    "src/first-run.json": {
+      "sha256": "f89d6c7218977ac699eece5aaa9cef64d25aa08f8843980fa5f5dac856c95334",
       "executable": false
     },
     "src/identity.ts": {
@@ -3468,7 +3472,7 @@
       "executable": false
     },
     "src/pane/data.ts": {
-      "sha256": "5a1c367c2e769a4a042a051e90ef63ca56fc17dc9aca024a60f330933630a0fd",
+      "sha256": "34e62379ac3ece8dd4827ecdd04a7dc7f33db30f32952d14242b9c12bf94019b",
       "executable": false
     },
     "src/pane/demo/bakery.ts": {
@@ -3489,6 +3493,10 @@
     },
     "src/pane/embeds.ts": {
       "sha256": "58ea00d4cff74d890ea8c367ee71ab2296d557b25fe73233eb83d483aafd83b4",
+      "executable": false
+    },
+    "src/pane/first-run.ts": {
+      "sha256": "808bd0dd0a733ae4f9941902686d75c1863fb44d707e0c7f9c32f1718f4522f8",
       "executable": false
     },
     "src/pane/followups.ts": {
@@ -3720,7 +3728,7 @@
       "executable": false
     },
     "src/pane/schedule-time.ts": {
-      "sha256": "eb5f472eabc7ebab9d16b2dfe2a4dc2b04e4fa333d0ff733dcc546e8dd423e22",
+      "sha256": "f521e94aedac2c0af50dc68c90162d301daaa2f954399c57c055210d0e9c597b",
       "executable": false
     },
     "src/pane/schedules.ts": {
@@ -3976,7 +3984,7 @@
       "executable": false
     },
     "src/server.ts": {
-      "sha256": "3bf09f04235e4f57fea1b0c1c0524d2d8a5fb851a92980bd088cfe59da5f4e7a",
+      "sha256": "71d8c4228b1c47bdb26309d8364787df959d82662b0f2afe8f673c1f8f8fd648",
       "executable": false
     },
     "src/site/command.ts": {

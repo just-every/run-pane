@@ -1,0 +1,9 @@
+{
+  "opens": "a five-page site draft at /app, ready for the owner to preview and publish at /app/sites",
+  "takes": {
+    "about": { "label": "about the business" },
+    "offers": { "label": "services" },
+    "people": { "label": "team members" },
+    "hours": { "label": "opening hours" }
+  }
+}
