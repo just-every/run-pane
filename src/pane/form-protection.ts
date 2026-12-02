@@ -3,6 +3,9 @@ import { fetchDemoRead } from '../modules/demo/index.mjs'
 import { liveCall } from './outage'
 import { retainRejected } from './rejected-content'
 import type { Bindings } from '../auth.server'
+
+// Only the dev entry can mark a request admitted by the local key gate.
+export const localContactAdmission = Symbol('local contact admission')
 export async function formBinding(form:string){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(form))),byte=>byte.toString(16).padStart(2,'0')).join('')}
 export type FormRejection = {id:string;form:string;reason:string;created_at:string}
 export async function rejectForm(env:Bindings,form:string,reason:FormRejection['reason'],fields?:FormData,submission?:Submission) {

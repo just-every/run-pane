@@ -1124,7 +1124,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "f45882513ef3a5c1ab3ad592b5cee21be75ed4af9da85aba470894ad62c852f5",
+      "sha256": "e6657ea64be59a119e74af8c4a35eeb9d06acc1e9f6b4e2be303e68c97e9343d",
       "executable": false
     },
     "scripts/access-journey.mjs": {
@@ -3500,11 +3500,11 @@
       "executable": false
     },
     "src/pane/form-protection.ts": {
-      "sha256": "9cf099beae02d2d2aa36157de1d0e595f1bd4db4d05620a237795eaf5bc0fe91",
+      "sha256": "b2b65e00dd8b2e5c516a75c3c1b836f5b6d7594b7e3a7af30d0dc34625189c69",
       "executable": false
     },
     "src/pane/forms.ts": {
-      "sha256": "bab97388fef485325f617d16fc8fbc286eb9a12a0266301a9ba12abf3563b2ae",
+      "sha256": "9bc9f937ae6c8949c07449485c6556465d1bfa50f96441a7f0fce1faefcb2201",
       "executable": false
     },
     "src/pane/gallery.ts": {
@@ -3700,11 +3700,11 @@
       "executable": false
     },
     "src/pane/public-view.ts": {
-      "sha256": "eaa9dcc037a3e5a213ca5b64ae4f1f90eae2c153dbffe7d81675ebabad8ce02c",
+      "sha256": "7d53b752fbe541c5afcee3ac12681bb8cfef09b2fec85e3204330be00e7f52c7",
       "executable": false
     },
     "src/pane/public.ts": {
-      "sha256": "7ce3f0e174ed851075ab32ab828f5801a42013c8f7aaa4304fe2ee70e8d66c70",
+      "sha256": "7e1eeb4078f8ed6fae3e6e39092896b05b10e4b0fb9e754a5234668768fface7",
       "executable": false
     },
     "src/pane/redirects.ts": {
@@ -3972,7 +3972,7 @@
       "executable": false
     },
     "src/server.dev.ts": {
-      "sha256": "1cf50970c904cd6d7dca87b8e25f98a7267807b47024dd04c38e30980e15f24b",
+      "sha256": "9cdecbb7c8219b91964bbea1854635003a8f1d1a37244456d0de9e556a3d1de1",
       "executable": false
     },
     "src/server.ts": {
@@ -4132,7 +4132,7 @@
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "35e116bc57b11dd3877df80c10e61d12fcbc7db4aea61d99e18b15e4bb860611",
+      "sha256": "084bb03755ed9ff2398eb656b3460b28571e89158c140bd12f61f34d55db4e7b",
       "executable": false
     },
     "tests/post-fixture.mjs": {
@@ -4164,7 +4164,7 @@
       "executable": false
     },
     "vite.config.ts": {
-      "sha256": "2542772b1ba0b5d914324981892bd7c5eb6539e4374cff87a4ed5453347b2e90",
+      "sha256": "e5aa365d44ace01379a6fe129925bbe637cc8a18e263f0c43a0a042f1638cf7f",
       "executable": false
     },
     "wrangler.jsonc": {

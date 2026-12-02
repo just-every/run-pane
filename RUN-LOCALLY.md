@@ -326,6 +326,14 @@ attempts per minute independently. Honeypot, rate, verification and provider
 outage refusals are counted and reviewed separately in Inquiries. Only form,
 reason and time are retained for a refusal; rejected personal answers are not.
 
+For a loopback contact-form rehearsal, stop dev and start it with
+`PANE_LOCAL_CONTACT=true rer dev --as signed-out`. With development mail and no
+Turnstile configuration, the private `RER_OPEN` link unlocks the form in that
+browser without signing into the workspace. Open `/site/contact` and send sample
+details. The form saves a real inquiry and makes no Turnstile request. Visitors
+without the local access cookie still need Turnstile. Preview and deployed
+builds do not enable this mode.
+
 ### Published snapshots and queued enquiries
 
 Hosted deployments declare `PANE_LIVE` (the PaneLive SQLite Durable Object) and

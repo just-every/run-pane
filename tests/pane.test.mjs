@@ -158,6 +158,31 @@ test('ACCESS-002: mutations require the canonical origin; accepted contact is du
  assert.equal((await data()).visits.find(v=>v.path==='home').count,1)
  oldArchive=await exportData(f.db)
 })
+test('built Worker requires Turnstile even with the local rehearsal flag',async()=>{
+ const built=await runtime({bindings:{PANE_LOCAL_CONTACT:'true',RER_DEV_ORIGIN:origin,TURNSTILE_SITE_KEY:'',TURNSTILE_SECRET:''}})
+ try {
+  const bootstrap=await built.request('/auth/bootstrap',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({token:settings.SETUP_TOKEN,displayName:'Workshop owner',returnTo:'/app'})})
+  assert.equal(bootstrap.status,303)
+  const cookie=bootstrap.headers.get('set-cookie').split(';')[0]
+  const complete=await built.request('/setup',{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})
+  assert.equal(complete.status,303)
+  const headers={Origin:origin,Cookie:cookie,'Content-Type':'application/json'}
+  const prepare=await built.request('/api/pane/prepare',{method:'POST',headers,body:JSON.stringify({site:fixture})})
+  assert.equal(prepare.status,200)
+  const {id}=await prepare.json()
+  assert.equal((await built.request('/api/pane/publish',{method:'POST',headers,body:JSON.stringify({revision:id})})).status,200)
+  const page=await built.request('/site/contact')
+  assert.equal(page.status,200)
+  const html=await page.text()
+  assert.match(html,/data-turnstile-key=""/)
+  assert.doesNotMatch(html,/Local rehearsal/)
+  const submit=await built.request('/site/contact',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({idempotency:crypto.randomUUID(),name:'Visitor',email:'visitor@example.test',message:'Please estimate a chair repair.'})})
+  assert.equal(submit.status,503)
+  const dashboard=await built.request('/api/pane',{headers:{Cookie:cookie}})
+  assert.equal(dashboard.status,200)
+  assert.equal((await dashboard.json()).messages.length,0)
+ } finally { await built.mf.dispose() }
+})
 test('later change and rollback restore the exact immutable site with recorded decisions',async()=>{
  const site=structuredClone(fixture);site.pages[0].body='Open late on Fridays. Freshly updated.'
  const original=structuredClone(first)
