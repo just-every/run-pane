@@ -77,7 +77,7 @@ export async function runFollowUps(env: Bindings, now: number) {
  const db = env.DB
  const live = await db.prepare('SELECT r.site FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first<{site: string}>()
  const site: Site | null = live ? JSON.parse(live.site) : null, {zone, days} = responseWindow(site)
- const pending = await db.prepare("SELECT id,created_at FROM pane_messages WHERE status='new' AND follow_up_at IS NULL AND COALESCE(form_id,'') NOT LIKE ? LIMIT 100").bind(importedEnquiryPrefix+'%').all<{id: string; created_at: string}>()
+ const pending = await db.prepare("SELECT id,created_at FROM pane_messages WHERE status='new' AND follow_up_at IS NULL AND id NOT LIKE ? LIMIT 100").bind(importedEnquiryPrefix+'%').all<{id: string; created_at: string}>()
  for (const row of pending.results) await db.prepare('UPDATE pane_messages SET follow_up_at=? WHERE id=? AND follow_up_at IS NULL').bind(followUpDue(site, Date.parse(row.created_at)), row.id).run()
  const all = await operators(db), owner = siteOwner(all)
  if (!owner) return {reminded: 0, escalated: 0}

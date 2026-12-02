@@ -182,6 +182,9 @@ comments, source author and taxonomy records, media, and links whose target
 did not move. Image and PDF bytes need their own transfer. Squarespace exports
 one blog and omits drafts, style settings, and several block types. Compare the
 report with your source site to account for content outside the export.
+A layout beyond Pane's HTML limits gets an individual exception. The WXR
+journal retains the original file. Remove password-protected items from a
+private working copy before importing if Pane reports a stored page password.
 
 [Squarespace site content export](https://support.squarespace.com/hc/en-us/articles/206566687-Export-your-site-content)
 
@@ -207,15 +210,21 @@ The CSV reader accepts UTF-8 (including a BOM), quoted commas and multiline
 answers. It keeps every header and answer, the original date cell, and the
 equivalent UTC inbox time. Headers such as `Submitted At` and `Email` map
 automatically. Use `--date-column`, `--email-column`, or `--upload-column`
-for different labels. Dates need an explicit offset, for example
+for different labels. If two columns match a date or reply address, select
+the intended column explicitly before applying. The inbox uses the trimmed
+reply address for person lookup and keeps the original cell in the submission.
+Pane reports rows containing recognized credential fields or signed URLs
+individually. Dates need an explicit offset, for example
 `2025-10-02T09:16:31-07:00`. A missing or ambiguous timestamp, a malformed
 row, or an invalid mapped email has an individual receipt entry. A file can
 contain up to 512,000 bytes and 5,000 records. The source export supplies
 references for uploads, so the inbox keeps their text privately and the
-receipt identifies each missing attachment. Imported records start in
+receipt flags each identified upload column with a value, including on rejected rows. Imported records start in
 Needs reply with no automatic acknowledgment or follow-up. The owner can
 read original fields in Inquiries and download all rows for each source
-form. Pane's person export and erasure also cover imported enquiries.
+form. If a native form uses the same ID, select the original source in the
+download menu, or prefix the ID with `imported:` or `native:` in the export
+request. Pane's person export and erasure also cover imported enquiries.
 
 An identical apply writes zero records. With the same source ID, repeat exports
 match by original header/value pairs and occurrence, so two genuinely identical

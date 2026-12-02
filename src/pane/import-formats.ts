@@ -25,8 +25,18 @@ function sourceUrl(value:unknown,origin?:string):string|undefined{
  return u.href
 }
 function originUrl(value:unknown):string|undefined{return sourceUrl(value)?new URL(String(value)).origin:undefined}
-function fillPage(item:InventoryItem,slug:string,body:string,pages:Page[],html?:string){
- try{cleanSlug(slug);if(pages.some(page=>page.slug===slug))throw Error('Duplicate page address.');if(!item.title.trim()||!body.trim())throw Error('A page needs a title and visible text.');if(item.title.length>120||body.length>20000)throw Error('Page exceeds native title/body limits.');pages.push({slug,title:item.title,body,...(html!==undefined?{importedHtml:html}:{})});item.targetSlug=slug}catch(error){item.reason=(error as Error).message}
+function fillPage(item:InventoryItem,slug:string,body:string,pages:Page[],html:string,origin?:string){
+ try {
+  cleanSlug(slug)
+  if(pages.some(page=>page.slug===slug))throw Error('Duplicate page address.')
+  if(!item.title.trim()||!body.trim())throw Error('A page needs a title and visible text.')
+  if(item.title.length>120||body.length>20000)throw Error('Page exceeds native title/body limits.')
+  // Resolve which pages can move before using them as link targets.
+  const importedHtml=importedBody(html,{base:item.oldUrl??origin,retainMedia:true})
+  if(!importedText(importedHtml).trim())throw Error('No supported visible body remains after inert source widgets are removed.')
+  pages.push({slug,title:item.title,body,importedHtml})
+  item.targetSlug=slug
+ }catch(error){item.reason=(error as Error).message}
 }
 function finish(format:string,name:string,description:string,pages:Page[],items:InventoryItem[],origin?:string):ImportDocument{
  let site=pages.length?normalizeSite({name,description,pages:pages.map(({importedHtml,...page})=>page)}):null
@@ -39,7 +49,6 @@ function finish(format:string,name:string,description:string,pages:Page[],items:
     return href
    }})
    page.importedHtml=html;page.body=importedText(html)
-   if(!page.body.trim()){delete item.targetSlug;item.reason='No supported visible body remains after inert source widgets are removed.';continue}
    const lost=[...(item.fidelity?.images.length?['Original media has no native copy; images remain inert.']:[]),...(item.fidelity?.buttons.length?['Interactive source buttons are not activated.']:[]),...(item.fidelity?.unresolved??[])]
    item.reason='Imported headings, lists and inline links are preserved with Pane styling. Original visual layout and unsupported widgets are not recreated.'+(lost.length?' '+lost.join(' '):'')
   }
@@ -55,7 +64,9 @@ function wordpress(source:string):ImportDocument{
  for(const [index,entry] of array(channel.item).entries()){
   const type=text(entry['wp:post_type']),kind:ImportKind=type==='page'?'page':type==='post'?'post':type==='attachment'?'media':type==='nav_menu_item'?'menu':'unsupported'
   const oldUrl=sourceUrl(kind==='media'?(entry['wp:attachment_url']??entry.link):entry.link,origin),html=text(entry['content:encoded']),fidelity=htmlFidelity(html,oldUrl??origin??'https://source.invalid')
-  const state=text(entry['wp:status']).trim(),password=text(entry['wp:post_password'])
+  const state=text(entry['wp:status']).trim()
+  // The import journal retains the exact WXR bytes, including credentials on skipped items.
+  if(array(entry['wp:post_password']).some(value=>value!==''))throw Error('Remove password-protected items from the WXR before importing. The original file would retain their passwords.')
   const sourceId='wxr-'+(text(entry['wp:post_id'])||index)
   const id=usedIds.has(sourceId)?sourceId+'-row-'+(index+1):sourceId
   usedIds.add(id)
@@ -64,9 +75,9 @@ function wordpress(source:string):ImportDocument{
    // Squarespace exports can supply the page path in the link without a WordPress slug.
    const path=oldUrl&&origin&&new URL(oldUrl).origin===origin?new URL(oldUrl).pathname.replace(/^\/+|\/+$/g,''):undefined
    const slug=text(entry['wp:post_name']).trim()||(path===''?'home':path??'')
-   if(password||state&&state!=='publish')item.reason='Source page is '+(password?'password-protected':state)+'; it was kept out of the publishable draft.'
+   if(state&&state!=='publish')item.reason='Source page is '+state+'; it was kept out of the publishable draft.'
    else if(oldUrl&&items.some(prior=>prior.oldUrl===oldUrl&&prior.targetSlug))item.reason='Duplicate source page address.'
-   else fillPage(item,slug,fidelity.text,pages,html)
+   else fillPage(item,slug,fidelity.text,pages,html,origin)
   }
   if(/\[[a-z][\w-]*(?:[\s\]]|\/)/i.test(html))items.push({id:item.id+'-shortcodes',kind:'unsupported',title:item.title,reason:'WordPress shortcodes/plugin blocks are retained as source text, not executed.'})
   items.push(item)

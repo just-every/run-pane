@@ -39,7 +39,7 @@ function replies(data:Dashboard,message:Dashboard['messages'][number],manager:bo
 }
 
 function importedSubmission(message: Dashboard['messages'][number]): string {
- if(!message.form_id?.startsWith(importedEnquiryPrefix)||!message.submission)return ''
+ if(!message.id.startsWith(importedEnquiryPrefix)||!message.submission)return ''
  const submission=JSON.parse(message.submission) as Submission
  return `<details><summary>Imported from Squarespace · ${escape(submission.formName)}</summary><dl>${submission.fields.map(field=>`<div><dt>${escape(field.label)}</dt><dd class="plain-text">${escape(field.value)}</dd></div>`).join('')}</dl></details>`
 }

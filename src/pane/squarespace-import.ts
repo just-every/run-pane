@@ -1,4 +1,5 @@
-import { sha256 } from '../modules/import-kit/src/provenance/identity'
+import { assertNoCredentials, sha256 } from '../modules/import-kit/src/provenance/identity'
+import { CredentialError } from '../modules/import-kit/src/provenance/credentials'
 import { csvRows } from './import-csv'
 import { importedEnquiryPrefix, type Submission } from './submission-export'
 
@@ -30,13 +31,19 @@ function submittedAt(value: string): string | undefined {
  if (Number.isFinite(+instant)) return instant.toISOString()
 }
 
-function semanticColumn(header: string[], labels: string[], explicit: unknown, option: string): number {
+function matchingColumns(header: string[], labels: string[], explicit: unknown, option: string): number[] {
  if (explicit !== undefined) {
-  const index = header.findIndex(label => label===explicit)
+  const index = typeof explicit==='string'?header.indexOf(explicit):-1
   if (index<0) throw Error(`The ${option} column must match a header in the CSV.`)
-  return index
+  return [index]
  }
- return header.findIndex(label => labels.includes(columnName(label)))
+ return header.flatMap((label,index)=>labels.includes(columnName(label))?[index]:[])
+}
+
+function mappedColumn(header: string[], labels: string[], explicit: unknown, option: string): number {
+ const matches = matchingColumns(header,labels,explicit,option)
+ if (matches.length>1) throw Error(`Multiple ${option} columns match. Select one with --${option}-column.`)
+ return matches[0]??-1
 }
 
 function parseFile(input: Record<string, unknown>, actor: string) {
@@ -50,13 +57,14 @@ function parseFile(input: Record<string, unknown>, actor: string) {
  const fingerprint = sha256(JSON.stringify(['squarespace-csv-v1', actor, kind, sourceId, form??null, dateColumn??null, emailColumn??null, uploadColumn??null, source]))
  const formKind = kind==='form'
  if (formKind && (typeof form!=='string' || !form.trim() || form.length>120)) throw Error('Supply the original form name.')
- const date = formKind?semanticColumn(header,timestampColumns,dateColumn,'submission date'):-1
- const upload = formKind?semanticColumn(header,['fileupload','attachment','uploadedfile'],uploadColumn,'upload'):-1
- const email = semanticColumn(header,['email','emailaddress','customeremail','youremail'],formKind?emailColumn:undefined,'email')
- const name = semanticColumn(header,['name','fullname'],undefined,'name')
- const first = semanticColumn(header,['firstname','givenname','namefirst','namefirstname'],undefined,'first name')
- const last = semanticColumn(header,['lastname','familyname','namelast','namelastname'],undefined,'last name')
- const message = semanticColumn(header,['message','yourmessage','comments','enquiry','inquiry'],undefined,'message')
+ const date = formKind?mappedColumn(header,timestampColumns,dateColumn,'date'):-1
+ const uploads = formKind?matchingColumns(header,['fileupload','attachment','uploadedfile'],uploadColumn,'upload'):[]
+ const email = formKind?mappedColumn(header,['email','emailaddress','customeremail','youremail'],emailColumn,'email'):-1
+ const columns = header.map(columnName)
+ const name = columns.findIndex(label=>['name','fullname'].includes(label))
+ const first = columns.findIndex(label=>['firstname','givenname','namefirst','namefirstname'].includes(label))
+ const last = columns.findIndex(label=>['lastname','familyname','namelast','namelastname'].includes(label))
+ const message = columns.findIndex(label=>['message','yourmessage','comments','enquiry','inquiry'].includes(label))
  const formId = importedEnquiryPrefix+sha256(sourceId)
 
  // The export has no durable submission ID. Use the row and its occurrence
@@ -68,15 +76,23 @@ function parseFile(input: Record<string, unknown>, actor: string) {
   const occurrence = (occurrences.get(identity)??0)+1
   occurrences.set(identity,occurrence)
   const id = importedEnquiryPrefix+sha256(JSON.stringify([kind,sourceId,identity,occurrence]))
-  const receipt = {id,row:index+2,warnings:[] as string[]}
+  const warnings = uploads.filter(column=>row[column]?.trim()).map(column=>
+   `Column ${column+1} contains an upload reference. Squarespace excludes its file bytes from this export.`)
+  const receipt = {id,row:index+2,warnings}
   if (row.length!==header.length) return {...receipt,reason:'Row has a different number of values than the header.'}
   if (!row.some(value=>value.trim())) return {...receipt,reason:'Row is empty.'}
   if (!formKind) return {...receipt,reason:peopleKinds[kind as keyof typeof peopleKinds]}
+  try { assertNoCredentials(values) } catch (error) {
+   if (error instanceof CredentialError) return {...receipt,reason:'The source row contains a credential field or URL and cannot be stored in the inbox.'}
+   if (error instanceof TypeError || (error instanceof Error && error.message==='CREDENTIAL_ENCODING_DEPTH_LIMIT')) {
+    return {...receipt,reason:'The row contains an invalid or excessively encoded URL.'}
+   }
+   throw error
+  }
   const createdAt = submittedAt(row[date]??'')
   if (!createdAt) return {...receipt,reason:date<0?'The source has no submission date column.':'The date is missing or needs a valid date, time, and UTC offset.'}
-  const address = row[email]??''
-  if (address && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.trim())) return {...receipt,reason:'The source email address is invalid.'}
-  if (row[upload]) receipt.warnings.push('The upload reference is preserved as private text. Squarespace excludes the file bytes from this export.')
+  const address = (row[email]??'').trim()
+  if (address.length>254 || (address && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))) return {...receipt,reason:'The source email address is invalid.'}
   const fields = header.map((label,column)=>({key:label,label,type:column===email?'email':'text',value:row[column]}))
   const displayName = row[name]||[row[first],row[last]].filter(Boolean).join(' ')||address||'Unnamed submitter'
   const enquiry: Enquiry = {id,name:displayName,email:address,message:row[message]??'',createdAt,
@@ -92,9 +108,18 @@ const observe = `SELECT source.value AS id,m.id AS present,m.name,m.email,m.mess
  ${activeOwner} AS authorized FROM json_each(?) AS source LEFT JOIN pane_messages m ON m.id=source.value`
 
 function differsFromSource(observed: Observation, source: Enquiry): boolean {
- return observed.name!==source.name || observed.email!==source.email || observed.message!==source.message ||
-  observed.created_at!==source.createdAt || observed.form_id!==source.submission.formId ||
-  observed.submission!==JSON.stringify(source.submission)
+ if (observed.name!==source.name || observed.email!==source.email || observed.message!==source.message ||
+     observed.created_at!==source.createdAt || observed.form_id!==source.submission.formId || !observed.submission) return true
+ // The first export owns presentation order. Later exports may reorder the same columns.
+ const stored: Submission = JSON.parse(observed.submission)
+ const incoming = source.submission
+ if (stored.formId!==incoming.formId || stored.formName!==incoming.formName || stored.page!==incoming.page ||
+     !Array.isArray(stored.fields) || stored.fields.length!==incoming.fields.length) return true
+ const byKey = new Map(stored.fields.map(field=>[field.key,field]))
+ return incoming.fields.some(field=>{
+  const previous = byKey.get(field.key)
+  return !previous || previous.label!==field.label || previous.type!==field.type || previous.value!==field.value
+ })
 }
 
 export async function squarespaceImport(db: D1Database, actor: {id:string;version:number}, input: Record<string, unknown>, apply: boolean) {

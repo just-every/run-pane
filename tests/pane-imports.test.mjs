@@ -1,6 +1,11 @@
 import {test,before,after} from 'node:test'
 import assert from 'node:assert/strict'
-import {readFile} from 'node:fs/promises'
+import {readFile,mkdtemp,writeFile,rm} from 'node:fs/promises'
+import {createServer} from 'node:http'
+import {execFile} from 'node:child_process'
+import {promisify} from 'node:util'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {crawlEdge,sourceOrigin} from './import-crawl-edge.mjs'
 import {runtime,origin,settings} from './runtime.mjs'
 import {createPortability,readArchive} from '@runeditrun/rer/modules/portability'
@@ -342,6 +347,13 @@ test('Squarespace CSV reconciles every inbox row, preserves exact fields, and re
  assert.doesNotMatch(JSON.stringify(plan),/@example\.com|Please keep the café/)
  assert.equal(await count(),0)
  const reviewed={...input,fingerprint:plan.fingerprint}
+ const integration=await ok(await f.request('/api/pane/tokens/create',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({name:'Import review',scopes:['imports:write']})}))
+ for(const verb of ['squarespace-plan','squarespace-apply']){
+  const response=await f.request('/api/pane/import/'+verb,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Authorization:'Bearer '+integration.token},body:JSON.stringify(reviewed)})
+  assert.equal(response.status,403)
+ }
+ assert.equal((await call('squarespace-apply',reviewed,member)).status,403)
+ assert.equal((await call('squarespace-apply',reviewed,'')).status,401)
  assert.equal((await call('squarespace-apply',{...reviewed,source:source+'\n'})).status,400)
  assert.equal(await count(),0)
  const first=await ok(await call('squarespace-apply',reviewed))
@@ -413,4 +425,151 @@ test('Squarespace subscriber and member exports reconcile privately without chan
  }
  assert.deepEqual((await f.db.prepare('SELECT id,role,status FROM oa_operators ORDER BY id').all()).results,operators.results)
  assert.deepEqual(await data(),inbox)
+})
+
+const formFile=(sourceId,source)=>({kind:'form',sourceId,form:'Consultation',source})
+const applyForm=async input=>{
+ const plan=await ok(await call('squarespace-plan',input))
+ return ok(await call('squarespace-apply',{...input,fingerprint:plan.fingerprint}))
+}
+
+test('Squarespace requires an explicit reply address when two email columns match',async()=>{
+ const input=formFile('booking-desk','Submitted At,Customer Email,Your Email\n2025-03-04T12:00Z,customer@example.test,assistant@example.test')
+ assert.equal((await call('squarespace-plan',input)).status,400)
+ const result=await applyForm({...input,emailColumn:'Your Email'})
+ const row=await f.db.prepare('SELECT email,submission FROM pane_messages WHERE id=?').bind(result.inventory[0].id).first()
+ assert.equal(row.email,'assistant@example.test')
+ assert.equal(JSON.parse(row.submission).fields.find(field=>field.type==='email').label,'Your Email')
+})
+
+test('Squarespace replay matches the same fields across reordered columns without rewriting the receipt',async()=>{
+ const input=formFile('column-order','Email,Submitted At,Message\na@example.test,2025-03-04T12:00Z,Hello')
+ const saved=await applyForm(input)
+ const original=await f.db.prepare('SELECT * FROM pane_messages WHERE id=?').bind(saved.inventory[0].id).first()
+ const reordered=await applyForm({...input,source:'Submitted At,Message,Email\n2025-03-04T12:00Z,Hello,a@example.test'})
+ assert.deepEqual(reordered.counts,{source:1,planned:1,carried:1,notCarried:0,written:0})
+ assert.equal(reordered.inventory[0].id,saved.inventory[0].id)
+ assert.deepEqual(await f.db.prepare('SELECT * FROM pane_messages WHERE id=?').bind(saved.inventory[0].id).first(),original)
+})
+
+test('Squarespace keeps credential-bearing CSV rows outside durable inbox storage',async()=>{
+ const input=formFile('protected-fields','Submitted At,Password,Message\n2025-03-04T12:00Z,'+crypto.randomUUID()+',Private\n2025-03-04T12:05Z,,Ordinary')
+ const result=await applyForm(input)
+ assert.deepEqual(result.counts,{source:2,planned:1,carried:1,notCarried:1,written:1})
+ assert.ok(result.inventory[0].reason)
+ assert.equal(await f.db.prepare('SELECT 1 FROM pane_messages WHERE id=?').bind(result.inventory[0].id).first(),null)
+})
+
+test('WXR refuses a protected source before retaining its original bytes',async()=>{
+ const source=(await squarespaceFixture('wordpress.xml')).replace('<wp:post_type>page','<wp:post_password>'+crypto.randomUUID()+'</wp:post_password><wp:post_type>page')
+ const response=await call('dry-run',{source})
+ assert.equal(response.status,400)
+})
+
+test('native form names starting with squarespace keep their normal follow-up and attribution',async()=>{
+ const id=crypto.randomUUID(),formId='squarespace-consultation',name='Local consultation'
+ const submission={formId,formName:name,page:'contact',fields:[]}
+ await f.db.prepare('INSERT INTO pane_messages(id,name,email,message,created_at,form_id,submission) VALUES(?,?,?,?,?,?,?)')
+  .bind(id,'A visitor','visitor@example.test','Consultation',new Date().toISOString(),formId,JSON.stringify(submission)).run()
+ const worker=await f.mf.getWorker()
+ assert.equal((await worker.scheduled({scheduledTime:new Date(),cron:'* * * * *'})).outcome,'ok')
+ assert.ok((await f.db.prepare('SELECT follow_up_at FROM pane_messages WHERE id=?').bind(id).first()).follow_up_at)
+ const html=await (await f.request('/app/inquiries',{headers:{Cookie:owner}})).text()
+ assert.ok(!html.includes('Imported from Squarespace · '+name))
+})
+
+test('Squarespace reports each upload column including on rejected dated rows',async()=>{
+ const input=formFile('two-files','Submitted At,File Upload,Attachment\n2025-03-04T12:00Z,https://files.example.test/a,https://files.example.test/b\n,https://files.example.test/c,')
+ const result=await applyForm(input)
+ assert.equal(result.inventory[0].warnings.length,2)
+ assert.equal(result.inventory[1].warnings.length,1)
+ assert.equal(result.inventory[1].state,'not-carried')
+ assert.ok(!JSON.stringify(result.inventory).includes('https://files'))
+})
+
+test('Squarespace imports a full 5000-row file and reconciles concurrent replay',async()=>{
+ const count=5000
+ const source='Submitted At,Email,Message\n'+Array.from({length:count},(_,i)=>'2025-03-04T12:00Z,client'+i+'@example.test,Consultation').join('\n')
+ const input=formFile('full-export',source)
+ const plan=await ok(await call('squarespace-plan',input))
+ const results=await Promise.all([0,1].map(async()=>ok(await call('squarespace-apply',{...input,fingerprint:plan.fingerprint}))))
+ for(const result of results)assert.equal(result.counts.carried,count)
+ assert.equal(results[0].counts.written+results[1].counts.written,count)
+ assert.equal((await f.db.prepare('SELECT COUNT(*) AS n FROM pane_messages WHERE form_id=?').bind(plan.formId).first()).n,count)
+})
+
+test('WXR keeps supported pages when one layout body exceeds the native HTML limit',async()=>{
+ const source='<rss xmlns:wp="http://wordpress.org/export/1.2/" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Studio</title><link>https://studio.example.test</link><description/><wp:wxr_version>1.2</wp:wxr_version>'+
+ ['home','portfolio'].map(slug=>'<item><title>'+slug+'</title><link>/'+slug+'</link><wp:status>publish</wp:status><wp:post_type>page</wp:post_type><content:encoded><![CDATA[<section data-layout="'+(slug==='portfolio'?'a'.repeat(100000):'layout')+'"><p>Our studio.</p></section>]]></content:encoded></item>').join('')+'</channel></rss>'
+ const plan=await ok(await call('dry-run',{source}))
+ assert.deepEqual(plan.site.pages.map(page=>page.slug),['home'])
+ const result=await ok(await call('apply',{source,fingerprint:plan.fingerprint}))
+ assert.deepEqual(result.report.inventory.filter(item=>item.kind==='page').map(item=>[item.oldUrl,!!item.target]),[
+  ['https://studio.example.test/home',true],['https://studio.example.test/portfolio',false]
+ ])
+ assert.ok(result.report.inventory.find(item=>item.title==='portfolio').reason)
+ await ok(await call('undo',{job:result.id}))
+})
+
+test('Squarespace plan and apply have separate owner-attributed audit records',async()=>{
+ const marker=(await f.db.prepare('SELECT COALESCE(MAX(sequence),0) AS last FROM pane_activity').first()).last
+ await applyForm(formFile('audited','Submitted At,Email\n2025-03-04T12:00Z,person@example.test'))
+ const rows=(await f.db.prepare('SELECT actor,subject FROM pane_activity WHERE sequence>? ORDER BY sequence').bind(marker).all()).results
+ assert.deepEqual(rows.map(row=>row.subject),['api:import/squarespace-plan','api:import/squarespace-apply'])
+ assert.ok(rows.every(row=>row.actor===rows[0].actor&&row.actor))
+})
+
+test('submission exports isolate native and imported forms with identical form IDs',async()=>{
+ const result=await applyForm(formFile('matching-id','Submitted At,Email\n2025-03-04T12:00Z,imported@example.test'))
+ const formId=result.formId,id=crypto.randomUUID()
+ const submission={formId,formName:'Native consultation',page:'contact',fields:[{key:'Email',label:'Email',type:'email',value:'native@example.test'}]}
+ await f.db.prepare('INSERT INTO pane_messages(id,name,email,message,created_at,form_id,submission) VALUES(?,?,?,?,?,?,?)')
+  .bind(id,'Visitor','native@example.test','Consultation',new Date().toISOString(),formId,JSON.stringify(submission)).run()
+ const response=form=>f.request('/app/submissions/export?form='+encodeURIComponent(form),{headers:{Cookie:owner}})
+ assert.equal((await response(formId)).status,400)
+ for(const [kind,address,other] of [['native','native','imported'],['imported','imported','native']]){
+  const csv=await response(kind+':'+formId)
+  assert.equal(csv.status,200)
+  const contents=await csv.text()
+  assert.ok(contents.includes(address+'@example.test'))
+  assert.ok(!contents.includes(other+'@example.test'))
+ }
+ const inbox=await (await f.request('/app/inquiries',{headers:{Cookie:owner}})).text()
+ for(const kind of ['native','imported'])assert.ok(inbox.includes('value="'+kind+':'+formId+'"'))
+})
+
+test('Squarespace keeps original address cells while mapping only searchable reply addresses',async()=>{
+ const raw='\tvisitor@example.test\t',tooLong='longaddress'+'a'.repeat(240)+'@example.test'
+ const input=formFile('address-review','Submitted At,Email\n2025-03-04T12:00Z,'+raw+'\n2025-03-04T12:00Z,'+tooLong)
+ const result=await applyForm(input)
+ assert.deepEqual(result.counts,{source:2,planned:1,carried:1,notCarried:1,written:1})
+ const row=await f.db.prepare('SELECT email,submission FROM pane_messages WHERE id=?').bind(result.inventory[0].id).first()
+ assert.equal(row.email,raw.trim())
+ assert.equal(JSON.parse(row.submission).fields.find(field=>field.type==='email').value,raw)
+ const found=await ok(await f.request('/api/pane/privacy/find',{method:'POST',headers:{Origin:origin,Cookie:owner,'Content-Type':'application/json'},body:JSON.stringify({email:raw.trim()})}))
+ assert.ok(found.messages.some(message=>message.id===result.inventory[0].id))
+})
+
+test('the XML agent helper refuses invalid UTF-8 bytes before sending a changed source',async t=>{
+ const scratch=await mkdtemp(join(tmpdir(),'pane-xml-'))
+ t.after(()=>rm(scratch,{recursive:true,force:true}))
+ const file=join(scratch,'source.xml'),session=join(scratch,'session')
+ await writeFile(session,'local-fixture',{mode:0o600})
+ let requests=0
+ const server=createServer((_request,response)=>{requests++;response.end('{}')})
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+ t.after(()=>new Promise(resolve=>server.close(resolve)))
+ await writeFile(file,Buffer.concat([Buffer.from('<rss>'),Buffer.from([0xff]),Buffer.from('</rss>')]))
+ for(const command of ['import-plan','import-apply']){
+  await assert.rejects(promisify(execFile)(process.execPath,['scripts/pane.mjs',command,'--input',file,
+   '--session-file',session,'--origin','http://127.0.0.1:'+server.address().port]))
+ }
+ assert.equal(requests,0)
+})
+
+test('an unreadable upload address gets a row exception while the next enquiry moves in',async()=>{
+ const input=formFile('invalid-upload','Submitted At,File Upload\n2025-03-04T12:00Z,https://\n2025-03-04T12:05Z,')
+ const result=await applyForm(input)
+ assert.deepEqual(result.counts,{source:2,planned:1,carried:1,notCarried:1,written:1})
+ assert.ok(result.inventory[0].reason)
 })

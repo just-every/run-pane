@@ -19,11 +19,17 @@ try {
 const authorization=options['token-file']?{Authorization:'Bearer '+credential}:{Cookie:credential}
 const read=['status','pages','collections','posts','ai-history'].includes(command)
 let body={revision:options.revision,fingerprint:options.fingerprint,job:options.job,id:options.id}
-if(command.startsWith('squarespace-')){
+const squarespace=command.startsWith('squarespace-')
+if(squarespace){
  if(!options.input||options['token-file'])throw Error('Squarespace CSV import requires --input and a native owner --session-file.')
- body={...body,kind:options.kind,sourceId:options['source-id'],form:options.form,dateColumn:options['date-column'],emailColumn:options['email-column'],uploadColumn:options['upload-column'],
-  source:new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await readFile(options.input))}
-}else if(options.input){const value=await readFile(options.input,'utf8');if(command.startsWith('import-crawl'))body=JSON.parse(value);else if(command==='prepare')body.site=JSON.parse(value);else if(command.startsWith('post-')||command.startsWith('ai-'))body=JSON.parse(value);else body.source=value}
+ Object.assign(body,{kind:options.kind,sourceId:options['source-id'],form:options.form,dateColumn:options['date-column'],emailColumn:options['email-column'],uploadColumn:options['upload-column']})
+}
+if(options.input){
+ const value=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await readFile(options.input))
+ if(command==='prepare')body.site=JSON.parse(value)
+ else if(command.startsWith('import-crawl')||command.startsWith('post-')||command.startsWith('ai-'))body=JSON.parse(value)
+ else body.source=value
+}
 const target=new URL('/api/pane'+(routes[command]??''),origin)
 if(command==='ai-history'&&options.post)target.searchParams.set('post',options.post)
 const response=await fetch(target,{method:read?'GET':'POST',headers:{...authorization,Origin:origin.origin,'Content-Type':'application/json'},body:read?undefined:JSON.stringify(body),redirect:'error'})
