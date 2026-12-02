@@ -288,7 +288,7 @@ test('SEO-010: editors pair Spanish drafts and published pages have reciprocal l
   assert.match(missingPages,/href="\/app\?page=contact"/)
   await ok(await submit('/api/pane/publish',{revision:translationDraft.id},editor),403)
   await html('/site/es/servicios/reparaciones','',404)
-  assert.match(await html('/site/search?q=Restauramos'),/No pages found/)
+  assert.match(await html('/site/search?q=Restauramos'),/No results found/)
   assert.doesNotMatch(await html('/sitemap.xml'),/\/site\/es\/|hreflang=/)
   assert.doesNotMatch(await html('/site/services'),/hreflang=/)
   assert.doesNotMatch(await html('/preview/'+translationDraft.id+'/services',editor),/hreflang=/)
