@@ -2811,6 +2811,8 @@ test('smoke declaration, automatic Finish setup on claim, and first-run booking 
  assert.ok(!withoutBooking.pages.some(page=>page.slug==='booking'),'Unsafe or missing bookingUrl adds no booking page')
  assert.equal(withoutBooking.navigation,undefined,'Unsafe or missing bookingUrl adds no Book CTA navigation')
  assert.equal(withoutBooking.pages[0].links,undefined,'Unsafe first-run links are dropped')
+ const pipedSite=buildFirstSite({name:'Smith | Physio\nBrisbane',bookingUrl:'https://balm.example.test/book'},localeConfig)
+ assert.ok(pipedSite.navigation.main.every(item=>!/[\r\n|]/.test(item.label)),'Navigation labels sanitize | and line breaks')
  const clinicSite=buildFirstSite({
   name:'Cedar Reach Physiotherapy',timeZone:'Australia/Brisbane',locale:'en-AU',currency:'AUD',
   email:'erin@example.test',phone:'+61 7 5550 0113',address:'Brisbane, Queensland, Australia',
@@ -2842,6 +2844,9 @@ test('smoke declaration, automatic Finish setup on claim, and first-run booking 
   const setupRedirect=await app.request('/setup',{headers:{Cookie:ownerCookie}})
   assert.equal(setupRedirect.status,303)
   assert.equal(setupRedirect.headers.get('location'),'/app')
+  // A business name containing | or a line break plus a booking link still prepares cleanly.
+  const pipedRes=await post('/api/pane/prepare',{site:pipedSite},ownerCookie)
+  assert.equal(pipedRes.status,200,await pipedRes.clone().text())
   // Publish the first-run site and verify /site/booking, Services links, Book CTA, and safe links.
   const draftRes=await post('/api/pane/prepare',{site:clinicSite},ownerCookie)
   assert.equal(draftRes.status,200,await draftRes.clone().text())

@@ -93,7 +93,7 @@ export function buildFirstSite(content, { supportedLocales, supportedCurrencies,
     return links?.length ? { ...page, links } : page
   })
   const navigation = bookingUrl ? {
-    main: [...pages.map(page => ({ label: page.title, page: page.slug })), { label: 'Book', url: bookingUrl, cta: true }],
+    main: [...pages.map(page => ({ label: safeLabel(page.title, page.slug), page: page.slug })), { label: 'Book', url: bookingUrl, cta: true }],
     footer: [],
     details: about.slice(0, 500),
     headerSocials: false,

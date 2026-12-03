@@ -182,7 +182,7 @@
     }
   },
   "smoke": {
-    "job": "Signed out, the public site at /site answers; signed in, the workspace (/app) and page list (/api/pane/pages) open. No record is written: Pane keeps immutable revisions and owner-only erasure, so a TEST revision could not be removed.",
+    "job": "Signed out, the public site at /site answers; signed in, the workspace (/app) and page list (/api/pane/pages) open. No content record is written: Pane keeps immutable revisions and owner-only erasure, so a TEST revision could not be removed.",
     "as": "signed-in",
     "steps": [
       {

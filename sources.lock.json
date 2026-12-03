@@ -500,7 +500,7 @@
       "executable": false
     },
     "OPERATIONS.json": {
-      "sha256": "1a3b380728ebb142cd343857dd4a861afb87632dbd4ff7eabac1d29cc17c7c8b",
+      "sha256": "70a71374590b586e14947bd32b8ed19716bd1b9c61f10d29a6de664c177ee0cb",
       "executable": false
     },
     "OPERATIONS.md": {
@@ -3504,7 +3504,7 @@
       "executable": false
     },
     "src/pane/first-run-site.mjs": {
-      "sha256": "5473d655c04a05cac4c09980a1c1e51dc365c4f32ea181871e0a43b9abe3cc8e",
+      "sha256": "9ec72a75c44dd0096330a5012ce265db5cb2b732c9ef7014add95c1daf66392c",
       "executable": false
     },
     "src/pane/first-run.ts": {
@@ -4160,7 +4160,7 @@
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "46195d779579e4a84f6399206937e558b2870f1c3a25904c837451584ea94d36",
+      "sha256": "051647706580991560ee7fb8a83d57c85bd713da0d84ede64d7e9db80ba7e3e0",
       "executable": false
     },
     "tests/post-fixture.mjs": {
