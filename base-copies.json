@@ -799,9 +799,9 @@
     {
       "path": "src/base/setup.ts",
       "originPath": "foundation/runtime/setup.ts",
-      "revision": "11f94fec479228d71ba6d7dd6ea7796c0d42c544",
+      "revision": "0b0a6ff37b364bf634b52c728db1a2b3c4edcc22",
       "files": {
-        "src/base/setup.ts": "151782b3a1d0984ef1e2d5938bba013a63a5fb679d7fd76e3c42632d47b5061f"
+        "src/base/setup.ts": "806143241c1982b1ed62708fd73f350d757326ffea4da350caeeeffb04862088"
       },
       "modes": {
         "src/base/setup.ts": "100644"

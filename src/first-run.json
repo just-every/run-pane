@@ -1,8 +1,10 @@
 {
-  "opens": "the website at /site (Home, About, Services, Hours and Contact), published as the installer's first version",
+  "opens": "the website at /site (Home, About, Services, Hours, Contact and, when bookingUrl is given, Booking at /site/booking with a Book link), published as the installer's first version",
   "takes": {
     "about": { "label": "about line", "optional": true },
     "offers": { "label": "services", "optional": true },
-    "hours": { "label": "opening hours", "optional": true }
+    "hours": { "label": "opening hours", "optional": true },
+    "bookingUrl": { "label": "booking link", "optional": true },
+    "links": { "label": "page links", "optional": true }
   }
 }

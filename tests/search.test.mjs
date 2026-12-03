@@ -536,7 +536,7 @@ test('PRIV-004: current Pane workspace, preview, live, search and not-found docu
 })
 
 test('shared entry documents deny device permissions while native authentication and origin refusals remain intact', async () => {
- const entry = await runtime()
+ const entry = await runtime({bindings: {RER_REVIEW_FIRST_RUN: '1'}})
  const secure = async (path, cookie = '') => {
   const response = await entry.request(path, {headers: {Cookie: cookie}})
   assert.match(response.headers.get('content-type'), /text\/html/, path)

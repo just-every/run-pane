@@ -5,7 +5,10 @@ import { readFile } from 'node:fs/promises'
 import { runtime, origin, settings, moveInSnapshot } from './runtime.mjs'
 import { createOperatorAuth } from '../src/modules/operator-auth/index.mjs'
 import { createPortability, readArchive } from '@runeditrun/rer/modules/portability'
+import { validateSmoke } from '@runeditrun/rer/internal/cli/smoke-declaration.mjs'
+import { runSmokeSteps } from '@runeditrun/rer/internal/cli/smoke-steps.mjs'
 import { productPolicy } from '../scripts/pane-policy.mjs'
+import { buildFirstSite, safeHttpUrl } from '../src/pane/first-run-site.mjs'
 let f,owner,admin,member,first,second,importJob,contactId,oldArchive,laterArchive
 const fixture=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
 const json=async (path,body,cookie=owner,headers={})=>f.request(path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:cookie??'',...headers},body:JSON.stringify(body),redirect:'manual'})
@@ -2791,4 +2794,90 @@ test('owner style drafts retain self-hosted fonts through preview, conflict, pub
  for(const expected of [initial,draft])assert.deepEqual((await data()).revisions.find(row=>row.id===expected.id),expected,'Style edits and approvals leave complete prior snapshots immutable')
  const activityRows=await(await f.request('/api/pane/activity',{headers:{Cookie:owner}})).json();assert.ok(activityRows.some(row=>row.subject==='revision:'+draft.id&&row.action==='edit'),'The style draft has transactional activity')
  }finally{await f.mf.dispose()}
+})
+
+test('smoke declaration, automatic Finish setup on claim, and first-run booking and safe http(s) links',async()=>{
+ const operations=JSON.parse(await readFile('OPERATIONS.json','utf8'))
+ const smoke=validateSmoke(operations.smoke)
+ const firstRunManifest=JSON.parse(await readFile('src/first-run.json','utf8'))
+ assert.equal(firstRunManifest.takes.bookingUrl?.optional,true)
+ assert.equal(firstRunManifest.takes.links?.optional,true)
+ // First-run links accept safe http(s) URLs only and build /site/booking + Book CTA when bookingUrl is given.
+ assert.equal(safeHttpUrl('https://balm.example.test/book'),'https://balm.example.test/book')
+ assert.equal(safeHttpUrl('http://balm.example.test/book'),'http://balm.example.test/book')
+ for(const bad of ['javascript:alert(1)','data:text/html,hi','mailto:erin@example.test','tel:+61755500113','/site/booking','https://user:pass@balm.example.test/book','https://balm.example.test/\nboom'])assert.equal(safeHttpUrl(bad),undefined,'Unsafe first-run URL rejected: '+bad)
+ const localeConfig={supportedLocales:['en-US','en-AU','es-US'],supportedCurrencies:['USD','AUD'],defaultLocale:'en-US',defaultCurrency:'USD'}
+ const withoutBooking=buildFirstSite({name:'Cedar Reach Physiotherapy',bookingUrl:'javascript:alert(1)',links:[{label:'Bad',url:'data:text/html,x'}]},localeConfig)
+ assert.ok(!withoutBooking.pages.some(page=>page.slug==='booking'),'Unsafe or missing bookingUrl adds no booking page')
+ assert.equal(withoutBooking.navigation,undefined,'Unsafe or missing bookingUrl adds no Book CTA navigation')
+ assert.equal(withoutBooking.pages[0].links,undefined,'Unsafe first-run links are dropped')
+ const clinicSite=buildFirstSite({
+  name:'Cedar Reach Physiotherapy',timeZone:'Australia/Brisbane',locale:'en-AU',currency:'AUD',
+  email:'erin@example.test',phone:'+61 7 5550 0113',address:'Brisbane, Queensland, Australia',
+  website:'https://cedar.example.test',bookingUrl:'https://balm.example.test/book',
+  about:'Physiotherapy clinic in Brisbane.',
+  offers:[
+   {name:'Initial physiotherapy appointment',minutes:45,description:'Assessment and treatment plan.',url:'https://balm.example.test/book?service=initial'},
+   {name:'Follow-up appointment',minutes:30,description:'Progress review.',url:'javascript:alert(1)'},
+  ],
+  hours:{mon:'09:00-17:00',tue:'09:00-17:00',wed:'09:00-17:00',thu:'09:00-17:00',fri:'09:00-17:00',sat:'closed',sun:'closed'},
+  links:[
+   {label:'Patient guide',url:'https://cedar.example.test/guide',page:'home'},
+   {label:'Directions',url:'https://maps.example.test/cedar',page:'contact'},
+   {label:'Blocked script',url:'javascript:alert(1)',page:'services'},
+   {label:'Blocked creds',url:'https://user:pass@cedar.example.test/',page:'home'},
+  ],
+ },localeConfig)
+ const app=await runtime()
+ const post=(path,body,cookie='')=>app.request(path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify(body),redirect:'manual'})
+ try{
+  // Bootstrap completes Finish setup (oa_first_run) immediately with the owner's answers.
+  const claim=await post('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Erin Voss',returnTo:'/app'})
+  assert.equal(claim.status,303)
+  const ownerCookie=claim.headers.get('set-cookie').split(';')[0]
+  const ownerRow=await app.db.prepare("SELECT email,display_name,role,status FROM oa_operators WHERE role='owner'").first()
+  assert.deepEqual(ownerRow,{email:settings.OWNER_EMAIL,display_name:'Erin Voss',role:'owner',status:'active'})
+  assert.equal((await app.db.prepare('SELECT count(*) AS n FROM oa_first_run').first()).n,1,'Owner claim records oa_first_run automatically')
+  assert.equal((await app.request('/app',{headers:{Cookie:ownerCookie}})).status,200,'Signed-in owner opens /app without a pending Finish setup page')
+  const setupRedirect=await app.request('/setup',{headers:{Cookie:ownerCookie}})
+  assert.equal(setupRedirect.status,303)
+  assert.equal(setupRedirect.headers.get('location'),'/app')
+  // Publish the first-run site and verify /site/booking, Services links, Book CTA, and safe links.
+  const draftRes=await post('/api/pane/prepare',{site:clinicSite},ownerCookie)
+  assert.equal(draftRes.status,200,await draftRes.clone().text())
+  const draft=await draftRes.json()
+  assert.equal((await post('/api/pane/publish',{revision:draft.id},ownerCookie)).status,200)
+  const bookingRes=await app.request('/site/booking')
+  assert.equal(bookingRes.status,200)
+  const bookingHtml=await bookingRes.text()
+  assert.match(bookingHtml,/Cedar Reach Physiotherapy/)
+  assert.match(bookingHtml,/href="https:\/\/balm\.example\.test\/book"/)
+  assert.match(bookingHtml,/class="public-menu-cta"[^>]*>Book<\/a>/)
+  const servicesHtml=await (await app.request('/site/services')).text()
+  assert.match(servicesHtml,/href="https:\/\/balm\.example\.test\/book">Book online<\/a>/)
+  assert.match(servicesHtml,/href="https:\/\/balm\.example\.test\/book\?service=initial">Book Initial physiotherapy appointment<\/a>/)
+  assert.doesNotMatch(servicesHtml,/javascript:|Blocked script|user:pass/)
+  const homeHtml=await (await app.request('/site')).text()
+  assert.match(homeHtml,/href="https:\/\/cedar\.example\.test\/guide">Patient guide<\/a>/)
+  assert.match(homeHtml,/href="https:\/\/balm\.example\.test\/book" class="public-menu-cta">Book<\/a>/)
+  const aboutHtml=await (await app.request('/site/about')).text()
+  assert.match(aboutHtml,/href="https:\/\/cedar\.example\.test\/">Website<\/a>/)
+  const contactHtml=await (await app.request('/site/contact')).text()
+  assert.match(contactHtml,/href="https:\/\/maps\.example\.test\/cedar">Directions<\/a>/)
+  // Invite an admin (matching rer smoke's admin account) and execute the declared OPERATIONS.json smoke steps.
+  let mail
+  const auth=createOperatorAuth({db:app.db,config:{...settings,origin,local:true},clientIp:()=>'127.0.0.1',mailSender:{send:async value=>{mail=value;return {status:'accepted',provider:'test-network-edge',providerMessageId:null}}}})
+  await auth.invite(new Request(origin+'/auth/invite',{method:'POST',headers:{Host:new URL(origin).host,Origin:origin,Cookie:ownerCookie}}),{email:'smoke-test@example.test',displayName:'Smoke admin',role:'admin'})
+  const token=new URL(mail.text.match(/http:\/\/[^\s]+/)[0]).searchParams.get('token')
+  const confirmed=await post('/auth/confirm',{token})
+  assert.equal(confirmed.status,303)
+  const adminCookie=confirmed.headers.get('set-cookie').split(';')[0]
+  const smokeOutcome=await runSmokeSteps({
+   smoke,origin,run:'test1234',session:{cookie:adminCookie},
+   fetch:(url,init)=>app.request(String(url),{method:init?.method??'GET',headers:init?.headers,body:init?.body}),
+  })
+  assert.equal(smokeOutcome.ok,true,JSON.stringify(smokeOutcome))
+  assert.equal(smokeOutcome.steps.length,3)
+  assert.deepEqual(smokeOutcome.created,[])
+ }finally{await app.mf.dispose()}
 })

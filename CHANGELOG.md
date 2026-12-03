@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5 — 2026-12-03
+
+Pane declares a read-only smoke operation in `OPERATIONS.json` covering the public website (`/site`), workspace (`/app`) and page list (`/api/pane/pages`), and updates its `@runeditrun/rer` pin to `0.2.185` so `rer smoke` runs directly against deployed copies. Owner claim via `rer setup --answers` or `rer deploy` now completes `oa_first_run` automatically (unless `RER_REVIEW_FIRST_RUN=1`), so the owner's first sign-in opens `/app` without a pending Finish setup screen. First-run company answers (`src/first-run.json`) now accept safe `http(s)` links (`links`, `offers[].url`, `website`) and `bookingUrl`, publishing a `/site/booking` page, clickable Book online links on Home and Services, and a `Book` navigation CTA. No database migrations.
+
 ## 0.1.4 — 2026-12-03
 
 Pane accepts en-AU, AUD and Australia/Brisbane in company answers and publishes the first site using those settings. Schedule forms offer every IANA time zone available in the runtime. No database migrations.

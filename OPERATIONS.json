@@ -181,6 +181,42 @@
       "effects": "Serve fixed production output, preserve local owner and durable state, stop after idle timeout or explicit stop."
     }
   },
+  "smoke": {
+    "job": "Signed out, the public site at /site answers; signed in, the workspace (/app) and page list (/api/pane/pages) open. No record is written: Pane keeps immutable revisions and owner-only erasure, so a TEST revision could not be removed.",
+    "as": "signed-in",
+    "steps": [
+      {
+        "name": "the public website answers",
+        "as": "signed-out",
+        "method": "GET",
+        "path": "/site",
+        "expect": {
+          "status": 200
+        }
+      },
+      {
+        "name": "the workspace opens",
+        "as": "signed-in",
+        "method": "GET",
+        "path": "/app",
+        "expect": {
+          "status": 200
+        }
+      },
+      {
+        "name": "the page list answers",
+        "as": "signed-in",
+        "method": "GET",
+        "path": "/api/pane/pages",
+        "expect": {
+          "status": 200,
+          "json": {
+            "/pages": "*"
+          }
+        }
+      }
+    ]
+  },
   "health": {
     "path": "/health",
     "meaning": "The actual local Worker is serving."

@@ -1,7 +1,7 @@
 {
-  "version": "0.1.4",
-  "previousVersion": "0.1.3",
-  "publicReleaseNotes": "Pane accepts en-AU, AUD and Australia/Brisbane in company answers and publishes the first site using those settings. Schedule forms offer every IANA time zone available in the runtime. No database migrations.",
+  "version": "0.1.5",
+  "previousVersion": "0.1.4",
+  "publicReleaseNotes": "Pane declares a read-only smoke operation in OPERATIONS.json covering the public site (/site), workspace (/app) and page list (/api/pane/pages), completes owner Finish setup automatically on bootstrap claim (rer setup --answers and rer deploy), and supports safe http(s) links plus an optional bookingUrl that publishes /site/booking and a Book navigation link from first-run answers. Pins @runeditrun/rer 0.2.185. No database migrations.",
   "migrations": [],
   "breaking": false,
   "agentUpdateInstructions": "Install dependencies with the pinned toolchain and redeploy the existing Worker with rer deploy (under rer business run --grant for a Business). No migrations change; preserve the project identity, mail configuration, src/branding.json, src/first-run.json and applied migrations."
