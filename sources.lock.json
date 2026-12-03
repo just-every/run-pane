@@ -4144,7 +4144,7 @@
       "executable": false
     },
     "tests/import-browser-runtime.mjs": {
-      "sha256": "69e9d02d66a0e54bad31ff68e3d2be437bc2f567723ca9b71e0fd920b9b73c2b",
+      "sha256": "faad1dab95b5d2ae5457f5ea18d2ccdd02ffecf5894006a76f3d5544711f104b",
       "executable": false
     },
     "tests/import-crawl-edge.mjs": {
