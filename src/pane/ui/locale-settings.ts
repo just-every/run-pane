@@ -1,10 +1,10 @@
 import type { Page, Site } from '../model'
-import { businessWeekdays, normalizeLocale } from '../locale'
+import { businessWeekdays, normalizeLocale, supportedCurrencies, supportedLocales } from '../locale'
 import { escape } from './kit'
 export function localeSettings(site:Site):string {
  const value=normalizeLocale(site.locale),id=crypto.randomUUID()
  const select=(key:keyof typeof value,label:string,options:(string|number)[])=>`<label for="${id}-${key}">${label}</label><select id="${id}-${key}" name="locale.${key}">${options.map(option=>`<option value="${option}"${option===value[key]?' selected':''}>${option}</option>`).join('')}</select>`
- return `<details><summary>Language and formats</summary><p class="help">Published defaults apply to business details and workspace dates. Calendar 0 starts on Sunday; 1 starts on Monday. The business time zone is in Schedules.</p>${select('locale','Locale',['en-US','en-GB','es-US','fr-CA'])}${select('currency','Currency',['USD','CAD','GBP','EUR'])}${select('phoneFormat','Phone format',['US','international'])}${select('addressFormat','Address format',['US','international'])}${select('weekStart','Calendar first day',[0,1])}</details>`
+ return `<details><summary>Language and formats</summary><p class="help">Published defaults apply to business details and workspace dates. Calendar 0 starts on Sunday; 1 starts on Monday. The business time zone is in Schedules.</p>${select('locale','Locale',supportedLocales)}${select('currency','Currency',supportedCurrencies)}${select('phoneFormat','Phone format',['US','international'])}${select('addressFormat','Address format',['US','international'])}${select('weekStart','Calendar first day',[0,1])}</details>`
 }
 export function businessFields(page:Page):string {
  const value=page.business,prefix=`page.${page.slug}.business.`

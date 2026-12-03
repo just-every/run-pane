@@ -1,4 +1,4 @@
-import {businessWeekdays} from '../locale'
+import {businessWeekdays,supportedCurrencies} from '../locale'
 import {guidedServiceLimit,templates,templateCategories} from '../templates'
 import type {Dashboard} from '../model'
 import {escape,key} from './kit'
@@ -29,7 +29,7 @@ function guidedQuestionnaire(answers: Record<string, unknown>, error: string): s
    ${field('name', 'Business name', 'maxlength="120" required autocomplete="organization"')}
    ${field('description', 'Business description (optional)', 'maxlength="500"')}
    ${field('area', 'Service area (optional)', 'maxlength="200"')}
-   <label>Price currency<select name="currency">${['USD', 'CAD', 'GBP', 'EUR'].map(currency => `<option${currency === value('currency') ? ' selected' : ''}>${currency}</option>`).join('')}</select></label>
+   <label>Price currency<select name="currency">${supportedCurrencies.map(currency => `<option${currency === value('currency') ? ' selected' : ''}>${currency}</option>`).join('')}</select></label>
    ${service(0)}
    <details${moreServices.some(service => service.filled) ? ' open' : ''}>
     <summary>Add more services (up to ${guidedServiceLimit} total)</summary>

@@ -7,7 +7,7 @@
 // republishes or rolls back from Versions as with any other.
 import type { Bindings } from '../auth.server'
 import { approvalStatements, draftRevision, revisionStatement } from './content'
-import type { BusinessContent } from './locale'
+import { supportedCurrencies, supportedLocales, usDefaults, type BusinessContent } from './locale'
 
 type Ranges = string | string[] | null
 interface Content {
@@ -28,8 +28,8 @@ const phoneDigits = (phone?: string) => { const digits = (phone ?? '').replace(/
 
 export function firstSite(content: Content) {
   const name = content.name ?? 'Our business', about = content.about ?? `${name}${content.address ? `, ${content.address}` : ''}.`
-  const locale = ['en-US', 'en-GB', 'es-US', 'fr-CA'].includes(content.locale ?? '') ? content.locale! : 'en-US'
-  const currency = ['USD', 'CAD', 'GBP', 'EUR'].includes(content.currency ?? '') ? content.currency! : 'USD'
+  const locale = content.locale && supportedLocales.includes(content.locale) ? content.locale : usDefaults.locale
+  const currency = content.currency && supportedCurrencies.includes(content.currency) ? content.currency : usDefaults.currency
   const offers = content.offers ?? [], hours = days.map(day => span(content.hours?.[day]))
   const offerLine = (offer: typeof offers[number]) => [offer.name, offer.minutes ? `${offer.minutes} minutes` : '', offer.price !== undefined ? money(offer.price, currency, locale) : ''].filter(Boolean).join(' · ') + (offer.description ? `\n${offer.description}` : '')
   const reach = [content.phone && `Phone: ${content.phone}`, content.email && `Email: ${content.email}`, content.address && `Address: ${content.address}`].filter(Boolean).join('\n')

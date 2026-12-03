@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4 — 2026-12-03
+
+Pane accepts en-AU, AUD and Australia/Brisbane in company answers and publishes the first site using those settings. Schedule forms offer every IANA time zone available in the runtime. No database migrations.
+
 ## 0.1.3 — 2026-12-02
 
 Backups taken after Pane published a company's first version restore again: rer 0.2.178 keeps first-run's applied marker out of archives, so `rer import` into an empty installation no longer refuses them. The first-run about line, services and opening hours are optional, so a production deploy does not stop for them; each page says plainly what to ask when they were not given. Also: a draft site from confirmed hours, services and prices; a reviewed Squarespace move-in into a private draft with its old links; accessible FAQ blocks in the visual editor; paired English and Spanish drafts, each approved; posts, collection items and bilingual alternates in site search and the sitemap; section backgrounds from the protected media library; and a readable guided draft form at 390 px. No migrations change; reinstall dependencies and redeploy the existing Worker.
