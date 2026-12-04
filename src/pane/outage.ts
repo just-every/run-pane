@@ -53,7 +53,7 @@ export class PaneLive extends DurableObject<Bindings>{
    const queued=[...(await storage.list<QueuedEnquiry>({prefix:'message:'})).values()]
    const db=auditedDatabase(this.env.DB,input.actor.id,'privacy.erasure')
    if(path==='/privacy/find'){const found=await findPersonData(db,input.email,queued);const pendingFiles=await Promise.all(queued.filter(message=>message.email.trim().toLowerCase()===input.email).flatMap(message=>(message.uploads??[]).map(async file=>({...file,chunks:[...(await storage.list<string>({prefix:'file:'+file.id+':'})).entries()].sort(([a],[b])=>Number(a.split(':').at(-1))-Number(b.split(':').at(-1))).map(([,value])=>value)}))));return Response.json({...found,pendingFiles})}
-   const result=await erasePersonData(db,input.email,input.confirm,input.actor,queued)
+   const result=await erasePersonData(db,input.email,input.confirm,input.actor,this.env.SESSION_SECRET,queued)
    for(const message of queued)if(message.email.trim().toLowerCase()===input.email){await storage.delete('message:'+message.id);for(const file of message.uploads??[])for(const chunk of (await storage.list({prefix:'file:'+file.id+':'})).keys())await storage.delete(chunk)}
    return Response.json(result)
   })

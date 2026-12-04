@@ -3,6 +3,13 @@
 Your agent can prepare a draft through Pane's authenticated command helper.
 You preview the result and approve publication in the workspace.
 
+## Connect a Business agent
+
+A paired Run Edit Run Business can give its agent scoped access to site status
+and draft page inventory through `/mcp`. The native owner sponsors access and
+the company policy controls calls. See [Pane’s MCP catalogue](agents.md) for
+scopes and the authorization flow.
+
 ## Give the helper a session
 
 The helper uses the same native session and server permissions as the forms.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.6 — 2026-12-04
+
+- Pins rer 0.2.190 and verifies that company setup publishes a first site with the company name and supplied pages.
+- Adds a Business-authorized MCP door for site status and draft page inventory. Adopts Base’s agent instructions for setup, adaptation, deployment and release updates.
+- Adds two forward migrations for agent decisions and signed Business settings.
+
 ## 0.1.5 — 2026-12-03
 
 Pane declares a read-only smoke operation in `OPERATIONS.json` covering the public website (`/site`), workspace (`/app`) and page list (`/api/pane/pages`), refreshes `src/modules/operator-auth` and wires `mailProofDeployment` in `src/auth.server.ts` so `rer smoke` proves owner mail through the deployed Worker's own operator-auth sender, and updates its `@runeditrun/rer` pin to `0.2.186`. Owner claim via `rer setup --answers` or `rer deploy` now completes `oa_first_run` automatically (unless `RER_REVIEW_FIRST_RUN=1`), so the owner's first sign-in opens `/app` without a pending Finish setup screen. First-run company answers (`src/first-run.json`) now accept safe `http(s)` links (`links`, `offers[].url`, `website`) and `bookingUrl`, publishing a `/site/booking` page, clickable Book online links on Home and Services, and a `Book` navigation CTA. No database migrations.

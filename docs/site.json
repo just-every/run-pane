@@ -72,10 +72,6 @@
       "reason": "Release acceptance evidence for maintainers."
     },
     {
-      "source": "RULINGS.md",
-      "reason": "Dated product rulings and their original source records."
-    },
-    {
       "source": "docs/contract/DONE-AUDIT.md",
       "reason": "Clause-by-clause journey audit for carried judgments."
     },
@@ -86,6 +82,10 @@
     {
       "source": "docs/verify.md",
       "reason": "Historical acceptance snapshot before the one-source conversion."
+    },
+    {
+      "source": "docs/agents.md",
+      "reason": "Generated MCP tool registry and grant requirements."
     }
   ]
 }

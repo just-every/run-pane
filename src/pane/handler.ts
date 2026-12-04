@@ -38,6 +38,7 @@ import { apiIdentity, createToken } from './api-tokens'
 import { activity, erasePerson } from './audit'
 import { markReviewed } from './schedules'
 import { activePages, homeSlug } from './pages'
+import { listDraftPages } from './page-inventory'
 import { wireDatabase } from '@runeditrun/rer/internal/modules/d1-transport/index.mjs'
 import { erasureStatements, invalidateTransfersStatements } from '@runeditrun/rer/internal/modules/portability/journal.mjs'
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
@@ -146,10 +147,7 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    if(!owner)return json({error:'Owner only.'},403)
    return json((await env.DB.prepare('SELECT id,name,operator_id,scopes,created_at,expires_at,revoked_at FROM pane_api_tokens ORDER BY created_at,id').all()).results)
   }
-  if(request.method==='GET'&&path==='/api/pane/pages'){
-   const row=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
-   return json({revision:row?.id??null,pages:row?activePages(revision(row).site):[]})
-  }
+  if(request.method==='GET'&&path==='/api/pane/pages')return json(await listDraftPages(env.DB))
   if(preview) {
    if(!editor)return json({error:'An owner or admin must preview.'},403)
    const [, ,id,...parts]=path.split('/'),row=await env.DB.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(id).first()
@@ -313,7 +311,7 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
    const email=personEmail(input.email)
    const privacyActor:{id:string;version:number;sessionId?:string}={id:actor.id,version:actor.version}
    if(action!=='privacy/find'){const proof=await operatorAuth(env).requireStepUp(request,action==='privacy/export'?'export':'delete');privacyActor.sessionId=proof.id}
-   result=env.PANE_LIVE?await liveCall(env,action==='privacy/erase'?'/privacy/erase':'/privacy/find',{email,confirm:input.confirm,actor:privacyActor}):action==='privacy/erase'?await erasePersonData(env.DB,email,input.confirm,privacyActor):await findPersonData(env.DB,email)
+   result=env.PANE_LIVE?await liveCall(env,action==='privacy/erase'?'/privacy/erase':'/privacy/find',{email,confirm:input.confirm,actor:privacyActor}):action==='privacy/erase'?await erasePersonData(env.DB,email,input.confirm,privacyActor,env.SESSION_SECRET):await findPersonData(env.DB,email)
    if(action==='privacy/export')return new Response(JSON.stringify(result,null,2),{headers:{'content-type':'application/json','content-disposition':'attachment; filename="pane-person.json"','cache-control':'no-store'}})
    if(action==='privacy/find'&&!api){const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id),caps,actor);data.privacyRequest=result as import('./privacy').PersonPrivacy;return document('Person privacy request',workspace(data,'/app/inquiries',''))}
    notice='Person data erased. Backup and replay fences are retained; follow up with the listed downstream services.';back='/app/inquiries'

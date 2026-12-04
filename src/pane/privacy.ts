@@ -1,3 +1,4 @@
+import { eraseAgentEvidence } from './agent-erasure'
 import { expireRejected } from './rejected-content'
 import { wireDatabase } from '@runeditrun/rer/internal/modules/d1-transport/index.mjs'
 import { erasureStatements,invalidateTransfersStatements } from '@runeditrun/rer/internal/modules/portability/journal.mjs'
@@ -32,7 +33,7 @@ export async function findPersonData(db:D1Database,email:string,queued:QueuedEnq
 export type PersonPrivacy=Awaited<ReturnType<typeof findPersonData>>
 /** All current rows are one guarded D1 batch. A concurrent new record aborts the
  * batch; the owner must rediscover before erasing. Queued IDs are fenced too. */
-export async function erasePersonData(db:D1Database,email:string,confirm:unknown,actor:{id:string;version:number;sessionId?:string},queued:QueuedEnquiry[]=[]){
+export async function erasePersonData(db:D1Database,email:string,confirm:unknown,actor:{id:string;version:number;sessionId?:string},secret:string,queued:QueuedEnquiry[]=[]){
  if(confirm!=='erase-person-data')throw Error('Confirm erase-person-data explicitly.')
  const found=await findPersonData(db,email,queued)
  if(!found.canErase)throw Error('Transfer ownership before erasing an owner account. Nothing was erased.')
@@ -59,6 +60,8 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
  for(const file of found.files)statements.push(...await erasureStatements(wire,'pane_files',{id:file.id}))
  for(const chunk of found.fileChunks)statements.push(...await erasureStatements(wire,'pane_file_chunks',{id:chunk.id}))
  for(const reply of found.replies)statements.push(...await erasureStatements(wire,'pane_inquiry_replies',{id:reply.id}))
+ const tombstone = { erasure_id: crypto.randomUUID(), at: new Date(now).toISOString() }
+ for (const account of found.accounts) statements.push(...await eraseAgentEvidence(db, account.id, secret, tombstone))
  // A retained anonymized account/activity row cannot carry a row tombstone: the
  // shared redaction checkpoint refuses older archives while newer ones restore.
  statements.push(...await erasureStatements(wire,'rer_portability_state',{id:1}),...await invalidateTransfersStatements(wire),

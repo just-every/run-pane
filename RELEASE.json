@@ -1,8 +1,11 @@
 {
-  "version": "0.1.5",
-  "previousVersion": "0.1.4",
-  "publicReleaseNotes": "Pane declares a read-only smoke operation in OPERATIONS.json covering the public site (/site), workspace (/app) and page list (/api/pane/pages), completes owner Finish setup automatically on bootstrap claim (rer setup --answers and rer deploy), supports safe http(s) links plus an optional bookingUrl that publishes /site/booking and a Book navigation link from first-run answers, and refreshes operator-auth with the deployment-signed owner mail proof for rer smoke. Pins @runeditrun/rer 0.2.186. No database migrations.",
-  "migrations": [],
+  "version": "0.1.6",
+  "previousVersion": "0.1.5",
+  "publicReleaseNotes": "Pane pins @runeditrun/rer 0.2.190 and ships a Business-authorized MCP door for site status and draft page inventory. Company setup publishes the first site from approved answers. The inherited agent instructions cover setup, adaptation, deployment and updates.",
+  "migrations": [
+    "migrations/core/0040_agent_door.sql",
+    "migrations/core/0041_business_settings.sql"
+  ],
   "breaking": false,
-  "agentUpdateInstructions": "Install dependencies with the pinned toolchain and redeploy the existing Worker with rer deploy (under rer business run --grant for a Business). No migrations change; preserve the project identity, mail configuration, src/branding.json, src/first-run.json and applied migrations."
+  "agentUpdateInstructions": "Merge the release tag into your company branch and rehearse both additive migrations on a restored copy. Preserve project identity, mail configuration, src/branding.json, src/first-run.json, and applied migrations. Redeploy the existing Worker with rer deploy (under rer business run --grant for a Business). The Business owner grants the MCP scopes and sets company policy."
 }

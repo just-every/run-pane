@@ -1,6 +1,6 @@
 {
   "name": "@website/pane",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "type": "module",
   "engines": {
@@ -26,7 +26,7 @@
     "check": "rer check",
     "deps": "rer install",
     "rer": "rer",
-    "test": "rer queue test:pane -- node --test --test-concurrency=1 tests/pane.test.mjs tests/demo.test.mjs tests/search.test.mjs tests/pane-imports.test.mjs tests/mail.test.mjs tests/posts.test.mjs",
+    "test": "rer queue test:pane -- node --test --test-concurrency=1 tests/pane.test.mjs tests/demo.test.mjs tests/search.test.mjs tests/pane-imports.test.mjs tests/mail.test.mjs tests/posts.test.mjs tests/agent-door.test.mjs",
     "delivery:spec": "node scripts/build-deployment-spec.mjs",
     "check:deployment-spec": "node scripts/build-deployment-spec.mjs --check"
   },
@@ -44,7 +44,7 @@
     "@cloudflare/vite-plugin": "1.54.5",
     "@cloudflare/workers-types": "5.20260908.1",
     "@playwright/test": "1.63.0",
-    "@runeditrun/rer": "0.2.186",
+    "@runeditrun/rer": "0.2.190",
     "@types/node": "22.20.5",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",

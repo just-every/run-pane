@@ -1,0 +1,37 @@
+{
+  "schema": "rer-agent-surface/1",
+  "seed": "pane",
+  "specialist": "Website steward",
+  "capabilities": ["tools", "policy", "pause", "audit", "idempotency"],
+  "tools": [
+    {
+      "name": "pane.pages.list",
+      "title": "List draft pages",
+      "description": "List active pages in the latest workspace revision.",
+      "scope": "pages:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAGE-002", "SURFACE-001"]
+    },
+    {
+      "name": "pane.sites.status",
+      "title": "Read site status",
+      "description": "Read the draft and live revision identifiers and whether they differ.",
+      "scope": "status:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PUBLISH-001", "SURFACE-001"]
+    }
+  ],
+  "resources": [],
+  "notTools": [
+    { "clauses": ["DEPLOY-001", "HEALTH-001", "RUNSITE-001"], "reason": "installation" },
+    { "clauses": ["LOBBY-001"], "reason": "screen" }
+  ],
+  "witness": { "tool": "pane.sites.status", "args": {} },
+  "spend": { "none": true },
+  "journey": [
+    { "id": "status", "tool": "pane.sites.status", "args": {}, "expect": [{ "class": "standard" }] },
+    { "id": "pages", "tool": "pane.pages.list", "args": {}, "expect": [{ "class": "standard" }] }
+  ]
+}

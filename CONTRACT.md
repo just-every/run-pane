@@ -1332,7 +1332,7 @@ When AI assistance is connected, the actual-service inventory and privacy starte
 
 **Specialist: website steward.** Keeps a small business's site accurate, moves it safely, publishes its changes and follows enquiries through to people.
 
-Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every call; Pane presets no disposition.
+Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every call. See the [installed tool catalogue](docs/agents.md) for the current core slice.
 
 **How Pane computes each class.**
 - standard: reversible private drafts and internal record work, measured in items.
@@ -1349,6 +1349,8 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 
 | Tool | Does | Core clauses | Risk class | Today |
 | --- | --- | --- | --- | --- |
+| `pane.sites.status` | Compare draft and live revision IDs | PUBLISH-001, SURFACE-001 | standard | Read-only MCP tool |
+| `pane.pages.list` | List active draft pages by ID, slug and title | PAGE-002, SURFACE-001 | standard | Read-only MCP tool |
 | `pane.pages.edit` | Organize pages and edit visual sections and rich bodies | PAGE-001, PAGE-002, PAGE-003, PAGE-004, PAGE-005, PAGE-006, PAGE-010, PAGE-015, PAGE-014, PAGE-018, PAGE-019, CMS-011 | standard | Native capability or target only; MCP mapping missing |
 | `pane.pages.review` | Request and manage page review | PAGE-007, ROLE-002 | standard or commitment | Native capability or target only; MCP mapping missing |
 | `pane.sites.publish` | Select a complete public revision | PUBLISH-001, PUBLISH-003, PUBLISH-004 | external · live (+ commitment) | Native capability or target only; MCP mapping missing |

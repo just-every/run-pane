@@ -8,6 +8,7 @@ import { liveCall } from './pane/outage'
 import { activeBanners } from './pane/schedules'
 import { apiIdentity, recordApi, type ApiIdentity } from './pane/api-tokens'
 import { auditedDatabase } from './pane/audit'
+import { agentResponse } from './pane/agent-door'
 import { operatorAuth } from './auth.server'
 import { runSchedules } from './pane/schedules'
 import { runFollowUps } from './pane/followups'
@@ -61,6 +62,8 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>(withFirstRun<Bindin
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
+    const agent = await agentResponse(request, env)
+    if (agent) return agent
     // Resolve attribution using the unwrapped native store, then scope all writes.
     const path = new URL(request.url).pathname, isApi=path==='/api/pane'||path.startsWith('/api/pane/')
     let principal: ApiIdentity | null = null
