@@ -6,7 +6,7 @@ import {runPageSchedules} from './page-schedules'
 import {runPostSchedules} from './post-schedules'
 import {publishPost,PostDenied} from './posts'
 import { uploadStatements,type Upload } from './forms'
-import { findPersonData,erasePersonData } from './privacy'
+import { findPersonData,exportPersonData,erasePersonData } from './privacy'
 import { DurableObject } from 'cloudflare:workers'
 import type { Bindings } from '../auth.server'
 import type { Revision } from './model'
@@ -49,10 +49,10 @@ export class PaneLive extends DurableObject<Bindings>{
    if(!live){const row=await this.env.DB.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first();if(row){live={...row,site:JSON.parse(String(row.site))} as Revision;await storage.put('live',live)}}
    return live?Response.json(live):new Response(null,{status:404})
   })
-  if(path==='/privacy/find'||path==='/privacy/erase')return this.ctx.blockConcurrencyWhile(async()=>{
+  if(path==='/privacy/find'||path==='/privacy/export'||path==='/privacy/erase')return this.ctx.blockConcurrencyWhile(async()=>{
    const queued=[...(await storage.list<QueuedEnquiry>({prefix:'message:'})).values()]
    const db=auditedDatabase(this.env.DB,input.actor.id,'privacy.erasure')
-   if(path==='/privacy/find'){const found=await findPersonData(db,input.email,queued);const pendingFiles=await Promise.all(queued.filter(message=>message.email.trim().toLowerCase()===input.email).flatMap(message=>(message.uploads??[]).map(async file=>({...file,chunks:[...(await storage.list<string>({prefix:'file:'+file.id+':'})).entries()].sort(([a],[b])=>Number(a.split(':').at(-1))-Number(b.split(':').at(-1))).map(([,value])=>value)}))));return Response.json({...found,pendingFiles})}
+   if(path!=='/privacy/erase'){const read=path==='/privacy/export'?exportPersonData:findPersonData;const found=await read(db,input.email,queued);const pendingFiles=await Promise.all(queued.filter(message=>message.email.trim().toLowerCase()===input.email).flatMap(message=>(message.uploads??[]).map(async file=>({...file,chunks:[...(await storage.list<string>({prefix:'file:'+file.id+':'})).entries()].sort(([a],[b])=>Number(a.split(':').at(-1))-Number(b.split(':').at(-1))).map(([,value])=>value)}))));return Response.json({...found,pendingFiles})}
    const result=await erasePersonData(db,input.email,input.confirm,input.actor,this.env.SESSION_SECRET,queued)
    for(const message of queued)if(message.email.trim().toLowerCase()===input.email){await storage.delete('message:'+message.id);for(const file of message.uploads??[])for(const chunk of (await storage.list({prefix:'file:'+file.id+':'})).keys())await storage.delete(chunk)}
    return Response.json(result)

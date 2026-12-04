@@ -1,5 +1,5 @@
 import { wireDatabase } from '@runeditrun/rer/internal/modules/d1-transport/index.mjs'
-import { erasureStatements,invalidateTransfersStatements } from '@runeditrun/rer/internal/modules/portability/journal.mjs'
+import { personAttributionErasure } from './agent-erasure'
 /** Request-local attribution is installed and removed inside each D1 transaction.
  * Triggers therefore record the successful change atomically, without modifying
  * Base copies or allowing concurrent requests to borrow another actor. */
@@ -41,23 +41,23 @@ export async function activity(db:D1Database) {
 }
 /** Erase an inactive/non-owner person's identifying account data and history attribution.
  * Native last-owner protection and the shared old-archive erasure checkpoint remain intact. */
-export async function erasePerson(db:D1Database,id:string,confirm:unknown) {
+export async function erasePerson(db:D1Database,id:string,confirm:unknown,secret:string) {
  if(confirm!=='erase-person')throw Error('Explicit erase-person confirmation required.')
  const person=await db.prepare("SELECT id FROM oa_operators WHERE id=? AND role!='owner'").bind(id).first()
  if(!person)throw Error('Choose a non-owner person.')
- const wire=wireDatabase(db)
- await db.batch([
-  ...await erasureStatements(wire,'rer_portability_state',{id:1}),...await invalidateTransfersStatements(wire),
-  db.prepare(`UPDATE pane_audit_context SET valid=CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role!='owner')
+ const wire=wireDatabase(db),now=Date.now()
+ await wire.batch([
+  wire.prepare(`UPDATE pane_audit_context SET valid=CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role!='owner')
    AND EXISTS(SELECT 1 FROM oa_operators WHERE id=pane_audit_context.actor AND role='owner' AND status='active') THEN 1 ELSE 0 END WHERE id=1`).bind(id),
-  db.prepare('INSERT OR IGNORE INTO pane_anonymized_people(id) VALUES(?)').bind(id),
-  db.prepare('UPDATE pane_activity SET actor=NULL,agent=NULL WHERE actor=? OR agent IN (SELECT id FROM pane_api_tokens WHERE operator_id=?)').bind(id,id),
-  db.prepare("UPDATE pane_activity SET subject='erased-person' WHERE subject=?").bind('person:'+id),
-  db.prepare("UPDATE oa_operators SET email=?,display_name='Former person',status='inactive' WHERE id=? AND role!='owner'").bind(id+'@erased.invalid',id),
-  db.prepare('UPDATE pane_api_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id=?').bind(Date.now(),id),
-  db.prepare('DELETE FROM oa_external_identities WHERE operator_id=?').bind(id),
-  db.prepare('UPDATE oa_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id=?').bind(Date.now(),id),
-  db.prepare('UPDATE oa_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id=? OR issuer_id=?').bind(Date.now(),id,id),
+  ...await personAttributionErasure(wire,[id],secret,new Date(now).toISOString()),
+  wire.prepare('INSERT OR IGNORE INTO pane_anonymized_people(id) VALUES(?)').bind(id),
+  wire.prepare('UPDATE pane_activity SET actor=NULL,agent=NULL WHERE actor=? OR agent IN (SELECT id FROM pane_api_tokens WHERE operator_id=?)').bind(id,id),
+  wire.prepare("UPDATE pane_activity SET subject='erased-person' WHERE subject=?").bind('person:'+id),
+  wire.prepare("UPDATE oa_operators SET email=?,display_name='Former person',status='inactive' WHERE id=? AND role!='owner'").bind(id+'@erased.invalid',id),
+  wire.prepare('UPDATE pane_api_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id=?').bind(now,id),
+  wire.prepare('DELETE FROM oa_external_identities WHERE operator_id=?').bind(id),
+  wire.prepare('UPDATE oa_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id=?').bind(now,id),
+  wire.prepare('UPDATE oa_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id=? OR issuer_id=?').bind(now,id,id),
  ])
  return {erased:true}
 }

@@ -1,7 +1,8 @@
-import { eraseAgentEvidence } from './agent-erasure'
+import { personAttributionErasure } from './agent-erasure'
+import { exportAgentAttribution } from './agent-attribution'
 import { expireRejected } from './rejected-content'
 import { wireDatabase } from '@runeditrun/rer/internal/modules/d1-transport/index.mjs'
-import { erasureStatements,invalidateTransfersStatements } from '@runeditrun/rer/internal/modules/portability/journal.mjs'
+import { erasureStatements } from '@runeditrun/rer/internal/modules/portability/journal.mjs'
 import type { QueuedEnquiry } from './outage'
 export const personEmail=(value:unknown)=>{
  const email=typeof value==='string'?value.trim().toLowerCase():''
@@ -29,6 +30,10 @@ export async function findPersonData(db:D1Database,email:string,queued:QueuedEnq
  const marketingConsents=[...messages.filter(message=>message.marketing_consent).map(message=>JSON.parse(message.marketing_consent) as import('./marketing-consent').MarketingConsent),...pending.flatMap(message=>message.consent?[message.consent]:[])]
  const downstream=messages.flatMap(message=>message.acknowledgment_provider?[{service:String(message.acknowledgment_provider),kind:'acknowledgment',messageId:message.id,status:message.acknowledgment_status,receipt:message.acknowledgment_provider_id??null}]:[])
  return {version:1,email,comments,rejected,messages,marketingConsents,files,fileChunks,replies,queued:pending,accounts,roles,externalIdentities,credentials,sessions,signInLinks,nativeCredentials,activity,downstream,crmDeliveries:[],notHeld:['Analytics and embed choices are browser-local and are not associated with an email address.','Marketing choices are recorded locally; no subscription or CRM delivery is initiated.'],retainedAfterErasure:['Value-free message replay receipts and portability tombstones.','Anonymized account placeholder and activity metadata.'],canErase:!accounts.some(account=>account.role==='owner')}
+}
+export async function exportPersonData(db:D1Database,email:string,queued:QueuedEnquiry[]=[]){
+ const records=await findPersonData(db,email,queued)
+ return {...records,mcpAttribution:await exportAgentAttribution(db,records.accounts.map(account=>account.id))}
 }
 export type PersonPrivacy=Awaited<ReturnType<typeof findPersonData>>
 /** All current rows are one guarded D1 batch. A concurrent new record aborts the
@@ -60,11 +65,7 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
  for(const file of found.files)statements.push(...await erasureStatements(wire,'pane_files',{id:file.id}))
  for(const chunk of found.fileChunks)statements.push(...await erasureStatements(wire,'pane_file_chunks',{id:chunk.id}))
  for(const reply of found.replies)statements.push(...await erasureStatements(wire,'pane_inquiry_replies',{id:reply.id}))
- const tombstone = { erasure_id: crypto.randomUUID(), at: new Date(now).toISOString() }
- for (const account of found.accounts) statements.push(...await eraseAgentEvidence(db, account.id, secret, tombstone))
- // A retained anonymized account/activity row cannot carry a row tombstone: the
- // shared redaction checkpoint refuses older archives while newer ones restore.
- statements.push(...await erasureStatements(wire,'rer_portability_state',{id:1}),...await invalidateTransfersStatements(wire),
+ statements.push(...await personAttributionErasure(wire,found.accounts.map(account=>account.id),secret,new Date(now).toISOString()),
   wire.prepare('DELETE FROM pane_rejected_content WHERE lower(trim(email))=?').bind(email),
   wire.prepare('DELETE FROM pane_comments WHERE email=?').bind(email),
   wire.prepare('DELETE FROM pane_messages WHERE id IN (SELECT value FROM json_each(?))').bind(ids),

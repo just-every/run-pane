@@ -3829,12 +3829,16 @@
       "sha256": "2e567db62d02525b2a6285807c1b4e08e0bd80eb618a8807a7fcbb2d215b258d",
       "executable": false
     },
+    "src/pane/agent-attribution.ts": {
+      "sha256": "4b0a83914d8e2792cd466271ee83cd79140d98894606fc85f076370981219c6b",
+      "executable": false
+    },
     "src/pane/agent-door.ts": {
       "sha256": "7328a202e3d973469df2ee83571be83d7105437f123425976227f7451f430eed",
       "executable": false
     },
     "src/pane/agent-erasure.ts": {
-      "sha256": "6a8ab95946c5fd2bca0a6394a47ce01f1d36c076c8cd29f5e158290a87ef088d",
+      "sha256": "24cbac8c5e0c783d2a0b40b8f3d3aaeed1d0e3f569da2f792b3e3d41d6e621f4",
       "executable": false
     },
     "src/pane/agent-tools.ts": {
@@ -3874,7 +3878,7 @@
       "executable": false
     },
     "src/pane/audit.ts": {
-      "sha256": "a49a146ab00191e35d0a72e8a46336e9c4a03eaeaee9edc13b278f5e08479ed5",
+      "sha256": "dc349a856ba1f4973165a46d497488bdbd9856932fc0c71cf94d5cabfb547355",
       "executable": false
     },
     "src/pane/blog-public.ts": {
@@ -4018,7 +4022,7 @@
       "executable": false
     },
     "src/pane/handler.ts": {
-      "sha256": "475153fd0a07bb0a789ad6b55643268b48e854d520a956b99de6f57146462ab0",
+      "sha256": "b03ae679443fd5372643347a17de1b24df5e0b92d8d43c409787088d6d096b0f",
       "executable": false
     },
     "src/pane/image-response.ts": {
@@ -4138,7 +4142,7 @@
       "executable": false
     },
     "src/pane/outage.ts": {
-      "sha256": "abeb2305e561556e21080caf462b3d82e05539be70e600935f50450cc8f5a3b4",
+      "sha256": "c1f6a93318392fb3363df0a42140ce67ca1a532320fd9844fef47992387cab06",
       "executable": false
     },
     "src/pane/ownership.ts": {
@@ -4178,7 +4182,7 @@
       "executable": false
     },
     "src/pane/portability.d.ts": {
-      "sha256": "9c9bee8d68825ea498a794fdf7468ab77efbbb1e4ba303070a19c88050ec65d3",
+      "sha256": "394dd10103b0b1dd172ec87fbfa72a067d54bf939bd5fa9148546977e2e77d63",
       "executable": false
     },
     "src/pane/post-forms.ts": {
@@ -4198,7 +4202,7 @@
       "executable": false
     },
     "src/pane/privacy.ts": {
-      "sha256": "bc2d4997ccc39fcbc19a293ae2c68db632fb9048d37d294b7ea3b18a44a519d1",
+      "sha256": "7cdee000a18a777aae1e86c2a16825805d0eb816e8f567e6095276c164ae2860",
       "executable": false
     },
     "src/pane/promotions.ts": {
@@ -4589,8 +4593,12 @@
       "sha256": "277d4029846dea4e70214f80cfc139766396b787e2acc8be8e5799c37516d3d2",
       "executable": false
     },
+    "tests/agent-attribution-fixture.mjs": {
+      "sha256": "3f3d91c15031e6df9a1c0d51f09d6ee6b56d173376aebfe06f64447e5679c497",
+      "executable": false
+    },
     "tests/agent-door.test.mjs": {
-      "sha256": "ebee56d76c79c1b214fa46a7e3f513afe88260f09a0384f7f38d9cdaf8639337",
+      "sha256": "1f804b59c0b2d7eec54fb0eac532a72ed23629fe928845aad2fd5ff279ec5389",
       "executable": false
     },
     "tests/ai-post-proof.mjs": {
