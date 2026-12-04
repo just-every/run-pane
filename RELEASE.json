@@ -1,7 +1,7 @@
 {
   "version": "0.1.6",
   "previousVersion": "0.1.5",
-  "publicReleaseNotes": "Pane pins @runeditrun/rer 0.2.190 and ships a Business-authorized MCP door for site status and draft page inventory. Company setup publishes the first site from approved answers. The inherited agent instructions cover setup, adaptation, deployment and updates.",
+  "publicReleaseNotes": "Pane pins @runeditrun/rer 0.2.191 and ships a Business-authorized MCP door for site status and draft page inventory. Company setup publishes the first site from approved answers. The inherited agent instructions cover setup, adaptation, deployment and updates. Owner-mail smoke uses the packaged proof route and requires an explicit mail-off setting to skip delivery.",
   "migrations": [
     "migrations/core/0040_agent_door.sql",
     "migrations/core/0041_business_settings.sql"

@@ -142,11 +142,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "cc6f020f80cdaec060759d77a56151dba401c116f617092cb5c71b731e3b236a",
+      "sha256": "61d3d6aefc033ee7adb2bc78c4e4a930709f02b357ff5ffb0423229206ffcd30",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "6dba6bf8127361eb188c86243d16c923d54a5128bbbf9df51bc69e8c33d32f55",
+      "sha256": "d3b51093ff2f082c9e67b2ba33584de9d3b3e9c53f2d3a0082aee494dd864a39",
       "executable": false
     },
     "CLAUDE.md": {
@@ -518,7 +518,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "035e07faf53e05fd3c4f9b5f0b699a451954a8574b5f42af93de7fffc73a9595",
+      "sha256": "111b50ea47cc58fb46ed7d4eca8d77880587807ef6a14be0983036e3c7ab461c",
       "executable": false
     },
     "packaging.json": {
@@ -526,7 +526,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "a8ea31ea456115abe8e6f6f1c82c5927584c969aca20b2c5b1a95727d5ed6524",
+      "sha256": "8b341dfeb4b5367bcdf960746a052303f67d2041d3c2d85c4103efcabfc2811b",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -1118,7 +1118,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "68999b7d609d9562503eeb8e9335bf2eae451ea4362020bf48a90ab3f9305e1e",
+      "sha256": "7fc4cf3bef2dbd02aaf4939d94478f6807cef7621c60e210a5c09ad587a41f93",
       "executable": false
     },
     "rer-project.json": {
@@ -1502,7 +1502,7 @@
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "602585343d00d349456f8a9907a7c37b82a0975b5265ac8330d25c17c6d3b2eb",
+      "sha256": "b205098980165ea079a359f1180f49b41bfcfacd974d689249c53b53754fea71",
       "executable": false
     },
     "src/base/contract-docs.mjs": {
@@ -4646,7 +4646,7 @@
       "executable": false
     },
     "tests/mail.test.mjs": {
-      "sha256": "966054d88af658c14c3246d460056c9d649cf21a287851049e69ffdecebf7238",
+      "sha256": "a7b569b2252cfe7f56cf0862153b94129c7ed306277bc5c96b2d0d9c27a08c4d",
       "executable": false
     },
     "tests/pane-imports.test.mjs": {

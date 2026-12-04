@@ -30,3 +30,59 @@ test('operator mail submits to the configured managed relay and suppresses devel
   assert.equal(requests[1].url, 'https://api.resend.com/emails');
  } finally {globalThis.fetch = original;}
 });
+
+test('the hosted owner-mail proof distinguishes an empty binding, explicit mail-off, and recorder acceptance', async () => {
+ const { runtime, settings } = await import('./runtime.mjs')
+ const { mailProofSignature } = await import('@runeditrun/rer/internal/modules/operator-auth/mail-proof.mjs')
+ const { randomBytes, randomUUID } = await import('node:crypto')
+ const origin = 'https://pane.example.test'
+ const relay = 'https://127.0.0.1:24443/api/managed-mail/send'
+ const path = '/auth/rer-mail-proof'
+ const versionId = randomUUID()
+ const fingerprint = 'synthetic-pane-deployment'
+ const messageId = '<pane-owner-proof@recorder.invalid>'
+ const deliveries = []
+ for (const [provider, availability] of [['', 'unverifiable'], ['none', 'none'], ['rer', 'available']]) {
+  const before = deliveries.length
+  const app = await runtime({
+   bindings: {
+    AUTH_ORIGIN: origin, AUTH_LOCAL: 'false', MAIL_PROVIDER: provider, MAIL_RELAY_URL: relay,
+    MAIL_API_KEY: 'synthetic-pane-fixture', RER_DEPLOY_FINGERPRINT: fingerprint,
+    RER_DEPLOY_VERSION: '0.1.6', RER_VERSION: {id: versionId},
+   },
+   outboundService: async request => {
+    assert.equal(request.url, relay)
+    assert.equal(request.method, 'POST')
+    deliveries.push(await request.json())
+    return Response.json({messageId}, {status: 202})
+   },
+  })
+  try {
+   const proofHeaders = {'rer-mail-proof': 'rer-mail-proof/1'}
+   const capability = await app.request(origin + path, {method: 'HEAD', headers: proofHeaders})
+   assert.equal(capability.status, 200)
+   assert.equal(capability.headers.get('rer-mail-proof'), 'rer-mail-proof/1')
+   assert.equal(capability.headers.get('rer-mail-proof-availability'), availability)
+   const nonce = randomBytes(32).toString('base64url'), expiresAt = Date.now() + 45000
+   const signature = await mailProofSignature(settings.SESSION_SECRET, {origin, fingerprint, versionId, nonce, expiresAt})
+   const send = body => app.request(origin + path, {
+    method: 'POST', headers: {...proofHeaders, Origin: origin, 'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+   })
+   const rejected = await send({nonce, expiresAt, signature: 'invalid'})
+   assert.equal(rejected.status, 403)
+   assert.equal(deliveries.length, before)
+   const response = await send({nonce, expiresAt, signature})
+   assert.equal(response.status, 200)
+   assert.deepEqual(await response.json(), {
+    protocol: 'rer-mail-proof/1', versionId, version: '0.1.6',
+    ...(provider === 'rer' ? {status: 'accepted', mode: 'recorder', providerMessageId: messageId} : {status: availability}),
+   })
+   assert.equal(deliveries.length, before + (provider === 'rer' ? 1 : 0))
+   if (provider === 'rer') {
+    assert.equal(deliveries.at(-1).to, settings.OWNER_EMAIL)
+    assert.equal(deliveries.at(-1).subject, 'Run Edit Run mail check')
+   }
+  } finally { await app.mf.dispose() }
+ }
+})

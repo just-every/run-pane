@@ -2,8 +2,9 @@
 
 ## 0.1.6 — 2026-12-04
 
-- Pins rer 0.2.190 and verifies that company setup publishes a first site with the company name and supplied pages.
+- Pins rer 0.2.191 and verifies that company setup publishes a first site with the company name and supplied pages.
 - Adds a Business-authorized MCP door for site status and draft page inventory. Adopts Base’s agent instructions for setup, adaptation, deployment and release updates.
+- Uses the packaged owner-mail proof route. Explicit mail-off installations report a skipped send.
 - Adds two forward migrations for agent decisions and signed Business settings.
 
 ## 0.1.5 — 2026-12-03
