@@ -34,19 +34,24 @@ async function capture(name) {
    const unnamed = await page.locator('button, a[href], summary, [role="button"]').evaluateAll(nodes => nodes.filter(node => node.checkVisibility() && !node.dataset.tip && ![...node.querySelectorAll('.visually-hidden')].reduce((text, hidden) => text.replace(hidden.textContent, ''), node.textContent).trim()).map(node => node.outerHTML.slice(0, 120)))
    assert.deepEqual(unnamed, [], `${name} icon-only controls have tooltips at ${width}`)
    if (name === 'empty-workspace') {
+    // At phone width the header scrolls away. Exercise its tooltip before
+    // the skip link starts a smooth scroll to the workspace.
+    await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}))
+    const avatar = page.locator('.avatar[data-tip]').first()
+    const accountTip=await avatar.getAttribute('data-tip')
+    assert.ok(accountTip?.trim())
+    await page.mouse.move(5, 500); await avatar.hover(); await page.waitForTimeout(100)
+    assert.equal(await page.getByRole('tooltip').count(), 0, 'Tooltip waits for hover delay')
+    await page.getByRole('tooltip').waitFor()
+    assert.equal(await page.getByRole('tooltip').innerText(), accountTip)
+    await page.keyboard.press('Escape'); await page.mouse.move(5, 500)
+    await page.keyboard.press('Tab'); await avatar.focus()
+    assert.equal(await page.getByRole('tooltip').innerText(), accountTip, 'Tooltip appears on keyboard focus')
+    await page.keyboard.press('Escape')
     const skip = page.locator('a[href="#main"]')
     await skip.focus(); await page.keyboard.press('Enter')
     assert.equal(new URL(page.url()).hash, '#main', `Workspace anchor is operable at ${width}`)
     assert.equal(await page.locator('#main').count(), 1)
-    const avatar = page.locator('.avatar[data-tip]').first()
-    await page.mouse.move(5, 500); await avatar.hover(); await page.waitForTimeout(100)
-    assert.equal(await page.getByRole('tooltip').count(), 0, 'Tooltip waits for hover delay')
-    await page.getByRole('tooltip').waitFor()
-    assert.equal(await page.getByRole('tooltip').innerText(), 'Account and team')
-    await page.keyboard.press('Escape'); await page.mouse.move(5, 500)
-    await page.keyboard.press('Tab'); await avatar.focus()
-    assert.equal(await page.getByRole('tooltip').innerText(), 'Account and team', 'Tooltip appears on keyboard focus')
-    await page.keyboard.press('Escape')
    }
   }
   await page.screenshot({path:resolve(folder,`${name}-${width}.png`),fullPage:true})

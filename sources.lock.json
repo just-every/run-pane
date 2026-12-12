@@ -1160,7 +1160,7 @@
       "executable": false
     },
     "scripts/browser-journey.mjs": {
-      "sha256": "a6e5430e051154c99aceb9339822229e6118655ed82467d691156a7162737bfc",
+      "sha256": "592f76b247cb826fcffe8bd71cb5612767afb4ad84851cdcb22e49fd3a529603",
       "executable": false
     },
     "scripts/browser-proof.mjs": {
