@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.7 — 2026-12-12
+## 0.1.8 — 2026-12-12
 
 A paired Business can verify the active Pane owner after setup. Open uses a one-time sign-in link. Mailbox verification stays local to the installation. Contact forms stay closed until spam protection is configured. This release uses rer 0.2.242.
 

@@ -124,7 +124,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "a539cb6b09261b36cf413d90dbf89a3d47cb6c1489dd6a6ad5dcc6625b1a01ae",
+      "sha256": "652da801027a5fff3ad85c0fcb84655852c333729d03f78a7bef25082633193d",
       "executable": false
     },
     ".gitignore": {
@@ -148,7 +148,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "c3cee49c46f7381c684ee74ea550864e75ddef1a28756605da723118b72dad9a",
+      "sha256": "3f2b8a4cdea66d3d9b33e4174a24eee9a51e74c372dba60f6c25e80dc8f9cb9b",
       "executable": false
     },
     "CLAUDE.md": {
@@ -512,7 +512,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "8d3f10c3f72a2497b0f4cbda2e08a74bbae5f69065e33b69d3f0c637bee7a683",
+      "sha256": "5c96c6674c4b2913a23820333031f28b11589b6baaf666207aac9a2471df62da",
       "executable": false
     },
     "packaging.json": {
@@ -1112,7 +1112,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "9e53cede15bba22d736ff90e4eb9570455391bc97eb615f955e19284c0571cb2",
+      "sha256": "3b206457072bdae8488094217c45ab94d459d0b8aa77d1065bf8611a891e55a8",
       "executable": false
     },
     "rer-project.json": {
@@ -1164,7 +1164,7 @@
       "executable": false
     },
     "scripts/browser-proof.mjs": {
-      "sha256": "3e02e4295bb32baf9953c27d9137ef8b98c0e78b795e0ca52d60934e660587da",
+      "sha256": "f2b07bc7521235fc443a40e973ac420a78bb15b331396031200aa5e86fae03f7",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -1492,7 +1492,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "622f76c1c4735b99ba110f5c11da5e18c0137f0c54ea2f4b71cb48127a640ee0",
+      "sha256": "4cced15beff43cd881144a09b830fdd2231600539334acba25aebaa4350966b9",
       "executable": false
     },
     "src/auth.server.ts": {
