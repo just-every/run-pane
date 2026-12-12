@@ -108,7 +108,7 @@
   ],
   "files": {
     ".github/workflows/clone-journey.yml": {
-      "sha256": "e27a0256c997e83052505bf30c5f505d5713c023b335f8b7106b4a031c260d29",
+      "sha256": "e7aee442759041c36f910fb7d110d2d6b73b5bc67270a656e1e009ff2bd5a262",
       "executable": false
     },
     ".github/workflows/rer-managed.yml": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "ffc6efdcf139dade43bea460245d76ab72401d464182e5d515499b181e8f664c",
+      "sha256": "a539cb6b09261b36cf413d90dbf89a3d47cb6c1489dd6a6ad5dcc6625b1a01ae",
       "executable": false
     },
     ".gitignore": {
@@ -144,11 +144,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "04f04adbda15b8258e950f08266540eecfb9b7d0ea23b24b0afd99cb3ce7735f",
+      "sha256": "1854b935de57009c4ad13b3a69e41588e3f6ed9c05d76de90fa5f0ac43c5201f",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "e6901ebfcab94b2f54e9d97268ed0f674a3467c6c4ea0b16ebb003cae540feb9",
+      "sha256": "0161fa8db11836e4abcafcdd9a073044e6e1450b71660c197e485e78dfa87524",
       "executable": false
     },
     "CLAUDE.md": {
@@ -512,7 +512,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "a9286c464665f2879371620808d668d8a95922de27e980b9545de03963abb3f7",
+      "sha256": "a22a152aaf67c75122b4413d1ce2ae7f7789c89a4312571f555b3aa17b43da56",
       "executable": false
     },
     "packaging.json": {
@@ -520,7 +520,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "e34fd682753807c24575495d28d21ecf740d9b857c2a28c5cfffa1be54e8bd45",
+      "sha256": "50ead0396560b7f6650016363123bee541b3d47b9edd042c236313a34870ea8d",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -1112,7 +1112,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "0e55adef49dc94435cd520a0af9d94f3c50cb70abaa17f83610673e43fe03fc2",
+      "sha256": "936236ca90b74f257e14b2c5ce6ae56ea078ca60eac011c6cb3e19873b25fa3b",
       "executable": false
     },
     "rer-project.json": {
@@ -1160,7 +1160,7 @@
       "executable": false
     },
     "scripts/browser-journey.mjs": {
-      "sha256": "de63aee5efbb544878a2edfb53aa764fd042323948d9dad850bf19fb939d992c",
+      "sha256": "a6e5430e051154c99aceb9339822229e6118655ed82467d691156a7162737bfc",
       "executable": false
     },
     "scripts/browser-proof.mjs": {
@@ -1492,7 +1492,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "67519eb5bf36d63f505e4ef75a47d05364c33864d7beba48487ad2ee836bac22",
+      "sha256": "622f76c1c4735b99ba110f5c11da5e18c0137f0c54ea2f4b71cb48127a640ee0",
       "executable": false
     },
     "src/auth.server.ts": {

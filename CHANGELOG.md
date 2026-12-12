@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.6 — 2026-12-12
+## 0.1.7 — 2026-12-12
 
-A paired Business can now verify the active Pane owner with a signed request. Open uses a one-time owner sign-in link. An additive migration keeps verified mailbox proof local to this installation. This release uses rer 0.2.239.
+A paired Business can verify the active Pane owner after setup. Open uses a one-time sign-in link. Mailbox verification stays local to the installation. Contact forms stay closed until spam protection is configured. This release uses rer 0.2.241.
 
 ## 0.1.5 — 2026-12-03
 

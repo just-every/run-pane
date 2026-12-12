@@ -174,11 +174,57 @@ try {
  for(const p of fixture.pages){await page.goto(origin+preview.replace(/\/home$/,'/'+p.slug));assert.equal(await page.locator('.preview-banner').count(),1,'PRESENT-001: draft banner');previewFonts.set(p.slug,await page.locator('main').evaluate(el=>getComputedStyle(el).fontFamily));await capture('preview-'+p.slug)}
  await page.goto(origin+'/app');await submit(page.getByRole('button',{name:'Approve & publish'}));await capture('published-workspace')
  for(const p of fixture.pages){await page.goto(origin+(p.slug==='home'?'/site':'/site/'+p.slug));assert.ok((await page.title()).includes(fixture.name),'PRESENT-001: business title');assert.doesNotMatch(await page.title(),/\bPane\b/);assert.doesNotMatch(await page.locator('body').innerText(),/\bPane\b/);assert.equal(await page.locator('[src*="/brand/"], link[rel="icon"], link[rel="apple-touch-icon"], link[rel="manifest"]').count(),0);assert.equal(await page.locator('main').evaluate(el=>getComputedStyle(el).fontFamily),previewFonts.get(p.slug),'PRESENT-001: preview typography');await capture('live-'+p.slug)}
- await page.getByLabel('Your name',{exact:true}).fill('Avery Cooper')
- await page.getByLabel('Email address',{exact:true}).fill('avery@example.test')
- await page.getByLabel('Message',{exact:true}).fill('Could you cater our studio opening for 24 people next Friday?')
- await Promise.all([page.waitForURL('**/site/contact?sent=1'),page.getByRole('button',{name:'Send message'}).click()]);await capture('contact-sent')
- await page.goto(origin+'/app/inquiries');await capture('inquiries');await page.goto(origin+'/app/sites');await capture('sites-and-visits')
+ const enquiry={name:'Avery Cooper',email:'avery@example.test',message:'Could you cater our studio opening for 24 people next Friday?'}
+ const contact=page.locator('form.contact-form')
+ const send=contact.locator('button[type="submit"]')
+ const inbox=async()=>{
+  const response=await context.request.get(origin+'/api/pane')
+  assert.equal(response.status(),200)
+  return (await response.json()).messages
+ }
+ if(fixtureRuntime){
+  const verificationRequests=fixtureRuntime.outboundRequests.length
+  for(const invalid of [{idempotency:'invalid'},{name:''},{email:'invalid'},{message:'x'.repeat(5001)}]){
+   const response=await context.request.post(origin+'/site/contact',{
+    headers:{Origin:origin},form:{idempotency:crypto.randomUUID(),...enquiry,...invalid},maxRedirects:0,
+   })
+   assert.equal(response.status(),400,`Contact validation for ${Object.keys(invalid)[0]}`)
+  }
+  assert.equal(fixtureRuntime.outboundRequests.length,verificationRequests,'Invalid enquiries never reach verification')
+  assert.deepEqual(await inbox(),[])
+  await page.getByLabel('Your name',{exact:true}).fill(enquiry.name)
+  await page.getByLabel('Email address',{exact:true}).fill(enquiry.email)
+  await page.getByLabel('Message',{exact:true}).fill(enquiry.message)
+  const [response]=await Promise.all([
+   page.waitForResponse(response=>response.url()===origin+'/site/contact'&&response.request().method()==='POST'),
+   send.click(),
+  ])
+  assert.equal(response.status(),303)
+  assert.equal(response.headers().location,'/site/contact?sent=1')
+  await page.waitForURL('**/site/contact?sent=1')
+  assert.ok((await page.locator('.public-sent [role="status"]').innerText()).trim())
+  assert.equal(fixtureRuntime.outboundRequests.length,verificationRequests+1)
+  await capture('contact-sent')
+ }else{
+  assert.equal(await send.isDisabled(),true,'A fresh clone without a bot check cannot send enquiries')
+  assert.equal(await contact.getAttribute('data-turnstile-key'),'')
+  assert.ok((await contact.locator('[data-verification-status]').innerText()).trim())
+  const refused=await context.request.post(origin+'/site/contact',{
+   headers:{Origin:origin},form:{idempotency:crypto.randomUUID(),...enquiry},maxRedirects:0,
+  })
+  assert.equal(refused.status(),503)
+  assert.deepEqual(await inbox(),[])
+  await capture('contact-unavailable')
+ }
+ await page.goto(origin+'/app/inquiries')
+ const messages=page.locator('.stream .message')
+ assert.equal(await messages.count(),fixtureRuntime?1:0)
+ if(fixtureRuntime){
+  assert.equal(await messages.getByRole('heading').innerText(),enquiry.name)
+  assert.ok((await messages.locator('.message-meta').innerText()).includes(enquiry.email))
+  assert.equal(await messages.locator('.plain-text').innerText(),enquiry.message)
+ }else assert.equal(await page.locator('.empty-inbox').count(),1)
+ await capture('inquiries');await page.goto(origin+'/app/sites');await capture('sites-and-visits')
  await page.goto(origin+'/app');const text=page.getByLabel('Text',{exact:true})
  const changedBody=fixture.pages[0].body+'\n\nFriday dinner service now runs until 8 PM.'
  await text.fill(changedBody);assert.equal(await text.inputValue(),changedBody);await capture('edited-page')
@@ -193,9 +239,14 @@ try {
  await submit(page.getByRole('button',{name:'Check import'}),'/app/import/dry-run');await capture('import-review')
  await submit(page.getByRole('button',{name:'Approve import'}),'/app/moves');await capture('import-applied')
  await submit(page.getByRole('button',{name:'Undo import'}),'/app/moves');await capture('import-undone')
- await page.goto(origin+'/app/inquiries');await page.getByText('Erase personal data',{exact:true}).click();await submit(page.getByRole('button',{name:'Permanently erase message'}),'/app/inquiries');await capture('message-erased')
+ if(fixtureRuntime){
+  await page.goto(origin+'/app/inquiries');await page.getByText('Erase personal data',{exact:true}).click();await submit(page.getByRole('button',{name:'Permanently erase message'}),'/app/inquiries')
+  assert.equal(await page.locator('.empty-inbox').count(),1)
+  assert.deepEqual(await inbox(),[])
+  await capture('message-erased')
+ }
  await siteStylesJourney({page,context,origin,folder})
- console.log('Browser journey passed: sign-in, setup, five-page prepare/preview/publish, contact, visits, change, rollback, reviewed move-in/undo, erasure at 1440 and 390.')
+ console.log(`Browser journey passed: sign-in, setup, five-page prepare/preview/publish, ${fixtureRuntime?'verified contact and erasure':'contact disabled and inbox empty'}, visits, change, rollback, reviewed move-in/undo at 1440 and 390.`)
  }
  if(!lobbyOnly&&fixtureRuntime)await privatePreviewJourney()
 } catch(error) {await capture('journey-failure');throw error} finally {await browser.close();if(lobbyOnly)await fixtureRuntime?.stop()}

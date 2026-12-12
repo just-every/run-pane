@@ -1,6 +1,7 @@
 name: Verify
 on:
   push:
+    tags: ['v*']
     branches: [main, 'cloud/**', 'sx/**', 'hotfix/**']
   pull_request:
   workflow_dispatch:
