@@ -1,7 +1,7 @@
 {
   "version": "0.1.7",
   "previousVersion": "0.1.5",
-  "publicReleaseNotes": "A paired Business can verify the active Pane owner after setup. Open uses a one-time sign-in link. Mailbox verification stays local to the installation. Contact forms stay closed until spam protection is configured. This release uses rer 0.2.241.",
+  "publicReleaseNotes": "A paired Business can verify the active Pane owner after setup. Open uses a one-time sign-in link. Mailbox verification stays local to the installation. Contact forms stay closed until spam protection is configured. This release uses rer 0.2.242.",
   "migrations": [
     "migrations/core/0040_owner_mail_proof.sql"
   ],
