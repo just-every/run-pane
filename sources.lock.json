@@ -4268,7 +4268,7 @@
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "051647706580991560ee7fb8a83d57c85bd713da0d84ede64d7e9db80ba7e3e0",
+      "sha256": "f6cf72659aa4460fe237b0884397fc99a15c8a266e3bb02c25810aa922807140",
       "executable": false
     },
     "tests/post-fixture.mjs": {

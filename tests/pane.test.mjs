@@ -1531,6 +1531,24 @@ test('US business defaults render Denver hours, currency, phone, address and Sun
  for(const bad of [{locale:{...changed.locale,currency:'invalid'}},{pages:site.pages.map(page=>page.business?{...page,business:{...page.business,hours:['bad']}}:page)}])assert.equal((await json('/api/pane/prepare',{site:{...site,...bad}})).status,400)
 })
 
+test('unconfigured contact refuses a direct submission without verification or an inbox row',async()=>{
+ let attempts=0
+ const app=await runtime({bindings:{TURNSTILE_SITE_KEY:'',TURNSTILE_SECRET:''},observeOutbound:()=>attempts++})
+ try{
+  const post=(path,data,cookie='')=>app.request(path,{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(data)})
+  const boot=await post('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Studio owner'})
+  assert.equal(boot.status,303)
+  const cookie=boot.headers.get('set-cookie').split(';')[0]
+  const draft=await (await post('/api/pane/prepare',{site:fixture},cookie)).json()
+  assert.equal((await post('/api/pane/publish',{revision:draft.id},cookie)).status,200)
+  const body=new URLSearchParams({idempotency:crypto.randomUUID(),name:'Avery Cooper',email:'avery@example.test',message:'Can you cater our opening?'})
+  const refused=await app.request('/site/contact',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body})
+  assert.equal(refused.status,503)
+  assert.equal(attempts,0)
+  assert.equal((await app.db.prepare('SELECT COUNT(*) AS total FROM pane_messages').first()).total,0)
+ }finally{await app.mf.dispose()}
+})
+
 test('form protection refuses and separately counts honeypot, per-form bursts and invalid provider proofs',async()=>{
  const binding=form=>createHash('sha256').update(form).digest('hex')
  let now=Date.parse('2026-10-26T08:06:59.000Z')
