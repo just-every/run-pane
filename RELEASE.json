@@ -1,8 +1,10 @@
 {
-  "version": "0.1.5",
-  "previousVersion": "0.1.4",
-  "publicReleaseNotes": "Pane declares a read-only smoke operation in OPERATIONS.json covering the public site (/site), workspace (/app) and page list (/api/pane/pages), completes owner Finish setup automatically on bootstrap claim (rer setup --answers and rer deploy), supports safe http(s) links plus an optional bookingUrl that publishes /site/booking and a Book navigation link from first-run answers, and refreshes operator-auth with the deployment-signed owner mail proof for rer smoke. Pins @runeditrun/rer 0.2.186. No database migrations.",
-  "migrations": [],
+  "version": "0.1.6",
+  "previousVersion": "0.1.5",
+  "publicReleaseNotes": "A paired Business can now verify the active Pane owner with a signed request. Open uses a one-time owner sign-in link. An additive migration keeps verified mailbox proof local to this installation. This release uses rer 0.2.238.",
+  "migrations": [
+    "migrations/core/0040_owner_mail_proof.sql"
+  ],
   "breaking": false,
-  "agentUpdateInstructions": "Install dependencies with the pinned toolchain and redeploy the existing Worker with rer deploy (under rer business run --grant for a Business). No migrations change; preserve the project identity, mail configuration, src/branding.json, src/first-run.json and applied migrations."
+  "agentUpdateInstructions": "Preserve the installation identity, settings, branding, first-run content, applied migrations and access revocations. Rehearse on a restored copy before updating with the pinned rer. Apply migrations/core/0040_owner_mail_proof.sql and confirm the owner mailbox again before using enabled mail checks. Verify the owner and test Open after deployment."
 }
