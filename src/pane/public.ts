@@ -1,6 +1,6 @@
 import {styleResponse} from './style-response'
 import {fontResponse} from './fonts'
-import {submissionRecord,enquiryStatement,type Submission} from './submission-export'
+import {submissionRecord,storeEnquiry,type Submission,type Enquiry} from './submission-export'
 import {marketingConsent} from './marketing-consent'
 import {collectionResponse} from './collection-public'
 import {submitComment,likePost} from './comments'
@@ -9,7 +9,7 @@ import {tags,tagSource,tagSources} from './tags'
 import {blogResponse} from './blog-public'
 import {blogPostPath} from './post-links'
 import { customCodeSource, codeConfirmation } from './custom-code'
-import { typedForm,validateForm,boundedForm,uploadStatements,type Upload } from './forms'
+import { typedForm,validateForm,boundedForm,type Upload } from './forms'
 import { accessResponse } from './access'
 import { promotionMarkup } from './promotions'
 import { liveCall, liveSnapshot } from './outage'
@@ -19,7 +19,9 @@ import { escape } from './ui/kit'
 import { activePages, homeSlug, pageId } from './pages'
 import { isSpanishPage } from './page-translations'
 import { visitDimensions } from './visit-dimensions'
-import { recordGoal } from './goal-data'
+import { goalStatement } from './goal-data'
+import { liveRender, readRender } from './render-attribution'
+import { recordVisit } from './visit-data'
 import { followUpDue } from './followups'
 import { deliverAcknowledgment } from './acknowledgment'
 import { pageEmbedOrigins } from './embeds'
@@ -80,36 +82,46 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
 
  const blog=await blogResponse(request,site,env);if(blog)return styled(blog)
 
- if(path==='/site/visit' && request.method==='POST') {
-  if(optedOut(request))return new Response(null,{status:204})
-  const body=await request.json() as Record<string,unknown>
-  if(!body||typeof body!=='object'||Array.isArray(body)||typeof body.path!=='string'||!activePages(site).some(page=>page.slug===body.path))return json({error:'Unknown page.'},400)
-  if(await limited(env.DB,'visits',300))return new Response(null,{status:429})
-  const dimensions=visitDimensions(request,body,site.analyticsCampaigns)
-  await env.DB.prepare('INSERT INTO pane_visits(day,path,source,device,country,region,campaign,referrer,medium,campaign_source,count) VALUES(?,?,?,?,?,?,?,?,?,?,1) ON CONFLICT(day,path,source,device,country,region,campaign,referrer,medium,campaign_source) DO UPDATE SET count=count+1').bind(new Date().toISOString().slice(0,10),body.path,dimensions.source,dimensions.device,dimensions.country,dimensions.region,dimensions.campaign,dimensions.referrer,dimensions.medium,dimensions.campaignSource).run()
-  return new Response(null,{status:204})
- }
- if(path==='/site/visit/goal' && request.method==='POST') {
+ if((path==='/site/visit'||path==='/site/visit/goal') && request.method==='POST') {
   if(optedOut(request))return new Response(null,{status:204})
   const body=await request.json().catch(()=>null) as Record<string,unknown>
-  const goal=body&&typeof body==='object'&&!Array.isArray(body)?site.goals?.find(goal=>goal.id===body.goal):undefined
-  if(!goal||goal.type==='form'||typeof body.path!=='string'||(goal.page&&goal.page!==body.path)||!activePages(site).some(page=>page.slug===body.path))return json({error:'Unknown goal.'},400)
-  if(await limited(env.DB,'goals',300))return new Response(null,{status:429})
-  await recordGoal(env.DB,goal.id,body.path,visitDimensions(request,body,site.analyticsCampaigns))
+  if(!body||typeof body.path!=='string')return json({error:'Unknown page.'},400)
+  const proof=request.headers.get('X-Pane-Render')
+  const render=readRender(env.SESSION_SECRET,proof,body.path)
+  if(!render&&(proof!==null||!activePages(site).some(page=>page.slug===body.path)))return json({error:'Unknown page.'},400)
+  if(render?.tags===null)return new Response(null,{status:204})
+  const dimensions={...visitDimensions(request,body,site.analyticsCampaigns),...render?.tags}
+  if(path==='/site/visit/goal'){
+   const id=body.goal
+   const allowed=typeof id==='string' && (render?render.clickGoals.includes(id):site.goals?.some(goal=>goal.id===id&&goal.type!=='form'&&(!goal.page||goal.page===body.path)))
+   if(!allowed)return json({error:'Unknown goal.'},400)
+   if(await limited(env.DB,'goals',300))return new Response(null,{status:429})
+   await goalStatement(env.DB,id,body.path,dimensions).run()
+  }else{
+   if(await limited(env.DB,'visits',300))return new Response(null,{status:429})
+   await recordVisit(env.DB,body.path,dimensions,render?.page)
+  }
   return new Response(null,{status:204})
  }
  const form=typedForm(site,slug)
- if((form||page?.kind==='contact'||(page && slug==='contact'))&&request.method==='POST') {
+ if(page&&(form||page.kind==='contact'||slug==='contact')&&request.method==='POST') {
   if(!form&&Number(request.headers.get('content-length')??0)>100000)return json({error:'Message too large.'},413)
   let f:FormData
   try{f=form?await boundedForm(request):await request.formData()}catch{return json({error:'Submission exceeds 6 MB or has invalid form data.'},413)}
   const id=String(f.get('idempotency')??'')
+  const signed=readRender(env.SESSION_SECRET,f.get('pane-render'),slug)
+  const render=signed && signed.page.pageId===pageId(page) && signed.formId===(form?.id??'native:contact') ? signed : undefined
+  const quiet=optedOut(request)||signed?.tags===null||f.get('attribution')==='opt-out'
   let name=String(f.get('name')??'').trim(),email=String(f.get('email')??'').trim(),message=String(f.get('message')??'').trim(),uploads:Upload[]=[],submission:Submission|undefined,values:Record<string,string>={}
   if(form){
    if(!/^[a-f0-9-]{36}$/.test(id))return json({error:'Invalid submission receipt.'},400)
+   // Validate both the signed prompt and the visitor's posted schema against
+   // the current wording. A changed offer still requires a fresh choice.
+   if(render && render.consent!==f.get('consent_schema'))f.delete('consent_schema')
    const checked=await validateForm(form,f,id)
    if(Object.keys(checked.state.errors).length){
-    const response=await styled(await document(site.name,publicPage(site,slug,'live',false,true,env.TURNSTILE_SITE_KEY,checked.state,path+'?pane-revision='+row.id),'site',undefined,undefined,locale))
+    const retry=liveRender(env.SESSION_SECRET,request,String(row.id),site,page,form,quiet,render)
+    const response=await styled(await document(site.name,publicPage(site,slug,'live',false,true,env.TURNSTILE_SITE_KEY,checked.state,path+'?pane-revision='+row.id,retry.proof),'site',undefined,undefined,locale))
     const headers=new Headers(response.headers);headers.set('content-security-policy',headers.get('content-security-policy')!.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com").replace("connect-src 'self'","connect-src 'self' https://challenges.cloudflare.com")+'; frame-src https://challenges.cloudflare.com');headers.set('x-robots-tag','noindex, nofollow');headers.set('cache-control','private, no-store')
     return new Response(response.body,{status:400,headers})
    }
@@ -123,24 +135,24 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   if(env.PANE_LIVE?(await liveCall(env,'/rate',{form:slug,visitor:sender,id})).limited:await contactLimited(env.DB,slug,sender,id))return rejectForm(env,slug,'rate',f,submission)
   const verification=await verifyForm(env,String(f.get('cf-turnstile-response')??''),id,slug)
   if(verification!=='verified')return rejectForm(env,slug,verification,f,submission)
-  const acknowledgment=page?.acknowledgment,received=Date.now()
-  const consent=marketingConsent(form,values,{inquiryId:id,receivedAt:new Date(received).toISOString(),page:slug,pageId:page?.id??slug,revisionId:String(row.id)})
-  if(env.PANE_LIVE){
-   let attribution:unknown={};try{const text=String(f.get('attribution')??'');if(text.length<=2000)attribution=JSON.parse(text||'{}')}catch{}
-   await liveCall(env,'/accept',{id,name,email,message,submission,consent,received:new Date(received).toISOString(),acknowledgment:acknowledgment??null,followUp:followUpDue(site,received),goals:optedOut(request)?[]:(site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug).map(goal=>({id:goal.id,page:slug})),dimensions:visitDimensions(request,attribution,site.analyticsCampaigns),uploads})
-   return new Response(null,{status:303,headers:{location:codeConfirmation(site,slug,form?.redirect)}})
-  }
-  const messageStatement=enquiryStatement(env.DB,{id,name,email,message,submission,consent,received:new Date(received).toISOString(),acknowledgment,followUp:followUpDue(site,received)})
-  const [stored]=await env.DB.batch([messageStatement,...uploadStatements(env.DB,id,message,uploads)])
-  // A goal counts once per stored message, from the submitting page view's own attribution; never for opt-outs.
-  const goals=optedOut(request)||!stored.meta.changes ? [] : (site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug)
-  if(goals.length) {
+  const received=Date.now(),receivedAt=new Date(received).toISOString()
+  const consent=marketingConsent(form,values,{inquiryId:id,receivedAt,page:slug,pageId:pageId(page),revisionId:render?.page.revisionId??String(row.id)})
+  const receipt:Enquiry={id,name,email,message,submission,consent,received:receivedAt,acknowledgment:page.acknowledgment??null,followUp:followUpDue(site,received),goals:[]}
+  if(!quiet){
+   // Older clients still supply sanitized goal dimensions. Without a signed
+   // render the outcome stays unattributed, even if the client names a revision.
    let attribution:unknown={}
-   try { const text=String(f.get('attribution')??''); attribution=text.length<=2000 ? JSON.parse(text||'{}') : {} } catch {}
-   const dimensions=visitDimensions(request,attribution,site.analyticsCampaigns)
-   for(const goal of goals) await recordGoal(env.DB,goal.id,slug,dimensions)
+   try { const text=String(f.get('attribution')??''); if(text.length<=2000)attribution=JSON.parse(text||'{}') } catch {}
+   receipt.dimensions={...visitDimensions(request,attribution,site.analyticsCampaigns),...render?.tags}
+   receipt.outcome={page:render?.page,entry:render?.entry}
+   const goals=render?.formGoals??(site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug).map(goal=>goal.id)
+   receipt.goals=goals.map(id=>({id,page:slug}))
   }
-  await deliverAcknowledgment(env,id)
+  if(env.PANE_LIVE)await liveCall(env,'/accept',{...receipt,uploads})
+  else{
+   await storeEnquiry(env.DB,receipt,uploads)
+   await deliverAcknowledgment(env,id)
+  }
   return new Response(null,{status:303,headers:{location:codeConfirmation(site,slug,form?.redirect)}})
  }
  if(!['GET','HEAD'].includes(request.method))return json({error:'Method not allowed.'},405)
@@ -161,8 +173,9 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  }
  const notice=(form||page.kind==='contact'||slug==='contact')&&url.searchParams.has('sent')?'<div class="public-site public-sent"><div class="public-shell"><p class="notice" role="status">'+escape(form?.confirmation??'Thank you. Your message has been received.')+'</p></div></div>':''
  const embed=page.embed
- const rendered=await styled(await document(site.name,announcements+notice+publicPage(site,slug,'live',request.headers.get('Sec-GPC')==='1',optedOut(request),env.TURNSTILE_SITE_KEY,undefined,path+'?pane-revision='+row.id)+promotionMarkup(site,slug),'site',pageEmbedOrigins(page),optedOut(request) ? undefined : site.analytics,locale,optedOut(request)?'':customCodeSource(site,page!)+tags(site).map(tagSource).join(''),optedOut(request)?undefined:tagSources(site)))
- const response=selectedPage?await searchMetadata(request,rendered,original,{site,page:selectedPage}):rendered
+ const render=selectedPage?liveRender(env.SESSION_SECRET,request,String(row.id),site,selectedPage,form,optedOut(request)):undefined
+ const rendered=await styled(await document(site.name,announcements+notice+publicPage(site,slug,'live',request.headers.get('Sec-GPC')==='1',optedOut(request),env.TURNSTILE_SITE_KEY,undefined,path+'?pane-revision='+row.id,render?.proof)+promotionMarkup(site,slug),'site',pageEmbedOrigins(page),optedOut(request) ? undefined : site.analytics,locale,optedOut(request)?'':customCodeSource(site,page!)+tags(site).map(tagSource).join(''),optedOut(request)?undefined:tagSources(site)))
+ const response=selectedPage&&render?await searchMetadata(request,render.links(rendered),original,{site,page:selectedPage}):rendered
  if(form||page.kind==='contact'||slug==='contact'){
   const headers=new Headers(response.headers);headers.set('vary','Cookie');headers.set('cache-control','private, no-store');const policy=headers.get('content-security-policy')!
   headers.set('content-security-policy',policy.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com").replace("connect-src 'self'","connect-src 'self' https://challenges.cloudflare.com")+(embed||(!optedOut(request)&&(site.customCode||page.customCode))?' https://challenges.cloudflare.com':'; frame-src https://challenges.cloudflare.com'))

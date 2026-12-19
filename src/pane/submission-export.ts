@@ -1,6 +1,9 @@
 import type { Site } from './model'
-import type { SiteForm, Upload } from './forms'
+import { uploadStatements, type SiteForm, type Upload } from './forms'
 import type { MarketingConsent } from './marketing-consent'
+import type { VisitDimensions } from './visit-dimensions'
+import { outcomeStatement, type Outcome } from './outcomes'
+import { goalStatement } from './goal-data'
 
 export type Submission = {formId:string;formName:string;page:string;fields:{key:string;label:string;type:string;value:string}[]}
 /** Capture the published schema and validated values before inbox text is flattened. */
@@ -9,10 +12,21 @@ export function submissionRecord(form:SiteForm|undefined,page:string,values:Reco
   fields:form?form.fields.map(field=>({key:field.key,label:field.label,type:field.type,value:field.type==='file'?uploads.find(file=>file.id.endsWith('-'+field.key))?.name??'':values[field.key]??''})):
    ['name','email','message'].map(key=>({key,label:key,type:key==='email'?'email':'text',value:values[key]??''}))}
 }
-/** The original receipt, structured values and inbox copy commit atomically. */
-export function enquiryStatement(db:D1Database,message:{id:string;name:string;email:string;message:string;received:string;acknowledgment:unknown;followUp:number;submission?:Submission;consent?:MarketingConsent}) {
- return db.prepare('INSERT OR IGNORE INTO pane_messages(id,name,email,message,created_at,acknowledgment,acknowledgment_status,follow_up_at,form_id,submission,marketing_consent) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM pane_erased_messages WHERE id=?)')
+export type Enquiry = {
+ id:string; name:string; email:string; message:string; received:string; acknowledgment:unknown; followUp:number
+ submission?:Submission; consent?:MarketingConsent; goals:{id:string;page:string}[]; dimensions?:VisitDimensions; outcome?:Outcome
+}
+/** Commit the immutable receipt, its anonymous counters and uploads together,
+ * whether accepting directly or draining the durable outage queue. */
+export async function storeEnquiry(db:D1Database,message:Enquiry,uploads:Upload[]) {
+ const receipt=db.prepare('INSERT OR IGNORE INTO pane_messages(id,name,email,message,created_at,acknowledgment,acknowledgment_status,follow_up_at,form_id,submission,marketing_consent) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM pane_erased_messages WHERE id=?)')
   .bind(message.id,message.name,message.email,message.message,message.received,message.acknowledgment?JSON.stringify(message.acknowledgment):null,message.acknowledgment?'pending':'not_requested',message.followUp,message.submission?.formId??null,message.submission?JSON.stringify(message.submission):null,message.consent?JSON.stringify(message.consent):null,message.id)
+ const statements=[receipt]
+ if(message.dimensions){
+  if(message.outcome && message.submission)statements.push(outcomeStatement(db,message.outcome,message.submission,message.dimensions))
+  for(const goal of message.goals)statements.push(goalStatement(db,goal.id,goal.page,message.dimensions,message.received.slice(0,10)))
+ }
+ await db.batch([...statements,...uploadStatements(db,message.id,message.message,uploads)])
 }
 export async function submissionForms(db:D1Database,site?:Site) {
  const records=(await db.prepare(`SELECT form_id,MIN(json_extract(submission,'$.formName')) AS form_name FROM pane_messages WHERE submission IS NOT NULL AND NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=pane_messages.id) GROUP BY form_id ORDER BY form_id`).all<{form_id:string;form_name:string}>()).results

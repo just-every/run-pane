@@ -1,6 +1,13 @@
 // Cookie-free aggregates: unknown tag text is discarded before sending. Nothing
 // is stored on the device; a goal is attributed to the page view it happens on.
-if (navigator.doNotTrack !== '1' && !navigator.globalPrivacyControl) {
+if (navigator.doNotTrack === '1' || navigator.globalPrivacyControl) {
+ // Some browsers expose the preference to scripts without sending a header.
+ for (const field of document.querySelectorAll('form[data-form] input[name="attribution"]')) field.value = 'opt-out'
+ for (const link of document.querySelectorAll('a[href*="pane-from="]')) {
+  const url = new URL(link.href)
+  if (url.origin === location.origin) { url.searchParams.delete('pane-from'); link.href = url.href }
+ }
+} else {
  const script = document.currentScript, path = script.dataset.page
  const approved = JSON.parse(script.dataset.campaigns)
  const sources = JSON.parse(script.dataset.sources), mediums = JSON.parse(script.dataset.mediums)
@@ -14,7 +21,9 @@ if (navigator.doNotTrack !== '1' && !navigator.globalPrivacyControl) {
  let referrerHost = ''
  if (document.referrer) { try { referrerHost = new URL(document.referrer).hostname } catch {} }
  const attribution = {referrerHost,campaign,campaignTagged:params.has('utm_campaign'),utm_source,utm_medium}
- const send = (url, body) => fetch(url, {method:'POST',credentials:'omit',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).catch(()=>{})
+ const headers = {'Content-Type':'application/json'}
+ if (script.dataset.render) headers['X-Pane-Render'] = script.dataset.render
+ const send = (url, body) => fetch(url, {method:'POST',credentials:'omit',keepalive:true,headers,body:JSON.stringify(body)}).catch(()=>{})
  const raise = goal => window.dispatchEvent(new CustomEvent('pane:goal', {detail:{name:goal.name,value:1}}))
  send('/site/visit', {path,...attribution})
  // A submitted contact form carries this view's attribution; the server counts the stored message.

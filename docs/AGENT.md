@@ -22,6 +22,46 @@ The [example site export](../fixtures/static-site.json) shows the whole-site
 shape. Owners, admins and assigned editors may prepare; unassigned members remain read-only. The helper returns JSON
 and a nonzero exit status when the request fails.
 
+## Compare published pages by inquiry count
+
+Give the manager the **reporting** role. An agent can use a token with just
+`reports:read` bound to that manager. Keep the file outside the checkout with
+mode 0600. Run the following from the checkout, using the installation origin.
+
+```sh
+node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /private/path/reporting
+```
+
+A signed-in manager can use `--session-file /private/path/session` instead.
+The helper reads `GET /api/pane/outcomes`. It returns only aggregate counts and
+published identifiers, with no drafts, receipt IDs, contact details or answers.
+The same request works after a publication rollback.
+
+Compare `rows` with the same `pageId`, `path` (the published slug), `campaign`,
+`source` (channel), `campaignSource` and `medium` across different `revisionId`
+values. For example, three views and two inquiries give a `rate` of 2/3.
+A missing denominator gives `null`. Views count page loads, so blocked trackers,
+reloads and multiple submissions can affect the rate.
+
+- `totals.inquiries` counts each accepted, measurable receipt once, even with
+  overlapping goals or no goals. Retries, rejections and clicks add nothing.
+  Outage receipts appear after the queue drains.
+- A tagged landing or service page can pass its approved campaign and signed
+  page reference through one internal link to a form. A link with its own
+  campaign tags starts a new attribution. The entry row gets the inquiry.
+  Its `forms` list shows the actual submitting pages, revisions and form IDs.
+  Those counts are already included in the row. Each view counts on the page
+  viewed. No cookie or visitor history is needed.
+- A form left open across publication keeps its rendered revision when the
+  placement still matches. Changed marketing wording requires a fresh choice.
+  DNT and GPC exclude measurements while leaving inquiry delivery available.
+- A missing campaign is `null`. Unapproved tags share the label
+  `Unapproved campaign tag`. An unsigned or invalid form reference leaves the
+  rendered page ID, revision and campaign unknown. Older visits retain their
+  recorded dimensions with a null revision. Inquiry counting begins with
+  migration `0041_rendered_outcomes.sql`. Earlier receipts and goal totals
+  cannot establish past attribution or opt-out choices.
+
 ## Review the draft
 
 `status` returns revision IDs. In your running app, a preview is at
@@ -71,6 +111,7 @@ Every token call also needs its bound person's current server permissions:
 | Scope | Door |
 | --- | --- |
 | `status:read` | `status`: role and draft/live IDs only |
+| `reports:read` | `outcomes` returns aggregate visits and accepted inquiries by published revision |
 | `pages:read` | `pages`: current draft page inventory |
 | `collections:read` | Reserved `collections` door; currently 501 until CMS-001 |
 | `draft:write` | `prepare` / autosave |

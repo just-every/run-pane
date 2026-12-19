@@ -32,7 +32,7 @@ export function normalizeGoals(value: unknown, pages: readonly Page[]): Goal[] {
     if (page !== undefined && !live.has(page)) throw Error(`Goal "${name}" names a page that does not exist.`)
     if (type === 'form') {
       const target = page && live.get(page)
-      if (!target || !(target.kind === 'contact' || target.slug === 'contact')) throw Error(`Goal "${name}" needs the page that holds the contact form.`)
+      if (!target || !(target.formId || target.kind === 'contact' || target.slug === 'contact')) throw Error(`Goal "${name}" needs a page that holds a form.`)
     }
     const target = input.target === undefined || input.target === '' ? undefined : String(input.target).toLowerCase()
     if (target !== undefined && (type !== 'outbound' || !/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(target))) throw Error(`Goal "${name}" can name only the site of an outbound link, such as example.com.`)

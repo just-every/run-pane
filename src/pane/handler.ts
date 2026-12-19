@@ -1,3 +1,4 @@
+import { outcomes } from './outcomes'
 import {adobeResponse} from './adobe-fonts'
 import {siteStyleCss} from './site-styles'
 import {layoutCss} from '../../public/pane-layout.mjs'
@@ -72,7 +73,7 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
   if(path==='/app/sites'&&!caps.includes('pages:read')&&!caps.includes('reports:read'))return json({error:'Your role cannot read this screen.'},403)
   const scopes='scopes' in session?session.scopes:undefined
   if(scopes){
-   const required=request.method==='GET'?({'/api/pane':'status:read','/api/pane/pages':'pages:read','/api/pane/collections':'collections:read'} as Record<string,string>)[path]:
+   const required=request.method==='GET'?({'/api/pane':'status:read','/api/pane/outcomes':'reports:read','/api/pane/pages':'pages:read','/api/pane/collections':'collections:read'} as Record<string,string>)[path]:
     path==='/api/pane/prepare'||path==='/api/pane/autosave'?'draft:write':path.startsWith('/api/pane/import/')?'imports:write':undefined
    if(!required||!scopes.includes(required))return json({error:'Token scope refused.'},403)
   }
@@ -84,6 +85,7 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
     return document('Media library',shell(data,'pages',mediaLibrary(data)))
    }
   }
+  if(request.method==='GET'&&path==='/api/pane/outcomes')return json(await outcomes(env.DB))
   if(request.method==='GET'&&['/app/submissions/export','/api/pane/submissions/export'].includes(path))return await submissionCsv(env.DB,url.searchParams)
   const collectionReply=await collectionPrivateResponse(request,env,actor,!!scopes);if(collectionReply)return collectionReply
   if(request.method==='GET'&&['/app/content/trash','/api/pane/content/trash','/app/content/history','/api/pane/content/history'].includes(path)){

@@ -4,10 +4,11 @@ import type { VisitDimensions } from './visit-dimensions'
 export type GoalRow = { label: string; visits: number; conversions: number }
 export type GoalReport = { id: string; name: string; type: GoalType; page?: string; visits: number; conversions: number; rate: number | null; byPage: GoalRow[]; bySource: GoalRow[]; byCampaign: GoalRow[] }
 
-/** One completion, kept only as the same coarse dimensions a visit keeps. */
-export const recordGoal = (db: D1Database, goal: string, path: string, dimensions: VisitDimensions) =>
-  db.prepare('INSERT INTO pane_goals(day,goal,path,source,device,country,region,campaign,referrer,medium,campaign_source,count) VALUES(?,?,?,?,?,?,?,?,?,?,?,1) ON CONFLICT(day,goal,path,source,device,country,region,campaign,referrer,medium,campaign_source) DO UPDATE SET count=count+1')
-    .bind(new Date().toISOString().slice(0, 10), goal, path, dimensions.source, dimensions.device, dimensions.country, dimensions.region, dimensions.campaign, dimensions.referrer, dimensions.medium, dimensions.campaignSource).run()
+/** Form goals follow the receipt and outcome writes. Each changes one row
+ * on acceptance and zero on replay. Clicks are independent of that batch. */
+export const goalStatement = (db: D1Database, goal: string, path: string, dimensions: VisitDimensions, receiptDay?: string) =>
+  db.prepare('INSERT INTO pane_goals(day,goal,path,source,device,country,region,campaign,referrer,medium,campaign_source,count) SELECT ?,?,?,?,?,?,?,?,?,?,?,1 WHERE ? OR changes()=1 ON CONFLICT(day,goal,path,source,device,country,region,campaign,referrer,medium,campaign_source) DO UPDATE SET count=count+1')
+    .bind(receiptDay ?? new Date().toISOString().slice(0, 10), goal, path, dimensions.source, dimensions.device, dimensions.country, dimensions.region, dimensions.campaign, dimensions.referrer, dimensions.medium, dimensions.campaignSource, receiptDay ? 0 : 1)
 
 const columns = {byPage: 'path', bySource: 'source', byCampaign: 'campaign'} as const
 

@@ -406,6 +406,7 @@ test('traffic groups real public visit events without retaining raw referrers or
   await app.request('/setup', {method: 'POST', headers: {Cookie: cookie, Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded'}, body: 'confirm=yes'})
   // Run the real upgrade against pre-attribution aggregates; merged channels
   // retain every count, without inventing domains or UTM attribution.
+  await app.db.prepare('DROP TABLE pane_inquiry_outcomes').run()
   await app.db.prepare('DROP TABLE pane_visits').run()
   const legacy = (await readFile('migrations/core/0018_visit_dimensions.sql', 'utf8')).split('INSERT INTO')[0].replace('pane_visits_dimensions', 'pane_visits')
   await app.db.prepare(legacy).run()
@@ -416,6 +417,11 @@ test('traffic groups real public visit events without retaining raw referrers or
   assert.deepEqual(historical.visits, [{path: 'home', count: 14}])
   assert.deepEqual(historical.traffic.source, [{label: 'Social', count: 9}, {label: 'Search', count: 5}])
   for (const dimension of ['referrer', 'medium', 'campaignSource']) assert.deepEqual(historical.traffic[dimension], [{label: '', count: 14}])
+  const rendered=(await readFile('migrations/core/0041_rendered_outcomes.sql','utf8')).split(';').filter(sql=>sql.trim())
+  await app.db.batch(rendered.map(sql=>app.db.prepare(sql)))
+  const history=await (await app.request('/api/pane/outcomes',{headers:{Cookie:cookie}})).json()
+  assert.equal(history.totals.visits,14)
+  assert.ok(history.rows.every(row=>row.revisionId===null && row.pageId===null && row.campaign===null))
   await app.db.prepare('DELETE FROM pane_visits').run()
   const first = await (await post('/api/pane/prepare', {site: fixture})).json()
   await post('/api/pane/publish', {revision: first.id})
@@ -522,6 +528,10 @@ test('conversion goals count quote-form submissions and phone clicks by page, ch
   assert.equal(private_.status, 303)
   let data = await dashboard()
   assert.equal(data.messages.length, 4, 'Opt-out visitors still reach the inbox')
+  const outcomes=await (await app.request('/api/pane/outcomes',{headers:{Cookie:cookie}})).json()
+  assert.deepEqual(outcomes.totals,{visits:4,inquiries:3,rate:0.75},'Receipt retries, rejected forms and opt-outs add nothing')
+  assert.ok(outcomes.rows.every(row=>row.revisionId===null && row.pageId===null),'Unsigned legacy calls cannot establish a render')
+  assert.equal(outcomes.rows.find(row=>row.inquiries).campaign,null)
   let quote = goal(data, 'quote-request')
   assert.deepEqual([quote.visits, quote.conversions, quote.page], [4, 3, 'contact'])
   assert.equal(quote.rate, 0.75)
@@ -554,6 +564,14 @@ test('conversion goals count quote-form submissions and phone clicks by page, ch
   const html = await (await app.request('/app/sites', {headers: {Cookie: cookie}})).text()
   for (const label of ['Conversion goals', 'Quote request', 'Phone calls', '75%', 'spring-open-house', 'Unapproved campaign tag', 'Funnel']) assert.ok(html.includes(label), label)
   assert.equal((await app.request('/api/pane')).status, 401)
+  const quiet=await (await app.request('/site/contact?utm_campaign=spring-open-house',{headers:{DNT:'1'}})).text()
+  assert.doesNotMatch(quiet,/pane-tracker|pane-from|spring-open-house/)
+  const proof=html=>html.match(/name="pane-render" value="([^"]+)"/)[1]
+  assert.equal((await submit({idempotency:crypto.randomUUID(),'pane-render':proof(quiet),attribution})).status,303)
+  assert.equal((await submit({idempotency:crypto.randomUUID(),'pane-render':proof(contactPage)+'x',attribution,revisionId:prepared.id})).status,303)
+  const later=await (await app.request('/api/pane/outcomes',{headers:{Cookie:cookie}})).json()
+  assert.equal(later.totals.inquiries,4,'Only the unverified render adds an unattributed receipt, never the DNT render or phone clicks')
+  assert.ok(later.rows.filter(row=>row.inquiries).every(row=>row.revisionId===null && row.campaign===null))
  } finally { await app.mf.dispose() }
 })
 
@@ -942,6 +960,8 @@ test('scoped agent tokens intersect native authority and audit allowed, denied, 
   const created=await (await call('/api/pane/tokens/create',{name:'synthetic-pane-2',scopes:['pages:read','status:read'],days:1})).json()
   assert.ok(created.token)
   const bearer={Authorization:'Bearer '+created.token}
+  assert.equal((await get('/api/pane/outcomes',bearer)).status,403,'Status and page scopes do not grant reporting')
+  assert.equal((await app.request('/api/pane/outcomes')).status,401)
   assert.equal((await get('/api/pane/pages',bearer)).status,200)
   assert.equal((await (await get('/api/pane/pages',bearer)).json()).pages.length,fixture.pages.length)
   const status=await (await get('/api/pane',bearer)).json();assert.equal(status.draft.id,prepared.id);assert.equal(status.messages,undefined)
@@ -1023,6 +1043,15 @@ test('the real helper uses an authorized admin private session file for status, 
   const status=await helper('status');assert.equal(status.code,0,status.output)
   const prepared=await helper('prepare',['--input',siteFile]);assert.equal(prepared.code,0,prepared.output)
   const revision=JSON.parse(prepared.output).id
+  assert.equal((await call('/api/pane/publish',{revision},ownerCookie)).status,200)
+  const html=await (await app.request(actual+'/site/contact?utm_medium=email')).text()
+  const fields=Object.fromEntries([...html.matchAll(/type="hidden" name="([^"]+)" value="([^"]+)"/g)].map(([,name,value])=>[name,value]))
+  const sent=await app.request(actual+'/site/contact',{method:'POST',headers:{Origin:actual,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({...fields,name:'Synthetic visitor',email:'private@example.test',message:'Private test content','cf-turnstile-response':'synthetic-pane-3'})})
+  assert.equal(sent.status,303)
+  const report=await helper('outcomes')
+  assert.equal(report.code,0)
+  assert.deepEqual(JSON.parse(report.output).rows.map(row=>[row.revisionId,row.source,row.inquiries,row.rate]),[[revision,'Email',1,null]])
+  assert.doesNotMatch(report.output,/Synthetic visitor|private@example|Private test content|messages|draft|idempotency/)
   const postFile=join(folder,'post.json')
   await writeFile(postFile,JSON.stringify({base:revision,blog:'news',content:{slug:'workshop-story',title:'Workshop story',body:'A private workshop story.'}}))
   const savedPost=await helper('post-save',['--input',postFile]);assert.equal(savedPost.code,0,savedPost.output)
@@ -1107,10 +1136,22 @@ test('composable Pane roles are invited natively and enforced across workspace, 
     for(const page of fixture.pages){form.set(page.slug+'.title','Synthetic '+page.slug);form.set(page.slug+'.description','synthetic-pane-25')}
     assert.equal((await app.request(hosted+'/app/search',{method:'POST',headers:{Cookie:cookie,Origin:hosted,'Content-Type':'application/x-www-form-urlencoded'},body:form})).status,303)
    }
+   assert.equal((await get('/api/pane/outcomes',cookie)).status,row.reports?200:403)
+   const report=await (await call('/api/pane/tokens/create',{name:'Reporting',operatorId:person.operatorId,scopes:['reports:read']})).json()
+   const aggregate=()=>app.request(hosted+'/api/pane/outcomes',{headers:{Authorization:'Bearer '+report.token}})
+   const response=await aggregate()
+   assert.equal(response.status,row.reports?200:403)
+   if(row.reports){
+    const data=await response.json()
+    assert.equal(data.totals.inquiries,1)
+    assert.doesNotMatch(JSON.stringify(data),/example.test|Synthetic enquirer|synthetic-pane-20|messages|draft/)
+    assert.equal((await app.request(hosted+'/api/pane',{headers:{Authorization:'Bearer '+report.token}})).status,403)
+   }
    const scoped=await (await call('/api/pane/tokens/create',{name:'synthetic-pane-26',operatorId:person.operatorId,scopes:['pages:read','collections:read']})).json()
    assert.equal((await app.request(hosted+'/api/pane/pages',{headers:{Authorization:'Bearer '+scoped.token}})).status,row.pages?200:403)
    assert.equal((await app.request(hosted+'/api/pane/collections',{headers:{Authorization:'Bearer '+scoped.token}})).status,row.edit?200:403,'Collection tokens intersect the current native grant')
    assert.equal((await call('/api/pane/roles/set',{operatorId:person.operatorId,roles:[]})).status,200)
+   assert.equal((await aggregate()).status,403,'Reporting tokens lose a revoked grant on the next request')
    assert.equal((await app.request(hosted+'/api/pane/collections',{headers:{Authorization:'Bearer '+scoped.token}})).status,403,'Collection tokens lose a revoked grant on the next request')
    assert.equal((await get('/app/collections',cookie)).status,403,'Collection screens lose a revoked grant on the next request')
    assert.equal((await app.request(hosted+'/api/pane/pages',{headers:{Authorization:'Bearer '+scoped.token}})).status,403,'Tokens lose revoked Pane capabilities on the next request')
@@ -2000,6 +2041,67 @@ async function formFixture({marketing=false,...options}={}){
  }
  return {app,call,cookie,site,draft,submit}
 }
+test('rendered outcomes credit delayed service and Contact receipts once across publish, rollback and Worker reopen',async t=>{
+ const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {execFile}=await import('node:child_process'),{promisify}=await import('node:util')
+ const installation=await mkdtemp(join(tmpdir(),'pane-outcomes-'))
+ let worker
+ t.after(async()=>{await worker?.mf.dispose();await rm(installation,{recursive:true,force:true})})
+ await promisify(execFile)(process.execPath,['node_modules/wrangler/bin/wrangler.js','d1','migrations','apply','foundation','--local','--persist-to',join(installation,'.wrangler/state'),'--config','wrangler.jsonc'],{env:{...process.env,WRANGLER_SEND_METRICS:'false'}})
+ const {app,cookie,call,site,draft,submit}=await formFixture({marketing:true,installation})
+ worker=app
+ const read=async(path='/api/pane/outcomes')=>(await worker.request(path,{headers:{Cookie:cookie}})).json()
+ const publish=async base=>{
+  const saved=await call('/api/pane/prepare',{base,site},cookie)
+  assert.equal(saved.status,200)
+  const {id}=await saved.json()
+  assert.equal((await call('/api/pane/publish',{revision:id},cookie)).status,200)
+  return id
+ }
+ const view=async path=>{
+  const html=await (await app.request(path)).text()
+  const fields=Object.fromEntries([...html.matchAll(/type="hidden" name="([^"]+)" value="([^"]+)"/g)].map(([,name,value])=>[name,value]))
+  const proof=html.match(/data-render="([^"]+)"/)?.[1]
+  assert.ok(proof && fields['pane-render'] && fields.consent_schema)
+  const visit=slug=>app.request('/site/visit',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','X-Pane-Render':proof},body:JSON.stringify({path:slug,revision:draft.id,campaign:'forged'})})
+  return {fields,visit,html}
+ }
+ Object.assign(site.pages[2],{id:'repair-page',kind:'service',formId:quoteDefinition.id,links:[{label:'Elsewhere',url:'https://example.org/'}]})
+ site.analyticsCampaigns=['winter']
+ site.goals=['Repair','Quote'].map(name=>({name,type:'form',page:'services'}))
+ const a=await publish(draft.id)
+ const first=await Promise.all(Array.from({length:3},()=>view('/site/services?utm_campaign=WINTER&utm_source=google&utm_medium=cpc&private=discard-me')))
+ const link=first[0].html.match(/href="(\/site\/contact\?pane-from=[^"]+)"/)?.[1]
+ assert.ok(link)
+ assert.doesNotMatch(first[0].html,/discard-me|example\.org\/\?pane-from/)
+ site.pages[2].title='A second repair offer'
+ site.goals=[];site.analyticsCampaigns=['spring']
+ const b=await publish(a)
+ const second=await Promise.all(Array.from({length:3},()=>view('/site/services?utm_campaign=spring')))
+ const contact=await view(link)
+ assert.equal((await first[0].visit('about')).status,400)
+ for(const item of [...first,...second])assert.equal((await item.visit('services')).status,204)
+ assert.equal((await contact.visit('contact')).status,204)
+ const send=item=>submit('services',{...item.fields,email_marketing:'yes',attribution:JSON.stringify({campaign:'spring',revisionId:b})})
+ for(const item of [first[0],first[0],first[1],second[0],second[1]])assert.equal((await send(item)).status,303)
+ assert.equal((await submit('contact',contact.fields)).status,303)
+ const report=await read()
+ assert.deepEqual(report.totals,{visits:7,inquiries:5,rate:5/7})
+ const landing=report.rows.find(row=>row.revisionId===a)
+ assert.deepEqual([landing.pageId,landing.path,landing.campaign,landing.source,landing.campaignSource,landing.medium,landing.visits,landing.inquiries],['repair-page','services','winter','Search','Google','paid search',3,3])
+ assert.deepEqual(landing.forms.map(form=>[form.revisionId,form.path,form.inquiries]),[[b,'contact',1],[a,'services',2]])
+ assert.deepEqual(report.rows.filter(row=>row.revisionId===b).map(row=>[row.path,row.campaign,row.visits,row.inquiries]),[['contact','winter',1,0],['services','spring',3,2]])
+ assert.doesNotMatch(JSON.stringify(report),/example\.test|Synthetic visitor|discard-me|email_marketing|Please repair|forged|idempotency/)
+ assert.equal((await call('/api/pane/rollback',{revision:a},cookie)).status,200)
+ const dashboard=await read('/api/pane')
+ assert.equal(dashboard.messages.length,5)
+ assert.deepEqual(dashboard.goals.map(goal=>goal.conversions),[2,2])
+ assert.equal(JSON.parse(dashboard.messages.find(row=>row.id===first[0].fields.idempotency).marketing_consent).revisionId,a)
+ await worker.mf.dispose()
+ worker=await runtime({installation})
+ assert.deepEqual(await read(),report)
+})
+
 test('reusable typed forms preserve invalid answers, enforce every field type, accept a private five MB PDF and refuse unsafe files through public doors',async()=>{
  const {app,cookie,submit}=await formFixture()
  try{
@@ -2144,12 +2246,14 @@ test('rejected PDFs leave no stored bytes and only opted-in validated text and m
 })
 
 test('durable typed intake retains private upload chunks through workspace outage and drains once after recovery',async()=>{
- const {app,cookie,submit}=await formFixture({isolatedLive:true,marketing:true,now:Date.parse('2030-06-20T12:00:00.000Z')})
+ const {app,cookie,submit,draft}=await formFixture({isolatedLive:true,marketing:true,now:Date.parse('2030-06-20T12:00:00.000Z')})
  try{
   await app.db.prepare('ALTER TABLE pane_messages RENAME TO synthetic_unavailable_messages').run()
   const pdf=new Uint8Array(5*1024*1024);pdf.set(new TextEncoder().encode('%PDF-1.7\nsynthetic-pane-64'));pdf.fill(32,32)
   const id=crypto.randomUUID(),file=new File([pdf],'project.pdf',{type:'application/pdf'})
-  assert.equal((await submit('contact',{email_marketing:'yes'},file,id)).status,303)
+  const html=await (await app.request('/site/contact?utm_medium=email')).text()
+  const proof=html.match(/name="pane-render" value="([^"]+)"/)[1]
+  assert.equal((await submit('contact',{email_marketing:'yes','pane-render':proof},file,id)).status,303)
   const namespace=await app.mf.getDurableObjectNamespace('PANE_LIVE'),stub=namespace.get(namespace.idFromName('published-site'))
   const original=(await stub.syntheticStored()).find(([key])=>key==='message:'+id)[1].consent
   assert.deepEqual(original.choices.map(choice=>[choice.channel,choice.granted]),[['email',true],['sms',false]])
@@ -2164,6 +2268,8 @@ test('durable typed intake retains private upload chunks through workspace outag
   const response=await app.request('/app/files/'+receipt.files[0].id,{headers:{Cookie:cookie}});assert.deepEqual(new Uint8Array(await response.arrayBuffer()),pdf)
   await submit('contact',{},file,id);await worker.scheduled({scheduledTime:new Date('2030-06-20T12:01:00Z'),cron:'* * * * *'})
   assert.equal((await app.db.prepare('SELECT COUNT(*) AS n FROM pane_files').first()).n,1)
+  const report=await (await app.request('/api/pane/outcomes',{headers:{Cookie:cookie}})).json()
+  assert.deepEqual(report.rows.map(row=>[row.revisionId,row.source,row.inquiries,row.rate]),[[draft.id,'Email',1,null]])
  }finally{await app.mf.dispose()}
 })
 
