@@ -1,4 +1,4 @@
-// From a built bundle, pass the root of the built 0.1.18 archive.
+// From a built bundle, pass the root of the built 0.1.19 archive (or 0.1.18 before discovery).
 import assert from 'node:assert/strict'
 import {execFile} from 'node:child_process'
 import {copyFile, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
@@ -6,18 +6,23 @@ import {createServer} from 'node:http'
 import {tmpdir} from 'node:os'
 import {dirname, join, resolve} from 'node:path'
 import {promisify} from 'node:util'
-import {surface,help,discovery} from './agent-discovery.test.mjs'
+import {surface,help,discovery,checkPrevious} from './agent-discovery.test.mjs'
 import {migrate, runtime, settings} from './runtime.mjs'
 
 const previous = process.argv[2]
-assert.ok(previous, 'Supply the built 0.1.18 archive root')
+assert.ok(previous, 'Supply the repaired 0.1.19 or 0.1.18 archive root')
 const read = path => readFile(path, 'utf8')
-assert.equal(JSON.parse(await read(join(previous, 'package.json'))).version, '0.1.18')
-await assert.rejects(read(join(previous, 'agent-surface.json')), {code:'ENOENT'})
-await assert.rejects(read(join(previous, 'docs/agent-surface.json')), {code:'ENOENT'})
+const version = JSON.parse(await read(join(previous, 'package.json'))).version
+if (version === '0.1.19') {
+  await checkPrevious(previous)
+} else {
+  assert.equal(version, '0.1.18')
+  await assert.rejects(read(join(previous, 'agent-surface.json')), {code:'ENOENT'})
+  await assert.rejects(read(join(previous, 'docs/agent-surface.json')), {code:'ENOENT'})
+}
 const {tools, transport, journey} = surface
 const exec = promisify(execFile)
-console.log('0.1.18 inventory absent. Pinned surface, contract, docs and complete helper vocabulary checked.')
+console.log(version + ' baseline. Pinned surface, contract, docs and complete helper vocabulary checked.')
 
 // Forward unchanged requests to the actual built Worker. Record only routing metadata.
 const installation = await mkdtemp(join(tmpdir(), 'pane-surface-'))
@@ -87,11 +92,12 @@ try {
   const offline = await exec(transport.argv[0],[...transport.argv.slice(1),'--surface'],{cwd:client,env:{PATH:process.env.PATH}})
   assert.deepEqual(JSON.parse(offline.stdout),surface)
   await open(previous)
-  await migrate(app.db)
+  await migrate(app.db, name => name < '0048')
   const bootstrap = await post('/auth/bootstrap', {token:settings.SETUP_TOKEN,displayName:'Synthetic owner'})
   cookie = bootstrap.headers.get('set-cookie').split(';')[0]
   secrets.push(cookie)
   const site = JSON.parse(await read('fixtures/static-site.json'))
+  site.blogs = [{id:'news',title:'Studio news'}]
   site.goals = [{name:'Parts guide', type:'outbound', page:'services', target:'parts.example.org'}]
   site.analyticsCampaigns = ['Spring Fair']
   const {id:live} = await owner('prepare', {site})
@@ -99,12 +105,14 @@ try {
   const {people,generation} = await owner('publishers')
   const publisher = {name:'Copy editor',operatorId:people.find(p => p.role === 'owner').id,policy:'review',generation,days:30}
   await save('publisher', await owner('publishers/create', publisher))
-  for (const scope of new Set(tools.filter(t => t.grant === 'integration').map(t => t.scope))) {
+  const integrationScopes = new Set(tools.filter(t => t.grant === 'integration').map(t => t.scope))
+  for (const scope of integrationScopes) {
     await save(scope, await owner('tokens/create', {name:'Synthetic ' + scope, scopes:[scope], days:30}))
   }
   await visit(true)
   now = Date.parse('2032-12-08T00:01:00Z')
   await visit(false)
+  await migrate(app.db, name => name === '0048_post_delegation.sql')
   await open()
 
   // Exercise every declared CLI spelling and HTTP mapping without a valid grant.
@@ -114,14 +122,29 @@ try {
   for (const tool of tools) {
     const args = {...journey.find(step => step.tool === tool.name).args}
     if (args.input) args.input = input
+    // Refusal probes have no prior results. Use placeholders for referenced flags.
+    for (const [key,value] of Object.entries(args)) {
+      if (value.$from) args[key] = key === 'version' ? 1 : 'missing'
+    }
     await invoke(tool, 'invalid', args, 401)
   }
+  // These three native commands now also accept separate, blog-scoped post grants.
+  // All grants issued before the switch must still be refused on those paths.
+  for (const file of ['publisher', ...integrationScopes]) {
+    for (const command of ['posts','post-save','post-submit']) {
+      await invoke(find('posts:write',command),file,command === 'posts' ? {} : {input},403)
+    }
+  }
   // A route in the person's helper is not permission to use it with a token.
-  for (const command of surface.nativeOnly) {
-    const result = await exec(transport.argv[0], [...transport.argv.slice(1),command,
-      '--origin',origin,'--token-file',join(installation,'imports:write')], {cwd:client}).catch(error => error)
-    assert.equal(result.code,1,command)
-    assert.deepEqual(calls.splice(0).map(call => call[2]),[403],command)
+  await save('post', await owner('publishers/create', {...publisher,name:'Writer',postBlog:'news',schedule:true}))
+  assert.equal((await invoke(find('posts:write','posts'),'post')).blog.id,'news')
+  for (const file of ['imports:write','publisher','post']) {
+    for (const command of surface.nativeOnly) {
+      const result = await exec(transport.argv[0], [...transport.argv.slice(1),command,
+        '--origin',origin,'--token-file',join(installation,file)], {cwd:client}).catch(error => error)
+      assert.equal(result.code,1,command)
+      assert.deepEqual(calls.splice(0).map(call => call[2]),[403],command)
+    }
   }
   const pub = command => find('site:publish',command)
   const status = (cwd = client) => invoke(pub('status'),'publisher',{},200,cwd)
@@ -231,7 +254,7 @@ try {
   const activity = JSON.stringify(await owner('activity'))
   assert.ok(activity.includes('api:analytics'))
   assert.ok(!secrets.some(s => activity.includes(s)))
-  console.log('0.1.18 retained pending review. 0.1.19 retained denial, draft, live revision and goal directory. No credentials in discovery, CLI output or audit.')
+  console.log(version + ' retained pending review. 0.1.20 retained denial, draft, live revision and goal directory. No credentials in discovery, CLI output or audit.')
 } finally {
   server.close()
   await app?.mf.dispose()

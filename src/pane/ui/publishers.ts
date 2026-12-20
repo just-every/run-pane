@@ -43,11 +43,14 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>,z
    ${form('/app/publishers/date-cancel',fields,'Cancel date','secondary')}</div></article>`
  }).join('')
  const grants=data.grants.map(grant=>{
-  const person=data.people.find(person=>person.id===grant.operator_id)
+  const person=data.operators.find(person=>person.id===grant.operator_id)
+  const scopes:string[]=JSON.parse(grant.scopes)
+  const policy=scopes.includes('posts:write')&&!scopes.includes('posts:schedule')?'Private writing only':
+   grant.publication==='review'?'Review every revision':'Autonomous publishing'
   const status=grant.revoked_at?'Revoked':grant.expires_at&&grant.expires_at<=Date.now()?'Expired':data.stopped?'Stopped':grant.active?'Active':'Inactive'
   return `<article class="card"><h3>${escape(grant.name)} · ${status}</h3>
-    <p>${escape(person?.display_name??'Former page writer')} · ${grant.publication==='review'?'Review every revision':'Autonomous publishing'} · ${grant.rollback_allowed?'Can restore':'No rollback'}</p>
-    <p>Permissions · ${escape(JSON.parse(grant.scopes).join(', '))}</p>
+    <p>${escape(person?.display_name??'Former writer')} · ${policy} · ${grant.rollback_allowed?'Can restore':'No rollback'}</p>
+    <p>Permissions · ${escape(scopes.join(', '))}</p>
     <p>${grant.expires_at?'Expires '+when(new Date(grant.expires_at),'full',zone,locale):'Until revoked'} · Agent <code>${escape(grant.id)}</code></p>
     ${grant.revoked_at?'':form('/app/publishers/revoke',hidden('id',grant.id),'Revoke '+grant.name,'secondary small')}</article>`
  }).join('')
@@ -80,6 +83,20 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>,z
  <p>The token downloads once. Keep it outside the checkout with mode 0600. Reload to see the grant. To change it, revoke and issue a new one.</p>
  <button type="submit" class="primary">Grant and download token</button></form>`}
  </div>
+ ${data.stopped?'':`<section class="card"><h2>Delegate posts</h2>
+ <p>Give a writer access to its own text posts in one published blog. This separate token cannot edit pages, configure blogs or publish the site.</p>
+ ${data.blogs.length?`<form class="edit-form" action="/app/publishers/create" method="post">${generation}
+ <label>Agent name<input name="name" maxlength="80" autocomplete="off" required></label>
+ <label>Responsible author<select name="operatorId" required><option value="">Choose an author</option>
+ ${data.postWriters.map(p=>`<option value="${escape(p.id)}">${escape(p.display_name)}</option>`).join('')}</select></label>
+ <label>Published blog<select name="postBlog" required><option value="">Choose a blog</option>
+ ${data.blogs.map(b=>`<option value="${escape(b.id)}">${escape(b.title)} · ${escape(b.id)}</option>`).join('')}</select></label>
+ <label><input type="checkbox" name="schedule" value="yes"> Allow scheduled publication of this grant’s submitted posts</label>
+ <label>Policy for allowed dates<select name="policy" required><option value="">Choose who decides</option>
+ <option value="review">Review each date here</option><option value="autonomous">Publish at the scheduled time without review</option></select></label>
+ ${lifetime}
+ <p>Without scheduling, submissions stay private for a native owner. Download once and keep the file private with mode 0600.</p>
+ <button type="submit" class="primary">Grant post access and download token</button></form>`:'<p>Publish a blog first.</p>'}</section>`}
  <div class="sites-body"><section><h2>Integration tokens</h2>${integrations||'<p>No integrations yet.</p>'}</section>
  ${data.stopped?'':`<form class="card edit-form" action="/app/tokens/create" method="post">
  <h2>Delegate inbox or reporting</h2>${generation}

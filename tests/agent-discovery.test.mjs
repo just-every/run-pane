@@ -5,12 +5,15 @@ import {promisify} from 'node:util'
 import {validateAgentSurface} from '@runeditrun/rer/internal/modules/agent-door/conformance/surface.mjs'
 
 const read = path => readFile(path, 'utf8')
+// A root declaration opts into rer's shared Business protocol. Pane uses native HTTP.
+await assert.rejects(read('agent-surface.json'), {code:'ENOENT'})
 const surface = JSON.parse(await read('docs/agent-surface.json'))
 const {tools, transport, journey} = surface
 const {points:checks} = validateAgentSurface(surface,{contract:await read('CONTRACT.md')})
 assert.ok(checks.length && checks.every(check => check.ok), checks.filter(check => !check.ok).map(check => check.id).join(', '))
 assert.equal(surface.seed, 'pane')
 assert.deepEqual(surface.capabilities, ['tools','policy','pause','audit','idempotency'])
+assert.equal(transport.kind, 'HTTP')
 assert.deepEqual(transport.argv, ['node','scripts/pane.mjs'])
 assert.deepEqual(transport.help, [...transport.argv,'--help'])
 assert.deepEqual(transport.options, ['--origin','URL','--token-file','FILE'])
@@ -21,7 +24,24 @@ const output = await exec(transport.argv[0],[...transport.argv.slice(1),'--surfa
 assert.deepEqual(JSON.parse(output.stdout),surface)
 assert.equal(output.stderr,'')
 const {stdout:help} = await exec(transport.help[0], transport.help.slice(1))
-const commands = [...new Set(tools.map(tool => tool.command)), ...surface.nativeOnly]
+const tokenCommands = new Set(tools.map(tool => tool.command))
+assert.equal(tokenCommands.size, 25)
+assert.equal(tools.length, 34)
+assert.equal(journey.length, 37)
+assert.deepEqual(surface.nativeOnly, ['ai-history','ai-propose','ai-decide','ai-undo','import-crawl-challenge','import-crawl','erase'])
+const commands = [...tokenCommands, ...surface.nativeOnly]
+assert.equal(new Set(commands).size, commands.length)
+assert.ok(help.includes('--surface') && help.includes('docs/agent-surface.json'))
+const postTools = tools.filter(t => t.grant === 'post')
+assert.deepEqual(postTools.filter(t => t.scope === 'posts:write').map(t => t.command),
+  ['status','posts','post-save','post-submit'])
+assert.deepEqual(postTools.filter(t => t.scope === 'posts:schedule').map(t => t.command),
+  ['date-copy','date','dates','verify','cancel-date'])
+for (const tool of postTools) {
+  if (tool.scope === 'posts:schedule') assert.deepEqual(tool.requires,['posts:write'])
+  assert.deepEqual(tool.targetScopes,['blog:ID'])
+  assert.ok(docs.includes('garden_post ' + tool.command),tool.name)
+}
 assert.deepEqual(commands.sort(), help.match(/^Commands: (.+)$/m)[1].split(' ').sort())
 assert.equal(new Set(tools.map(t => t.grant + '/' + t.command)).size, tools.length)
 for (const tool of tools) {
@@ -34,4 +54,13 @@ for (const tool of tools) {
 const discovery = JSON.stringify(surface) + help + docs
 assert.ok(!/Bearer [\w-]{43}|\b[A-Za-z0-9_-]{43}\b|set-cookie:|RER_OPEN /i.test(discovery), 'Check discovery for credentials')
 
-export {surface,help,discovery}
+// Compare the complete existing grants with the repaired bundle, including effects and limits.
+export async function checkPrevious(cwd) {
+  await assert.rejects(read(cwd + '/agent-surface.json'), {code:'ENOENT'})
+  const previous = JSON.parse(await read(cwd + '/docs/agent-surface.json'))
+  const offline = await exec(transport.argv[0],[...transport.argv.slice(1),'--surface'],{cwd})
+  assert.deepEqual(JSON.parse(offline.stdout),previous)
+  assert.deepEqual(tools.filter(t => t.grant !== 'post'),previous.tools)
+  assert.deepEqual(previous.nativeOnly,['posts','post-save','post-submit',...surface.nativeOnly])
+}
+export {surface,help,discovery,postTools}

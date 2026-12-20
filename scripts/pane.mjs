@@ -28,7 +28,21 @@ Review waits for owner approval. Autonomous publication can go live immediately.
   cancel-schedule --id ID             Withdraw a pending or scheduled publication
   verify --revision ID                Check the exact published revision
   rollback --version N --revision ID  Restore an eligible live revision (site:rollback)
-Scheduling needs site:schedule. Post and item dates also need the matching date target.
+Site scheduling needs site:schedule. Post and item dates also need the matching date target.
+Separate post grant (posts:write and blog:ID, only posts created with this grant)
+  status                              Check blog, policy, expiry and enabled commands
+  posts                               Read blog, base, version and own text drafts
+  post-save --input FILE              Create or edit with blog, base, version, idempotency and content
+  post-submit --input FILE            Submit with blog, base, version, idempotency and id. Stays private.
+Use a fresh idempotency key per write. After a lost response repeat the exact file.
+With posts:schedule use only this grant’s submissions.
+  date-copy --target post:ID          Read the submitted copy, version, revision and hash
+  date --target post:ID --version N --revision ID --hash HASH --at UTC [--replace ID]
+  dates --id ID                       Read resultRevision once published
+  dates [--state STATE] [--target post:ID] [--limit N] [--cursor C]
+  cancel-date --id ID                 Withdraw this grant's open date
+  verify --revision ID                Check the date's resultRevision and get the public post path
+A review date waits for native approval. Autonomous dates run when due.
 Separate integration tokens (owner issues at /api/pane/tokens/create)
   status                              Role and draft/live IDs (status:read)
   pages                               Draft page inventory (pages:read)
@@ -54,8 +68,8 @@ async function run(){
 for(let i=0;i<args.length;i+=2) {
  if(!args[i]?.startsWith('--')||!args[i+1])throw Error('Expected --flag value')
  const flag=args[i].slice(2)
- if(['date','date-copy','dates','cancel-date','schedule','schedules','cancel-schedule','analytics','library','inquiries','triage','status','pages','verify','prepare','publish','rollback'].includes(command)){
-  const flags={analytics:['view','revision','goal','from','to','limit','cursor'],date:['target','version','revision','hash','at','replace'],'date-copy':['target'],dates:['id','state','target','limit','cursor'],'cancel-date':['id'],schedule:['version','revision','at','replace'],schedules:['id'],'cancel-schedule':['id'],status:['offset'],inquiries:['limit','cursor'],triage:['input'],prepare:['version','input','base'],publish:['version','revision'],rollback:['version','revision'],verify:['revision']}
+ if(['posts','post-save','post-submit','date','date-copy','dates','cancel-date','schedule','schedules','cancel-schedule','analytics','library','inquiries','triage','status','pages','verify','prepare','publish','rollback'].includes(command)){
+  const flags={posts:[],'post-save':['input'],'post-submit':['input'],analytics:['view','revision','goal','from','to','limit','cursor'],date:['target','version','revision','hash','at','replace'],'date-copy':['target'],dates:['id','state','target','limit','cursor'],'cancel-date':['id'],schedule:['version','revision','at','replace'],schedules:['id'],'cancel-schedule':['id'],status:['offset'],inquiries:['limit','cursor'],triage:['input'],prepare:['version','input','base'],publish:['version','revision'],rollback:['version','revision'],verify:['revision']}
   if(!['origin','session-file','token-file',...(flags[command]??[])].includes(flag)||Object.hasOwn(options,flag))throw Error('Unexpected or repeated option. See --help.')
  }
  if(command==='outcomes'&&(!['origin','session-file','token-file','from','to','breakdown','bookings'].includes(flag)||Object.hasOwn(options,flag)))throw Error('Expected unique outcomes options. Use --from YYYY-MM-DD --to YYYY-MM-DD for a UTC window.')
@@ -82,6 +96,7 @@ if(command==='date'&&(!options.target||!options.hash||!options.version||!options
 if(['cancel-date','cancel-schedule'].includes(command)&&!options.id)throw Error('Supply --id.')
 if(command==='library'&&!options['token-file'])throw Error('Use a publisher token with media permission.')
 if(['inquiries','triage'].includes(command)&&!options['token-file'])throw Error('Use a private inbox token file.')
+if(['post-save','post-submit'].includes(command)&&!options.input)throw Error('Supply --input FILE. See docs/AGENT.md.')
 if(command==='triage'&&!options.input)throw Error('Supply --input FILE with id, version and status.')
 if(['publish','rollback','verify'].includes(command)&&!options.revision)throw Error('Supply --revision ID.')
 if(options.version!==undefined&&(!/^[1-9]\d*$/.test(options.version)||!Number.isSafeInteger(Number(options.version))||!options['token-file']))throw Error('Supply the version from publisher status with --token-file.')
@@ -116,6 +131,13 @@ if(command==='outcomes'&&options.from){
 if(command==='ai-history'&&options.post)target.searchParams.set('post',options.post)
 const response=await fetch(target,{method:read?'GET':'POST',headers:{...authorization,Origin:origin.origin,'Content-Type':'application/json'},body:read?undefined:JSON.stringify(body),redirect:'error'})
 const value=await response.json()
+if(response.ok&&options['token-file']&&command==='posts'&&
+ (!value.blog?.id||!value.base||!Number.isSafeInteger(value.version)||!Array.isArray(value.posts)))
+ throw Error('Worker did not confirm this post workspace.')
+if(response.ok&&options['token-file']&&['post-save','post-submit'].includes(command)&&
+ (!value.id||body.id!==undefined&&value.id!==body.id||!value.base||value.base===body.base||
+  value.version!==body.version+1||value.state!==(command==='post-submit'?'review':'draft')))
+ throw Error('Worker did not confirm this write. Read posts before retrying.')
 if(response.ok&&command==='status'&&options.offset&&String(value.offset)!==options.offset)throw Error('Worker did not confirm the requested offset.')
 if(response.ok&&analytics){
  const rows=analytics==='goals'?value.goals:value.byCampaign

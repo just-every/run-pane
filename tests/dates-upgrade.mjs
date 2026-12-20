@@ -123,7 +123,7 @@ try{
  }
  assert.equal((await post('/api/pane/publishers/create',{...grant,dates:targets})).status,400)
  console.log('0.1.14 helper rejects date-copy and 0.1.14 Worker refuses both targets on populated D1.')
- await migrate(app.db,name=>name==='0047_publisher_dates.sql')
+ await migrate(app.db,name=>name>='0047_')
  await open()
  assert.deepEqual(await report(),earlier)
  await run('old','dates',[],1)

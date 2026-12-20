@@ -27,6 +27,13 @@ async function reviewToken(post:Post){
 export async function savePost(db:D1Database,actor:string,input:Record<string,any>,manage:boolean,submit:boolean){
  const base=await latestContent(db)
  if(!base||base.id!==input.base)throw new DraftConflict(base)
+ const {site,unchanged}=await postChange(base,actor,input,manage,submit)
+ if(unchanged)return base
+ return prepare(db,actor,site,base.id)
+}
+
+/** Native and delegated saves use the same post identity, validation and submission digest. */
+export async function postChange(base:Revision,actor:string,input:Record<string,any>,manage:boolean,submit:boolean){
  const existing=input.id?ownPost(base.site,input.id,actor,manage):undefined
  if(submit&&!existing)throw Error('Save your own post before submitting it.')
  if(input.author!==undefined&&input.author!==(existing?.author??actor))throw new PostDenied('Post authorship is assigned by the server.')
@@ -44,11 +51,8 @@ export async function savePost(db:D1Database,actor:string,input:Record<string,an
  const post:Post={id,author:existing?.author??actor,blog:cleanSlug(submit?existing!.blog:input.blog??existing?.blog??'news'),state:submit?'review':'draft',content:{...content,id,hidden:true},...metadata,authorSlug:existing?.authorSlug??authorSlug(input.authorSlug??'writer-'+crypto.randomUUID())}
  const site=structuredClone(base.site);site.posts=[...(site.posts??[]).filter(item=>item.id!==id),post]
  const normalized=normalizeSite(site),saved=normalized.posts!.find(item=>item.id===id)!
- if(submit){
-  saved.review=await reviewToken(saved)
-  if(existing?.state==='review'&&existing.review===saved.review)return base
- }
- return prepare(db,actor,normalized,base.id)
+ if(submit)saved.review=await reviewToken(saved)
+ return {site:normalized,saved,unchanged:submit&&existing?.state==='review'&&existing.review===saved.review}
 }
 
 /** Explicit native-owner approval copies only the selected reviewed post into
@@ -58,16 +62,45 @@ export async function publishPost(db:D1Database,actor:{id:string;role:string},in
  const [draft,liveRow]=await Promise.all([latestContent(db),db.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()])
  if(!draft||draft.id!==input.base)throw new DraftConflict(draft)
  if(!liveRow)throw Error('Publish the initial site before approving individual posts.')
- const source=execution?.source??draft
- const post=ownPost(source.site,input.id,actor.id,true),live=revision(liveRow)
- if(post.state!=='review'||!post.review||post.review!==input.review||post.review!==await reviewToken(post))throw Error('Submit this current post for review before publishing.')
+ const live=revision(liveRow)
+ const at=Math.max(execution?.schedule?.now??execution?.previewAt??Date.now(),Date.parse(draft.created_at)+1)
+ const published=await postPreview(execution?.source??draft,live,input.id,input.review,actor.id,at)
+ if(execution?.preview)return published
+ const {site,created_at}=published
+ const knownMedia=new Set((draft.site.media??[]).map(asset=>asset.id))
+ const retainedMedia=[...(draft.site.media??[]),...(site.media??[]).filter(asset=>!knownMedia.has(asset.id))]
+ const retainedSite=normalizeSite({...draft.site,...(retainedMedia.length?{media:retainedMedia}:{}),blogPosts:site.blogPosts})
+ const retained:Revision={...draft,id:crypto.randomUUID(),site:retainedSite,hash:await contentHash(retainedSite),created_at:new Date(at+1).toISOString()}
+ try{
+  await db.batch([
+   db.prepare(`INSERT INTO pane_revisions(id,site,hash,actor,created_at) SELECT ?,?,?,?,?
+    WHERE (SELECT id FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1)=?
+    AND (SELECT live FROM pane_state WHERE id=1)=?
+    AND (? IS NULL OR EXISTS(SELECT 1 FROM pane_post_schedules WHERE id=? AND approved_by=? AND executed_at IS NULL AND cancelled_at IS NULL))`).bind(published.id,JSON.stringify(site),published.hash,actor.id,published.created_at,input.base,live.id,execution?.schedule?.id??null,execution?.schedule?.id??null,actor.id),
+   ...approvalStatements(db,{id:crypto.randomUUID(),action:'publish',revision:published.id,actor:actor.id,created_at}),
+   revisionStatement(db,retained),
+   ...(!execution?.schedule?[db.prepare('UPDATE pane_post_schedules SET cancelled_at=? WHERE post_id=? AND expired_at IS NULL AND cancelled_at IS NULL').bind(at,input.id)]:[]),
+   ...(execution?.schedule?[db.prepare('UPDATE pane_post_schedules SET executed_at=?,result_revision=? WHERE id=?').bind(execution.schedule.now,published.id,execution.schedule.id)]:[]),
+  ])
+ }catch(error){
+  const current=await latestContent(db)
+  if(current?.id!==input.base)throw new DraftConflict(current)
+  throw error
+ }
+ return published
+}
+
+/** Build a selective snapshot without exercising native approval authority. */
+export async function postPreview(source:Revision,live:Revision,id:string,review:string,actor:string,at:number):Promise<Revision>{
+ const post=ownPost(source.site,id,actor,true)
+ if(post.state!=='review'||!post.review||post.review!==review||post.review!==await reviewToken(post))throw Error('Submit this current post for review before publishing.')
  if(!post.byline?.trim()||!post.authorSlug)throw Error('Review an explicit public byline and author slug before publishing.')
  const blog=source.site.blogs?.find(blog=>blog.id===post.blog)
  if(!blog)throw Error('Choose a configured blog before publishing.')
  const liveBlog=live.site.blogs?.find(candidate=>candidate.id===blog.id)
  if(liveBlog&&liveBlog.prefix!==blog.prefix)throw Error('Publish blog URL changes separately before approving an individual post.')
  const previous=live.site.blogPosts?.find(candidate=>candidate.id===post.id)
- const at=Math.max(execution?.schedule?.now??execution?.previewAt??Date.now(),Date.parse(draft.created_at)+1),created_at=new Date(at).toISOString()
+ const created_at=new Date(at).toISOString()
  const approved:PublishedPost={id:post.id,blog:post.blog,sourceReview:post.review,excerpt:post.excerpt??'',categories:post.categories??[],tags:post.tags??[],byline:post.byline,authorSlug:post.authorSlug,...(post.featuredImage?{featuredImage:post.featuredImage}:{}),content:{...structuredClone(post.content),hidden:false},publishedAt:previous?.publishedAt??created_at,updatedAt:created_at}
  const {posts:privatePosts,...publicSite}=live.site
  publicSite.redirects=restoredRedirects(source.site,live.site,'post',post.id,'/site/'+blog.prefix+'/'+post.content.slug)
@@ -83,27 +116,5 @@ export async function publishPost(db:D1Database,actor:{id:string;role:string},in
  // Reuse the same image-description gate as page publication for the post body.
  requireImageDescriptions({...site,pages:[{...approved.content,hidden:false}]})
  if(approved.featuredImage&&!approved.featuredImage.decorative&&!approved.featuredImage.alt?.trim())throw Error('Accessibility warning: the featured image needs alternative text or an explicit decorative mark before publishing.')
- const published:Revision={id:crypto.randomUUID(),site,actor:actor.id,hash:await contentHash(site),created_at}
- if(execution?.preview)return published
- const knownMedia=new Set((draft.site.media??[]).map(asset=>asset.id))
- const retainedMedia=[...(draft.site.media??[]),...(site.media??[]).filter(asset=>!knownMedia.has(asset.id))]
- const retainedSite=normalizeSite({...draft.site,...(retainedMedia.length?{media:retainedMedia}:{}),blogPosts:site.blogPosts})
- const retained:Revision={...draft,id:crypto.randomUUID(),site:retainedSite,hash:await contentHash(retainedSite),created_at:new Date(at+1).toISOString()}
- try{
-  await db.batch([
-   db.prepare(`INSERT INTO pane_revisions(id,site,hash,actor,created_at) SELECT ?,?,?,?,?
-    WHERE (SELECT id FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1)=?
-    AND (SELECT live FROM pane_state WHERE id=1)=?
-    AND (? IS NULL OR EXISTS(SELECT 1 FROM pane_post_schedules WHERE id=? AND approved_by=? AND executed_at IS NULL AND cancelled_at IS NULL))`).bind(published.id,JSON.stringify(site),published.hash,actor.id,published.created_at,input.base,live.id,execution?.schedule?.id??null,execution?.schedule?.id??null,actor.id),
-   ...approvalStatements(db,{id:crypto.randomUUID(),action:'publish',revision:published.id,actor:actor.id,created_at}),
-   revisionStatement(db,retained),
-   ...(!execution?.schedule?[db.prepare('UPDATE pane_post_schedules SET cancelled_at=? WHERE post_id=? AND expired_at IS NULL AND cancelled_at IS NULL').bind(at,post.id)]:[]),
-   ...(execution?.schedule?[db.prepare('UPDATE pane_post_schedules SET executed_at=?,result_revision=? WHERE id=?').bind(execution.schedule.now,published.id,execution.schedule.id)]:[]),
-  ])
- }catch(error){
-  const current=await latestContent(db)
-  if(current?.id!==input.base)throw new DraftConflict(current)
-  throw error
- }
- return published
+ return {id:crypto.randomUUID(),site,actor,hash:await contentHash(site),created_at}
 }
