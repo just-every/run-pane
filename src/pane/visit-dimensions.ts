@@ -62,8 +62,9 @@ function sourceFor(host: string): VisitSource {
 }
 
 function approvedLabel(value: unknown, approved: readonly string[]): string {
-  if (typeof value !== 'string' || value.length > 80) return ''
-  return approved.find(label => label.toLowerCase() === value.normalize('NFC').toLowerCase()) ?? ''
+  if (typeof value !== 'string' || !value || value.length > 80) return ''
+  const key = value.normalize('NFC').toLowerCase()
+  return approved.find(label => label.toLowerCase() === key) ?? ''
 }
 
 function visitDevice(request: Request): VisitDevice {
@@ -81,8 +82,9 @@ function twoLetters(value: unknown): string {
 
 export function normalizeCampaigns(value: unknown): string[] {
   if (value === undefined) return []
-  if (!Array.isArray(value) || value.length > 32) throw new Error('Use up to 32 approved business campaign names.')
-  const campaigns = value.map(item => {
+  if (!Array.isArray(value)) throw new Error('Provide a list of approved business campaign names.')
+  const campaigns = new Map<string, string>()
+  for (const item of value) {
     if (typeof item !== 'string' || /[\u0000-\u001f\u007f-\u009f]/.test(item)) throw new Error('Campaign names must be human-readable business labels without personal data.')
     const label = item.trim().normalize('NFC')
     // Narrow owner-authored labels exclude URLs, addresses, phone numbers and
@@ -94,9 +96,10 @@ export function normalizeCampaigns(value: unknown): string[] {
       || /\b\d+\s+\p{L}+(?:\s+\p{L}+){0,3}\s+(?:st|street|rd|road|ave|avenue|dr|drive|ln|lane|blvd|boulevard)\b/iu.test(label)) {
       throw new Error('Campaign names must be human-readable business labels without personal data.')
     }
-    return label
-  })
-  return campaigns.filter((label, index) => campaigns.findIndex(other => other.toLowerCase() === label.toLowerCase()) === index)
+    const key = label.toLowerCase()
+    if (!campaigns.has(key)) campaigns.set(key, label)
+  }
+  return [...campaigns.values()]
 }
 
 export function visitDimensions(request: Request, input: unknown, approvedCampaigns: readonly string[] = []): VisitDimensions {

@@ -11,7 +11,8 @@ export const goalTypeName = (type: GoalType) => typeNames[type]
 /** Goal text is one goal per line: name | type | page (optional) | site (outbound, optional). */
 export function goalsFromText(text: string): unknown[] {
   return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
-    const [name = '', type = '', page = '', target = ''] = line.split('|').map(part => part.trim())
+    const [name = '', type = '', page = '', target = '', ...extra] = line.split('|').map(part => part.trim())
+    if (extra.length) throw Error('Use one goal per line with name, type, optional page and optional site.')
     return {name, type: type.toLowerCase(), ...(page ? {page} : {}), ...(target ? {target} : {})}
   })
 }
@@ -20,7 +21,7 @@ export const goalsToText = (goals: readonly Goal[] = []) => goals.map(goal => [g
 
 export function normalizeGoals(value: unknown, pages: readonly Page[]): Goal[] {
   if (value === undefined) return []
-  if (!Array.isArray(value) || value.length > 12) throw Error('Use up to 12 conversion goals.')
+  if (!Array.isArray(value)) throw Error('Provide a list of conversion goals.')
   const live = new Map(pages.filter(page => !page.deleted).map(page => [page.slug, page]))
   const goals = value.map((item): Goal => {
     const input = item !== null && typeof item === 'object' && !Array.isArray(item) ? item as Record<string, unknown> : {}

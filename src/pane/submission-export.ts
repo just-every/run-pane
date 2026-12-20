@@ -3,7 +3,7 @@ import { uploadStatements, type SiteForm, type Upload } from './forms'
 import type { MarketingConsent } from './marketing-consent'
 import type { VisitDimensions } from './visit-dimensions'
 import { isUtcDay, outcomeStatements, type Outcome } from './outcomes'
-import { goalStatement } from './goal-data'
+import { goalStatement, revisionGoals } from './goal-data'
 
 export type Submission = {formId:string;formName:string;page:string;fields:{key:string;label:string;type:string;value:string}[]}
 /** Capture the published schema and validated values before inbox text is flattened. */
@@ -14,7 +14,7 @@ export function submissionRecord(form:SiteForm|undefined,page:string,values:Reco
 }
 export type Enquiry = {
  id:string; name:string; email:string; message:string; received:string; acknowledgment:unknown; followUp:number
- submission?:Submission; consent?:MarketingConsent; goals:{id:string;page:string}[]; dimensions?:VisitDimensions; outcome?:Outcome
+ submission?:Submission; consent?:MarketingConsent; goalRevision?:string; goals:{id:string;page:string}[]; dimensions?:VisitDimensions; outcome?:Outcome
 }
 /** Commit the immutable receipt, its anonymous counters and uploads together,
  * whether accepting directly or draining the durable outage queue. */
@@ -25,7 +25,11 @@ export async function storeEnquiry(db:D1Database,message:Enquiry,uploads:Upload[
  if(message.dimensions){
   const day=message.received.slice(0,10)
   if(message.outcome && message.submission)statements.push(...outcomeStatements(db,message.id,message.outcome,message.submission,message.dimensions,day))
-  for(const goal of message.goals)statements.push(goalStatement(db,goal.id,goal.page,message.dimensions,day))
+  const page=message.submission?.page??message.goals[0]?.page
+  const ids=message.goalRevision
+   ? (await revisionGoals(db,message.goalRevision)).filter(goal=>goal.type==='form'&&goal.page===page).map(goal=>goal.id)
+   : message.goals.map(goal=>goal.id)
+  if(ids.length)statements.push(goalStatement(db,ids,page,message.dimensions,day))
  }
  await db.batch([...statements,...uploadStatements(db,message.id,message.message,uploads)])
 }

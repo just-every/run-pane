@@ -19,7 +19,7 @@ import { escape } from './ui/kit'
 import { activePages, homeSlug, pageId } from './pages'
 import { isSpanishPage } from './page-translations'
 import { visitDimensions } from './visit-dimensions'
-import { goalStatement } from './goal-data'
+import { goalStatement, revisionGoals } from './goal-data'
 import { liveRender, readRender } from './render-attribution'
 import { recordVisit } from './visit-data'
 import { followUpDue } from './followups'
@@ -93,10 +93,13 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   const dimensions={...visitDimensions(request,body,site.analyticsCampaigns),...render?.tags}
   if(path==='/site/visit/goal'){
    const id=body.goal
-   const allowed=typeof id==='string' && (render?render.clickGoals.includes(id):site.goals?.some(goal=>goal.id===id&&goal.type!=='form'&&(!goal.page||goal.page===body.path)))
+   const goals=render?.goalsByRevision && render.page.revisionId!==row.id
+    ? await revisionGoals(env.DB,render.page.revisionId) : site.goals
+   const allowed=typeof id==='string' && (render && !render.goalsByRevision ? render.clickGoals.includes(id)
+    : goals?.some(goal=>goal.id===id&&goal.type!=='form'&&(!goal.page||goal.page===body.path)))
    if(!allowed)return json({error:'Unknown goal.'},400)
    if(await limited(env.DB,'goals',300))return new Response(null,{status:429})
-   await goalStatement(env.DB,id,body.path,dimensions).run()
+   await goalStatement(env.DB,[id],body.path,dimensions).run()
   }else{
    if(await limited(env.DB,'visits',300))return new Response(null,{status:429})
    await recordVisit(env.DB,body.path,dimensions,render?.page)
@@ -145,8 +148,12 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
    try { const text=String(f.get('attribution')??''); if(text.length<=2000)attribution=JSON.parse(text||'{}') } catch {}
    receipt.dimensions={...visitDimensions(request,attribution,site.analyticsCampaigns),...render?.tags}
    receipt.outcome={page:render?.page,entry:render?.entry}
-   const goals=render?.formGoals??(site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug).map(goal=>goal.id)
-   receipt.goals=goals.map(id=>({id,page:slug}))
+   // Defer large sets until drain so form intake stays independent of D1.
+   if(render?.goalsByRevision)receipt.goalRevision=render.page.revisionId
+   else {
+    const goals=render?.formGoals??(site.goals??[]).filter(goal=>goal.type==='form'&&goal.page===slug).map(goal=>goal.id)
+    receipt.goals=goals.map(id=>({id,page:slug}))
+   }
   }
   if(env.PANE_LIVE)await liveCall(env,'/accept',{...receipt,uploads})
   else{

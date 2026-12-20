@@ -13,7 +13,11 @@ if (navigator.doNotTrack === '1' || navigator.globalPrivacyControl) {
  const sources = JSON.parse(script.dataset.sources), mediums = JSON.parse(script.dataset.mediums)
  const goals = JSON.parse(script.dataset.goals ?? '[]')
  const params = new URL(location.href).searchParams
- const label = value => approved.find(item => item.toLowerCase() === (value ?? '').normalize('NFC').toLowerCase()) ?? ''
+ const label = value => {
+  if (!value || value.length > 80) return ''
+  const key = value.normalize('NFC').toLowerCase()
+  return approved.find(item => item.toLowerCase() === key) ?? ''
+ }
  const campaign = label(params.get('utm_campaign'))
  const source = params.get('utm_source') ?? '', medium = (params.get('utm_medium') ?? '').toLowerCase()
  const utm_source = label(source) || (Object.hasOwn(sources, source.toLowerCase()) ? sources[source.toLowerCase()] : '')

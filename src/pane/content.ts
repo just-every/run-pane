@@ -75,6 +75,9 @@ export function normalizeSite(value: unknown): Site {
  const mediaIds=new Set(site.media?.map(asset=>asset.id))
  for(const page of site.pages)for(const section of page.sections??[])for(const item of sectionMediaReferences(section))if(!mediaIds.has(item.asset))throw Error(item===section.backgroundImage?'Section background image is missing from the library.':'Gallery image is missing from the library.')
  for(const {section} of components??[])if(section.backgroundImage&&!mediaIds.has(section.backgroundImage.asset))throw Error('Section background image is missing from the library.')
+ // The canonical site is a single D1 binding. Generated goal IDs can repeat
+ // multibyte names, so the input length check alone cannot establish fit.
+ if(new TextEncoder().encode(JSON.stringify(site)).byteLength>2_000_000)throw Error('The saved site exceeds the 2 MB D1 value limit.')
  return site
 }
 // Slate's revision comparison adapted to hash the entire canonical site snapshot,

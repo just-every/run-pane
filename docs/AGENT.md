@@ -414,6 +414,59 @@ native editor. Each gallery holds up to 100 placements. Library totals are
 bounded by the 1.75 MB draft budget and the PDF byte limits (512 KiB each,
 1 MiB combined). A rollback cannot expose a now-private gallery asset.
 
+## Measure outbound clicks across pages
+
+In the home page editor, open **Site name and description**. The owner or
+admin can add one line per conversion goal and one business label per line
+under **Analytics campaign labels**. Keep existing entries you still want.
+Have the owner review and publish the whole draft.
+
+For example, add these goals and approve the label `Spring Fair`.
+
+```text
+Parts guide | outbound | services | parts.example.org
+Workshop map | outbound | hours | map.example.org
+```
+
+Link from Services to `https://parts.example.org/`. A measured visit to
+`/site/services?utm_campaign=Spring%20Fair` followed by that click adds one
+visit and one conversion to Parts guide. It adds neither to Workshop map.
+Check **Sites → Conversion goals** or use an existing analytics reader
+(`analytics:read`). The second call needs separate `reports:read` authority
+and compares visits and inquiries by revision. Clicks add no inquiry.
+
+```sh
+node scripts/pane.mjs analytics --origin http://127.0.0.1:8787 --token-file /private/analytics
+node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /private/reports --from 2026-12-01 --to 2026-12-20
+```
+
+- Goal names (up to 60 characters) and target hosts are public where they
+  count. Omit the page to count across pages. Use a distinct name for a
+  new measure. Reusing a name includes earlier hits in its current page
+  scope, even if the target changes. Extra fields after the host are rejected.
+- Approved labels (up to 80 characters) are public across the site. Use
+  business names only, never personal details. Matching ignores case and
+  keeps the first approved spelling. Remove a label and publish to stop new
+  links matching it. Unapproved campaign tags share one anonymous count.
+  Unknown source text is discarded. Known sources still work. Earlier
+  aggregates and signed visits already opened keep their original attribution.
+- There is no list count limit. Pane checks the declared 1,800,000-byte
+  request limit and the existing 1,750,000-character serialized draft budget.
+  Generated IDs can expand the saved site beyond the 2,000,000-byte D1
+  binding limit. Shorten the content if rejected. Large lists increase page
+  size and report size grows with observed groups. Above the 16,384-character
+  proof limit Pane uses the signed revision and page to resolve goals.
+  Visits and clicks retain separate 300-per-minute limits. DNT and GPC
+  suppress tracking.
+
+**Synthetic check, 2026-12-20T18:44:28Z.** Save the 0.1.16 `dist/server` separately.
+After building 0.1.17 run `node tests/measure-upgrade.mjs /path/to/saved/server`.
+The parent accepted both overlapping 12/32 sets and rejected each union.
+The candidate counted 13 goals across 33 labels. A separate 260-goal page
+with 400 labels retained a delayed click and counted 130 form goals once
+through drain, erasure and replay. Follow the [switch instructions](../CHANGELOG.md)
+before undo. Both the latest draft and live revision must fit the old reader.
+
 ## Handle inquiries and measure the next change
 
 Under **Sites → Agent publishing → Delegate inbox or reporting**, the owner

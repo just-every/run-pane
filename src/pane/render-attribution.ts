@@ -18,6 +18,7 @@ export type Render = {
   consent?: string
   formGoals: string[]
   clickGoals: string[]
+  goalsByRevision?: true
 }
 
 // Only live responses issue these proofs. Identical renders share them. They
@@ -29,8 +30,9 @@ function sign(secret: string, purpose: string, value: Render | Referral) {
   const data = Buffer.from(JSON.stringify(value)).toString('base64url')
   return data + '.' + mac(secret, purpose, data)
 }
+const proofLimit = 16384
 function verify<T>(secret: string, purpose: string, value: unknown): T | undefined {
-  if (typeof value !== 'string' || value.length > 16384) return
+  if (typeof value !== 'string' || value.length > proofLimit) return
   const parts = /^([\w-]+)\.([\w-]{43})$/.exec(value)
   if (!parts || !timingSafeEqual(Buffer.from(parts[2]), Buffer.from(mac(secret, purpose, parts[1])))) return
   return JSON.parse(Buffer.from(parts[1], 'base64url').toString()) as T
@@ -66,7 +68,12 @@ export function liveRender(secret: string, request: Request, revisionId: string,
     formGoals: goals.filter(goal => goal.type === 'form').map(goal => goal.id),
     clickGoals: goals.filter(goal => goal.type !== 'form').map(goal => goal.id),
   }
-  const proof = sign(secret, 'view', render)
+  // A proof larger than the verifier accepts would lose the entire visit.
+  // Its signed immutable revision and path also identify the exact goal set.
+  let proof = sign(secret, 'view', render)
+  if (proof.length > proofLimit) {
+    proof = sign(secret, 'view', {...render, formGoals: [], clickGoals: [], goalsByRevision: true})
+  }
   // Carry just one hop to an actual form. Leave explicitly tagged links,
   // fragments, other sites, and unrelated destinations alone.
   function links(response: Response) {

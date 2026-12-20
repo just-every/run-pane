@@ -576,6 +576,100 @@ test('conversion goals count quote-form submissions and phone clicks by page, ch
  } finally { await app.mf.dispose() }
 })
 
+test('published outbound goals and approved labels count across pages without leaking drafts or raw tags',async t=>{
+ const {app,cookie,call,site,draft}=await formFixture()
+ t.after(()=>app.mf.dispose())
+ const owner=(path,body)=>call('/api/pane/'+path,body,cookie)
+ const goals=Array.from({length:13},(_,i)=>({name:'Partner '+i,type:'outbound',target:'shop'+i+'.example.org',page:i%2?'home':'services'}))
+ const labels=Array.from({length:33},(_,i)=>'Café Fair '+i)
+ const prepare=(changes,base=draft.id)=>owner('prepare',{base,site:{...site,goals,analyticsCampaigns:labels,...changes}})
+ for(const bad of [{...goals[0],name:'PARTNER-0'},{...goals[0],name:'More',target:'https://example.org/private'},
+  {...goals[0],name:'More',page:'missing'},{name:'More',type:'form',page:'home'}])
+  assert.equal((await prepare({goals:[...goals,bad]})).status,400)
+ for(const bad of ['guest@example.test','Customer 1234567','Open\nHouse','https://example.org',null])
+  assert.equal((await prepare({analyticsCampaigns:[...labels,bad]})).status,400)
+ for(const page of site.pages)page.links=goals.filter(g=>g.page===page.slug).map(g=>({label:g.name,url:'https://'+g.target+'/'}))
+ for(const bad of [{goals:'not a list'},{analyticsCampaigns:{}},{goals:null}])
+  assert.equal((await prepare(bad)).status,400)
+ const invalidLine=await owner('autosave',{base:draft.id,goals:'Partner | outbound | services | example.org | unexpected'})
+ assert.equal(invalidLine.status,400)
+ const saved=await (await prepare({analyticsCampaigns:[...labels,'  CAFE\u0301 FAIR 32 ']})).json()
+ assert.deepEqual(saved.site.analyticsCampaigns,labels)
+ const editor=await (await app.request('/app',{headers:{Cookie:cookie}})).text()
+ for(const name of ['goals','analyticsCampaigns']){
+  const field=editor.match(new RegExp('<textarea[^>]*name="'+name+'"[^>]*>'))[0]
+  assert.doesNotMatch(field,/maxlength/)
+ }
+ const page=async(slug,tag,headers={})=>{
+  const params=new URLSearchParams({utm_campaign:tag,utm_source:tag,utm_content:'discard-this'})
+  const html=await (await app.request('/site/'+slug+'?'+params,{headers})).text()
+  assert.doesNotMatch(html,/discard-this|unknown-text/)
+  return html
+ }
+ const proof=html=>html.match(/data-render="([^"]+)"/)[1]
+ const data=(html,key)=>JSON.parse(html.match(new RegExp('data-'+key+'="([^"]+)"'))[1].replaceAll('&quot;','"'))
+ const event=async(path,html,goal,status=204,headers={})=>{
+  const result=await app.request('/site/visit'+(goal?'/goal':''),{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','X-Pane-Render':proof(html),...headers},
+   body:JSON.stringify({path,goal,campaign:'unknown-text',utm_source:'unknown-text'})})
+  assert.equal(result.status,status)
+ }
+ const before=await page('services',labels[32])
+ assert.deepEqual(data(before,'campaigns'),[])
+ assert.deepEqual(data(before,'goals'),[])
+ assert.equal((await owner('publish',{revision:saved.id})).status,200)
+ const {token}=await (await owner('tokens/create',{name:'Analytics',scopes:['analytics:read']})).json()
+ const read=path=>app.request('/api/pane/'+path,{headers:{Authorization:'Bearer '+token}})
+ const report=async()=> (await read('analytics')).json()
+ assert.equal((await read('outcomes')).status,403)
+ assert.equal((await read('inquiries')).status,403)
+ for(const slug of ['home','services','about']){
+  const html=await page(slug,labels[32])
+  assert.deepEqual(data(html,'campaigns'),labels)
+  assert.deepEqual(data(html,'goals'),saved.site.goals.filter(g=>g.page===slug).map(({page,...goal})=>goal))
+  for(const goal of goals.filter(g=>g.page!==slug))assert.ok(!html.includes(goal.target))
+ }
+ for(let i=0;i<labels.length;i++){
+  const slug=i%2?'home':'services',html=await page(slug,labels[i].toUpperCase().normalize('NFD'))
+  await event(slug,html)
+  if(i<13)await event(slug,html,'partner-'+i)
+ }
+ const last=await page('services',labels[32])
+ await event('services',last,'partner-12')
+ await event('services',last,'partner-11',400)
+ await event('home',last,'partner-12',400)
+ for(const headers of [{DNT:'1'},{'Sec-GPC':'1'}]){
+  assert.doesNotMatch(await page('services',labels[32],headers),/pane-tracker|Café|data-goals/)
+  await event('services',last,'partner-12',204,headers)
+  await event('services',last,undefined,204,headers)
+ }
+ const full=await report()
+ assert.deepEqual(full.goals.map(g=>[g.id,g.visits,g.conversions]),goals.map((g,i)=>['partner-'+i,i%2?16:17,i===12?2:1]))
+ for(const dimension of ['campaign','campaignSource'])assert.deepEqual(full.traffic[dimension].map(r=>[r.label,r.count]).sort(),labels.map(label=>[label,1]).sort())
+ assert.equal(full.goals[12].rate,2/17)
+ assert.deepEqual(full.goals[12].byCampaign.find(r=>r.label===labels[32]),{label:labels[32],visits:1,conversions:1})
+ assert.doesNotMatch(JSON.stringify(full),/example\.org|unknown-text|discard-this|Cedar Street|formId|receipt|email|target/)
+ // Move the last goal and remove the last label. Its old hits stay on their original page.
+ const changed=await (await prepare({goals:[...goals.slice(0,12),{...goals[12],page:'home'}],analyticsCampaigns:labels.slice(0,32)},saved.id)).json()
+ assert.equal((await owner('publish',{revision:changed.id})).status,200)
+ const removed=await page('home',labels[32])
+ assert.ok(!removed.includes(labels[32]))
+ await event('home',removed)
+ await event('home',removed,'partner-12')
+ await event('home',await page('home','unknown-text'))
+ const corrected=await report()
+ assert.deepEqual(corrected.goals[12].byPage,[{label:'home',visits:18,conversions:1}])
+ assert.deepEqual(corrected.goals[12].byCampaign[0],{label:'Unapproved campaign tag',visits:2,conversions:1})
+ assert.equal(corrected.traffic.campaign.find(r=>r.label===labels[32]).count,1)
+ assert.deepEqual(corrected.traffic.campaignSource.find(r=>!r.label),{label:'',count:2})
+ assert.doesNotMatch(JSON.stringify(corrected),/unknown-text|discard-this/)
+ assert.equal((await owner('rollback',{revision:saved.id})).status,200)
+ assert.deepEqual((await report()).goals[12],full.goals[12])
+ assert.equal((await owner('publication-revoke',{revision:saved.id,confirm:'revoke-publication'})).status,200)
+ assert.doesNotMatch(await page('services',labels[32]),/pane-tracker|Café|data-goals/)
+ assert.deepEqual((await report()).goals,[])
+ assert.equal((await owner('rollback',{revision:saved.id})).status,400)
+})
+
 test('connected Vane and Google Analytics 4 render only on live pages, widen the policy only for what is connected and stay absent for GPC and DNT visitors', async () => {
  const app = await runtime()
  let cookie = ''
