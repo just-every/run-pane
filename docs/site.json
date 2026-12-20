@@ -42,7 +42,7 @@
           "slug": "agent",
           "source": "docs/AGENT.md",
           "label": "Work with your agent",
-          "summary": "Let an agent prepare drafts through the authenticated helper while a person approves."
+          "summary": "Delegate publishing, choose when to review revisions and verify or roll back the live site."
         }
       ]
     },

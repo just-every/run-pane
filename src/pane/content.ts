@@ -83,16 +83,19 @@ export async function contentHash(site: Site): Promise<string> {
  const digest = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(site)))
  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')
 }
-export function revision(row: any): Revision { return { ...row, site: JSON.parse(row.site) } }
+export function revision(row: any): Revision {
+ const {via,...record}=row
+ return {...record,site:JSON.parse(row.site),...(via?{via}:{})}
+}
 // One revision row and one recorded approval: the statements prepare and publish
 // write, and the demo's history (src/demo.ts) writes with fixed ids and times.
-export function revisionStatement(db: D1Database, row: Revision): D1PreparedStatement {
- return db.prepare('INSERT INTO pane_revisions(id,site,hash,actor,created_at) VALUES(?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(row.id,JSON.stringify(row.site),row.hash,row.actor,row.created_at)
+export function revisionStatement(db: D1Database, row: Revision, via?: 'agent'): D1PreparedStatement {
+ return db.prepare('INSERT INTO pane_revisions(id,site,hash,actor,created_at,via) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(row.id,JSON.stringify(row.site),row.hash,row.actor,row.created_at,via??null)
 }
-export function approvalStatements(db: D1Database, approval: { id: string; action: 'publish'|'rollback'; revision: string; actor: string; created_at: string }): D1PreparedStatement[] {
+export function approvalStatements(db: D1Database, approval: { id: string; action: 'publish'|'rollback'; revision: string; actor: string; created_at: string; via?: 'review'|'autonomous' }): D1PreparedStatement[] {
  return [
   db.prepare('INSERT INTO pane_state(id,live) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET live=excluded.live').bind(approval.revision),
-  db.prepare('INSERT INTO pane_approvals(id,action,revision,actor,created_at) VALUES(?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(approval.id,approval.action,approval.revision,approval.actor,approval.created_at),
+  db.prepare('INSERT INTO pane_approvals(id,action,revision,actor,created_at,via) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(approval.id,approval.action,approval.revision,approval.actor,approval.created_at,approval.via??null),
  ]
 }
 export async function draftRevision(id: string, actor: string, value: unknown, created_at: string): Promise<Revision> {
@@ -128,14 +131,19 @@ export async function prepare(db: D1Database, actor: string, value: unknown, exp
  }
  return row
 }
-export async function publish(db:D1Database,actor:string,id:string,action:'publish'|'rollback') {
+export async function publicationTarget(db:D1Database,id:string,action:'publish'|'rollback') {
  const row = await db.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(id).first()
  if (!row) throw new Error('Revision not found.')
  if(await db.prepare('SELECT 1 FROM pane_revoked_revisions WHERE revision=?').bind(id).first())throw Error('Revoked revision needs a new draft and approval.')
  if (action === 'rollback' && !await db.prepare('SELECT 1 FROM pane_approvals WHERE revision=? LIMIT 1').bind(id).first()) throw new Error('Only a revision that was live before can be restored. Approve and publish this draft instead.')
- requireImageDescriptions(revision(row).site)
+ const target=revision(row)
+ requireImageDescriptions(target.site)
+ return target
+}
+export async function publish(db:D1Database,actor:string,id:string,action:'publish'|'rollback') {
+ const target=await publicationTarget(db,id,action)
  await db.batch(approvalStatements(db, { id: crypto.randomUUID(), action, revision: id, actor, created_at: new Date().toISOString() }))
- return revision(row)
+ return target
 }
 /** Apply text fields and structural edits over the immutable revision that was opened. */
 export async function siteFromForm(db: D1Database, input: Record<string, unknown>): Promise<Site> {

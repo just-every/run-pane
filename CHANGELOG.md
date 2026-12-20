@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.12 — 2026-12-20
+
+In Sites, the owner can grant an agent permission to publish public page text, hours and prices. Choose review for each exact revision or allow autonomous publication. Enable rollback separately under the same policy. Grants last 1 to 30 days or until revoked. Existing tokens keep their scopes and expiry. Stop suspends all Pane tokens and cancels pending reviews.
+
+Apply 0044_agent_publishing.sql once after 0043 before switching Workers. To return to v0.1.11, pause intake and agent jobs, use Stop and explicitly revoke all affected grants, including older tokens. The previous Worker ignores Stop. Finish in-flight calls and drain queued inquiries and uploads with the current Worker. Verify the live revision, then restore the previous Worker, assets and helper. Keep D1, live storage, bindings, signing configuration, all migrations and ledger entries, grants and revocations, approvals, audit, consent, erasure records and retirements. Skip applied migrations on re-upgrade and check Stop and revocations before resuming.
+
 ## 0.1.11 — 2026-12-20
 
 Agents with reports:read can add breakdown=device to GET /api/pane/outcomes or use --breakdown device with the helper. Compare visits and accepted inquiries by published revision and campaign over inclusive UTC dates. The beacon and submission can come from different devices. A null device marks a gap in coverage. An unknown device means the request could not be classified. Event ratios cannot establish abandonment.

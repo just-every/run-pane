@@ -23,6 +23,9 @@ resetting your installation.
 The archive includes site revisions, the live selection, messages, visits,
 approvals, import records and durable owner records. Active sessions, local
 development identities, secrets and transient runtime state are excluded.
+Agent tokens, pending publication requests and the installation's Stop state
+are excluded. A fresh restore has no delegated publishing authority. Check
+the live revision and [issue new grants deliberately](AGENT.md#stop-upgrade-and-recover).
 Keep your source and dependencies available separately.
 
 ## Restore into an empty installation

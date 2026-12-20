@@ -35,7 +35,9 @@ import { policyStarters } from './policies'
 import { transferOwnership,revokeContributor } from './ownership'
 import { liveCall } from './outage'
 import { capabilities, permittedDashboard, visibleRevision, routeCapability, assignRoles, inviteRoles } from './roles'
-import { apiIdentity, createToken } from './api-tokens'
+import { ownerCheck } from './publisher-control'
+import { publishingResponse } from './publishing-http'
+import { type ApiIdentity, createToken } from './api-tokens'
 import { activity, erasePerson } from './audit'
 import { markReviewed } from './schedules'
 import { activePages, homeSlug } from './pages'
@@ -53,13 +55,13 @@ import { planMoveIn, applyMoveIn, undoMoveIn, readMoveInReport } from './imports
 import { replyToInquiry } from './inquiry-replies'
 import { updateInquiry } from './followups'
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'cache-control':'no-store'}})
-export async function paneResponse(request:Request,original:Bindings):Promise<Response|null> {
+export async function paneResponse(request:Request,original:Bindings,session:ApiIdentity|null):Promise<Response|null> {
  const url=new URL(request.url),path=url.pathname,api=path==='/api/pane'||path.startsWith('/api/pane/'),preview=path.startsWith('/preview/')
  if(path!=='/app'&&!path.startsWith('/app/')&&!api&&!preview)return null
  const env=runtimeBindings(original),canonical=new URL(env.AUTH_ORIGIN).origin
  if(url.origin!==canonical || (request.headers.get('Host')&&request.headers.get('Host')!==new URL(canonical).host))return json({error:'Canonical host required.'},403)
  if(request.method==='POST'&&request.headers.get('Origin')!==canonical)return json({error:'Same-origin request required.'},403)
- const session=api?await apiIdentity(request,env):await operatorAuth(env).getSession(request)
+ if(!api&&request.headers.has('authorization'))return json({error:'Use the signed-in workspace.'},403)
  if(!session)return api?json({error:'Sign in required.'},401):new Response(null,{status:303,headers:{location:'/signin?returnTo='+encodeURIComponent(path)}})
  const actor=session.operator,owner=actor.role==='owner',caps=await capabilities(env.DB,actor),editor=caps.includes('pages:write')
  if(!['owner','admin','member'].includes(actor.role))return json({error:'Role has no access.'},403)
@@ -67,6 +69,11 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
   if(path==='/app'&&request.method==='GET'&&!caps.includes('pages:read')){
    const home=caps.includes('comments:moderate')?'/app/comments':caps.includes('posts:write')?'/app/posts':caps.includes('inbox:read')?'/app/inquiries':caps.includes('reports:read')?'/app/sites':null
    if(home)return new Response(null,{status:303,headers:{location:home}})
+  }
+  const controls=api?'/api/pane/publishers':'/app/publishers'
+  if(session.scopes?.includes('site:publish')||path===controls||path.startsWith(controls+'/')){
+   if(session.tokenId&&!session.scopes?.includes('site:publish'))return json({error:'Token scope refused.'},403)
+   return await publishingResponse(request,env,session,url,api)
   }
   const requiredCapability=routeCapability(path,request.method)
   if(requiredCapability&&!caps.includes(requiredCapability))return json({error:'Your role cannot perform this action.'},403)
@@ -332,11 +339,15 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
   } else if(action==='roles/set') {
    result=await assignRoles(env.DB,actor.id,input)
   } else if(action==='tokens/create') {
-   if('kind' in session && ['dev','review'].includes(session.kind))return json({error:'Use a native owner sign-in to create persistent tokens.'},403)
+   if(!session.kind||['dev','review'].includes(session.kind))return json({error:'Use a native owner sign-in to create persistent tokens.'},403)
    result=await createToken(env.DB,actor.id,input)
   } else if(action==='tokens/revoke') {
-   await env.DB.prepare('UPDATE pane_api_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE id=?').bind(Date.now(),String(input.id??'')).run();result={revoked:true}
+   if(!session.id||!session.kind||['dev','review'].includes(session.kind))return json({error:'Use a native owner sign-in to revoke tokens.'},403)
+   await env.DB.batch([ownerCheck(env.DB,{actor:actor.id,session:session.id}),
+    env.DB.prepare('UPDATE pane_api_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE id=?').bind(Date.now(),String(input.id??''))])
+   result={revoked:true}
   } else if(action==='prepare'||action==='autosave') {
+   if(scopes&&input.version!==undefined)return json({error:'Publishing versions require a publishing grant.'},403)
    const currentAccess=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
    const previousAccess=currentAccess?revision(currentAccess).site:null
    if((!caps.includes('collections:write')||scopes)&&input.site?.collections!==undefined&&JSON.stringify(input.site.collections)!==JSON.stringify(previousAccess?.collections))return json({error:'Your grants do not allow collection draft changes.'},403)

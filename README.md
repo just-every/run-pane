@@ -25,7 +25,7 @@ after an hour and sends nothing to anyone. `rer demo` runs the same copy on your
 - [Inbox and visits](docs/INBOX-AND-VISITS.md): read messages and understand page counts.
 - [Move in a site](docs/MOVE-IN.md): review a site export and import it as a draft.
 - [Back up and restore](docs/BACKUP-RESTORE.md): keep a private copy of your site and inbox.
-- [Work with your agent](docs/AGENT.md): prepare drafts through the authenticated helper.
+- [Work with your agent](docs/AGENT.md): delegate publishing, review drafts and verify exact revisions.
 
 ## Run Pane on your computer
 
@@ -88,8 +88,10 @@ Setup prints what it applied and what it assumed; tell the owner those in one li
    HTML is escaped.
 2. Prepare a draft, follow its preview link, and inspect all five pages. The
    owner chooses **Approve & publish**. Open `/site` to see the live version. Admins may
-   prepare and preview; members may read the workspace. Only owners publish,
-   roll back or erase inbox messages. `/auth/operators` manages invitations.
+   prepare and preview. Members may read the workspace. Owners publish and
+   restore by default. They can delegate public copy updates under **Sites →
+   Agent publishing**. Only owners erase inbox messages. `/auth/operators`
+   manages invitations.
 3. Send a message from the live Contact page. Return to the inbox at `/app`.
    Messages stay in D1; there is no email forwarding. The visit totals count
    page views without cookies or visitor IDs, respect DNT/GPC, and are approximate
@@ -105,21 +107,18 @@ The first release is described in [ACCEPTANCE.md](ACCEPTANCE.md).
 
 ## Agent commands
 
-Agents prepare; a person reviews the preview and approves publication. The API
-uses the same native session and server permissions as the forms. Store a session
-Cookie header in a private mode-0600 file, outside this checkout; never commit it.
-The helper does not read browser cookies or print credentials.
+In **Sites → Agent publishing**, the owner can require review of each revision
+or allow autonomous publication, choose expiry or ongoing access, and authorize
+rollback separately. Each agent uses its own revocable token file. Keep owner
+sessions private. Existing integrations retain their original permissions.
 
 ```sh
-node scripts/pane.mjs status --origin http://127.0.0.1:8787 --session-file /private/path/session
-node scripts/pane.mjs prepare --origin http://127.0.0.1:8787 --session-file /private/path/session --input fixtures/static-site.json
+node scripts/pane.mjs --help
+node scripts/pane.mjs status --origin http://127.0.0.1:8787 --token-file /private/path/pane-publisher
 ```
 
-Use the origin printed by `rer dev`. `status` returns revision IDs; previews are
-`/preview/REVISION/home`. The person publishes from the browser. Owner-authorized
-`publish --revision ID` and `rollback --revision ID` use the same recorded approval
-path. Other helper verbs: `import-plan --input FILE`, `import-apply --input FILE
---fingerprint HASH`, `import-undo --job ID`, and `erase --id ID`.
+Follow [Work with your agent](docs/AGENT.md) to prepare, publish, verify,
+restore, stop access and recover after an interrupted publication.
 
 ## Backup, restore and deploy
 

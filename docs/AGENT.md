@@ -1,26 +1,169 @@
 # Work with your agent
 
-Your agent can prepare a draft through Pane's authenticated command helper.
-You preview the result and approve publication in the workspace.
+By default, only the owner publishes. An owner can delegate public page
+updates to a named agent and decide who reviews each revision. The agent uses
+a separate token. Never give it a person's sign-in link, session or browser
+profile.
 
-## Give the helper a session
+## Give an agent publishing access
 
-The helper uses the same native session and server permissions as the forms.
-Store the session's Cookie header value in a private mode-0600 file outside
-the checkout. Do not commit it or put it in command arguments. The helper does
-not read browser cookies or print credentials.
+1. Sign in as the owner and open **Sites → Agent publishing**. Choose a name
+   and a person with page editing access (owner, admin or assigned editor).
+   A dev or review session cannot issue or decide a grant. That person's own
+   workspace permissions stay the same.
+2. Choose **Review every revision here** to preview, approve or deny each
+   request, or **Publish without review** for autonomous changes including
+   prices and offers. **Allow rollback** separately permits restoration under
+   the same policy. Choose 1–30 days (default 7) or explicitly **Until revoked**.
+3. Choose **Grant and download token**. Store the downloaded file outside the
+   checkout, owned by the helper's user with mode 0600. Give the agent access
+   to that file through your private credential store. Pane stores a hash and
+   cannot show the credential again. Reload to see the grant. Revoke and
+   reissue to replace a lost file or change any permission, policy or deadline.
 
-Use the origin printed by `rer dev`; the port below is an example. Pass an
-actual whole-site JSON file, including `name`, `description` and all five pages:
+Only issue this grant for public copy. It covers site name, description, page
+titles, plain text and business details such as hours and prices. It preserves
+the rest of the site, including protected and hidden pages, forms, marketing
+choices, code, schedules, posts and collections. It gives no access to messages,
+reports, roles, tokens, imports, assistance, activity or the owner controls.
+Use the native editors for layout, structured body or access changes.
+
+## Publish and check the exact version
+
+Run `node scripts/pane.mjs --help` for the command list. Supply the installation
+origin (HTTPS or local loopback) and your private file with every call. The
+values below are examples. Replace each version and ID with the corresponding
+response from this installation.
 
 ```sh
-node scripts/pane.mjs status --origin http://127.0.0.1:8787 --session-file /private/path/session
-node scripts/pane.mjs prepare --origin http://127.0.0.1:8787 --session-file /private/path/session --input /private/path/site.json
+pane_agent() {
+  node scripts/pane.mjs "$@" --origin http://127.0.0.1:8787 --token-file /private/path/pane-publisher
+}
+pane_agent status
+pane_agent pages
+pane_agent prepare --version 17 --input /private/path/edit.json
+pane_agent publish --version 18 --revision DRAFT_ID
+pane_agent status
+pane_agent verify --revision DRAFT_ID
 ```
 
-The [example site export](../fixtures/static-site.json) shows the whole-site
-shape. Owners, admins and assigned editors may prepare; unassigned members remain read-only. The helper returns JSON
-and a nonzero exit status when the request fails.
+- `status` shows `publishing.policy`, `rollback`, `expiresAt` (milliseconds or
+  null), current `draft` and `live` IDs, the current `version` and recent requests
+  for this grant. A version covers both the draft and live selection.
+- `pages` returns the editable `site` and its version. On an existing site,
+  `edit.json` can contain just
+  `{"pages":[{"slug":"home","title":"Open late on Fridays"}]}`. Omitted pages
+  and fields are preserved. Start an empty site with the complete
+  [example site](../fixtures/static-site.json). Resolve an unrelated open
+  private draft with the owner before proceeding.
+- Use the version read with the copy. `prepare` returns a new immutable `id`
+  and a new `version`. Supply both to `publish`. An agent can publish only its
+  own current preparation. A newer save, live change or Stop invalidates it.
+- **Exit 2** means HTTP 202 and `state: "pending"`. Keep the `request` ID.
+  In **Sites → Agent publishing**, the owner follows **Preview exact revision**
+  and chooses **Approve and publish**, **Approve and restore** or **Deny**.
+  Approval makes exactly that revision live once. Denial leaves the site
+  unchanged. Check `requests` in `status` for the decision. A denied request
+  cannot be reused. Discuss any changes before preparing another draft.
+- **Exit 0** on publication or rollback means `state: "live"`. Run `verify`
+  after either autonomous publication or owner approval. It compares the
+  exact revision with the live selection and, where configured, the durable
+  snapshot used by `/site`. Also open `/site` signed out and check the
+  changed pages. Verification returns no draft, visitor data or proof secrets.
+- **Exit 1** means an error. For 409, read status again, compare the latest
+  pages, then prepare afresh. Never substitute a newer version into an old
+  publication. For 401 or 403 ask the owner to check Stop, expiry, revocation
+  and current page permissions. After an uncertain response verify before
+  resubmitting. A persistent snapshot mismatch needs owner recovery below.
+
+For authorized reversal, look up a previously live ID in `history` (the 50
+most recent distinct approved revisions), read the current version and run
+`pane_agent rollback --version 19 --revision PREVIOUS_ID`. Follow the same
+review and verification steps with `PREVIOUS_ID`. A revoked or never-live
+revision cannot be restored. For a change outside public copy, such as
+reinstating an older consent prompt, ask the owner to review the entire
+snapshot in **Sites**. Restore leaves newer drafts and inquiries intact.
+
+## HTTP calls
+
+Use the same canonical origin for the request URL and the `Origin` header on
+POST. Send JSON. Agent calls use the bearer token exclusively. Native owner
+calls use the authenticated owner session. Do not combine the two.
+
+| Agent call | Input or result |
+| --- | --- |
+| `GET /api/pane` | Status, version, permitted commands and up to 20 requests |
+| `GET /api/pane/pages` | Public copy from live or this agent's current draft |
+| `POST /api/pane/prepare` | `{"version":17,"site":{"pages":[{"slug":"home","title":"Open late"}]}}` |
+| `POST /api/pane/publish` | `{"version":18,"revision":"DRAFT_ID"}` |
+| `GET /api/pane/verify?revision=DRAFT_ID` | Expect `verified: true` with exactly that revision |
+| `POST /api/pane/rollback` | `{"version":19,"revision":"PREVIOUS_ID"}` |
+
+Only the owner has these controls under `/api/pane/publishers`.
+
+| Call | Input or result |
+| --- | --- |
+| `GET /api/pane/publishers` | Eligible people, grants, pending requests, Stop and control `generation` |
+| `POST /api/pane/publishers/create` | `{"name":"Friday editor","operatorId":"PERSON_ID","policy":"review","rollback":false,"days":7,"generation":1}`. Save `token` once. Other choices are `"autonomous"` and `"until-revoked"`. |
+| `POST /api/pane/publishers/approve` or `POST /api/pane/publishers/deny` | `{"id":"REQUEST_ID","revision":"EXACT_ID"}`. The stored request determines the action. |
+| `POST /api/pane/publishers/revoke` | `{"id":"GRANT_ID"}`. Cancels pending requests permanently. |
+| `POST /api/pane/publishers/stop` or `POST /api/pane/publishers/resume` | Use `{"generation":1}` with the latest control generation from GET. |
+
+The company makes the choice per grant. Pane records drafts as standard and
+publication and rollback as external and live, adding commitment for structured
+public prices. Both policies cover the whole revision, including offers in
+free text. History distinguishes autonomous actions from owner decisions.
+The activity log pairs the requesting agent ID with the bound writer or the
+owner who decided the request. Erasure anonymizes that attribution.
+
+## Stop, upgrade and recover
+
+**Stop agents** suspends all Pane bearer tokens, including reporting and
+import integrations. It cancels outstanding publication requests and leaves
+the live site online. Native owners can revoke grants while stopped. **Resume
+agents** re-enables still-authorized, unexpired tokens. Cancelled requests
+stay cancelled. Revoking the writer's editor access, deactivating them or
+changing the issuing owner's native authority invalidates the grant. The
+owner can take the site offline separately with **Revoke publication approval**.
+Only the owner can bring a withdrawn site back online.
+
+1. Preserve D1, its migration ledger, live storage and installation secrets.
+   Apply missing migrations through `0043_device_outcomes.sql`, then
+   `0044_agent_publishing.sql` once before switching Worker, assets and helper.
+   Existing tokens keep their scopes and expiry. All publishing grants start
+   with a fresh credential. No existing draft gains approval.
+2. For an unexpected live result, Stop agents and check **Sites**, the public
+   pages and activity. Verify the exact ID. If D1 and the durable snapshot
+   diverge after an interrupted write, have the owner preview and republish
+   the intended revision or restore a known good, unrevoked one. Check the
+   public result before resuming.
+3. To reverse the software change, pause writes and intake. Stop agents,
+   let in-flight calls finish, revoke publishing grants and revoke any
+   ordinary tokens that must stay disabled. The earlier Worker does not
+   enforce Stop. Let the existing scheduled drain finish pending inquiry
+   receipts and uploads with D1 available. Preserve the live store, revisions,
+   approvals, audit, consent records, erasure fences, revocations and migration
+   history. Do not drop the new columns or tables.
+4. Restore Worker, assets and helper together from
+   `2ac64fc34cb5b12807e758dc3764aab3e0be8052`. Check the public site and
+   native owner access before reopening intake. On return reuse the same
+   storage and skip applied migrations. Verify live, inspect grants and
+   resume deliberately. A portable archive excludes credentials, pending
+   reviews and Stop state. An empty restore needs new grants.
+
+**Synthetic check, Sun Dec 20 06:43:46 UTC 2026.** On the same populated storage,
+the 0043 helper saved a draft but could neither publish nor roll back. After
+0044, denial kept the live site unchanged, an owner approved an exact request
+after restart, and revocation and Stop invalidated pending restorations. A
+separate ongoing grant published and restored autonomously. Verification and
+signed-out page reads agreed. Returning to 0043 and back retained the native
+reversal, original token deadline, Stop and revocations.
+
+Reproduce the synthetic upgrade with
+`node tests/publishing-upgrade.mjs /path/to/saved-0043`. Put the previous
+build's `dist/server` there as `server/` and its `scripts/pane.mjs` as
+`pane.mjs`. Run from this checkout after building. The test uses disposable
+populated storage and stops its loopback transport and Workers.
 
 ## Compare published pages by inquiries per visit
 
@@ -169,17 +312,18 @@ saved build from the rollback commit. On disposable storage the sequence
 0042 → 0043 → 0042 → 0043 retained all 4 visits and 4 inquiries. The two
 pairs written by 0042 stayed under a null device.
 
-## Review the draft
+## Native draft review
 
-`status` returns revision IDs. In your running app, a preview is at
+For the ordinary draft-only workflow, `status` returns revision IDs. In your running app, a preview is at
 `/preview/REVISION/home`, with the other four page slugs available through its
 navigation. Open the preview as an owner, admin or assigned editor, inspect every page, then
 return to the workspace and choose **Approve & publish** yourself.
 
-## Other helper commands
+## Native helper commands
 
-Every command takes `--origin` and `--session-file`. These commands use the same
-authorization and recorded approval paths as the app:
+A person using the helper can pass their own private `--session-file` with
+`--origin`. Native owners, admins and assigned editors can prepare drafts.
+Use `prepare --base CURRENT_ID --input FILE` with a whole site to detect conflicts.
 
 | Command | Additional arguments | Role |
 | --- | --- | --- |
@@ -187,14 +331,14 @@ authorization and recorded approval paths as the app:
 | `import-crawl` | `--input FILE` (challenge and explicit confirmation) | Native owner or admin session only |
 | `import-plan` | `--input FILE` | Owner or admin |
 | `import-apply` | `--input FILE --fingerprint HASH` | Owner or admin |
-| `import-undo` | `--job ID` | Owner or admin; the job's original operator |
+| `import-undo` | `--job ID` | Original operator with owner or admin access |
 | `publish` | `--revision ID` | Owner |
 | `rollback` | `--revision ID` (a revision that was live before) | Owner |
 | `erase` | `--id ID` | Owner |
 
-Use publication commands only with the owner's explicit approval of the exact
-revision. The normal agent workflow ends at preparing a draft for a person to
-review. Read [Move in a site](MOVE-IN.md) before applying or undoing imports.
+Keep these session-based commands with the signed-in person. For agents use
+a publishing grant or a narrower integration token. Read
+[Move in a site](MOVE-IN.md) before applying or undoing imports.
 
 ## Private credentials and scoped integrations
 
@@ -204,7 +348,7 @@ cookie jar or exported `storageState`. The helper refuses symlinks, non-regular
 files, files not owned by the caller and permissions other than 0600. Credentials
 never belong in arguments or repository files.
 
-For an integration, the owner uses native sign-in to call
+For an ordinary integration, the owner uses native sign-in to call
 `POST /api/pane/tokens/create` with a name, explicit scopes, an optional active
 `operatorId` (the owner by default), and `days` (7 by default, 1–30 allowed).
 Save the returned `token` directly to a private 0600 file; it is shown once and
@@ -220,19 +364,18 @@ Every token call also needs its bound person's current server permissions:
 | `status:read` | `status`: role and draft/live IDs only |
 | `reports:read` | `outcomes` returns aggregate visits and accepted inquiries by published revision with an optional device breakdown |
 | `pages:read` | `pages`: current draft page inventory |
-| `collections:read` | Reserved `collections` door; currently 501 until CMS-001 |
+| `collections:read` | `collections` reads the collection draft for authorized writers |
 | `draft:write` | `prepare` / autosave |
 | `imports:write` | `import-plan`, `import-apply`, `import-undo` |
 
-An absent scope is refused. Tokens cannot publish, roll back, erase people or
+An absent scope is refused. These integration scopes cannot publish, roll back, erase people or
 messages, read activity, manage roles, or mint tokens. Deactivation, native role
 changes and erasure invalidate tokens; Pane grant changes apply on the next
 request. All API responses, including refusals, add an owner-readable audit
 entry containing a fixed route label, method, result status, actor and an opaque agent-token ID, without
 request bodies, queries or credentials. A refused call presenting an expired or
-revoked token, or one whose person is deactivated, keeps that token's ID. Use native owner sign-in for explicitly
-approved publication. ct approved these token defaults on 22 Oct; API-001
-remains partial until the collection reader exists (CMS-001).
+revoked token, or one whose person is deactivated, keeps that token's ID until erasure. The separate publisher scopes
+`site:publish` and `site:rollback` are unavailable through ordinary token creation.
 
 ## Composable team roles
 
@@ -324,7 +467,7 @@ Change both together; editing only the plain-text body is refused rather
 than silently discarding section structure. Keep the existing identities
 when editing. Use the current revision `base` with the authenticated prepare
 API to detect concurrent edits; a 409 returns the latest full snapshot for
-comparison. Publication still requires owner approval, and rollback restores
+comparison. Use native owner approval for structured changes. Rollback restores
 section data with the rest of the immutable revision.
 
 ## Native post writing, review and assistance
