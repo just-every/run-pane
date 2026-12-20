@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.14 — 2026-12-20
+
+Agents with reports:read can use `outcomes --bookings current` to count inquiries currently marked booked by campaign, entry revision and rendered form revision. Filter by inclusive UTC acceptance dates and optionally split by device. Booking adds no conversion. This snapshot cannot show historical status or revenue. A null booked count means no tracked inquiries. Always report untracked inquiries alongside partial counts. The report contains no private message data or receipt IDs.
+
+Rehearse on a restored copy. Preserve installation identity, settings, branding and first-run content. Before each switch, pause public intake, editing, triage and agent jobs. Finish in-flight requests. Keep the current Worker and minute cron running with D1 available until queued forms and uploads reach zero. Reconcile receipts, attachments and goal totals. Check human and delegated schedules, allow due work to settle once and avoid crossing publication deadlines. Verify the selected revision against the signed-out page. Hold writes and wait for the last tick to finish. Apply 0046_booking_outcomes.sql exactly once after 0045 through the migration ledger before switching Worker, assets and helper together.
+
+To undo, pause and drain as above. Disable booking queries and restore the v0.1.13 Worker, assets and helper together. Keep 0046 with its triggers, links and ledger entry. Retain D1, live storage, all bindings, keys, histories, consent, original bodies, queues, cursors, approvals, schedules, Stop state, grants, revocations, withdrawals, erasure fences, retirements, audit, migrations and ledgers. Avoid portable archive replacement. Version 0.1.13 status changes and erasures still update linked records. Its new receipts remain untracked.
+
+On return, pause and drain again, skip applied migrations and switch the components together. Verify access, Stop, revocations, schedules, live delivery and ordinary outcomes before reopening. Compare visits, inquiries and rates with both booking and device reports for the same window. Reconcile untracked counts with earlier writes and erasures. If checks disagree, keep writes paused and inspect the queue and migration history. Never replay submissions or reconstruct links from private records.
+
 ## 0.1.13 — 2026-12-20
 
 Owners can delegate public form changes, media and site upkeep to page writers. Choose the permissions for each grant and require review or allow autonomous publication. Scheduling needs separate opt-in. A replacement needs its own approval under review. The Worker rechecks authority and the exact revision in a 15-minute UTC window. Separate integration permissions cover private inquiry reading, booking or closing, and aggregate reports. Existing grants keep their scopes and deadlines.
