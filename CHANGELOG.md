@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.13 — 2026-12-20
+
+Owners can delegate public form changes, media and site upkeep to page writers. Choose the permissions for each grant and require review or allow autonomous publication. Scheduling needs separate opt-in. A replacement needs its own approval under review. The Worker rechecks authority and the exact revision in a 15-minute UTC window. Separate integration permissions cover private inquiry reading, booking or closing, and aggregate reports. Existing grants keep their scopes and deadlines.
+
+Preserve installation identity, settings, branding and first-run content. Rehearse on a restored copy. Apply 0045_publisher_schedules.sql once after 0044 before switching Worker, assets and helper together.
+
+Before returning to v0.1.12, pause intake, edits and agent jobs. Drain intended schedules or cancel them. Reconcile human schedules separately. Stop agents, revoke affected publishing and integration grants explicitly, settle reviews and wait for calls and ticks to finish. Drain queued inquiries and uploads on the new Worker with D1 available. Check for zero pending work and verify both the live revision and public delivery. Hold writes through the switch.
+
+Version 0.1.12 enforces Stop but cannot run agent schedules or interpret new permissions and ongoing integration access. It shows at most the latest 100 inquiries and supports editing libraries of up to 100 images and 20 PDFs. Select a compatible revision before reversal. Restore the v0.1.12 Worker, assets and helper together. Retain D1, live storage, bindings, signing configuration, histories, grants, withdrawals, consent, erasure records, retirements, audit, both migrations and all ledger entries. Verify live content and deadlines before reopening. Skip applied migrations on return and check Stop and revocations before resuming. The older v0.1.11 warning about ignoring Stop still applies to a further reversal.
+
 ## 0.1.12 — 2026-12-20
 
 In Sites, the owner can grant an agent permission to publish public page text, hours and prices. Choose review for each exact revision or allow autonomous publication. Enable rollback separately under the same policy. Grants last 1 to 30 days or until revoked. Existing tokens keep their scopes and expiry. Stop suspends all Pane tokens and cancels pending reviews.

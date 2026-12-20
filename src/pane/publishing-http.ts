@@ -1,10 +1,11 @@
+import {schedule,schedules,changeSchedule} from './publisher-schedules'
 import type { Bindings } from '../auth.server'
 import type { ApiIdentity } from './api-tokens'
 import { dashboardData } from './data'
 import { liveSnapshot, liveStore } from './outage'
 import { onlyFields, PublishingError } from './publisher-content'
 import { changeAccess, issuePublisher, publishingControls } from './publisher-control'
-import { decidePublication, preparePublication, publisherPages, publisherStatus, verifyPublication, type Publication } from './publishing'
+import { decidePublication, preparePublication, publisherLibrary, publisherPages, publisherStatus, verifyPublication, type Publication } from './publishing'
 import { publishers } from './ui/publishers'
 import { shell } from './ui/shell'
 import { document } from './views'
@@ -22,7 +23,7 @@ async function body(request:Request,api:boolean){
  delete fields.idempotency
  if(fields.generation!==undefined)fields.generation=Number(fields.generation)
  if(fields.days!==undefined&&fields.days!=='until-revoked')fields.days=Number(fields.days)
- if(fields.rollback!==undefined)fields.rollback=fields.rollback==='yes'
+ for(const key of ['rollback','forms','media','upkeep','schedule'])if(fields[key]!==undefined)fields[key]=fields[key]==='yes'
  return fields
 }
 
@@ -39,7 +40,9 @@ async function publisherCall(request:Request,env:Bindings,session:ApiIdentity,ur
  const publisher={agent:session.tokenId!,actor:session.operator.id,generation:session.generation!}
  const path=url.pathname
  if(request.method==='GET'){
-  if(path==='/api/pane')return json(await publisherStatus(env.DB,publisher))
+  if(path==='/api/pane/schedules')return json(await schedules(env.DB,publisher,url.searchParams))
+  if(path==='/api/pane')return json(await publisherStatus(env.DB,publisher,url.searchParams))
+  if(path==='/api/pane/library')return json(await publisherLibrary(env.DB,publisher))
   if(path==='/api/pane/pages')return json(await publisherPages(env.DB,publisher))
   if(path==='/api/pane/verify'){
    const id=url.searchParams.get('revision')
@@ -47,6 +50,12 @@ async function publisherCall(request:Request,env:Bindings,session:ApiIdentity,ur
    return json(await verifyPublication(env.DB,publisher,id,env.PANE_LIVE?await liveSnapshot(env):undefined))
   }
  }
+ if(request.method==='POST'&&path==='/api/pane/schedules'){
+  const result=await schedule(env.DB,publisher,await body(request,true))
+  return json(result,result.state==='pending'?202:200)
+ }
+ if(request.method==='POST'&&path==='/api/pane/schedules/cancel')
+  return json(await changeSchedule(env.DB,publisher,'cancel',await body(request,true)))
  if(request.method==='POST'&&['/api/pane/prepare','/api/pane/publish','/api/pane/rollback'].includes(path)){
   const input=await body(request,true)
   const prepare=path.endsWith('/prepare')
@@ -81,14 +90,16 @@ export async function publishingResponse(request:Request,env:Bindings,session:Ap
     'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
   }
   let result:Response
-  if(verb==='approve'||verb==='deny'){
+  if(['schedule-approve','schedule-deny','schedule-cancel'].includes(verb)){
+   result=json(await changeSchedule(env.DB,owner,verb.slice(9),input))
+  }else if(verb==='approve'||verb==='deny'){
    onlyFields(input,['id','revision'])
    result=await decision(env,{owner,decision:verb,id:String(input.id),revision:String(input.revision)})
   }else if(['revoke','stop','resume'].includes(verb)){
    result=json(await changeAccess(env.DB,owner,verb,input))
   }else return json({error:'Unknown publishing action.'},404)
   if(api||!result.ok)return result
-  const notices:Record<string,string>={approve:'Approved revision is live.',deny:'Request denied.',stop:'Agents stopped. Pending reviews cancelled.',resume:'Agent access resumed.',revoke:'Publishing grant revoked.'}
+  const notices:Record<string,string>={'schedule-approve':'Scheduled for publication.','schedule-deny':'Schedule denied.','schedule-cancel':'Schedule cancelled.',approve:'Approved revision is live.',deny:'Request denied.',stop:'Agents stopped. Agent schedules and pending reviews cancelled.',resume:'Agent access resumed.',revoke:'Publishing grant revoked.'}
   return new Response(null,{status:303,headers:{location:base+'?notice='+encodeURIComponent(notices[verb])}})
  }catch(error){
   if(error instanceof PublishingError)return json({error:error.message},error.status)

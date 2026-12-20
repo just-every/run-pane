@@ -15,7 +15,7 @@ export function galleryEditor(form,{block,section,commit,newBlock}){
  form.querySelector('[data-add-gallery]').onclick=()=>{const first=media[0];if(!first){status.textContent='Upload gallery images to start.';panel.hidden=false;return}const added={...newBlock(),kind:'gallery',text:'',gallery:{layout:'grid',columns:3,phoneColumns:1,gap:16,phoneGap:12,lightbox:true,items:[{asset:first.id,caption:''}]},row:Math.max(...section().blocks.map(item=>item.row))+1};section().blocks.push(added);commit(added.id)}
  panel.querySelector('[data-gallery-upload]').onchange=async event=>{
   try{
-   const files=[...event.target.files];if(media.length+files.length>100)throw Error('The library holds up to 100 images.')
+   const files=[...event.target.files];if((block()?.gallery?.items.length??0)+files.length>100)throw Error('Place up to 100 images in one gallery.')
    status.textContent='Preparing gallery images…'
    const added=[];for(const file of files)added.push({id:crypto.randomUUID(),name:file.name,image:await readImage(file)})
    media.push(...added)

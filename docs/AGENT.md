@@ -21,12 +21,11 @@ profile.
    cannot show the credential again. Reload to see the grant. Revoke and
    reissue to replace a lost file or change any permission, policy or deadline.
 
-Only issue this grant for public copy. It covers site name, description, page
-titles, plain text and business details such as hours and prices. It preserves
-the rest of the site, including protected and hidden pages, forms, marketing
-choices, code, schedules, posts and collections. It gives no access to messages,
-reports, roles, tokens, imports, assistance, activity or the owner controls.
-Use the native editors for layout, structured body or access changes.
+The default publishing grant covers the site name, description, page titles,
+plain text, hours and prices. It excludes messages, reports, roles, tokens,
+imports, assistance, activity and owner controls. Protect unrelated drafts,
+restricted pages and private data. Choose optional permissions below only
+when the company wants the agent to perform that work.
 
 ## Publish and check the exact version
 
@@ -76,13 +75,209 @@ pane_agent verify --revision DRAFT_ID
   and current page permissions. After an uncertain response verify before
   resubmitting. A persistent snapshot mismatch needs owner recovery below.
 
-For authorized reversal, look up a previously live ID in `history` (the 50
-most recent distinct approved revisions), read the current version and run
+For authorized reversal, look up a previously live ID in `history` (50 distinct approved revisions per page,
+newest first), read the current version and run
 `pane_agent rollback --version 19 --revision PREVIOUS_ID`. Follow the same
 review and verification steps with `PREVIOUS_ID`. A revoked or never-live
-revision cannot be restored. For a change outside public copy, such as
+revision cannot be restored. For a change outside the grant, such as
 reinstating an older consent prompt, ask the owner to review the entire
 snapshot in **Sites**. Restore leaves newer drafts and inquiries intact.
+
+## Schedule an exact publication
+
+The owner can check **Schedule whole revisions under the same policy** when
+issuing a publisher or send `"schedule":true` to
+`POST /api/pane/publishers/create`. Check for `site:schedule` in
+`status.publishing.scopes`. It defaults off. Existing publishers and integration
+tokens gain no permission. Explicit **Until revoked** access still works.
+The grant includes immediate publishing under the selected policy. There
+is no schedule-only grant.
+
+Use your own latest preparation. This publishes its **entire revision** once.
+It cannot select individual pages, schedule a rollback, expire a page, repeat
+a publication, or change a human's schedule. Use the native owner tools for
+business-local page scheduling and expiry. Choose a future UTC instant before
+grant expiry. Include seconds and optionally three digits of milliseconds.
+For example, after preparing revision DRAFT_ID at version 18, run these as
+needed, substituting the actual returned IDs.
+
+```sh
+pane_agent schedule --version 18 --revision DRAFT_ID --at 2030-05-01T13:00:00Z
+pane_agent schedules
+pane_agent schedules --id PLAN_ID
+pane_agent schedule --version 18 --revision DRAFT_ID --at 2030-05-01T15:00:00Z --replace PLAN_ID
+pane_agent cancel-schedule --id REPLACEMENT_ID
+```
+
+- `POST /api/pane/schedules` takes JSON with numeric `version`, `revision`,
+  `at` and optionally `replace`. The response includes `id`, canonical `at`
+  and `state`. Autonomous plans return `scheduled` (exit 0). Review plans
+  return `pending` (HTTP 202, exit 2). Neither response means the copy is live.
+- `GET /api/pane/schedules` lists the latest 20 for this grant. Add `?id=ID`
+  to inspect one, including older results. On an uncertain response, read
+  the list first. Repeating a matching open request returns the same ID.
+  A different time requires the current ID in `replace`. The old plan becomes
+  `replaced` and the new one requires its own decision under review policy.
+- In **Sites → Agent publishing**, preview the exact revision and check
+  the UTC time. Approve before that time, deny, or cancel. The native owner
+  API lists open plans in `GET /api/pane/publishers` under `schedules`.
+  POST the listed `id`, `revision` and `at` to
+  `/api/pane/publishers/schedule-approve`, `schedule-deny` or `schedule-cancel`
+  under the same prefix. Approval queues the change. Activity records the
+  owner's decision separately from the writer and agent that publish it.
+- A writer can withdraw its own open plan via
+  `POST /api/pane/schedules/cancel` with `{"id":"PLAN_ID"}`. If execution
+  won the race, read the result and verify live. Cancellation cannot undo
+  publication. Ask the owner about withdrawal or use authorized rollback.
+
+The minute cron uses the first eligible tick at or after the chosen time.
+There is no exact-second guarantee. A pending plan misses its deadline at
+the requested time. An approved or autonomous plan misses it 15 minutes
+later. The Worker rechecks the exact copy, grant boundaries, policy, writer,
+issuing owner, reviewer and deadline at execution. A newer save or live
+selection anywhere on the site, including a native scheduled publication,
+invalidates the plan. The owner can still publish independently. Stop cancels
+open agent schedules. Resume cannot revive them. Withdrawal of live approval
+leaves the site offline until the owner restores it.
+
+Check `state` and `reason`. For `denied`, `cancelled`, `missed`, `refused` or
+`stale`, resolve any refusal with the owner and prepare again. An immediate
+publication request and a schedule cannot share a preparation. A storage
+interruption before commit leaves the plan eligible for retry inside the
+window. The live pointer, approval and `published` result commit together.
+Run `pane_agent verify --revision DRAFT_ID` and check signed-out delivery.
+If the durable snapshot lags, let the next page sweep reconcile it and verify
+again before taking further action. Lost access requires help from the owner,
+who can inspect Activity even when agent reads are blocked.
+
+### Upgrade, drain and reversal
+
+Pause new changes. Let existing human work finish on its usual ticks or
+review outstanding native dates with the owner. Stop agents affects only
+agent work. Preserve D1, its ledger, live storage and settings. Apply
+`0045_publisher_schedules.sql` once after 0044, then switch Worker, assets
+and helper together. No credential or plan backfill runs. Plans stay local
+to the installation and are excluded from portable exports.
+
+Before reversing, pause intake and edits. To drain, leave the new Worker and
+cron running through the intended dates, check results and verify live.
+To hold publication, cancel open plans or **Stop agents** before their
+deadlines. This discards their authority and requires fresh preparation
+later. Wait for in-flight ticks, confirm the live selection and check no
+open plans remain. Stop agents before switching back, and revoke scheduling
+grants if the older Worker will resume agent access. It still understands
+their immediate publishing permission. Keep the applied migration and
+storage intact. Restore Worker, assets and helper from
+`86cce17f34c70de3915a27eaf851be268592b488` together. Check Stop, human
+schedules, live delivery and deadlines before reopening. Returning to the
+new Worker requires no replay of 0045.
+
+**Synthetic check, Sun Dec 20 08:44:28 UTC 2026.** Save the base build's
+`dist/server` as `server/` and `scripts/pane.mjs` as `pane.mjs` in one
+directory. After rebuilding, run `node tests/schedule-upgrade.mjs DIRECTORY`.
+The old helper refused scheduling and published immediately. The old Worker refused the new
+permission. After upgrade, the reviewed replacement survived restart and
+two ticks produced one approval. Autonomous cancellation and publication
+worked separately. A human schedule ran during Stop. Reversal and return
+on retained storage preserved live content and ongoing access without
+reviving the cancelled plan.
+
+## Maintain a live site
+
+A new publisher gets public copy only unless the owner checks additional
+permissions. The owner can use the same switches in
+`POST /api/pane/publishers/create` with boolean `forms`, `media` and `upkeep`.
+Each defaults to false. Check `status.publishing.scopes` before editing.
+Use separate grants if different changes need different policies. Review,
+denial, version checks and rollback scope apply to the entire revision.
+A publisher can never add a permission or read an inquiry.
+
+| Permission | Fields in the existing `pages` and `prepare` commands |
+| --- | --- |
+| `site:upkeep` | Page `links`, `searchBox` and `search` (title, description, canonical, noindex). Supply complete replacements for changed lists or settings. |
+| `site:forms` | Site `forms` merged by ID and public page `formId`. Supply the whole definition of each changed form. |
+| `site:media` | Simple text, inline PNG and public gallery `sections` with matching page `body`. Run `library` for reusable IDs. |
+
+For example, use this input with the forms and upkeep permissions and the
+version from `pages`. The same edit can go through either publication policy.
+
+```json
+{
+  "pages": [
+    {"slug":"home","search":{"title":"Winter repairs"},"links":[{"label":"Ask","url":"/site/contact"}]},
+    {"slug":"contact","formId":"quote"}
+  ],
+  "forms": [{
+    "id":"quote","name":"Quote","submit":"Request estimate","confirmation":"Received",
+    "fields":[
+      {"key":"email","type":"email","label":"Email","help":"","placeholder":"","required":true},
+      {"key":"message","type":"text","label":"Repairs","help":"","placeholder":"","required":true}
+    ]
+  }]
+}
+```
+
+Place new forms on an existing public page. Include a required email field.
+Other ordinary fields can be text, phone, address, date or choice. Preserve
+unrelated forms. On forms with consent, uploads or redirects, keep their
+placements, redirect, identity and contact fields and every consent and file
+field intact. You can still edit ordinary questions, submit text and
+confirmation. Unplaced definitions and forms used on restricted, hidden or
+deleted pages stay with the owner. A new consent prompt or private upload
+control requires the native owner. Never take an inquiry as marketing permission.
+
+For an image, supply a section with a text block and an image block, as in
+`tests/delegation-upgrade.mjs`. Set the image block's `text` to its alt text,
+and its `image` to a PNG data URL in `src`, numeric `width` and `height`,
+`decorative:false` and `alt`. Use a prepared PNG up to 256 KiB and 1600 pixels
+per side. Join block texts with blank lines for `body`. The helper's `library`
+calls `GET /api/pane/library` with the publishing token. Only currently public
+gallery images appear, with ID, alt text, decorative flag and public path.
+Reuse those IDs in unlinked gallery items. Keep components, backgrounds,
+rich text, links inside blocks, originals and private library files in the
+native editor. Each gallery holds up to 100 placements. Library totals are
+bounded by the 1.75 MB draft budget and the PDF byte limits (512 KiB each,
+1 MiB combined). A rollback cannot expose a now-private gallery asset.
+
+## Handle inquiries and measure the next change
+
+Under **Sites → Agent publishing → Delegate inbox or reporting**, the owner
+selects a person, explicit permissions and lifetime. Download the separate
+file once. Give an inbox role to an intake worker and a reporting role to an
+analyst. Owners and admins also qualify. Grant read alone to keep decisions
+with a person. Triage authorizes immediate status changes. It cannot reply,
+reopen, assign, erase, change consent or download attachments. Removing an
+inbox assignment revokes that person's inbox tokens. Stop covers all tokens.
+
+Equivalent owner calls use `POST /api/pane/tokens/create`. For example,
+`{"name":"Intake","operatorId":"PERSON_ID","scopes":["inquiries:read","inquiries:triage"],"days":"until-revoked"}`.
+Use a different token with `["reports:read","analytics:read"]` for measurement.
+Keep the inbox separate from site changes. Protect the output as personal
+data. Never paste it into public copy, analytics labels, logs or model prompts.
+
+```sh
+node scripts/pane.mjs inquiries --origin http://127.0.0.1:8787 --token-file /private/inbox --limit 50
+node scripts/pane.mjs inquiries --origin http://127.0.0.1:8787 --token-file /private/inbox --cursor CURSOR
+node scripts/pane.mjs triage --origin http://127.0.0.1:8787 --token-file /private/inbox --input /private/update.json
+node scripts/pane.mjs analytics --origin http://127.0.0.1:8787 --token-file /private/reports
+node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /private/reports --breakdown device
+```
+
+- `GET /api/pane/inquiries?limit=50` returns newest first, with `total`,
+  `items` and `next`. Use 1–100 per page. Pass the URL-encoded cursor until
+  `next` is null. Restart at the top for new arrivals. Durable intake appears
+  after the scheduled drain. If delayed, check storage and the drain before
+  asking anyone to resubmit.
+- `POST /api/pane/inquiries/triage` takes the same JSON as the input file,
+  for example `{"id":"RECEIPT_ID","version":0,"status":"booked"}`. Use the
+  actual item version. Choose booked or closed only when established. A 409
+  requires a fresh read. Duplicates, stale changes and erased rows have no
+  effect. A person can correct a status in **Inquiries**.
+- `GET /api/pane/analytics` returns lifetime traffic and aggregate results
+  for currently published goals. Use `outcomes` for dated revision comparisons.
+  Match the live ID from `verify` to `rows[].revisionId`. Compare like periods,
+  then read `pages` again before preparing the next revision. A status change
+  never creates a second conversion.
 
 ## HTTP calls
 
@@ -98,6 +293,10 @@ calls use the authenticated owner session. Do not combine the two.
 | `POST /api/pane/publish` | `{"version":18,"revision":"DRAFT_ID"}` |
 | `GET /api/pane/verify?revision=DRAFT_ID` | Expect `verified: true` with exactly that revision |
 | `POST /api/pane/rollback` | `{"version":19,"revision":"PREVIOUS_ID"}` |
+
+Use `status --offset N` or `GET /api/pane?offset=N` for older records. Follow
+`nextHistory` and `nextRequests` separately until null. Restart at zero if
+the site changes while paging.
 
 Only the owner has these controls under `/api/pane/publishers`.
 
@@ -126,6 +325,35 @@ stay cancelled. Revoking the writer's editor access, deactivating them or
 changing the issuing owner's native authority invalidates the grant. The
 owner can take the site offline separately with **Revoke publication approval**.
 Only the owner can bring a withdrawn site back online.
+
+### Returning to the policy build
+
+The earlier forms, media, upkeep and inbox extension uses the existing 0044 schema. There is no migration or
+backfill. Keep D1, its ledger, the durable store and installation settings
+together. To return to the policy build, pause writes and intake, let the
+scheduled drain finish, Stop agents and revoke the new grants. Verify an
+eligible revision before the switch. For libraries beyond the older limits
+of 100 images or 20 PDFs, select a compatible revision for further editing
+before downgrading. Keep the larger snapshots and all private data intact.
+Restore the Worker, assets and helper together from
+`ac32de3bfb4d441302dff48ca05139881ff59fca`. Confirm Stop, live content,
+inbox counts and grant deadlines before resuming. Reissue newly needed
+permissions only after returning to a build that understands them.
+
+**Synthetic check, Sun Dec 20 07:40:14 UTC 2026.** Run
+`node tests/delegation-upgrade.mjs /path/to/saved-policy` after building.
+Save the policy build's `dist/server` as `server/` and its `scripts/pane.mjs`
+as `pane.mjs` in that directory. The earlier helper refused form, image
+and search changes. Its Worker refused new permissions and ongoing
+reporting. On the same disposable storage, a denied form revision left the
+original live. A second request survived restart and owner approval.
+An autonomous publisher changed an image, search title and links. The
+signed public page produced one visit and one inquiry from two submissions
+with the same receipt. The agent recorded one booking, verified the next
+revision and rolled back. Returning to the policy Worker and back preserved
+the live selection, Stop, revocations, totals and the old reporting deadline.
+
+### Upgrading from or returning to 0043
 
 1. Preserve D1, its migration ledger, live storage and installation secrets.
    Apply missing migrations through `0043_device_outcomes.sql`, then
@@ -314,9 +542,8 @@ pairs written by 0042 stayed under a null device.
 
 ## Native draft review
 
-For the ordinary draft-only workflow, `status` returns revision IDs. In your running app, a preview is at
-`/preview/REVISION/home`, with the other four page slugs available through its
-navigation. Open the preview as an owner, admin or assigned editor, inspect every page, then
+For the ordinary draft-only workflow, `status` returns revision IDs. Preview
+`/preview/REVISION/home` or use the relevant page slug. Open the preview as an owner, admin or assigned editor, inspect every page, then
 return to the workspace and choose **Approve & publish** yourself.
 
 ## Native helper commands
@@ -350,7 +577,7 @@ never belong in arguments or repository files.
 
 For an ordinary integration, the owner uses native sign-in to call
 `POST /api/pane/tokens/create` with a name, explicit scopes, an optional active
-`operatorId` (the owner by default), and `days` (7 by default, 1–30 allowed).
+`operatorId` (the owner by default), and `days` (7 by default, 1–30 or `"until-revoked"` allowed).
 Save the returned `token` directly to a private 0600 file; it is shown once and
 only its SHA-256 hash is stored. `GET /api/pane/tokens` lists metadata;
 `POST /api/pane/tokens/revoke` takes its `id`. Dev/review sessions cannot create
@@ -363,6 +590,9 @@ Every token call also needs its bound person's current server permissions:
 | --- | --- |
 | `status:read` | `status`: role and draft/live IDs only |
 | `reports:read` | `outcomes` returns aggregate visits and accepted inquiries by published revision with an optional device breakdown |
+| `analytics:read` | `analytics` reads aggregate traffic and current goal results |
+| `inquiries:read` | `inquiries` reads private receipt text, sender details, status and version |
+| `inquiries:triage` | `triage` marks a current receipt booked or closed |
 | `pages:read` | `pages`: current draft page inventory |
 | `collections:read` | `collections` reads the collection draft for authorized writers |
 | `draft:write` | `prepare` / autosave |
@@ -374,8 +604,7 @@ changes and erasure invalidate tokens; Pane grant changes apply on the next
 request. All API responses, including refusals, add an owner-readable audit
 entry containing a fixed route label, method, result status, actor and an opaque agent-token ID, without
 request bodies, queries or credentials. A refused call presenting an expired or
-revoked token, or one whose person is deactivated, keeps that token's ID until erasure. The separate publisher scopes
-`site:publish` and `site:rollback` are unavailable through ordinary token creation.
+revoked token, or one whose person is deactivated, keeps that token's ID until erasure. All `site:*` publisher scopes are unavailable through ordinary token creation.
 
 ## Composable team roles
 
@@ -437,12 +666,11 @@ to prove the exact source hostname by DNS and explicitly approve each capture.
 The returned `source` is the exact export text to review and later pass to
 `import-apply`; its `plan.fingerprint` approves only those bytes.
 
-## Section draft data (partial foundation)
+## Text section draft data
 
 A page supplied to the existing `prepare` door may carry `sections`. This
-currently stores layout intent only; the page still renders its `body` as
-paragraphs. There is no visual section editor yet. Do not treat these fields
-as a finished visual layout or media feature.
+stores layout and reading order for the native renderer. The following
+example covers text blocks. See the media permission above for images.
 
 Each section has a unique `id`, `kind` (`text` or `columns`), `ratio`
 (`1:1`, `1:2`, `2:1`, `1:1:1`), integer `gap` (0–160), integer
@@ -462,12 +690,12 @@ Sections cannot coexist with imported HTML or a starter layout.
 
 The page `body` must equal the trimmed, NFC-normalized block texts joined
 with a blank line in stored reading order. This keeps current rendering,
-search and export truthful while the shared layout renderer is unfinished.
+search and export truthful while the site is edited across multiple interfaces.
 Change both together; editing only the plain-text body is refused rather
 than silently discarding section structure. Keep the existing identities
 when editing. Use the current revision `base` with the authenticated prepare
 API to detect concurrent edits; a 409 returns the latest full snapshot for
-comparison. Use native owner approval for structured changes. Rollback restores
+comparison. Use the native editor for structures outside the grant. Rollback restores
 section data with the rest of the immutable revision.
 
 ## Native post writing, review and assistance

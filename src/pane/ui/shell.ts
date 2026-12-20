@@ -28,7 +28,7 @@ function account(data: Dashboard): string {
 }
 
 export function shell(data: Dashboard, tab: Tab, body: string): string {
-  const unread = data.messages.length
+  const unread = data.inbox?.open??0
   const home=can(data,'comments:moderate')&&!can(data,'pages:read')?'/app/comments':can(data,'pages:read')?'/app':can(data,'posts:write')?'/app/posts':can(data,'inbox:read')?'/app/inquiries':can(data,'reports:read')?'/app/sites':'/app'
   const allowed: Record<Tab,boolean>={collections:can(data,'collections:write'),comments:can(data,'comments:moderate'),sites:can(data,'pages:read')||can(data,'reports:read'),pages:can(data,'pages:read'),posts:can(data,'posts:write'),inquiries:can(data,'inbox:read'),moves:can(data,'imports:read')}
   const nav = tabs.filter(([id])=>allowed[id]).map(([id, label, href]) => `<a href="${href}"${id === tab ? ' aria-current="page"' : ''}>${label}${id === 'inquiries' && unread ? `<span class="count">${unread}</span>` : ''}</a>`).join('')

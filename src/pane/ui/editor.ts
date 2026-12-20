@@ -30,15 +30,14 @@ import { changeSummary, siteChanges, type PageChange } from './changes'
 import { escape, form, hidden, icon, key, pageBrick, short, when } from './kit'
 
 const sitePath = (slug: string,site?: Site) => site ? pagePath(site,slug) : slug === 'home' ? '/site' : `/site/${slug}`
-const week = 7 * 86400000
 
 function markNote(data: Dashboard, empty: boolean): string {
   if(!can(data,'inbox:read'))return ''
-  const recent = data.messages.filter(message => Date.now() - new Date(message.created_at).getTime() < week)
+  const recent = data.inbox?.recent??0
   const newest = data.messages[0]
   const note = empty
     ? '<span class="note"><strong>Start with your five pages</strong><span>or move in a site from Moves.</span></span>'
-    : `<a class="note" href="/app/inquiries"><strong>${recent.length} message${recent.length === 1 ? '' : 's'} this week</strong>${newest ? `<span>Newest: ${escape(newest.name)}, ${when(newest.created_at, 'day',data.timeZone,data.locale)}</span>` : '<span>Your inbox is clear.</span>'}</a>`
+    : `<a class="note" href="/app/inquiries"><strong>${recent} message${recent === 1 ? '' : 's'} this week</strong>${newest ? `<span>Newest: ${escape(newest.name)}, ${when(newest.created_at, 'day',data.timeZone,data.locale)}</span>` : '<span>Your inbox is clear.</span>'}</a>`
   return `<aside class="mark-note" aria-label="Pane"><img src="/brand/mark.svg" alt="" width="120" height="88">${note}</aside>`
 }
 
