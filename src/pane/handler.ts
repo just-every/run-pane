@@ -85,7 +85,7 @@ export async function paneResponse(request:Request,original:Bindings):Promise<Re
     return document('Media library',shell(data,'pages',mediaLibrary(data)))
    }
   }
-  if(request.method==='GET'&&path==='/api/pane/outcomes')return json(await outcomes(env.DB))
+  if(request.method==='GET'&&path==='/api/pane/outcomes')return json(await outcomes(env.DB,url.searchParams))
   if(request.method==='GET'&&['/app/submissions/export','/api/pane/submissions/export'].includes(path))return await submissionCsv(env.DB,url.searchParams)
   const collectionReply=await collectionPrivateResponse(request,env,actor,!!scopes);if(collectionReply)return collectionReply
   if(request.method==='GET'&&['/app/content/trash','/api/pane/content/trash','/app/content/history','/api/pane/content/history'].includes(path)){
