@@ -882,7 +882,17 @@ test('Pane AI reviews five real page images individually and creates a hidden tr
   await ok(await call('/api/pane/publish',{revision:translation.revision.id}))
   assert.ok((await(await get('/site/'+spanish.slug,'')).text()).includes('Texto de la panadería'))
   assert.ok(!(await(await get('/sitemap.xml','')).text()).includes('/site/'+spanish.slug))
-  assert.equal(await(await get('/site','')).text(),published,'Publishing the translated page preserves the original page')
+  // Only the signed view changes when publishing a translation of the same home page.
+  const republished=await(await get('/site','')).text()
+  const tracker=/<script src="\/pane-tracker\.js" data-render="([^"]+)"/
+  const before=published.match(tracker)[1],after=republished.match(tracker)[1]
+  assert.equal(republished.replace(after,before),published,'Publishing the translated page preserves the original page')
+  for(const proof of [before,after]){
+   assert.equal((await call('/site/visit',{path:'home'},'',{'X-Pane-Render':proof})).status,204)
+  }
+  const report=await ok(await get('/api/pane/outcomes'))
+  assert.deepEqual(report.rows.map(row=>[row.path,row.revisionId,row.visits]),
+   [applied.revision.id,translation.revision.id].sort().map(id=>['home',id,1]))
   const frenchProposal=await propose(latest.id,'translate',{language:'French'});await decide(frenchProposal,()=>true)
   const french=(await state()).draft.site.pages.find(page=>page.title.startsWith('Texte de la boulangerie'))
   assert.ok(french&&french.hidden&&french.slug!==spanish.slug,'Another requested language has its own private page')

@@ -4300,7 +4300,7 @@
       "executable": false
     },
     "tests/search.test.mjs": {
-      "sha256": "b9839a867f22f2dca8cdb6e96ee5574dfd3f902cda2b6ff633a221bc46141d6d",
+      "sha256": "4ab7fdffa919de49d3ad6421e3f90cfce35f8b6f94471aa1aefb2bddf697f7f9",
       "executable": false
     },
     "tsconfig.json": {
