@@ -7,13 +7,14 @@ profile.
 
 ## Discover calls before requesting access
 
-From the unpacked bundle, use Node 22.20.0. Both commands work offline,
+From the unpacked bundle, use Node 22.20.0. These commands work offline,
 without a credential, running Worker or installed dependencies.
 
 ```sh
 node scripts/pane.mjs --help
+node scripts/pane.mjs --surface
 node --input-type=module -e '
-  import surface from "./agent-surface.json" with {type:"json"}
+  import surface from "./docs/agent-surface.json" with {type:"json"}
   for (const t of surface.tools)
     console.log(t.grant, t.scope, t.command, t.usage, t.method, t.path, t.review, t.effect)'
 ```
@@ -58,9 +59,11 @@ operations. Never assume a general retry guarantee. Reads can leave audit
 metadata. Classes describe possible effects, including commitment when
 prices are present. The Worker enforces the current grant and review policy.
 The journey contains examples with illustrative files, IDs and dates. Do
-not run it as a batch. The pinned rer 0.2.245 full verification treats a
-root declaration as a shared MCP conformance target. Pane has no such
-endpoint and cannot pass that phase with its native transport alone.
+not run it as a batch. The inventory lives in `docs/agent-surface.json` because rer reserves
+the root declaration for its shared Business and MCP protocol. Pane exposes
+the native HTTP transport only. Use `node scripts/pane.mjs --surface` to
+read the JSON. The product tests validate it against the pinned schema,
+contract and helper without starting a Worker.
 
 Build clean 0.1.18 and candidate archives separately with the pinned frozen
 install and `pnpm build`. From the candidate run
@@ -68,8 +71,8 @@ install and `pnpm build`. From the candidate run
 pinned static validator, help and actual CLI requests against a local Worker.
 It uses synthetic data and one disposable installation through both switches.
 The manager runs with only this guide, the inventory and helper.
-The local check at 2026-12-20T23:03:59Z compared one visit in each week,
-with one conversion then zero. A denied change stayed private through return.
+The local journey compares one visit in each week,
+with one conversion then zero. A denied change stays private through return.
 On rollback discard the cached inventory and use the old helper and guide.
 On return rediscover the inventory and check current decisions before writing.
 See the [switch checklist](../CHANGELOG.md).

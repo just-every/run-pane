@@ -139,10 +139,6 @@
       "sha256": "b58afdab21d8bd43fa22889d3004b571c19e248768b92a8439a80c462edc2b83",
       "executable": false
     },
-    "agent-surface.json": {
-      "sha256": "c8c97fe439fe8780ba58dcbc537ecab3183cb3a191fe58ef3c4ea4187dcc0fd2",
-      "executable": false
-    },
     "AGENTS.md": {
       "sha256": "ca944408a2a5e2795446622c20d3c04a39b7afdf3f388773cef226c4b032dfa9",
       "executable": false
@@ -152,7 +148,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "59dc3e50bd3bef6a8a2eb978efd38078c0ddd76746463b065e7d2defd65f15ee",
+      "sha256": "17cc819109c37279dd7f49d669aa3fd2c294af2a5129b841a6d25f741eb9d981",
       "executable": false
     },
     "CLAUDE.md": {
@@ -179,8 +175,12 @@
       "sha256": "0185acd8f1a02f47eaa8e96fc7fcd3864049a85061cf62bb4b08881f2075be05",
       "executable": false
     },
+    "docs/agent-surface.json": {
+      "sha256": "c8c97fe439fe8780ba58dcbc537ecab3183cb3a191fe58ef3c4ea4187dcc0fd2",
+      "executable": false
+    },
     "docs/AGENT.md": {
-      "sha256": "e9c3b3fc66003f13329ce3bbdb6d992b718586e30e8d85b792c21aa805aa79b0",
+      "sha256": "3d89eff4a08c9a9593fe11cd992e17f464435f285a261e0d0ef108066c12f6cc",
       "executable": false
     },
     "docs/AI.md": {
@@ -544,7 +544,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "faaad32fc8f099f6769ab7ca9c105c0ac0d72b1c496f6f9f6ac2c1105531e01f",
+      "sha256": "5a7bc250fbd55bcb5782bff7648cff88881cd3127d1eebe3e93cecb4fc625f4d",
       "executable": false
     },
     "packaging.json": {
@@ -1140,11 +1140,11 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "d5a39ab6f0930644dcb3828e075cc2ad401486a19dcb74d4f8e2cbe60e2311b1",
+      "sha256": "c05ee32716ccd66b7e4330c70ebd7e1d782d51b66feeb75f90da02436dcc423d",
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "aab69994ad56affd8d362820ef3ba018841b087ec4b5392b4d6ea9aab992503a",
+      "sha256": "0b2a659c8204b687761fd853d9c5bf00a6e2b47272ad6445fbec28c52b62cf53",
       "executable": false
     },
     "rer-project.json": {
@@ -1472,7 +1472,7 @@
       "executable": false
     },
     "scripts/pane.mjs": {
-      "sha256": "62484469891c12e8432a36c46442365e00fc41b8d325c1fbed03f6d19a9ea02b",
+      "sha256": "e327b290737c102910f42c2aaa47cc6b6f1ff4b09044c5aacac4e707b74f4f6a",
       "executable": false
     },
     "scripts/post-schedules-journey.mjs": {
@@ -4295,8 +4295,12 @@
       "sha256": "277d4029846dea4e70214f80cfc139766396b787e2acc8be8e5799c37516d3d2",
       "executable": false
     },
+    "tests/agent-discovery.test.mjs": {
+      "sha256": "ef1daa65ac0a36ac2614b91700193fef5280234a2c5289ff9cb900b9fb813c76",
+      "executable": false
+    },
     "tests/agent-surface.mjs": {
-      "sha256": "7ff78257bc7a40833cb3d72f0e579f6e865bbd0b393cdf239fc2ded5bc804163",
+      "sha256": "f3eba0527df70fece62ddc4a62735ac4a5289ff6099ad3a18258f36482473d03",
       "executable": false
     },
     "tests/ai-post-proof.mjs": {

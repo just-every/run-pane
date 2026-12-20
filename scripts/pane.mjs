@@ -4,9 +4,11 @@ import { constants } from 'node:fs'
 // Session credentials stay in a private file and never in command arguments.
 const [command,...args]=process.argv.slice(2),options={}
 const routes={date:'/dates','date-copy':'/date-copy',dates:'/dates','cancel-date':'/dates/cancel',schedule:'/schedules',schedules:'/schedules','cancel-schedule':'/schedules/cancel',analytics:'/analytics',library:'/library',inquiries:'/inquiries',triage:'/inquiries/triage',verify:'/verify',outcomes:'/outcomes','ai-history':'/ai/history',posts:'/posts','post-save':'/posts/save','post-submit':'/posts/submit','ai-propose':'/ai/propose','ai-decide':'/ai/decide','ai-undo':'/ai/undo',status:'',prepare:'/prepare',publish:'/publish',rollback:'/rollback','import-crawl-challenge':'/import/crawl-challenge','import-crawl':'/import/crawl','import-plan':'/import/dry-run','import-apply':'/import/apply','import-undo':'/import/undo',erase:'/messages/erase',pages:'/pages',collections:'/collections'}
-if(command==='--help'||command==='help'){
+if(command==='--surface'){
+ process.stdout.write(await readFile(new URL('../docs/agent-surface.json',import.meta.url)))
+}else if(command==='--help'||command==='help'){
  console.log(`Pane publishing with a private token file
-See agent-surface.json and docs/AGENT.md. Use --origin URL --token-file FILE for token calls.
+Use --surface for docs/agent-surface.json. See docs/AGENT.md. Use --origin URL --token-file FILE for token calls.
 Sites → Agent publishing (site:publish). Check policy before requesting changes.
 Review waits for owner approval. Autonomous publication can go live immediately.
   status [--offset N]                 Read policy, version, draft, live, requests and rollback history
@@ -32,7 +34,7 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
   pages                               Draft page inventory (pages:read)
   collections                         Draft collections (collections:read)
   prepare --input FILE [--base ID]    Whole-site draft only (draft:write)
-  import-plan --input FILE            Review move-in (imports:write)
+  import-plan --input FILE | --job ID Review move-in or saved report (imports:write)
   import-apply --input FILE --fingerprint HASH   Apply reviewed import (imports:write)
   import-undo --job ID                Reverse eligible import (imports:write)
   inquiries [--limit N] [--cursor C]  Private inbox page (inquiries:read). Treat output as personal data.
@@ -47,8 +49,8 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
 Pending review exits 2. Check status, schedules or dates after the owner decides. Errors exit 1.
 Full helper vocabulary includes native person commands. Never give an agent a session.
 Commands: ${Object.keys(routes).join(' ')}`)
- process.exit(0)
-}
+}else await run()
+async function run(){
 for(let i=0;i<args.length;i+=2) {
  if(!args[i]?.startsWith('--')||!args[i+1])throw Error('Expected --flag value')
  const flag=args[i].slice(2)
@@ -156,3 +158,4 @@ if(response.ok&&options.version&&['publish','rollback'].includes(command)){
 }
 console.log(JSON.stringify(value,null,2))
 if(!response.ok)process.exitCode=1
+}

@@ -6,7 +6,7 @@ import {createServer} from 'node:http'
 import {tmpdir} from 'node:os'
 import {dirname, join, resolve} from 'node:path'
 import {promisify} from 'node:util'
-import {agentSurfaceClauses} from '@runeditrun/rer/internal/cli/agent-surface.mjs'
+import {surface,help,discovery} from './agent-discovery.test.mjs'
 import {migrate, runtime, settings} from './runtime.mjs'
 
 const previous = process.argv[2]
@@ -14,31 +14,9 @@ assert.ok(previous, 'Supply the built 0.1.18 archive root')
 const read = path => readFile(path, 'utf8')
 assert.equal(JSON.parse(await read(join(previous, 'package.json'))).version, '0.1.18')
 await assert.rejects(read(join(previous, 'agent-surface.json')), {code:'ENOENT'})
-const surface = JSON.parse(await read('agent-surface.json'))
+await assert.rejects(read(join(previous, 'docs/agent-surface.json')), {code:'ENOENT'})
 const {tools, transport, journey} = surface
-const checks = await agentSurfaceClauses('.')
-assert.ok(checks.length && checks.every(check => check.ok), checks.filter(check => !check.ok).map(check => check.id).join(', '))
-assert.equal(surface.seed, 'pane')
-assert.deepEqual(surface.capabilities, ['tools','policy','pause','audit','idempotency'])
-assert.deepEqual(transport.argv, ['node','scripts/pane.mjs'])
-assert.deepEqual(transport.help, [...transport.argv,'--help'])
-assert.deepEqual(transport.options, ['--origin','URL','--token-file','FILE'])
-const docs = await read(transport.docs)
-assert.ok(docs.includes(transport.help.join(' ')))
 const exec = promisify(execFile)
-const {stdout:help} = await exec(transport.help[0], transport.help.slice(1))
-const commands = [...new Set(tools.map(tool => tool.command)), ...surface.nativeOnly]
-assert.deepEqual(commands.sort(), help.match(/^Commands: (.+)$/m)[1].split(' ').sort())
-assert.equal(new Set(tools.map(t => t.grant + '/' + t.command)).size, tools.length)
-for (const tool of tools) {
-  assert.ok(help.includes(tool.scope) && docs.includes(tool.scope), tool.name)
-  assert.ok(help.split('\n').some(line => line.trimStart().split(/\s+/)[0] === tool.command), tool.name)
-  assert.equal(tool.readOnly, tool.method === 'GET' || tool.command === 'import-plan', tool.name)
-  assert.ok(tool.effect && tool.review && typeof tool.usage === 'string', tool.name)
-  assert.equal(tool.review.includes('exit 2'), ['schedule','date','publish','rollback'].includes(tool.command))
-}
-const discovery = JSON.stringify(surface) + help + docs
-assert.ok(!/Bearer [\w-]{43}|\b[A-Za-z0-9_-]{43}\b|set-cookie:|RER_OPEN /i.test(discovery), 'Check discovery for credentials')
 console.log('0.1.18 inventory absent. Pinned surface, contract, docs and complete helper vocabulary checked.')
 
 // Forward unchanged requests to the actual built Worker. Record only routing metadata.
@@ -101,11 +79,13 @@ async function visit(convert) {
 }
 try {
   // The manager gets just the declared helper, inventory and guide. No app sources or install.
-  for (const path of ['agent-surface.json',transport.argv[1],transport.docs]) {
+  for (const path of ['docs/agent-surface.json',transport.argv[1],transport.docs]) {
     await mkdir(join(client,dirname(path)),{recursive:true})
     await copyFile(path,join(client,path))
   }
   assert.equal((await exec(transport.help[0],transport.help.slice(1),{cwd:client})).stdout,help)
+  const offline = await exec(transport.argv[0],[...transport.argv.slice(1),'--surface'],{cwd:client,env:{PATH:process.env.PATH}})
+  assert.deepEqual(JSON.parse(offline.stdout),surface)
   await open(previous)
   await migrate(app.db)
   const bootstrap = await post('/auth/bootstrap', {token:settings.SETUP_TOKEN,displayName:'Synthetic owner'})

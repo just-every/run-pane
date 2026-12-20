@@ -2,11 +2,11 @@
 
 ## 0.1.19 — 2026-12-20
 
-Managers can find Pane’s publishing and integration calls in agent-surface.json and check arguments with node scripts/pane.mjs --help. The inventory distinguishes private drafts, owner review, immediate publication, inbox access and aggregate reports. Existing grants and behavior are unchanged.
+Managers can find Pane’s publishing and integration calls in docs/agent-surface.json and check arguments with node scripts/pane.mjs --help. The inventory distinguishes private drafts, owner review, immediate publication, inbox access and aggregate reports. Existing grants and behavior are unchanged.
 
 Rehearse on a restored copy. Before each switch pause intake, edits, triage and agent jobs. Finish calls, drain forms and uploads with the current Worker, D1 and minute cron available, and reconcile receipts and counts. Record live and draft IDs, reviews, human and delegated dates and expiries. Let due work settle once, avoid deadlines and wait for the last tick.
 
-From 0.1.18 switch the bundle together, including the helper, docs and root inventory. No migration. To undo, repeat the drain and restore the 0.1.18 bundle together. Remove cached inventories and use its docs and helper directly. On return repeat the drain, restore 0.1.19 and rediscover commands and current authority before resuming.
+From 0.1.18 switch the bundle together, including the helper, docs and native inventory. No migration. To undo, repeat the drain and restore the 0.1.18 bundle together. Remove cached inventories and use its docs and helper directly. On return repeat the drain, restore 0.1.19 and rediscover commands and current authority before resuming.
 
 Retain D1, live storage, installation identity, bindings, keys, settings, branding, first-run content, histories, queues, cursors for existing jobs, original bodies, consent, approvals, withdrawals, Pause, Stop, grants, revocations, erasure fences, retirements, audit and all migrations and ledger entries through 0047. Avoid portable archive replacement. Verify Stop, access, dates, signed-out delivery and aggregate totals before resuming. Hold writes on discrepancies and never replay submissions or publications.
 

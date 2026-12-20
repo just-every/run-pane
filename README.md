@@ -25,6 +25,7 @@ after an hour and sends nothing to anyone. `rer demo` runs the same copy on your
 - [Inbox and visits](docs/INBOX-AND-VISITS.md): read messages and understand page counts.
 - [Move in a site](docs/MOVE-IN.md): review a site export and import it as a draft.
 - [Back up and restore](docs/BACKUP-RESTORE.md): keep a private copy of your site and inbox.
+- [Native agent inventory](docs/agent-surface.json) lists commands, permissions and effects. Read it offline with `node scripts/pane.mjs --surface`.
 - [Work with your agent](docs/AGENT.md): delegate publishing, review drafts and verify exact revisions.
 
 ## Run Pane on your computer
