@@ -5,6 +5,75 @@ updates to a named agent and decide who reviews each revision. The agent uses
 a separate token. Never give it a person's sign-in link, session or browser
 profile.
 
+## Discover calls before requesting access
+
+From the unpacked bundle, use Node 22.20.0. Both commands work offline,
+without a credential, running Worker or installed dependencies.
+
+```sh
+node scripts/pane.mjs --help
+node --input-type=module -e '
+  import surface from "./agent-surface.json" with {type:"json"}
+  for (const t of surface.tools)
+    console.log(t.grant, t.scope, t.command, t.usage, t.method, t.path, t.review, t.effect)'
+```
+
+Use `transport.argv`, append the tool's **command** and its flags, then
+`--origin URL --token-file FILE`. The dotted `name` identifies an inventory
+entry. Only the short command runs. The same command can have different
+inputs and results depending on the file. The owner supplies a private file
+outside the bundle, owned by the caller with mode 0600. Never pass the value
+on the command line. Keep `nativeOnly` commands with the signed-in person.
+
+| Manager's job | Ask the owner for | First call |
+| --- | --- | --- |
+| [Compare two windows](#compare-campaigns-for-one-published-goal) | Reporting access and `analytics:read` | `analytics --view goals` |
+| Compare accepted inquiries and bookings | Reporting access and `reports:read` | `outcomes --bookings current` |
+| Inspect private receipts | Inbox assignment and `inquiries:read` | `inquiries --limit 10` |
+| Change receipt status | Inbox assignment and separate `inquiries:triage` permission | Review a current ID and version before `triage` |
+| Save a whole site without publication rights | Page writer and `draft:write` integration | Obtain the current full site and base from its editor before `prepare` |
+| [Review a copy change](#publish-and-check-the-exact-version) | Page writer and a `site:publish` grant with **Review every revision here** | `status`, then `pages` |
+
+For example, find Parts guide in the published directory, compare Spring
+Fair using the same returned goal ID and revision in both periods, and
+agree on the copy change with the owner. Keep the analytics file separate.
+Switch to the reviewed publisher file and confirm `publishing.policy` is
+`review` before proceeding. Stop if it is `autonomous` and review is required.
+Check `publishing.scopes` and `publishing.commands` against the proposed work.
+A publisher needs the base grant plus any extra scope and, for post or item
+dates, a matching target grant. An integration's `status:read` gives only role
+and IDs. No report, draft or inbox permission implies publication rights.
+
+Use the [owner controls](#give-an-agent-publishing-access) for publication
+and [inbox and reporting](#handle-inquiries-and-measure-the-next-change).
+For other integration scopes see **Private credentials and scoped integrations** below.
+Never try another person's session after a refusal.
+
+### Check the inventory against a bundle
+
+Pane uses the static `rer-agent-surface/1` vocabulary for its helper and
+HTTP API. The five required capability labels are qualified by `limits`.
+Stop agents covers bearer calls. Versions and fingerprints protect specific
+operations. Never assume a general retry guarantee. Reads can leave audit
+metadata. Classes describe possible effects, including commitment when
+prices are present. The Worker enforces the current grant and review policy.
+The journey contains examples with illustrative files, IDs and dates. Do
+not run it as a batch. The pinned rer 0.2.245 full verification treats a
+root declaration as a shared MCP conformance target. Pane has no such
+endpoint and cannot pass that phase with its native transport alone.
+
+Build clean 0.1.18 and candidate archives separately with the pinned frozen
+install and `pnpm build`. From the candidate run
+`node tests/agent-surface.mjs /path/to/unpacked-0.1.18`. This checks the
+pinned static validator, help and actual CLI requests against a local Worker.
+It uses synthetic data and one disposable installation through both switches.
+The manager runs with only this guide, the inventory and helper.
+The local check at 2026-12-20T23:03:59Z compared one visit in each week,
+with one conversion then zero. A denied change stayed private through return.
+On rollback discard the cached inventory and use the old helper and guide.
+On return rediscover the inventory and check current decisions before writing.
+See the [switch checklist](../CHANGELOG.md).
+
 ## Give an agent publishing access
 
 1. Sign in as the owner and open **Sites → Agent publishing**. Choose a name
@@ -13,7 +82,7 @@ profile.
    workspace permissions stay the same.
 2. Choose **Review every revision here** to preview, approve or deny each
    request, or **Publish without review** for autonomous changes including
-   prices and offers. **Allow rollback** separately permits restoration under
+   prices and offers. **Allow rollback** (`site:rollback`) separately permits restoration under
    the same policy. Choose 1–30 days (default 7) or explicitly **Until revoked**.
 3. Choose **Grant and download token**. Store the downloaded file outside the
    checkout, owned by the helper's user with mode 0600. Give the agent access
@@ -553,7 +622,7 @@ data. Never paste it into public copy, analytics labels, logs or model prompts.
 node scripts/pane.mjs inquiries --origin http://127.0.0.1:8787 --token-file /private/inbox --limit 50
 node scripts/pane.mjs inquiries --origin http://127.0.0.1:8787 --token-file /private/inbox --cursor CURSOR
 node scripts/pane.mjs triage --origin http://127.0.0.1:8787 --token-file /private/inbox --input /private/update.json
-node scripts/pane.mjs analytics --origin http://127.0.0.1:8787 --token-file /private/reports
+node scripts/pane.mjs analytics --origin http://127.0.0.1:8787 --token-file /private/analytics
 node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /private/reports --breakdown device
 ```
 
@@ -969,7 +1038,7 @@ Every token call also needs its bound person's current server permissions:
 An absent scope is refused. These integration scopes cannot publish, roll back, erase people or
 messages, read activity, manage roles, or mint tokens. Deactivation, native role
 changes and erasure invalidate tokens; Pane grant changes apply on the next
-request. All API responses, including refusals, add an owner-readable audit
+request. Attributable API calls, including refusals, add an owner-readable audit
 entry containing a fixed route label, method, result status, actor and an opaque agent-token ID, without
 request bodies, queries or credentials. A refused call presenting an expired or
 revoked token, or one whose person is deactivated, keeps that token's ID until erasure. All `site:*` publisher scopes are unavailable through ordinary token creation.

@@ -3,9 +3,12 @@ import { readFile, open } from 'node:fs/promises'
 import { constants } from 'node:fs'
 // Session credentials stay in a private file and never in command arguments.
 const [command,...args]=process.argv.slice(2),options={}
+const routes={date:'/dates','date-copy':'/date-copy',dates:'/dates','cancel-date':'/dates/cancel',schedule:'/schedules',schedules:'/schedules','cancel-schedule':'/schedules/cancel',analytics:'/analytics',library:'/library',inquiries:'/inquiries',triage:'/inquiries/triage',verify:'/verify',outcomes:'/outcomes','ai-history':'/ai/history',posts:'/posts','post-save':'/posts/save','post-submit':'/posts/submit','ai-propose':'/ai/propose','ai-decide':'/ai/decide','ai-undo':'/ai/undo',status:'',prepare:'/prepare',publish:'/publish',rollback:'/rollback','import-crawl-challenge':'/import/crawl-challenge','import-crawl':'/import/crawl','import-plan':'/import/dry-run','import-apply':'/import/apply','import-undo':'/import/undo',erase:'/messages/erase',pages:'/pages',collections:'/collections'}
 if(command==='--help'||command==='help'){
  console.log(`Pane publishing with a private token file
-Ask the owner for a grant in Sites → Agent publishing. Use --origin URL --token-file FILE with every command.
+See agent-surface.json and docs/AGENT.md. Use --origin URL --token-file FILE for token calls.
+Sites → Agent publishing (site:publish). Check policy before requesting changes.
+Review waits for owner approval. Autonomous publication can go live immediately.
   status [--offset N]                 Read policy, version, draft, live, requests and rollback history
   pages                               Read public fields allowed by the grant under site
   library                             List reusable public gallery images (site:media)
@@ -22,8 +25,16 @@ Ask the owner for a grant in Sites → Agent publishing. Use --origin URL --toke
   schedules [--id ID]                 Inspect recent plans or one result
   cancel-schedule --id ID             Withdraw a pending or scheduled publication
   verify --revision ID                Check the exact published revision
-  rollback --version N --revision ID  Restore a prior live revision if authorized
+  rollback --version N --revision ID  Restore an eligible live revision (site:rollback)
+Scheduling needs site:schedule. Post and item dates also need the matching date target.
 Separate integration tokens (owner issues at /api/pane/tokens/create)
+  status                              Role and draft/live IDs (status:read)
+  pages                               Draft page inventory (pages:read)
+  collections                         Draft collections (collections:read)
+  prepare --input FILE [--base ID]    Whole-site draft only (draft:write)
+  import-plan --input FILE            Review move-in (imports:write)
+  import-apply --input FILE --fingerprint HASH   Apply reviewed import (imports:write)
+  import-undo --job ID                Reverse eligible import (imports:write)
   inquiries [--limit N] [--cursor C]  Private inbox page (inquiries:read). Treat output as personal data.
   triage --input FILE                 Set booked or closed using id and version (inquiries:triage)
   analytics                           Lifetime traffic and published goals (analytics:read)
@@ -33,7 +44,9 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
     Repeat the selection until next is null. Restart if counts or publication change.
   outcomes [--from DAY --to DAY] [--breakdown device] [--bookings current]   Aggregate counts (reports:read)
     Current booked status by UTC inquiry acceptance day. Untracked inquiries have no status coverage.
-Pending review exits 2. Check status after the owner decides. Errors exit 1. See docs/AGENT.md for all commands.`)
+Pending review exits 2. Check status, schedules or dates after the owner decides. Errors exit 1.
+Full helper vocabulary includes native person commands. Never give an agent a session.
+Commands: ${Object.keys(routes).join(' ')}`)
  process.exit(0)
 }
 for(let i=0;i<args.length;i+=2) {
@@ -58,8 +71,7 @@ if(command==='analytics'){
 if(command==='outcomes'&&!!options.from!==!!options.to)throw Error('Supply both --from and --to for an inclusive UTC window.')
 if(command==='outcomes'&&options.breakdown!==undefined&&options.breakdown!=='device')throw Error('Use --breakdown device.')
 if(command==='outcomes'&&options.bookings!==undefined&&options.bookings!=='current')throw Error('Use --bookings current.')
-const routes={date:'/dates','date-copy':'/date-copy',dates:'/dates','cancel-date':'/dates/cancel',schedule:'/schedules',schedules:'/schedules','cancel-schedule':'/schedules/cancel',analytics:'/analytics',library:'/library',inquiries:'/inquiries',triage:'/inquiries/triage',verify:'/verify',outcomes:'/outcomes','ai-history':'/ai/history',posts:'/posts','post-save':'/posts/save','post-submit':'/posts/submit','ai-propose':'/ai/propose','ai-decide':'/ai/decide','ai-undo':'/ai/undo',status:'',prepare:'/prepare',publish:'/publish',rollback:'/rollback','import-crawl-challenge':'/import/crawl-challenge','import-crawl':'/import/crawl','import-plan':'/import/dry-run','import-apply':'/import/apply','import-undo':'/import/undo',erase:'/messages/erase',pages:'/pages',collections:'/collections'}
-if(!Object.hasOwn(routes,command)||!options.origin||(!options['session-file']&&!options['token-file'])||(options['session-file']&&options['token-file']))throw Error('Usage: node scripts/pane.mjs status|pages|analytics|library|inquiries|triage|verify|outcomes|prepare|posts|post-save|post-submit|ai-propose|ai-decide|ai-undo|ai-history|publish|rollback|import-crawl-challenge|import-crawl|import-plan|import-apply|import-undo|erase --origin URL --session-file PRIVATE_FILE (or --token-file PRIVATE_FILE) [--input FILE] [--revision ID] [--version N] [--base ID] [--fingerprint HASH] [--job ID] [--id ID] [--from YYYY-MM-DD --to YYYY-MM-DD] [--breakdown device] [--bookings current]')
+if(!Object.hasOwn(routes,command)||!options.origin||(!options['session-file']&&!options['token-file'])||(options['session-file']&&options['token-file']))throw Error('Usage: node scripts/pane.mjs COMMAND --origin URL --token-file PRIVATE_FILE (or --session-file PRIVATE_FILE for native use). See --help.')
 if(['date','date-copy','dates','cancel-date','schedule','schedules','cancel-schedule'].includes(command)&&!options['token-file'])throw Error('Use a publisher token with scheduling permission.')
 if(command==='schedule'&&(!options.version||!options.revision||!options.at))throw Error('Send --version, --revision and --at in UTC.')
 if(command==='dates'&&options.id&&['state','target','limit','cursor'].some(key=>options[key]))throw Error('Use --id alone for a date lookup.')

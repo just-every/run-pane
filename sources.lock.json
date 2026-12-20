@@ -139,6 +139,10 @@
       "sha256": "b58afdab21d8bd43fa22889d3004b571c19e248768b92a8439a80c462edc2b83",
       "executable": false
     },
+    "agent-surface.json": {
+      "sha256": "c8c97fe439fe8780ba58dcbc537ecab3183cb3a191fe58ef3c4ea4187dcc0fd2",
+      "executable": false
+    },
     "AGENTS.md": {
       "sha256": "ca944408a2a5e2795446622c20d3c04a39b7afdf3f388773cef226c4b032dfa9",
       "executable": false
@@ -148,7 +152,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "baca9f83c834da722f611d00f01972628695092aab099fbe3a90f7277925a03d",
+      "sha256": "59dc3e50bd3bef6a8a2eb978efd38078c0ddd76746463b065e7d2defd65f15ee",
       "executable": false
     },
     "CLAUDE.md": {
@@ -176,7 +180,7 @@
       "executable": false
     },
     "docs/AGENT.md": {
-      "sha256": "b197bb630cd046ffebcee0cb0de058418d4c2dbc8e20e7f9d1560d98f9cdc2af",
+      "sha256": "e9c3b3fc66003f13329ce3bbdb6d992b718586e30e8d85b792c21aa805aa79b0",
       "executable": false
     },
     "docs/AI.md": {
@@ -540,7 +544,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "7a2695a23c33d7f5bbfdf605c0b776671c489d9fcf697febc10aa4064ceb78b2",
+      "sha256": "faaad32fc8f099f6769ab7ca9c105c0ac0d72b1c496f6f9f6ac2c1105531e01f",
       "executable": false
     },
     "packaging.json": {
@@ -1140,7 +1144,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "5d754454fc66c41f47743bea98386411e71d380aecc0e2d495ab2e73a16b35a3",
+      "sha256": "aab69994ad56affd8d362820ef3ba018841b087ec4b5392b4d6ea9aab992503a",
       "executable": false
     },
     "rer-project.json": {
@@ -1468,7 +1472,7 @@
       "executable": false
     },
     "scripts/pane.mjs": {
-      "sha256": "a82476ba1b8eb745effdd469bfc3c6873fd9ad85200e07bf15a706e0f8f1242e",
+      "sha256": "62484469891c12e8432a36c46442365e00fc41b8d325c1fbed03f6d19a9ea02b",
       "executable": false
     },
     "scripts/post-schedules-journey.mjs": {
@@ -1520,7 +1524,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "e35c9859c791a6321e177c668dad0b11b4af261ebbb729fd086961af7d871179",
+      "sha256": "682befad0b81769878e225e5d1c915adee7e0178a3a6686c2954ae3bea1c3cd7",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -4289,6 +4293,10 @@
     },
     "test-budget.json": {
       "sha256": "277d4029846dea4e70214f80cfc139766396b787e2acc8be8e5799c37516d3d2",
+      "executable": false
+    },
+    "tests/agent-surface.mjs": {
+      "sha256": "7ff78257bc7a40833cb3d72f0e579f6e865bbd0b393cdf239fc2ded5bc804163",
       "executable": false
     },
     "tests/ai-post-proof.mjs": {
