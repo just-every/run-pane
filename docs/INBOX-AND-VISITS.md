@@ -19,6 +19,16 @@ The live Contact form asks for a name, email address and message. A message
 may contain up to 5,000 characters. The draft preview disables this form, so
 send a message from the live Contact page when checking your inbox.
 
+## Report current bookings
+
+Mark an inquiry **Booked** when confirmed. A reporting agent can
+[compare current bookings by campaign and rendered page](AGENT.md#compare-current-bookings-by-campaign-and-revision)
+without reading your inbox. For measurable forms, Pane keeps a private link
+from the retained message to its reporting group. A later status change
+updates that group's booked count on the original submission day. Erasing
+the message deletes the link and removes status coverage. The aggregate
+submission count stays intact. Review your privacy notice for this use.
+
 ## Erase a message
 
 Only the owner can erase contact messages. Open **Erase personal data** on the

@@ -24,7 +24,7 @@ export async function storeEnquiry(db:D1Database,message:Enquiry,uploads:Upload[
  const statements=[receipt]
  if(message.dimensions){
   const day=message.received.slice(0,10)
-  if(message.outcome && message.submission)statements.push(...outcomeStatements(db,message.outcome,message.submission,message.dimensions,day))
+  if(message.outcome && message.submission)statements.push(...outcomeStatements(db,message.id,message.outcome,message.submission,message.dimensions,day))
   for(const goal of message.goals)statements.push(goalStatement(db,goal.id,goal.page,message.dimensions,day))
  }
  await db.batch([...statements,...uploadStatements(db,message.id,message.message,uploads)])

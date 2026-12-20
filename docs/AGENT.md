@@ -251,7 +251,8 @@ inbox assignment revokes that person's inbox tokens. Stop covers all tokens.
 
 Equivalent owner calls use `POST /api/pane/tokens/create`. For example,
 `{"name":"Intake","operatorId":"PERSON_ID","scopes":["inquiries:read","inquiries:triage"],"days":"until-revoked"}`.
-Use a different token with `["reports:read","analytics:read"]` for measurement.
+Use a separate `reports:read` token for [current bookings](#compare-current-bookings-by-campaign-and-revision).
+Add `analytics:read` only for the separate analytics command.
 Keep the inbox separate from site changes. Protect the output as personal
 data. Never paste it into public copy, analytics labels, logs or model prompts.
 
@@ -464,6 +465,80 @@ next. These are event counts, so the ratio can exceed one.
   is unavailable. Earlier receipts and goal totals cannot establish past
   attribution or opt-out choices.
 
+### Compare current bookings by campaign and revision
+
+Give the marketing agent only `reports:read` and a reporting assignment.
+Keep private intake and status changes with the owner or a separate inbox
+delegate. Use the same reporting file and dates as for inquiries.
+
+```sh
+node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /private/path/reporting --bookings current --from 2026-12-07 --to 2026-12-13
+```
+
+This requests `GET /api/pane/outcomes?bookings=current&from=2026-12-07&to=2026-12-13`.
+Omit both dates for lifetime results. Add `--breakdown device` to split by
+device. The helper requires the response to confirm `bookings: "current"`.
+Omitting the booking option preserves the original report.
+
+Group by `campaign` and the entry `pageId` and `revisionId`. Check `forms` for
+the actual rendered form revision, which can differ after a scheduled change.
+Read these fields on totals, each row and each form. Count each inquiry once.
+
+- `inquiries` still counts measurable accepted submissions. The inclusive UTC
+  window selects by **acceptance day**, even across a delayed drain. Visits
+  retain their own dates. The existing `rate` remains inquiries per visit.
+- `booked` counts retained inquiries currently marked **booked** in Pane.
+  Changing a status revises the original cohort even after its window ends.
+  Closing, reopening, marking replied or spam removes a booking. Marking it
+  booked again restores one. Withdrawing a publication leaves prior counts
+  with their original revision. None of these actions adds a conversion.
+- `untracked` counts inquiries without current status coverage. These include
+  receipts stored by older Workers and erased messages. They remain in
+  `inquiries`. Where none are tracked, `booked` is null, including empty
+  windows. Zero means no current booked marks among the tracked inquiries.
+  For partial coverage, report the observed count alongside the gap even
+  when the date coverage says `recorded`. Keep unknown campaigns and revisions
+  separate. Never reconstruct them from today's site or private records.
+
+This is a snapshot. Record when you read it. Unmarked inquiries may still
+lead to bookings. The counts cannot establish past status, completed work,
+payments or revenue. DNT, GPC and tracker opt-outs exclude measurement.
+Marketing choices remain independent. The report grants no inbox access.
+
+#### Migrate and reverse booking reporting
+
+1. Rehearse on a restored copy. Pause intake and agent jobs, finish in-flight
+   writes and let the current Worker drain pending forms and uploads. With
+   the existing DB through `0045_publisher_schedules.sql`, apply exactly
+   `migrations/core/0046_booking_outcomes.sql` once using the D1 migration
+   ledger before switching Worker, assets and helper. It extends
+   `pane_device_inquiries`, adds private `pane_booking_links` and installs
+   status and erasure triggers. Existing counts start untracked. No backfill.
+2. For undo, quiesce and drain again, then restore the 0.1.13 Worker,
+   assets and helper from `8bf92776e7539c8668609ced2d6dcdcf3e5dc9c9`.
+   **Keep 0046 applied**, including its columns, indexes, table, triggers
+   and ledger entry. Keep D1, live storage, signing settings, consent,
+   erasure fences, Stop, grants and revocations. Verify the live revision
+   and ordinary outcomes before resuming. Disable booking queries during
+   reversal. The triggers follow changes to linked messages. Receipts stored
+   by 0.1.13 get no link. Use the matching upgraded code for archives.
+3. On return, pause and drain as above, reuse both stores and skip applied
+   migrations. Restore the upgraded build and helper. Verify live, Stop
+   and revocations. Check ordinary and booking reports agree on visits,
+   inquiries and rates. Check `untracked` before comparing campaigns.
+
+**Synthetic rehearsal, 2026-12-20T10:38:42Z.** Save the base build's
+`dist/server` as `server/` and its `scripts/pane.mjs` as `pane.mjs` in a
+private directory. After building this checkout, run
+`node tests/booking-upgrade.mjs /path/to/saved-0.1.13`. The original helper
+reported two visits and one inquiry, with no booking field. After the switch,
+restart and drain, six visits and four inquiries produced four form goal
+conversions. Triage moved winter on revision A and spring on revision B
+from zero to one booked each. One historical winter inquiry was untracked.
+After a close, an erasure and another submission on 0.1.13, re-upgrade
+showed five inquiries, zero current bookings and three untracked. Marking
+the remaining winter referral booked credited entry A and form B.
+
 ### Compare phone and desktop
 
 Use the same reporting-only access and inclusive UTC dates. Request
@@ -589,7 +664,7 @@ Every token call also needs its bound person's current server permissions:
 | Scope | Door |
 | --- | --- |
 | `status:read` | `status`: role and draft/live IDs only |
-| `reports:read` | `outcomes` returns aggregate visits and accepted inquiries by published revision with an optional device breakdown |
+| `reports:read` | `outcomes` returns aggregate visits and accepted inquiries by published revision with optional current bookings and device breakdown |
 | `analytics:read` | `analytics` reads aggregate traffic and current goal results |
 | `inquiries:read` | `inquiries` reads private receipt text, sender details, status and version |
 | `inquiries:triage` | `triage` marks a current receipt booked or closed |

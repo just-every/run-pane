@@ -40,7 +40,7 @@ try{
  await pair('iPhone')
  const prior=await read()
  assert.deepEqual(prior.totals,{visits:1,inquiries:1,rate:1})
- await migrate(app.db,name=>name==='0043_device_outcomes.sql')
+ await migrate(app.db,name=>name>='0043')
  await open()
  assert.deepEqual(await read(),prior)
  const split=window+'&breakdown=device'

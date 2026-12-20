@@ -9,20 +9,27 @@ const submission = placement + ',form_revision_id,form_page_id,form_path,form_id
 
 // Each statement immediately follows a guarded insert in the same D1 batch.
 // All propagate changes()=0 to the next counter on replay or erasure.
-export function outcomeStatements(db: D1Database, outcome: Outcome, form: {page: string; formId: string}, dimensions: VisitDimensions, day: string) {
+export function outcomeStatements(db: D1Database, messageId: string, outcome: Outcome, form: {page: string; formId: string}, dimensions: VisitDimensions, day: string) {
   const entry = outcome.entry ?? outcome.page
   const values = [
     entry?.revisionId ?? '', entry?.pageId ?? '', entry?.path ?? form.page,
     entry ? dimensions.source : '', entry ? dimensions.campaign : '', entry ? dimensions.medium : '', entry ? dimensions.campaignSource : '',
     outcome.page?.revisionId ?? '', outcome.page?.pageId ?? '', form.page, form.formId,
   ]
+  const cohort = [day, ...values, dimensions.device]
+  const placeholders = cohort.map(() => '?').join(',')
   return [
     db.prepare(`INSERT INTO pane_inquiry_outcomes (${submission},count)
       SELECT ?,?,?,?,?,?,?,?,?,?,?,1 WHERE changes()=1 ON CONFLICT DO UPDATE SET count=count+1`).bind(...values),
     db.prepare(`INSERT INTO pane_daily_inquiries (day,${submission},count)
       SELECT ?,?,?,?,?,?,?,?,?,?,?,?,1 WHERE changes()=1 ON CONFLICT DO UPDATE SET count=count+1`).bind(day, ...values),
-    db.prepare(`INSERT INTO pane_device_inquiries (day,${submission},device,count)
-      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,1 WHERE changes()=1 ON CONFLICT DO UPDATE SET count=count+1`).bind(day, ...values, dimensions.device),
+    db.prepare(`INSERT INTO pane_device_inquiries (day,${submission},device,count,tracked,booking_bucket)
+      SELECT ${placeholders},1,1,? WHERE changes()=1
+      ON CONFLICT(day,${submission},device) DO UPDATE SET count=count+1, tracked=tracked+1,
+        booking_bucket=COALESCE(booking_bucket,excluded.booking_bucket)`).bind(...cohort, crypto.randomUUID()),
+    db.prepare(`INSERT INTO pane_booking_links (message_id,booking_bucket)
+      SELECT ?,booking_bucket FROM pane_device_inquiries
+      WHERE changes()=1 AND (day,${submission},device)=(${placeholders})`).bind(messageId, ...cohort),
   ]
 }
 
@@ -37,9 +44,18 @@ type Aggregate = {
   source: string; campaign: string; medium: string; campaign_source: string
   form_revision_id: string; form_page_id: string; form_path: string; form_id: string
   visits: number; inquiries: number; legacy_visits: number
+  tracked?: number | null; booked?: number | null
 }
 type FormCount = Pick<Bucket, 'revisionId' | 'pageId' | 'path'> & { formId: string; inquiries: number }
-type Row = Bucket & { visits: number; inquiries: number; forms: FormCount[] }
+type Counts = { visits: number; inquiries: number; tracked: number; booked: number }
+type Row = Bucket & Counts & { forms: FormCount[] }
+const empty = (): Counts => ({visits: 0, inquiries: 0, tracked: 0, booked: 0})
+function add(counts: Counts, item: Aggregate) {
+  counts.visits += item.visits
+  counts.inquiries += item.inquiries
+  counts.tracked += item.tracked ?? 0
+  counts.booked += item.booked ?? 0
+}
 const rate = (row: {visits: number; inquiries: number}) => row.visits ? row.inquiries / row.visits : null
 
 export function isUtcDay(value: string) {
@@ -67,6 +83,13 @@ export async function outcomes(db: D1Database, query: URLSearchParams) {
       throw Error('Use breakdown=device once.')
     }
     filters.delete('breakdown')
+  }
+  const bookings = filters.has('bookings')
+  if (bookings) {
+    if (filters.getAll('bookings').length !== 1 || filters.get('bookings') !== 'current') {
+      throw Error('Use bookings=current once.')
+    }
+    filters.delete('bookings')
   }
   const window = reportWindow(filters)
   const scope = window ? 'WHERE day BETWEEN ?1 AND ?2' : ''
@@ -114,7 +137,18 @@ export async function outcomes(db: D1Database, query: URLSearchParams) {
     SELECT ${submission},SUM(visits),SUM(inquiries),SUM(legacy_visits),NULL
     FROM difference GROUP BY ${submission} HAVING SUM(visits)>0 OR SUM(inquiries)>0
   `
-  const counts = db.prepare(`${split ? byDevice : combined}
+  // Join at full form granularity. The device table also carries the
+  // acceptance day. Unmeasured history cannot match an observed device.
+  const base = split ? byDevice : combined
+  const dimensions = submission + (split ? ',device' : '')
+  const withBookings = `
+    WITH base AS (${base}), current_bookings AS (
+      SELECT ${dimensions},SUM(tracked) AS tracked,SUM(booked) AS booked
+      FROM pane_device_inquiries ${scope} GROUP BY ${dimensions}
+    )
+    SELECT base.*,tracked,booked FROM base LEFT JOIN current_bookings USING (${dimensions})
+  `
+  const counts = db.prepare(`${bookings ? withBookings : base}
     ORDER BY path,revision_id,page_id,campaign,source,medium,campaign_source,${split ? 'device,' : ''}form_path,form_revision_id,form_page_id,form_id`)
 
   // Read coverage in the same snapshot, even for an empty window. An undated
@@ -131,7 +165,14 @@ export async function outcomes(db: D1Database, query: URLSearchParams) {
   let legacyVisits = 0
   const incomplete = new Set<Row>()
   const rows = new Map<string, Row>()
-  const totals = {visits: 0, inquiries: 0}
+  const totals = empty()
+  function bookingCounts({inquiries, tracked, booked}: Pick<Aggregate, 'inquiries' | 'tracked' | 'booked'>) {
+    return bookings ? {booked: tracked ? booked : null, untracked: inquiries - (tracked ?? 0)} : {}
+  }
+  function summary<T extends Counts>(counts: T, incomplete: boolean) {
+    const {tracked, booked, ...rest} = counts
+    return {...rest, ...bookingCounts(counts), rate: incomplete ? null : rate(counts)}
+  }
   for (const item of buckets.results) {
     const bucket: Bucket = {
       ...(split ? {device: item.device} : {}),
@@ -140,7 +181,7 @@ export async function outcomes(db: D1Database, query: URLSearchParams) {
       medium: item.medium || null, campaignSource: item.campaign_source || null,
     }
     const key = JSON.stringify(bucket)
-    const row: Row = rows.get(key) ?? {...bucket, visits: 0, inquiries: 0, forms: []}
+    const row: Row = rows.get(key) ?? {...bucket, ...empty(), forms: []}
     if (split && item.device === null) {
       missingDevice.visits += item.visits
       missingDevice.inquiries += item.inquiries
@@ -150,11 +191,10 @@ export async function outcomes(db: D1Database, query: URLSearchParams) {
       legacyVisits += item.legacy_visits
       incomplete.add(row)
     }
-    row.visits += item.visits
-    row.inquiries += item.inquiries
-    totals.visits += item.visits
-    totals.inquiries += item.inquiries
+    add(row, item)
+    add(totals, item)
     if (item.inquiries) row.forms.push({
+      ...bookingCounts(item),
       revisionId: item.form_revision_id || null, pageId: item.form_page_id || null,
       path: item.form_path, formId: item.form_id, inquiries: item.inquiries,
     })
@@ -162,8 +202,9 @@ export async function outcomes(db: D1Database, query: URLSearchParams) {
   }
   const report = {
     ...(split ? {breakdown: 'device', missingDevice} : {}),
-    totals: {...totals, rate: legacyVisits ? null : rate(totals)},
-    rows: [...rows.values()].map(row => ({...row, rate: incomplete.has(row) ? null : rate(row)})),
+    ...(bookings ? {bookings: 'current'} : {}),
+    totals: summary(totals, legacyVisits > 0),
+    rows: [...rows.values()].map(row => summary(row, incomplete.has(row))),
   }
   if (!window || !history) return report
   const {firstRecordedDay, lifetimeOnlyInquiries} = history.results[0]

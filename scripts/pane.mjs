@@ -20,7 +20,8 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
   inquiries [--limit N] [--cursor C]  Private inbox page (inquiries:read). Treat output as personal data.
   triage --input FILE                 Set booked or closed using id and version (inquiries:triage)
   analytics                           Lifetime traffic and published goals (analytics:read)
-  outcomes [--from DAY --to DAY] [--breakdown device]   Aggregate counts (reports:read)
+  outcomes [--from DAY --to DAY] [--breakdown device] [--bookings current]   Aggregate counts (reports:read)
+    Current booked status by UTC inquiry acceptance day. Untracked inquiries have no status coverage.
 Pending review exits 2. Check status after the owner decides. Errors exit 1. See docs/AGENT.md for all commands.`)
  process.exit(0)
 }
@@ -31,13 +32,14 @@ for(let i=0;i<args.length;i+=2) {
   const flags={schedule:['version','revision','at','replace'],schedules:['id'],'cancel-schedule':['id'],status:['offset'],inquiries:['limit','cursor'],triage:['input'],prepare:['version','input','base'],publish:['version','revision'],rollback:['version','revision'],verify:['revision']}
   if(!['origin','session-file','token-file',...(flags[command]??[])].includes(flag)||Object.hasOwn(options,flag))throw Error('Unexpected or repeated option. See --help.')
  }
- if(command==='outcomes'&&(!['origin','session-file','token-file','from','to','breakdown'].includes(flag)||Object.hasOwn(options,flag)))throw Error('Expected unique outcomes options. Use --from YYYY-MM-DD --to YYYY-MM-DD for a UTC window.')
+ if(command==='outcomes'&&(!['origin','session-file','token-file','from','to','breakdown','bookings'].includes(flag)||Object.hasOwn(options,flag)))throw Error('Expected unique outcomes options. Use --from YYYY-MM-DD --to YYYY-MM-DD for a UTC window.')
  options[flag]=args[i+1]
 }
 if(command==='outcomes'&&!!options.from!==!!options.to)throw Error('Supply both --from and --to for an inclusive UTC window.')
 if(command==='outcomes'&&options.breakdown!==undefined&&options.breakdown!=='device')throw Error('Use --breakdown device.')
+if(command==='outcomes'&&options.bookings!==undefined&&options.bookings!=='current')throw Error('Use --bookings current.')
 const routes={schedule:'/schedules',schedules:'/schedules','cancel-schedule':'/schedules/cancel',analytics:'/analytics',library:'/library',inquiries:'/inquiries',triage:'/inquiries/triage',verify:'/verify',outcomes:'/outcomes','ai-history':'/ai/history',posts:'/posts','post-save':'/posts/save','post-submit':'/posts/submit','ai-propose':'/ai/propose','ai-decide':'/ai/decide','ai-undo':'/ai/undo',status:'',prepare:'/prepare',publish:'/publish',rollback:'/rollback','import-crawl-challenge':'/import/crawl-challenge','import-crawl':'/import/crawl','import-plan':'/import/dry-run','import-apply':'/import/apply','import-undo':'/import/undo',erase:'/messages/erase',pages:'/pages',collections:'/collections'}
-if(!Object.hasOwn(routes,command)||!options.origin||(!options['session-file']&&!options['token-file'])||(options['session-file']&&options['token-file']))throw Error('Usage: node scripts/pane.mjs status|pages|analytics|library|inquiries|triage|verify|outcomes|prepare|posts|post-save|post-submit|ai-propose|ai-decide|ai-undo|ai-history|publish|rollback|import-crawl-challenge|import-crawl|import-plan|import-apply|import-undo|erase --origin URL --session-file PRIVATE_FILE (or --token-file PRIVATE_FILE) [--input FILE] [--revision ID] [--version N] [--base ID] [--fingerprint HASH] [--job ID] [--id ID] [--from YYYY-MM-DD --to YYYY-MM-DD] [--breakdown device]')
+if(!Object.hasOwn(routes,command)||!options.origin||(!options['session-file']&&!options['token-file'])||(options['session-file']&&options['token-file']))throw Error('Usage: node scripts/pane.mjs status|pages|analytics|library|inquiries|triage|verify|outcomes|prepare|posts|post-save|post-submit|ai-propose|ai-decide|ai-undo|ai-history|publish|rollback|import-crawl-challenge|import-crawl|import-plan|import-apply|import-undo|erase --origin URL --session-file PRIVATE_FILE (or --token-file PRIVATE_FILE) [--input FILE] [--revision ID] [--version N] [--base ID] [--fingerprint HASH] [--job ID] [--id ID] [--from YYYY-MM-DD --to YYYY-MM-DD] [--breakdown device] [--bookings current]')
 if(['schedule','schedules','cancel-schedule'].includes(command)&&!options['token-file'])throw Error('Use a publisher token with scheduling permission.')
 if(command==='schedule'&&(!options.version||!options.revision||!options.at))throw Error('Send --version, --revision and --at in UTC.')
 if(command==='cancel-schedule'&&!options.id)throw Error('Supply --id.')
@@ -66,6 +68,7 @@ if(command==='status'&&options.offset)target.searchParams.set('offset',options.o
 if(command==='schedules'&&options.id)target.searchParams.set('id',options.id)
 if(command==='verify')target.searchParams.set('revision',options.revision)
 if(command==='outcomes'&&options.breakdown)target.searchParams.set('breakdown',options.breakdown)
+if(command==='outcomes'&&options.bookings)target.searchParams.set('bookings',options.bookings)
 if(command==='outcomes'&&options.from){
  target.searchParams.set('from',options.from)
  target.searchParams.set('to',options.to)
@@ -78,6 +81,7 @@ if(response.ok&&command==='status'&&options.offset&&String(value.offset)!==optio
 if(response.ok&&command==='outcomes'&&options.from&&
  (value.window?.from!==options.from||value.window?.to!==options.to||value.window?.timeZone!=='UTC'))throw Error('The Worker did not confirm the requested UTC window.')
 if(response.ok&&command==='outcomes'&&options.breakdown&&value.breakdown!==options.breakdown)throw Error('The Worker did not confirm the requested device breakdown.')
+if(response.ok&&command==='outcomes'&&options.bookings&&value.bookings!==options.bookings)throw Error('The Worker did not confirm current booking counts.')
 if(response.ok&&command==='schedule'){
  if(!value.id||value.revision!==options.revision||value.version!==Number(options.version)||Date.parse(value.at)!==Date.parse(options.at)||
   value.replaces!==(options.replace??null)||value.state!==(response.status===202?'pending':'scheduled'))throw Error('Check schedules before retrying.')

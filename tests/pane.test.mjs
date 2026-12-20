@@ -1062,10 +1062,13 @@ test('the real helper uses an authorized admin private session file for status, 
   assert.equal(split.code,0)
   assert.equal(JSON.parse(split.output).breakdown,'device')
   assert.equal(JSON.parse(split.output).rows[0].device,'unknown')
+  const booked=await helper('outcomes',['--bookings','current','--breakdown','device','--from',day,'--to',day])
+  assert.equal(booked.code,0)
+  assert.equal(JSON.parse(booked.output).totals.booked,0)
   const empty=await helper('outcomes',['--from','1999-01-01','--to','1999-01-02'])
   assert.equal(empty.code,0)
   assert.deepEqual(JSON.parse(empty.output).rows,[])
-  for(const args of [['--breakdown','phone'],['--breakdown','device','--breakdown','device'],['--from',day],['--to',day],['--from',day,'--from',day,'--to',day],['--from','2026-02-29','--to',day]]){
+  for(const args of [['--bookings','ever'],['--bookings','current','--bookings','current'],['--breakdown','phone'],['--breakdown','device','--breakdown','device'],['--from',day],['--to',day],['--from',day,'--from',day,'--to',day],['--from','2026-02-29','--to',day]]){
    const refused=await helper('outcomes',args)
    assert.equal(refused.code,1)
    assert.doesNotMatch(refused.output,/totals|private@example/)
@@ -1159,6 +1162,7 @@ test('composable Pane roles are invited natively and enforced across workspace, 
    const aggregate=(query='')=>app.request(hosted+'/api/pane/outcomes'+query,{headers:{Authorization:'Bearer '+report.token}})
    const dated='?from=2000-01-01&to=2099-12-31'
    assert.equal((await get('/api/pane/outcomes'+dated,cookie)).status,row.reports?200:403)
+   assert.equal((await aggregate(dated+'&bookings=current')).status,row.reports?200:403)
    const window=await aggregate(dated)
    assert.equal(window.status,row.reports?200:403)
    if(row.reports){
@@ -2070,6 +2074,111 @@ async function formFixture({marketing=false,...options}={}){
  }
  return {app,call,cookie,site,draft,submit}
 }
+test('booking outcomes follow current triage without changing conversions, consent or reporting authority',async t=>{
+ const {app,cookie,call,submit,site,draft}=await formFixture({marketing:true})
+ t.after(()=>app.mf.dispose())
+ const owner=(path,input)=>call('/api/pane/'+path,input,cookie)
+ const grant=async scopes=>{
+  const response=await owner('tokens/create',{name:'Synthetic',scopes})
+  assert.equal(response.status,200)
+  const {token,id}=await response.json()
+  const request=(path,body)=>app.request('/api/pane/'+path,{headers:{Cookie:cookie,Origin:origin,Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{method:'POST',body:JSON.stringify(body)}:{})})
+  return {id,request}
+ }
+ const reporting=await grant(['reports:read']),inbox=await grant(['inquiries:read','inquiries:triage'])
+ const path='outcomes?bookings=current'
+ const read=async(query=path)=>{
+  const response=await reporting.request(query)
+  assert.equal(response.status,200)
+  assert.match(response.headers.get('cache-control'),/no-store/)
+  return response.json()
+ }
+ assert.equal((await app.request('/api/pane/'+path)).status,401)
+ for(const query of ['outcomes?bookings=ever',path+'&bookings=current',path+'&id=1',path+'&from=2030-01-01'])
+  assert.equal((await reporting.request(query)).status,400)
+ assert.equal((await inbox.request(path)).status,403)
+ for(const route of ['inquiries','analytics','submissions/export','activity'])assert.equal((await reporting.request(route)).status,403)
+ assert.equal((await reporting.request('inquiries/triage',{status:'booked'})).status,403)
+ assert.deepEqual((await read()).totals,{visits:0,inquiries:0,rate:null,untracked:0,booked:null})
+ site.analyticsCampaigns=['winter']
+ site.goals=['Estimate','Repair'].map(name=>({name,type:'form',page:'contact'}))
+ const revision=(await (await owner('prepare',{base:draft.id,site})).json()).id
+ assert.equal((await owner('publish',{revision})).status,200)
+ const proof=async(headers={})=>(await (await app.request('/site/contact?utm_campaign=winter',{headers})).text()).match(/name="pane-render" value="([^"]+)"/)[1]
+ const signed=await proof(),id=crypto.randomUUID()
+ const send=async(receipt,fields,headers={})=>{
+  assert.equal((await submit('contact',{'pane-render':signed,...fields},undefined,receipt,true,headers)).status,303)
+ }
+ await send(id,{email_marketing:'yes'})
+ await send(id,{sms_marketing:'yes',attribution:'opt-out'})
+ const update=async(id,status)=>assert.equal((await owner('messages/update',{id,status})).status,200)
+ // A quiet render, a later privacy signal and explicit withdrawal all stay quiet
+ // even when replayed as measurable, then booked in the private inbox.
+ for(const [fields,headers] of [[{'pane-render':await proof({DNT:'1'})},{}],[{},{DNT:'1'}],[{},{'Sec-GPC':'1'}],[{attribution:'opt-out'},{}]]){
+  const quiet=crypto.randomUUID()
+  await send(quiet,fields,headers)
+  await send(quiet,{})
+  await update(quiet,'booked')
+ }
+ const raw=await read('outcomes')
+ const goals=async()=> (await (await app.request('/api/pane/analytics',{headers:{Cookie:cookie}})).json()).goals
+ const initial=await goals()
+ assert.deepEqual(initial.map(goal=>goal.conversions),[1,1])
+ assert.deepEqual(raw.totals,{visits:0,inquiries:1,rate:null})
+ assert.equal((await read()).totals.booked,0)
+ const version=async()=> (await (await inbox.request('inquiries')).json()).items.find(item=>item.id===id).version
+ const change=(version,status)=>inbox.request('inquiries/triage',{id,version,status})
+ const v=await version()
+ const race=await Promise.all([change(v,'booked'),change(v,'closed')])
+ assert.deepEqual(race.map(response=>response.status).sort(),[200,409])
+ assert.equal((await read()).totals.booked,race[0].ok?1:0)
+ await update(id,'booked')
+ assert.equal((await change(v,'closed')).status,409)
+ const booked=await read()
+ assert.equal(booked.bookings,'current')
+ assert.deepEqual(booked.totals,{...raw.totals,booked:1,untracked:0})
+ assert.deepEqual(booked.rows.map(row=>[row.campaign,row.revisionId,row.booked,row.untracked,row.forms[0].booked]),[['winter',revision,1,0,1]])
+ assert.doesNotMatch(JSON.stringify(booked),/example\.test|Synthetic visitor|Please repair|312 555|consent|provider|idempotency|status|bucket|message|receipt|revenue/i)
+ assert.ok(!JSON.stringify(booked).includes(id))
+ assert.equal((await change(await version(),'closed')).status,200)
+ assert.equal((await read()).totals.booked,0)
+ await update(id,'booked')
+ await update(id,'spam')
+ assert.equal((await change(await version(),'booked')).status,409)
+ assert.equal((await read()).totals.booked,0)
+ await update(id,'new')
+ await update(id,'booked')
+ assert.deepEqual(await read(),booked)
+ const consent=JSON.parse(await app.db.prepare('SELECT marketing_consent FROM pane_messages WHERE id=?').bind(id).first('marketing_consent'))
+ assert.deepEqual(consent.choices.map(item=>item.granted),[true,false])
+ assert.deepEqual(await goals(),initial)
+ assert.equal((await owner('publication-revoke',{revision,confirm:'revoke-publication'})).status,200)
+ assert.deepEqual(await read(),booked)
+ assert.equal((await owner('messages/erase',{id})).status,200)
+ assert.equal(await app.db.prepare('SELECT COUNT(*) AS n FROM pane_booking_links').first('n'),0)
+ assert.deepEqual((await read()).totals,{...raw.totals,booked:null,untracked:1})
+ assert.deepEqual(await read('outcomes'),raw)
+ assert.equal((await owner('rollback',{revision:draft.id})).status,200)
+ await send(id,{})
+ assert.deepEqual(await read('outcomes'),raw)
+ const unsigned=crypto.randomUUID()
+ await send(unsigned,{'pane-render':'invalid',attribution:JSON.stringify({campaign:'winter',revisionId:revision})})
+ await update(unsigned,'booked')
+ const unknown=(await read()).rows.find(row=>row.booked)
+ assert.deepEqual([unknown.campaign,unknown.revisionId,unknown.forms[0].revisionId],[null,null,null])
+ const control=async verb=>{
+  const {generation}=await (await app.request('/api/pane/publishers',{headers:{Cookie:cookie}})).json()
+  assert.equal((await owner('publishers/'+verb,{generation})).status,200)
+ }
+ await control('stop')
+ assert.equal((await reporting.request(path)).status,401)
+ assert.equal((await change(v,'closed')).status,401)
+ await control('resume')
+ assert.equal((await read()).totals.booked,1)
+ assert.equal((await owner('tokens/revoke',{id:reporting.id})).status,200)
+ assert.equal((await reporting.request(path)).status,401)
+})
+
 test('device outcomes compare one campaign with reporting scope and preserve anonymous totals after erasure',async t=>{
  const {app,cookie,call,submit,site,draft}=await formFixture({now:Date.parse('2032-03-01T12:00:00Z')})
  t.after(()=>app.mf.dispose())
@@ -2238,6 +2347,10 @@ test('rendered outcomes split signed views from legacy writes to the same traffi
  assert.deepEqual((await read('/api/pane/outcomes?from='+day+'&to='+day)).rows,dated.rows)
  const all=await read('/api/pane/outcomes')
  assert.deepEqual(all.totals,{visits:5,inquiries:1,rate:0.2})
+ const legacy=await read('/api/pane/outcomes?bookings=current&breakdown=device')
+ assert.deepEqual(legacy.totals,{...all.totals,booked:null,untracked:1})
+ const missing=legacy.rows.find(row=>row.inquiries)
+ assert.deepEqual([missing.device,missing.booked,missing.forms[0].untracked],[null,null,1])
  assert.deepEqual(all.rows.map(row=>[row.revisionId,row.visits,row.inquiries]),[[null,2,0],[draft.id,3,1]])
 })
 
@@ -2511,11 +2624,15 @@ test('marketing choices bind published wording to immutable enquiry receipts and
   instant+=60000;await submit('contact',{sms_marketing:'yes'},undefined,id);assert.deepEqual(await read(id),original,'Retries cannot rewrite choices, wording, time or page')
   const smsId=crypto.randomUUID();assert.equal((await submit('about',{sms_marketing:'yes'},undefined,smsId)).status,303);assert.deepEqual((await read(smsId)).choices.map(choice=>[choice.channel,choice.granted]),[['email',false],['sms',true]])
   const absentId=crypto.randomUUID();assert.equal((await submit('contact',{},undefined,absentId)).status,303);assert.deepEqual((await read(absentId)).choices.map(choice=>choice.granted),[false,false])
-  const policies=await (await call('/api/pane/policies/generate',{base:prepared.id},cookie)).json();assert.ok(policies.id);const policy=policies.site.pages.find(page=>page.slug==='privacy-policy').body;assert.match(policy,/separate and optional/);assert.ok(policy.includes(marketingFields[1].label));assert.doesNotMatch(policy,/Mailchimp|Orbit|Mango/,'Unconnected providers are never invented')
+  const policies=await (await call('/api/pane/policies/generate',{base:prepared.id},cookie)).json();assert.ok(policies.id);const policy=policies.site.pages.find(page=>page.slug==='privacy-policy').body;assert.match(policy,/separate and optional/);assert.match(policy,/currently marked booked/);assert.ok(policy.includes(marketingFields[1].label));assert.doesNotMatch(policy,/Mailchimp|Orbit|Mango/,'Unconnected providers are never invented')
   const inbox=await (await app.request('/app/inquiries',{headers:{Cookie:cookie}})).text();assert.match(inbox,/Marketing consent records/);assert.match(inbox,/SMS: Not consented/);assert.match(inbox,/2030-06-20T12:00:00.000Z/)
   const csv=submissionRows(await (await app.request('/api/pane/submissions/export?form='+quoteDefinition.id,{headers:{Cookie:cookie}})).text());assert.deepEqual(JSON.parse(csv.find(row=>row[0]===id)[csv[0].indexOf('marketing_consent')]),original)
   const archive=await exportData(app.db),destination=await runtime()
-  try{assert.equal((await restore(destination.db,archive)).phase,'complete');assert.deepEqual(JSON.parse(await destination.db.prepare('SELECT marketing_consent FROM pane_messages WHERE id=?').bind(id).first('marketing_consent')),original)}finally{await destination.mf.dispose()}
+  try{
+   assert.equal((await restore(destination.db,archive)).phase,'complete')
+   assert.deepEqual(JSON.parse(await destination.db.prepare('SELECT marketing_consent FROM pane_messages WHERE id=?').bind(id).first('marketing_consent')),original)
+   assert.equal(await destination.db.prepare('SELECT COUNT(*) AS n FROM pane_booking_links').first('n'),4)
+  }finally{await destination.mf.dispose()}
   let nativeMail
   const native=createOperatorAuth({clock:()=>instant,db:app.db,config:{...settings,origin,local:true},clientIp:()=> '127.0.0.1',mailSender:{send:async value=>{nativeMail=value;return {status:'accepted',provider:'test-network-edge',providerMessageId:null}}}})
   await native.requestMagicLink(new Request(origin+'/auth/magic-link',{method:'POST',headers:{Host:new URL(origin).host,Origin:origin}}),{email:settings.OWNER_EMAIL})
@@ -2525,6 +2642,9 @@ test('marketing choices bind published wording to immutable enquiry receipts and
   assert.equal((await call('/api/pane/privacy/erase',{email,confirm:'erase-person-data'},fresh)).status,200)
   await submit('contact',{email_marketing:'yes',sms_marketing:'yes'},undefined,id)
   const after=await (await call('/api/pane/privacy/find',{email},fresh)).json();assert.deepEqual(after.marketingConsents,[]);assert.deepEqual(after.messages,[])
+  assert.equal(await app.db.prepare('SELECT COUNT(*) AS n FROM pane_booking_links').first('n'),0)
+  const erased=await (await app.request('/api/pane/outcomes?bookings=current',{headers:{Cookie:fresh}})).json()
+  assert.deepEqual(erased.totals,{visits:0,inquiries:4,rate:null,booked:null,untracked:4})
   const later=await exportData(app.db),empty=await runtime()
   try{await assert.rejects(restore(empty.db,archive,later),/erased_row|erasure_epoch/)}finally{await empty.mf.dispose()}
   assert.deepEqual([...new Set(outbound)],['challenges.cloudflare.com'],'Recording choices never initiates a subscription or marketing request')
