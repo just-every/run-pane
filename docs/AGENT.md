@@ -83,6 +83,137 @@ revision cannot be restored. For a change outside the grant, such as
 reinstating an older consent prompt, ask the owner to review the entire
 snapshot in **Sites**. Restore leaves newer drafts and inquiries intact.
 
+## Date one submitted post or collection item
+
+In **Sites → Agent publishing**, enable scheduling and enter space-separated
+IDs under **Optional scheduled targets**. The equivalent additions to the
+owner’s `POST /api/pane/publishers/create` are
+`"schedule":true,"dates":["post:POST_ID","item:offers:morning"]`.
+This publisher also has immediate and whole-site permissions. Check
+`status` for `site:schedule` and the matching `date:post:POST_ID` or
+`date:item:offers:morning`. Existing grants keep their scopes and deadlines.
+Scheduling alone grants no access to private posts or items.
+
+Prefer exact IDs. A whole ID segment of `*` includes future matches.
+For example, `post:*` covers every submitted post, `item:offers:*` every
+item in offers, and `item:*:*` every collection item. A grant lets its holder
+inspect and request publication of matching copy. Ask the owner for concrete
+IDs. Authors still submit posts through native review and collection editors
+save items in the workspace. These commands cannot edit the source.
+
+```sh
+pane_agent date-copy --target post:POST_ID
+pane_agent date --target post:POST_ID --revision SOURCE --hash HASH --version 21 --at 2030-05-01T13:00:00Z
+pane_agent dates --id PLAN
+pane_agent date --target post:POST_ID --revision SOURCE --hash HASH --version 21 --at 2030-05-01T14:00:00Z --replace PLAN
+pane_agent cancel-date --id REPLACEMENT
+pane_agent date-copy --target item:offers:morning
+pane_agent date --target item:offers:morning --revision SOURCE --hash HASH --version 22 --at 2030-05-02T14:00:00Z
+pane_agent dates
+```
+
+1. Read `GET /api/pane/date-copy?target=TARGET` and inspect `copy` privately.
+   Send the returned `target`, numeric `version`, `revision` and `hash` unchanged
+   in JSON to `POST /api/pane/dates`. Add `at`, a future UTC instant before
+   grant expiry with seconds and optional three-digit milliseconds. The hash
+   binds the entire immutable source including referenced media. Only the
+   selected target is merged into live. A first entry can introduce its blog
+   or collection. Publish changes to existing shared settings, files,
+   redirects or navigation separately.
+2. Review returns HTTP 202, helper exit 2 and `pending`. Autonomy returns
+   HTTP 200, exit 0 and `scheduled`. The signed-in owner inspects the exact
+   copy and time in Agent publishing or the `dates` array of
+   `GET /api/pane/publishers`. Send exactly `id`, `target`, `revision`, `hash`
+   and the returned canonical `at` to `POST /api/pane/publishers/date-approve`,
+   `date-deny` or `date-cancel` under the same prefix. Approval schedules
+   a future effect.
+3. Before your open date is due, repeat its original fields with a new
+   `at` and `replace` set to its ID. The replacement gets a new ID and
+   requires fresh review under review policy. To withdraw send only
+   `{"id":"PLAN"}` to `POST /api/pane/dates/cancel`. Read
+   `GET /api/pane/dates` for your last 20 results or add `?id=PLAN`.
+   Resolve a lost response there. An identical open proposal returns
+   the same ID. Terminal decisions cannot be reused.
+4. Only the scheduled Worker executes a date. A pending date becomes
+   `missed` at its deadline. Scheduled work has a 15-minute window. The
+   Worker rechecks the issuing owner, assigned writer, reviewer, policy,
+   scope, expiry, Stop generation, live approval and source at commit.
+   The result, approval, live pointer and retained draft commit together.
+   For `published`, check `resultRevision` and the public URL. Run
+   `pane_agent verify --revision RESULT` while that result is current.
+   Another date may have advanced live again. Check Activity and the
+   target before assuming a failed verification needs a new publication.
+
+**Collisions and recovery.** Each target can have one open agent date.
+A native date, even awaiting approval or expiry, takes priority. A new
+human date cancels the competing agent plan. Leave human dates intact and
+ask the owner to resolve conflicts. Independent delegated dates can run
+together. Other draft saves or live changes, including native publication,
+make open plans stale. If storage is interrupted, inspect the record and
+let ticks retry within the window or reconcile a committed snapshot.
+Never replay a successful effect. For `stale`, `missed`, `refused`, `denied`
+or `cancelled`, resolve the reason with the owner, obtain a fresh saved
+source and inspect again before choosing a new time. Respect a denial.
+Stop or grant changes cancel open work. Resume cannot revive it.
+
+### Upgrade dates from 0.1.14 and reverse safely
+
+1. Rehearse on a restored copy. Before each switch, pause intake, edits,
+   triage and agent jobs. Finish requests. Keep D1, the current Worker and
+   minute cron running until queued forms and uploads reach zero. Reconcile
+   receipts, attachments and goal counts. Record live and check the signed-out
+   pages. Save ordinary, device and current booking totals for the same UTC
+   acceptance window, including entry and form revisions and untracked counts.
+2. Inventory pending publication reviews, whole-site schedules and single
+   targets in **Agent publishing**. Record IDs, times and states, including
+   interrupted and due work. Check native page, post and item dates, approvals
+   and expiries separately. Stop leaves human work active. Choose a quiet
+   interval between deadlines. Let intended due work settle once and check
+   Activity, results and delivery. Hold writes and wait for ticks to finish.
+3. From 0.1.14 (`48fbd8e0206b30ec160bd676a13fc3da46665459`), keep
+   `0046_booking_outcomes.sql` intact. Apply only
+   `migrations/core/0047_publisher_dates.sql` once through the D1 ledger.
+   From 0.1.13, first follow the booking migration below and verify 0.1.14.
+   Switch Worker, assets and helper together. Verify existing permissions,
+   Stop, revocations, native deadlines, live delivery and the saved reports.
+4. **Undo on 0.1.15** after repeating steps 1 and 2. Resolve held reviews.
+   Drain intended dates and schedules or cancel them before they fall due.
+   Inspect any retry against the selected revision before acting. Stop agents,
+   wait for calls and ticks, and confirm no pending or scheduled agent work
+   remains. Recheck Activity, live and signed-out delivery. If uncertain,
+   keep writes paused. Never replay a submission or publication.
+5. Restore the 0.1.14 Worker, assets and helper together. Keep Stop active.
+   That version cannot show or execute agent target dates. Revoke date grants
+   before resuming agents there because their other permissions still apply.
+   Keep both migrations, ledger entries, links, triggers and decisions, D1,
+   live storage, bindings, signing settings, histories, consent, queues,
+   approvals, withdrawals, erasure fences, grants, revocations and audit.
+   The dates queue stays local to the installation. A portable export cannot
+   restore it. Follow the booking recovery instructions for any further undo.
+6. On return, repeat the drain, skip applied migrations and switch together.
+   Check Stop and revocations before resuming. Compare reports, human dates,
+   live and public delivery again. Leave access paused on discrepancies.
+   Never reconstruct booking links from private records.
+
+**Synthetic rehearsal, 2026-12-20T12:09:20Z.** Save each earlier build’s
+`dist/server` as `server/` and `scripts/pane.mjs` as `pane.mjs` in a separate
+directory. With the candidate built, run both checks.
+
+```sh
+node tests/booking-upgrade.mjs /path/to/saved-0.1.13 /path/to/saved-0.1.14
+node tests/dates-upgrade.mjs /path/to/saved-0.1.14
+```
+
+The first check follows populated storage through both upgrades, retained
+reversal and return. It compares UTC device and booking reports with the
+private message and link tables unavailable. The second exercises the helper,
+owner HTTP forms, native dates, partial publication, interruptions and repeated
+ticks. Two bookings credited the earlier form, including one submitted after
+publication. One credited the new form. Both native dates ran during Stop
+on 0.1.14. Returning to 0.1.15 left cancelled work closed. Withdrawal kept
+the site offline. The older scheduling and publishing rehearsals apply all
+remaining migrations before exercising the current Worker.
+
 ## Schedule an exact publication
 
 The owner can check **Schedule whole revisions under the same policy** when

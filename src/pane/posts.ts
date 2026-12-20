@@ -53,7 +53,7 @@ export async function savePost(db:D1Database,actor:string,input:Record<string,an
 
 /** Explicit native-owner approval copies only the selected reviewed post into
  * the live snapshot. A newer retained draft keeps every author's private work. */
-export async function publishPost(db:D1Database,actor:{id:string;role:string},input:{base:string;id:string;review:string},execution?:{source?:Revision;preview?:boolean;schedule?:{id:string;now:number}}):Promise<Revision>{
+export async function publishPost(db:D1Database,actor:{id:string;role:string},input:{base:string;id:string;review:string},execution?:{source?:Revision;preview?:boolean;previewAt?:number;schedule?:{id:string;now:number}}):Promise<Revision>{
  if(actor.role!=='owner'||!await db.prepare("SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active'").bind(actor.id).first())throw new PostDenied('Only the native owner can publish a reviewed post.')
  const [draft,liveRow]=await Promise.all([latestContent(db),db.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()])
  if(!draft||draft.id!==input.base)throw new DraftConflict(draft)
@@ -67,7 +67,7 @@ export async function publishPost(db:D1Database,actor:{id:string;role:string},in
  const liveBlog=live.site.blogs?.find(candidate=>candidate.id===blog.id)
  if(liveBlog&&liveBlog.prefix!==blog.prefix)throw Error('Publish blog URL changes separately before approving an individual post.')
  const previous=live.site.blogPosts?.find(candidate=>candidate.id===post.id)
- const at=Math.max(execution?.schedule?.now??Date.now(),Date.parse(draft.created_at)+1),created_at=new Date(at).toISOString()
+ const at=Math.max(execution?.schedule?.now??execution?.previewAt??Date.now(),Date.parse(draft.created_at)+1),created_at=new Date(at).toISOString()
  const approved:PublishedPost={id:post.id,blog:post.blog,sourceReview:post.review,excerpt:post.excerpt??'',categories:post.categories??[],tags:post.tags??[],byline:post.byline,authorSlug:post.authorSlug,...(post.featuredImage?{featuredImage:post.featuredImage}:{}),content:{...structuredClone(post.content),hidden:false},publishedAt:previous?.publishedAt??created_at,updatedAt:created_at}
  const {posts:privatePosts,...publicSite}=live.site
  publicSite.redirects=restoredRedirects(source.site,live.site,'post',post.id,'/site/'+blog.prefix+'/'+post.content.slug)

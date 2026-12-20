@@ -9,7 +9,8 @@ import {join} from 'node:path'
 import {promisify} from 'node:util'
 import {migrate,runtime,settings} from './runtime.mjs'
 
-const previous=process.argv[2]
+// Optionally supply the 0.1.14 build too, to rehearse each migration separately.
+const [previous,bookings]=process.argv.slice(2)
 assert.ok(previous,'Supply the saved 0.1.13 build directory')
 const installation=await mkdtemp(join(tmpdir(),'pane-bookings-'))
 const transport=createServer(async(req,res)=>{
@@ -23,9 +24,11 @@ const midnight=Date.UTC(new Date().getUTCFullYear()+1,2,1)
 const date=ms=>new Date(ms).toISOString()
 const day=ms=>date(ms).slice(0,10)
 let now=midnight-600000,app,cookie
-async function open(old=false){
+let running
+async function open(build){
+ running=build
  await app?.mf.dispose()
- app=await runtime({installation,isolatedLive:true,now:()=>now,server:old?join(previous,'server'):undefined,bindings:{AUTH_ORIGIN:origin}})
+ app=await runtime({installation,isolatedLive:true,now:()=>now,server:build?join(build,'server'):undefined,bindings:{AUTH_ORIGIN:origin}})
 }
 const request=(path,body,token)=>app.request(origin+path,{headers:{Origin:origin,'Content-Type':'application/json',
  ...(token?{Authorization:'Bearer '+token}:{Cookie:cookie??''})},...(body?{method:'POST',body:JSON.stringify(body)}:{})})
@@ -37,8 +40,8 @@ async function api(path,body,token){
 const tick=async()=>assert.equal((await(await app.mf.getWorker()).scheduled({scheduledTime:new Date(now),cron:'* * * * *'})).outcome,'ok')
 const reportFile=join(installation,'reports')
 const current=['--bookings','current']
-async function helper(args=current,old=false,code=0){
- const script=old?join(previous,'pane.mjs'):'scripts/pane.mjs'
+async function helper(args=current,code=0,build=running){
+ const script=build?join(build,'pane.mjs'):'scripts/pane.mjs'
  const result=await promisify(execFile)(process.execPath,[script,'outcomes','--origin',origin,'--token-file',reportFile,...args]).catch(error=>error)
  assert.equal(result.code??0,code,'outcomes exit')
  const data=JSON.parse(result.stdout)
@@ -67,7 +70,7 @@ async function send(fields){
 const mark=(fields,status)=>api('messages/update',{id:fields.idempotency,status})
 const counts=({inquiries,booked,untracked})=>[inquiries,booked,untracked]
 try{
- await open(true)
+ await open(previous)
  await migrate(app.db,name=>name<'0046')
  cookie=(await request('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Synthetic owner'})).headers.get('set-cookie').split(';')[0]
  const site=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
@@ -87,12 +90,13 @@ try{
  await send(historic)
  await tick()
  await mark(historic,'booked')
- const prior=await helper([],true)
+ const prior=await helper([])
  assert.deepEqual(prior.totals,{visits:2,inquiries:1,rate:0.5})
- await helper(current,false,1)
+ await helper(current,1,null)
  console.log('0.1.13 counted one inquiry from two visits. A booking request was refused.')
  await migrate(app.db,name=>name==='0046_booking_outcomes.sql')
- await open()
+ if(!bookings)await migrate(app.db,name=>name==='0047_publisher_dates.sql')
+ await open(bookings)
  assert.deepEqual(await helper([]),prior)
  assert.deepEqual(counts((await helper()).totals),[1,null,1])
  const link=await winter()
@@ -118,7 +122,7 @@ try{
  assert.deepEqual(counts((await helper()).totals),[1,null,1])
  now=midnight
  await send(spring)
- await open()
+ await open(bookings)
  await app.db.prepare('ALTER TABLE unavailable_messages RENAME TO pane_messages').run()
  await tick()
  await send(delayed)
@@ -147,15 +151,44 @@ try{
  console.log('After recovery, four inquiries and four goal conversions. Winter A and spring B each moved from zero to one booked. One historical inquiry untracked.')
  const raw=await helper([])
  assert.deepEqual(raw.totals,{visits:6,inquiries:4,rate:4/6})
+ if(bookings){
+  // The .14 installation already holds linked, untracked and delayed receipts.
+  const unchanged=async()=>{
+   assert.deepEqual(await helper([]),raw)
+   assert.deepEqual(await helper(),after)
+   assert.deepEqual(await dated(day(midnight-1)),yesterday)
+   assert.deepEqual(await dated(day(midnight)),today)
+  }
+  await migrate(app.db,name=>name==='0047_publisher_dates.sql')
+  await open()
+  await unchanged()
+  // Aggregate reads must still work when both private tables are unavailable.
+  await app.db.prepare('ALTER TABLE pane_booking_links RENAME TO unavailable_links').run()
+  await app.db.prepare('ALTER TABLE pane_messages RENAME TO unavailable_messages').run()
+  try{await unchanged()}finally{
+   await app.db.prepare('ALTER TABLE unavailable_messages RENAME TO pane_messages').run()
+   await app.db.prepare('ALTER TABLE unavailable_links RENAME TO pane_booking_links').run()
+  }
+  await mark(delayed,'closed')
+  const closed=await helper()
+  assert.deepEqual(counts(closed.totals),[4,1,1])
+  await open(bookings)
+  assert.deepEqual(await helper(),closed)
+  await mark(delayed,'booked')
+  await unchanged()
+  await open()
+  await unchanged()
+  console.log('0.1.13 → .14 → .15 → retained .14 → .15 preserved rendered bookings and UTC device windows, including reads without private tables.')
+ }
  const control=async verb=>api('publishers/'+verb,{generation:(await api('publishers')).generation})
  await control('stop')
- await helper(current,false,1)
- await open(true)
+ await helper(current,1,null)
+ await open(previous)
  assert.equal((await api('publishers')).stopped,1)
- await helper([],true,1)
+ await helper([],1)
  await control('resume')
- assert.deepEqual(await helper([],true),raw)
- await helper(current,false,1)
+ assert.deepEqual(await helper([]),raw)
+ await helper(current,1,null)
  await mark(delayed,'closed')
  await api('messages/erase',{id:spring.idempotency})
  const reversal=await contact('/site/contact?utm_campaign=spring')
@@ -163,7 +196,7 @@ try{
  now+=60000
  await tick()
  await mark(reversal,'booked')
- const rolledBack=await helper([],true)
+ const rolledBack=await helper([])
  assert.equal(rolledBack.totals.inquiries,5)
  await open()
  assert.deepEqual(await helper([]),rolledBack)
@@ -176,7 +209,7 @@ try{
  assert.deepEqual(counts((await dated(day(midnight))).totals),[2,null,2])
  assert.equal((await api('analytics')).goals[0].conversions,5)
  await api('tokens/revoke',{id:report.id})
- await helper(current,false,1)
+ await helper(current,1,null)
  console.log('Retained reversal and return passed. Five inquiries, one current booking, three untracked. Revocation refused the helper.')
 }finally{
  await new Promise(resolve=>transport.close(resolve))

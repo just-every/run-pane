@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.15 — 2026-12-20
+
+Owners can let a publisher schedule one submitted post or collection item. Enable scheduling and grant exact targets or whole ID segments with `*`. Human dates take priority. Under review, approval covers one copy and UTC time. Replacements need fresh approval. The Worker rechecks authority at execution and retries interruptions within 15 minutes. Existing permissions and booking reports by rendered revision stay intact.
+
+Rehearse on a restored copy. Keep installation identity, settings, branding and first-run content. Before each switch pause intake, editing, triage and agent jobs. Finish in-flight requests. Keep D1, the current Worker and minute cron available until queued forms and uploads reach zero. Reconcile receipts, attachments and goals. Inventory reviews, whole-site schedules, post and item dates, human starts and expiries. Let intended due work settle once, verify live against signed-out delivery and avoid crossing deadlines. Hold writes and wait for the last tick. From 0.1.14 apply 0047_publisher_dates.sql once through the ledger after unchanged 0046_booking_outcomes.sql. Switch Worker, assets and helper together.
+
+To undo, pause and drain as above on 0.1.15. Resolve or cancel held reviews, queued dates and schedules, including interrupted work. Stop agents, wait for calls and ticks to finish and confirm zero open agent work in Agent publishing and Activity. Recheck live and human deadlines separately. Keep Stop in force on 0.1.14. Before resuming there, revoke date grants because 0.1.14 still honors their publishing and whole-site permissions. Restore the 0.1.14 Worker, assets and helper together. Retain D1, live storage, bindings, signing settings, histories, queues, cursors, consent, original bodies, approvals, withdrawals, Stop, grants, revocations, erasure fences, retirements, audit and all migrations and ledger entries, including 0046 links and triggers and 0047 decisions. Avoid portable archive replacement.
+
+On return, pause and drain again, skip applied migrations and switch together. Verify Stop, revocations, human dates, live revision and public delivery. Compare ordinary, device and current booking outcomes over the same UTC acceptance window, including rendered revisions and untracked counts. Keep writes paused on discrepancies. Never replay submissions or publications or reconstruct links. For a further reversal follow the 0.1.14 recovery instructions below.
+
 ## 0.1.14 — 2026-12-20
 
 Agents with reports:read can use `outcomes --bookings current` to count inquiries currently marked booked by campaign, entry revision and rendered form revision. Filter by inclusive UTC acceptance dates and optionally split by device. Booking adds no conversion. This snapshot cannot show historical status or revenue. A null booked count means no tracked inquiries. Always report untracked inquiries alongside partial counts. The report contains no private message data or receipt IDs.

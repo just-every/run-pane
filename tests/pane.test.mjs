@@ -3764,3 +3764,94 @@ test('publisher schedules attribute effects to the editor and cannot outlive rol
  assert.equal((await app.db.prepare('SELECT live FROM pane_state').first()).live,approved.revision)
  assert.match(await(await app.request('/site')).text(),/Edition 1/)
 })
+
+test('publisher dates bind both targets and fail closed on human priority, grant loss and sponsor withdrawal',async t=>{
+ const {app,cookie,owner,read,issue,grant,draft}=await publishingFixture(t)
+ const save=async(path,fields)=>{
+  const response=await owner(path,{...fields,base:(await read()).draft.id})
+  assert.equal(response.status,200,path)
+  return response.json()
+ }
+ await save('collections/schema',{id:'offers',prefix:'offers',title:'Offers',fields:[{id:'name',label:'Name',type:'text'}]})
+ const initial=(await read()).draft.id
+ assert.equal((await owner('publish',{revision:initial})).status,200)
+ const writeItem=title=>save('collections/items/save',{id:'desk',collection:'offers',slug:'desk',title,values:{name:title}})
+ await writeItem('Desk')
+ const saved=await save('posts/save',{blog:'news',byline:'Workshop',authorSlug:'team',content:{slug:'story',title:'Story',body:'Private story'}})
+ const id=saved.posts.at(-1).id,targets=['post:'+id,'item:offers:desk']
+ const editor=crypto.randomUUID()
+ await app.db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) VALUES(?,?,?,'member','active',1,?)")
+  .bind(editor,'editor@example.test','Dates editor',Date.now()).run()
+ const assign=async roles=>assert.equal((await owner('roles/set',{operatorId:editor,roles})).status,200)
+ await assign(['editor'])
+ const options={schedule:true,dates:targets,operatorId:editor,policy:'autonomous'}
+ const agent=await issue(options)
+ assert.equal((await app.request('/api/pane/dates')).status,401)
+ assert.equal((await agent.request('/date-copy?target='+targets[0])).status,409,'Unsubmitted post stays private')
+ await save('posts/submit',{id})
+ for(const dates of [['*'],['post:st*'],['item:offers'],[],true])
+  assert.equal((await owner('publishers/create',{...grant,schedule:true,dates})).status,400)
+ const input=async(agent,target,at)=>{
+  const response=await agent.request('/date-copy?target='+target)
+  assert.equal(response.status,200)
+  const {revision,hash,version,copy}=await response.json()
+  assert.equal(copy.author,undefined)
+  assert.equal(copy.posts,undefined)
+  return {revision,hash,version,target,at}
+ }
+ const plan=async(agent,target,at)=>{
+  const response=await agent.request('/dates',await input(agent,target,at))
+  assert.equal(response.status,200,response.ok?target:target+' '+await response.clone().text())
+  return response.json()
+ }
+ const state=async plan=>(await app.db.prepare('SELECT state FROM pane_publisher_dates WHERE id=?').bind(plan.id).first()).state
+ const at=scheduleTime(5)
+ const competitor=await issue({...options,dates:['post:*','item:offers:*']})
+ assert.equal((await competitor.request('/date-copy?target=item:other:desk')).status,403)
+ assert.equal((await agent.request('/date-copy?target=item:offers:other')).status,403)
+ for(const target of targets){
+  const request=await input(agent,target,at)
+  const writers=[agent,competitor]
+  const attempts=await Promise.all(writers.map(writer=>writer.request('/dates',request)))
+  assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409])
+  const index=attempts.findIndex(r=>r.ok)
+  const winner=await attempts[index].json()
+  const open=(await read('publishers')).dates.filter(d=>d.target===target)
+  assert.deepEqual(open.map(d=>d.id),[winner.id])
+  assert.equal((await writers[index].request('/dates/cancel',{id:winner.id})).status,200)
+ }
+ await writeItem('After contention')
+ for(const target of targets){
+  const request=await input(agent,target,at)
+  for(const [change,status] of [[{hash:'wrong'},409],[{revision:draft.id},409],[{target:'post:*'},403],[{approve:true},400],[{at:'2030-02-30T10:00:00Z'},400]])
+   assert.equal((await agent.request('/dates',{...request,...change})).status,status)
+  assert.equal((await agent.request('/publishers/date-approve',request,{Cookie:cookie})).status,403)
+  const held=await plan(agent,target,at)
+  const post=target===targets[0]
+  const path=post?'posts/schedule':'collections/items/schedule'
+  const fields=post?{id,occurrence:at.slice(0,16)}:{id:'desk',collection:'offers',start:at.slice(0,16)}
+  await save(path,{...fields,timeZone:'UTC'})
+  assert.equal(await state(held),'cancelled')
+  await save(path,{...fields,cancel:'yes'})
+  assert.equal(await state(held),'cancelled')
+ }
+ await writeItem('Before expiry')
+ const short=await issue({...options,days:1})
+ for(const target of targets)assert.equal((await short.request('/dates',await input(short,target,scheduleTime(1441)))).status,403)
+ const both=agent=>Promise.all(targets.map(target=>plan(agent,target,at)))
+ await writeItem('Before removal')
+ const removed=await both(agent)
+ await assign([])
+ await assign(['editor'])
+ assert.equal((await agent.request('/dates')).status,401)
+ await writeItem('Before revocation')
+ const revocable=await issue(options),revoked=await both(revocable)
+ assert.equal((await owner('publishers/revoke',{id:revocable.id})).status,200)
+ await writeItem('Before owner change')
+ const ongoing=await issue({...options,days:'until-revoked'}),pending=await both(ongoing)
+ await app.db.prepare('UPDATE oa_operators SET version=version+1 WHERE id=?').bind(grant.operatorId).run()
+ assert.equal((await ongoing.request('/dates')).status,401)
+ assert.equal(await dispatchSchedule(app,at),'ok')
+ for(const hold of [...removed,...revoked,...pending])assert.equal(await state(hold),'cancelled')
+ assert.equal((await app.db.prepare('SELECT live FROM pane_state').first()).live,initial)
+})
