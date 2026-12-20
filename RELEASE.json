@@ -1,10 +1,10 @@
 {
-  "version": "0.1.10",
-  "previousVersion": "0.1.9",
-  "publicReleaseNotes": "Use GET /api/pane/outcomes or the Pane helper with from and to for inclusive UTC days. Visits count on arrival and inquiries on acceptance. Omit both dates for lifetime totals. Check coverage before comparing rates. Older inquiries remain lifetime-only and mixed traffic can leave rates unknown.",
+  "version": "0.1.11",
+  "previousVersion": "0.1.10",
+  "publicReleaseNotes": "Agents with reports:read can add breakdown=device to GET /api/pane/outcomes or use --breakdown device with the helper. Compare visits and accepted inquiries by published revision and campaign over inclusive UTC dates. The beacon and submission can come from different devices. A null device marks a gap in coverage. An unknown device means the request could not be classified. Event ratios cannot establish abandonment.",
   "migrations": [
-    "migrations/core/0042_daily_outcomes.sql"
+    "migrations/core/0043_device_outcomes.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "Preserve the installation identity, settings, branding, first-run content, applied migrations and access revocations. Rehearse on a restored copy before updating with the pinned rer. Apply 0042_daily_outcomes.sql once after 0041_rendered_outcomes.sql before switching Workers. To return to v0.1.9, pause intake, drain pending inquiries with the current Worker, restore the previous Worker and assets, then resume intake. Keep D1, live storage, signing configuration, access revocations, both migrations, their tables and the migration ledger. Skip applied migrations on re-upgrade. Reconcile lifetime and dated totals as described in docs/AGENT.md."
+  "agentUpdateInstructions": "Preserve the installation identity, settings, branding and first-run content. Rehearse on a restored copy with the pinned rer. Apply 0043_device_outcomes.sql once after 0042 before switching Workers. To return to v0.1.10, pause intake and let the current Worker drain pending inquiries. Restore the previous Worker, assets and helper, then resume intake. Keep D1, live storage, signing configuration, all migrations and ledger entries, grants, revocations and retirements. Skip applied migrations on re-upgrade. Check split totals against combined reports. Traffic during reversal has no device breakdown."
 }

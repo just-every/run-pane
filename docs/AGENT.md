@@ -93,24 +93,81 @@ next. These are event counts, so the ratio can exceed one.
   is unavailable. Earlier receipts and goal totals cannot establish past
   attribution or opt-out choices.
 
+### Compare phone and desktop
+
+Use the same reporting-only access and inclusive UTC dates. Request
+`GET /api/pane/outcomes?breakdown=device&from=2026-12-07&to=2026-12-13`
+or run the shipped helper.
+
+```sh
+node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /private/path/reporting --breakdown device --from 2026-12-07 --to 2026-12-13
+```
+
+Omit both dates for lifetime counts. Expect `breakdown: "device"` even for
+an empty result. The helper refuses a successful response missing that
+confirmation. Without the option the original combined report is unchanged.
+
+Match rows on revision, page ID, path, campaign, source, campaign source and
+medium. Compare `inquiries / visits` for `phone` and `desktop`. Keep `tablet`
+and `unknown` separate. Across rows, divide summed counts instead of averaging
+rates. Each row includes its form counts. Sum rows once to recover `totals`.
+
+- A visit uses the coarse classification of the **visit beacon request**.
+  An inquiry uses the **accepted form POST**. Neither uses a client-supplied
+  device field. The existing classifier discards the raw user agent. Bots
+  and unrecognized agents count as `unknown`. No visitor identifier is added.
+- A phone visit on a tagged service page followed by a desktop submission
+  through its signed Contact link credits the entry revision with one phone
+  visit and one desktop inquiry. Contact's own beacon counts on Contact.
+  The form detail retains its own rendered revision across publication.
+  No submission supplies a missing view or changes its device.
+- Midnight UTC separates events. A queued receipt keeps the original POST
+  bucket and acceptance day when it reaches D1. Retries cannot replace it.
+  Opted-out events add no counters. Erasure leaves anonymous counts intact
+  and a replay cannot recreate the receipt or increment them.
+- `device: null` means the device was never recorded at these dimensions.
+  Its rate is null. `missingDevice.visits` and `missingDevice.inquiries`
+  summarize these rows within the report, already included in totals.
+  Even a `recorded` window can contain such gaps during an upgrade or rollback.
+  The older traffic ledger cannot tie a device to a particular revision.
+  Undated receipts still appear only in lifetime results.
+
+Prefer complete windows with zero missing counts. A null rate with zero
+visits, a rate above one, or a difference between devices may reflect
+timing, changed devices or missing beacons. These event ratios cannot
+identify individual drop-offs or establish why a page loses inquiries.
+
 ### Upgrade and roll back the Worker
 
 1. Keep the existing D1 binding, live storage and signing secret. Apply
-   `0041_rendered_outcomes.sql` if starting at 0040, then
-   `0042_daily_outcomes.sql` before switching Workers. Both migrations are
-   additive. Leave applied migrations unchanged. A test database with the
-   superseded, unreleased 0041 needs a fresh copy of 0040.
-2. To roll back, pause intake and let scheduled runs drain pending inquiries
-   after D1 recovers. Switch the Worker and assets back to `584a9794` and
-   resume intake. Leave the daily tables and migration record in place.
-   This Worker continues to write lifetime outcomes. Workers before 0041
-   still write visits and inbox receipts but cannot add inquiry outcomes.
-3. Switch back to the new build against the same storage to resume recording.
-   No replay or backfill is needed. While traffic is idle, compare the sum of
-   `GET /api/pane` visit counts with `GET /api/pane/outcomes` → `totals.visits`.
-   Across disjoint windows covering all history, visits sum to lifetime visits.
-   Add `lifetimeOnlyInquiries` once to the sum of dated inquiries to reconcile
-   with lifetime inquiries.
+   unapplied migrations in order through `0042_daily_outcomes.sql`, then
+   apply `0043_device_outcomes.sql` once before switching Workers. It adds
+   `pane_device_visits` and `pane_device_inquiries` without rewriting history.
+   A test database with the superseded, unreleased 0041 needs a fresh copy of 0040.
+2. To reverse the device change, pause intake and let scheduled runs drain
+   pending inquiries after D1 recovers. Restore the Worker, assets and helper
+   from `5efdc47035b8b4f3bac9b26a1a7185bef10fd2bb` and resume intake.
+   Keep both new tables, the migration ledger and erasure records. The previous
+   Worker continues writing combined daily and lifetime totals. Omit the
+   breakdown until the new Worker returns.
+3. Reuse the same storage on return. Skip applied migrations and do no
+   backfill. Compare split and combined totals during idle traffic. Counts
+   recorded by the prior Worker should appear under a null device. Across
+   disjoint windows covering all history, visits sum to lifetime visits.
+   Add `lifetimeOnlyInquiries` once to dated inquiries to reconcile lifetime
+   inquiries. Workers before 0041 cannot add inquiry outcomes.
+
+**Synthetic check, 2026-12-20 UTC.** One published winter campaign in the
+built Worker recorded 1 inquiry from 2 phone visits and 2 from 2 desktop
+visits. Tablet and unknown each had 1 visit and no inquiry. The combined
+report showed 3 inquiries from 6 visits. These small counts exercise the
+comparison and provide no evidence about a live site.
+
+With the current build in place, run
+`node tests/device-upgrade.mjs /path/to/saved-0042/dist/server` using the
+saved build from the rollback commit. On disposable storage the sequence
+0042 → 0043 → 0042 → 0043 retained all 4 visits and 4 inquiries. The two
+pairs written by 0042 stayed under a null device.
 
 ## Review the draft
 
@@ -161,7 +218,7 @@ Every token call also needs its bound person's current server permissions:
 | Scope | Door |
 | --- | --- |
 | `status:read` | `status`: role and draft/live IDs only |
-| `reports:read` | `outcomes` returns aggregate visits and accepted inquiries by published revision |
+| `reports:read` | `outcomes` returns aggregate visits and accepted inquiries by published revision with an optional device breakdown |
 | `pages:read` | `pages`: current draft page inventory |
 | `collections:read` | Reserved `collections` door; currently 501 until CMS-001 |
 | `draft:write` | `prepare` / autosave |

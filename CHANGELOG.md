@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.11 — 2026-12-20
+
+Agents with reports:read can add breakdown=device to GET /api/pane/outcomes or use --breakdown device with the helper. Compare visits and accepted inquiries by published revision and campaign over inclusive UTC dates. The beacon and submission can come from different devices. A null device marks a gap in coverage. An unknown device means the request could not be classified. Event ratios cannot establish abandonment.
+
+Apply 0043_device_outcomes.sql once after 0042 before switching Workers. To return to v0.1.10, pause intake and let the current Worker drain pending inquiries. Restore the previous Worker, assets and helper, then resume intake. Keep D1, live storage, signing configuration, all migrations and ledger entries, grants, revocations and retirements. Skip applied migrations on re-upgrade. Check split totals against combined reports. Traffic during reversal has no device breakdown.
+
 ## 0.1.10 — 2026-12-20
 
 Use GET /api/pane/outcomes or the Pane helper with from and to for inclusive UTC days. Visits count on arrival and inquiries on acceptance. Omit both dates for lifetime totals. Check coverage before comparing rates. Older inquiries remain lifetime-only and mixed traffic can leave rates unknown.
