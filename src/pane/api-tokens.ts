@@ -1,7 +1,12 @@
 import { operatorAuth, type Bindings } from '../auth.server'
-export const tokenScopes=['status:read','reports:read','pages:read','collections:read','draft:write','imports:write'] as const
+export const tokenScopes=['status:read','reports:read','analytics:read','pages:read','collections:read','draft:write','imports:write','inquiries:read','inquiries:triage'] as const
 export type ApiIdentity={operator:{id:string;displayName:string;role:string;version:number};id?:string;kind?:string;scopes?:string[];tokenId?:string;generation?:number}
 const digest=async(value:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('')
+// An old integration has no issuer metadata and must keep its original deadline.
+// Only a freshly issued grant may explicitly select ongoing access.
+export const tokenAuthority=`(t.expires_at>MAX(?,unixepoch('subsec')*1000) OR (t.expires_at=0 AND t.issued_by IS NOT NULL))
+ AND (t.issued_by IS NULL OR EXISTS(SELECT 1 FROM oa_operators issuer
+  WHERE issuer.id=t.issued_by AND issuer.role='owner' AND issuer.status='active' AND issuer.version=t.issuer_version))`
 export async function apiIdentity(request:Request,env:Bindings):Promise<ApiIdentity|null>{
  const header=request.headers.get('authorization')
  if(header===null)return operatorAuth(env).getSession(request)
@@ -9,7 +14,7 @@ export async function apiIdentity(request:Request,env:Bindings):Promise<ApiIdent
  const row=await env.DB.prepare(`SELECT t.id,t.scopes,c.generation,o.id AS operatorId,o.display_name,o.role,o.version
   FROM pane_api_tokens t JOIN oa_operators o ON o.id=t.operator_id
   JOIN pane_agent_control c ON c.id=1 AND c.stopped=0
-  WHERE t.token_hash=? AND t.revoked_at IS NULL AND (t.expires_at>? OR (t.expires_at=0 AND t.publication IS NOT NULL))
+  WHERE t.token_hash=? AND t.revoked_at IS NULL AND ${tokenAuthority}
   AND o.status='active' AND o.version=t.operator_version
   AND NOT EXISTS(SELECT 1 FROM pane_anonymized_people p WHERE p.id=o.id)`)
   .bind(await digest(header.slice(7)),Date.now()).first<{id:string;scopes:string;generation:number;operatorId:string;display_name:string;role:string;version:number}>()
@@ -19,20 +24,33 @@ export async function newCredential(){
  const token=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
  return {id:crypto.randomUUID(),token,hash:await digest(token)}
 }
-export async function createToken(db:D1Database,actorId:string,input:Record<string,unknown>){
+export async function createToken(db:D1Database,actorId:string,input:Record<string,unknown>,check:D1PreparedStatement){
+ if(Object.keys(input).some(key=>!['name','scopes','operatorId','days','generation','idempotency'].includes(key)))
+  throw Error('Use explicit integration scopes. Publication policy belongs on a publishing grant.')
  if(typeof input.name!=='string'||!input.name.trim()||input.name.length>80)throw Error('Name this agent or integration (up to 80 characters).')
  if(!Array.isArray(input.scopes)||!input.scopes.length||input.scopes.some(s=>!tokenScopes.includes(s)))throw Error('Choose explicit supported scopes.')
+ if(input.scopes.some(s=>s.startsWith('inquiries:'))&&input.scopes.some(s=>s==='draft:write'||s==='imports:write'))
+  throw Error('Keep inbox access separate from site changes.')
+ if(input.generation!==undefined&&!Number.isSafeInteger(input.generation))throw Error('Reload agent controls.')
+ const inbox=input.scopes.some(scope=>scope.startsWith('inquiries:'))
  const operatorId=typeof input.operatorId==='string'?input.operatorId:actorId
  const operator=await db.prepare("SELECT id,version FROM oa_operators WHERE id=? AND status='active'").bind(operatorId).first<{id:string;version:number}>()
  if(!operator)throw Error('Choose an active person.')
- const days=input.days??7
- if(typeof days!=='number'||!Number.isInteger(days)||days<1||days>30)throw Error('Token lifetime must be 1 to 30 days.')
- const {id,token,hash}=await newCredential(),now=Date.now(),expiresAt=now+days*86400000
- const issued=await db.prepare(`INSERT INTO pane_api_tokens(id,name,operator_id,operator_version,token_hash,scopes,created_at,expires_at)
-   SELECT ?,?,?,?,?,?,?,? FROM pane_agent_control WHERE id=1 AND stopped=0`)
-  .bind(id,input.name.trim(),operatorId,operator.version,hash,JSON.stringify([...new Set(input.scopes)]),now,expiresAt).run()
- if(!issued.meta.changes)throw Error('Agent access is stopped.')
- return {id,token,expiresAt,scopes:input.scopes}
+ const days=input.days===undefined?7:input.days
+ if(days!=='until-revoked'&&(typeof days!=='number'||!Number.isInteger(days)||days<1||days>30))throw Error('Choose 1 to 30 days or until-revoked.')
+ const {id,token,hash}=await newCredential(),now=Date.now(),expiresAt=days==='until-revoked'?null:now+days*86400000
+ const scopes=[...new Set(input.scopes)]
+ const [,issued]=await db.batch([check,db.prepare(`INSERT INTO pane_api_tokens(id,name,operator_id,operator_version,token_hash,scopes,created_at,expires_at,issued_by,issuer_version)
+   SELECT ?,?,?,?,?,?,?,?,o.id,o.version FROM pane_agent_control c JOIN oa_operators o ON o.id=?
+   JOIN oa_operators person ON person.id=? AND person.status='active' AND person.version=?
+   WHERE c.id=1 AND c.stopped=0 AND c.generation=COALESCE(?,c.generation)
+   AND (?=0 OR person.role IN ('owner','admin') OR EXISTS(
+    SELECT 1 FROM pane_roles r,json_each(r.roles) j WHERE r.operator_id=person.id AND j.value='inbox'))`)
+  .bind(id,input.name.trim(),operatorId,operator.version,hash,JSON.stringify(scopes),now,expiresAt??0,actorId,operatorId,operator.version,input.generation??null,inbox?1:0),
+  db.prepare(`UPDATE pane_activity SET details=? WHERE action='token.create' AND subject='token'||':'||?`)
+   .bind(JSON.stringify({classes:['access','security'],decision:'grant',scopes,expiresAt}),id)])
+ if(!issued.meta.changes)throw Error('Check Stop, current controls and the assigned role before granting access.')
+ return {id,token,expiresAt,scopes}
 }
 /** The stored token a refused call presents (expired, revoked or its person deactivated).
  * An erased person's tokens stay anonymous. */
@@ -46,13 +64,15 @@ export async function recordApi(db:D1Database,identity:ApiIdentity|null,request:
  const known=['','prepare','autosave','publish','publication-revoke','rollback','review','messages/update','messages/reply','messages/erase','people/erase','import/dry-run','import/apply','import/undo','import/crawl-challenge','import/crawl','activity','activity/export','submissions/export','tokens','tokens/create','tokens/revoke','pages','collections','roles','roles/set','roles/invite']
  known.push(...['/collections/template','/collections/schema','/collections/items/save','/collections/body','/collections/items/publish','/collections/starters','/content/trash','/content/history','/content/delete','/content/restore'].map(path=>path.slice(1)),'posts',...['/posts/save','/posts/submit','/ai/propose','/ai/decide','/ai/undo','/ai/history'].map(path=>path.slice(1)))
  const path=new URL(request.url).pathname,method=request.method
- known.push('library','outcomes','verify','publishers',...['create','approve','deny','revoke','stop','resume'].map(verb=>'publishers/'+verb))
+ known.push('analytics','inquiries','inquiries/triage','library','outcomes','verify','publishers',...['create','approve','deny','revoke','stop','resume'].map(verb=>'publishers/'+verb))
  const route=path==='/api/pane'?'':path.slice('/api/pane/'.length)
  const actor=identity?.operator.id??null,agent=identity?.tokenId??await presentedTokenId(db,request)
  // A caller with neither a session nor a stored token has nothing to attribute, so it never grows the log.
  if(!actor&&!agent)return
- await db.prepare(`INSERT INTO pane_activity(actor,action,subject,created_at,agent) VALUES(
+ const details=agent&&['inquiries','inquiries/triage','library','analytics','outcomes'].includes(route)
+  ?JSON.stringify({classes:route==='inquiries'?['standard','sensitive']:['standard'],decision:status<400?'allowed':'refused'}):null
+ await db.prepare(`INSERT INTO pane_activity(actor,action,subject,created_at,agent,details) VALUES(
   CASE WHEN ? IN (SELECT id FROM pane_anonymized_people) THEN NULL ELSE ? END,?,?,?,
-  (SELECT id FROM pane_api_tokens WHERE id=? AND operator_id NOT IN (SELECT id FROM pane_anonymized_people)))`)
-  .bind(actor,actor,'api.'+(method==='GET'?'GET':method==='POST'?'POST':'OTHER')+'.'+status,'api:'+(known.includes(route)?route||'status':'unknown'),new Date().toISOString(),agent).run()
+  (SELECT id FROM pane_api_tokens WHERE id=? AND operator_id NOT IN (SELECT id FROM pane_anonymized_people)),?)`)
+  .bind(actor,actor,'api.'+(method==='GET'?'GET':method==='POST'?'POST':'OTHER')+'.'+status,'api:'+(known.includes(route)?route||'status':'unknown'),new Date().toISOString(),agent,details).run()
 }

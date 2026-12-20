@@ -1,3 +1,4 @@
+import { tokenAuthority } from './api-tokens'
 import { wireDatabase } from '@runeditrun/rer/internal/modules/d1-transport/index.mjs'
 import { erasureStatements,invalidateTransfersStatements } from '@runeditrun/rer/internal/modules/portability/journal.mjs'
 /** Request-local attribution is installed and removed inside each D1 transaction.
@@ -11,7 +12,7 @@ export function auditedDatabase(db: D1Database, actor: string | null, action: st
     SELECT 1,?,?,?,EXISTS(SELECT 1 FROM pane_api_tokens t JOIN oa_operators o ON o.id=t.operator_id
      JOIN pane_agent_control c ON c.stopped=0 AND c.generation=?
      WHERE t.id=? AND t.operator_id=? AND o.version=t.operator_version AND o.status='active' AND t.revoked_at IS NULL
-     AND (t.expires_at>MAX(?,unixepoch('subsec')*1000) OR (t.expires_at=0 AND t.publication IS NOT NULL))
+     AND ${tokenAuthority}
      AND NOT EXISTS(SELECT 1 FROM pane_anonymized_people WHERE id=o.id))`)
     .bind(actor,action,principal.tokenId,principal.generation,principal.tokenId,actor,Date.now())
     : db.prepare('INSERT INTO pane_audit_context(id,actor,action) VALUES(1,?,?)').bind(actor,action),

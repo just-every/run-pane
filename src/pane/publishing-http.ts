@@ -4,7 +4,7 @@ import { dashboardData } from './data'
 import { liveSnapshot, liveStore } from './outage'
 import { onlyFields, PublishingError } from './publisher-content'
 import { changeAccess, issuePublisher, publishingControls } from './publisher-control'
-import { decidePublication, preparePublication, publisherPages, publisherStatus, verifyPublication, type Publication } from './publishing'
+import { decidePublication, preparePublication, publisherLibrary, publisherPages, publisherStatus, verifyPublication, type Publication } from './publishing'
 import { publishers } from './ui/publishers'
 import { shell } from './ui/shell'
 import { document } from './views'
@@ -22,7 +22,7 @@ async function body(request:Request,api:boolean){
  delete fields.idempotency
  if(fields.generation!==undefined)fields.generation=Number(fields.generation)
  if(fields.days!==undefined&&fields.days!=='until-revoked')fields.days=Number(fields.days)
- if(fields.rollback!==undefined)fields.rollback=fields.rollback==='yes'
+ for(const key of ['rollback','forms','media','upkeep'])if(fields[key]!==undefined)fields[key]=fields[key]==='yes'
  return fields
 }
 
@@ -39,7 +39,8 @@ async function publisherCall(request:Request,env:Bindings,session:ApiIdentity,ur
  const publisher={agent:session.tokenId!,actor:session.operator.id,generation:session.generation!}
  const path=url.pathname
  if(request.method==='GET'){
-  if(path==='/api/pane')return json(await publisherStatus(env.DB,publisher))
+  if(path==='/api/pane')return json(await publisherStatus(env.DB,publisher,url.searchParams))
+  if(path==='/api/pane/library')return json(await publisherLibrary(env.DB,publisher))
   if(path==='/api/pane/pages')return json(await publisherPages(env.DB,publisher))
   if(path==='/api/pane/verify'){
    const id=url.searchParams.get('revision')

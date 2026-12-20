@@ -6,8 +6,10 @@ read those messages and the page visit totals in the Pane workspace.
 ## Read contact messages
 
 Open **Inquiries**. Each message shows the sender's name, email address,
-message and receipt time, newest first. The workspace displays the latest 100
-messages. **Visits by page** is on **Sites**.
+message and receipt time, newest first. The workspace displays up to 100 messages per page.
+Use **Older inquiries** and **Newer inquiries** to move through them. The
+summary counts the full inbox. The owner can [delegate private reading,
+triage and aggregate reporting separately](AGENT.md). **Visits by page** is on **Sites**.
 
 Messages are stored in your installation's database. Pane does not forward
 them by email, send new-message notifications or provide a reply button. If you

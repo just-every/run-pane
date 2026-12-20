@@ -6,11 +6,16 @@ import { goalReports } from './goal-data'
 import { responseWindow } from './followups'
 import type { Dashboard } from './model'
 import { revision } from './content'
-export async function dashboardData(db:D1Database,name:string,role:string,operatorId?:string):Promise<Dashboard> {
+export async function dashboardData(db:D1Database,name:string,role:string,operatorId?:string,offset=0):Promise<Dashboard> {
  const [revs, live, messages, visits, approvals, imports, operators, traffic, replies] = await Promise.all([
   db.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 50').all(),
   db.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first(),
-  db.prepare('SELECT * FROM pane_messages ORDER BY created_at DESC LIMIT 100').all(),
+  db.batch<Record<string,unknown>>([
+   db.prepare('SELECT * FROM pane_messages ORDER BY created_at DESC,id DESC LIMIT 100 OFFSET ?').bind(offset),
+   db.prepare(`SELECT COUNT(*) AS total,COUNT(*) FILTER(WHERE status='new') AS open,
+    COUNT(*) FILTER(WHERE status='new' AND follow_up_at<?) AS overdue,
+    COUNT(*) FILTER(WHERE created_at>?) AS recent FROM pane_messages`).bind(Date.now(),new Date(Date.now()-7*86400000).toISOString()),
+  ]),
   db.prepare('SELECT path,SUM(count) AS count FROM pane_visits GROUP BY path ORDER BY path').all(),
   db.prepare('SELECT * FROM pane_approvals ORDER BY created_at DESC LIMIT 100').all(),
   db.prepare('SELECT id,state,created_at FROM ik_jobs ORDER BY created_at DESC LIMIT 30').all(),
@@ -18,7 +23,10 @@ export async function dashboardData(db:D1Database,name:string,role:string,operat
   trafficBreakdowns(db),
   db.prepare('SELECT id,message_id,subject,body,status,created_at FROM pane_inquiry_replies ORDER BY created_at,id').all<import('./model').Dashboard['replies'][number]>(),
  ])
- for(const message of messages.results)message.files=(await db.prepare('SELECT id,name,size FROM pane_files WHERE message_id=? ORDER BY id').bind(message.id).all()).results
+ const inbox={...messages[1].results[0],offset} as Dashboard['inbox']
+ const files=await db.prepare('SELECT id,name,size,message_id FROM pane_files WHERE message_id IN (SELECT value FROM json_each(?)) ORDER BY id')
+  .bind(JSON.stringify(messages[0].results.map(message=>message.id))).all()
+ for(const message of messages[0].results)message.files=files.results.filter(file=>file.message_id===message.id).map(({id,name,size})=>({id,name,size}))
  const revisions = revs.results.map(revision)
  const liveRevision = live ? revision(live) : null
  const schedules = await scheduleOverview(db,revisions[0]??null,liveRevision)
@@ -30,5 +38,5 @@ export async function dashboardData(db:D1Database,name:string,role:string,operat
  const spamRetention=role==='owner'?Boolean((await db.prepare('SELECT enabled FROM pane_spam_settings WHERE id=1').first<{enabled:number}>())?.enabled):undefined
  const formRejections=role==='owner'?(await db.prepare('SELECT * FROM pane_form_rejections ORDER BY created_at DESC,id DESC LIMIT 100').all<import('./form-protection').FormRejection>()).results:[]
  const formRejectionCount=(await db.prepare('SELECT COUNT(*) AS total FROM pane_form_rejections').first<{total:number}>())?.total??0
-  return {rejectedContent,spamRetention,ownershipPeople:role==='owner'?operators.results.filter(o=>o.role!=='owner'&&o.status==='active').map(o=>({id:o.id,name:o.display_name,email:o.email})):undefined,pageRequests,formRejectionCount,formRejections,locale:(liveRevision??revisions[0])?.site.locale?.locale??'en-US',timeZone:responseWindow((liveRevision??revisions[0])?.site).zone,roleLabel:current?roleLabel(current):role,replies:replies.results,activity:role==='owner'?await activity(db):undefined,name,role,traffic,goals,schedules,revisions,draft:revisions[0]??null,live:live?revision(live):null,messages:messages.results as any,visits:visits.results as any,approvals:approvals.results.map(({via,...approval})=>via?{...approval,via}:approval) as Dashboard['approvals'],imports:imports.results as any,people:Object.fromEntries(operators.results.map(o=>[o.id,o.display_name])),assignees:operators.results.filter(o=>o.status==='active'&&o.role!=='member').map(o=>({id:o.id,name:o.display_name,role:o.role})),replyWindow:responseWindow((liveRevision??revisions[0])?.site),team:operators.results.filter(o=>o.status==='active').map(o=>({name:o.display_name,role:roleLabel(o)}))}
+  return {rejectedContent,spamRetention,ownershipPeople:role==='owner'?operators.results.filter(o=>o.role!=='owner'&&o.status==='active').map(o=>({id:o.id,name:o.display_name,email:o.email})):undefined,pageRequests,formRejectionCount,formRejections,locale:(liveRevision??revisions[0])?.site.locale?.locale??'en-US',timeZone:responseWindow((liveRevision??revisions[0])?.site).zone,roleLabel:current?roleLabel(current):role,replies:replies.results,activity:role==='owner'?await activity(db):undefined,name,role,traffic,goals,schedules,revisions,draft:revisions[0]??null,live:live?revision(live):null,inbox,messages:messages[0].results as any,visits:visits.results as any,approvals:approvals.results.map(({via,...approval})=>via?{...approval,via}:approval) as Dashboard['approvals'],imports:imports.results as any,people:Object.fromEntries(operators.results.map(o=>[o.id,o.display_name])),assignees:operators.results.filter(o=>o.status==='active'&&o.role!=='member').map(o=>({id:o.id,name:o.display_name,role:o.role})),replyWindow:responseWindow((liveRevision??revisions[0])?.site),team:operators.results.filter(o=>o.status==='active').map(o=>({name:o.display_name,role:roleLabel(o)}))}
 }

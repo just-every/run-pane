@@ -7,7 +7,7 @@ import {mediaMetadata,type MediaMetadata} from './media-metadata'
 export type LibraryFile=MediaMetadata&{id:string;name:string;type:'application/pdf';size:number;data:string}
 export function normalizeLibraryFiles(value:unknown):LibraryFile[]|undefined {
  if(value===undefined)return undefined
- if(!Array.isArray(value)||value.length>20)throw Error('Provide at most twenty library files.')
+ if(!Array.isArray(value))throw Error('Provide a list of library files.')
  const ids=new Set<string>();let total=0
  return value.map(input=>{
   if(!input||typeof input!=='object'||Object.keys(input).some(key=>!['id','name','type','size','data','folder','caption'].includes(key))||typeof input.id!=='string'||!/^[a-f0-9-]{36}$/.test(input.id)||ids.has(input.id)||typeof input.name!=='string'||!input.name.trim()||input.name.length>120||input.type!=='application/pdf'||typeof input.data!=='string'||input.data.length>700000||!/^[A-Za-z0-9+/]+={0,2}$/.test(input.data))throw Error('Choose a bounded PDF library file.')

@@ -3373,3 +3373,142 @@ test('publishing rollback respects withdrawn approvals and cannot put an offline
  assert.equal((await agent.request('/prepare',{version:stopped.version,site:fixture})).status,403)
  assert.doesNotMatch(await (await app.request('/site')).text(),/The new opening/)
 })
+
+test('delegated inbox separates reading and triage, fences duplicates and keeps erased inquiries out',async t=>{
+ const {app,owner,issue,submit,read,cookie,grant}=await publishingFixture(t)
+ const id=crypto.randomUUID()
+ assert.equal((await submit('contact',{email_marketing:'yes'},new File(['%PDF-1.4\nprivate bytes'],'project.pdf',{type:'application/pdf'}),id)).status,303)
+ assert.equal((await app.request('/api/pane/inquiries')).status,401)
+ const publisher=await issue({forms:true,media:true,upkeep:true})
+ assert.equal((await publisher.request('/inquiries')).status,403)
+ const screen=await (await app.request('/app/publishers',{headers:{Cookie:cookie}})).text()
+ assert.match(screen,/inquiries:triage/)
+ const request=async scopes=>{
+  const body=new URLSearchParams({name:'Inbox',operatorId:grant.operatorId,generation:String(grant.generation),days:'until-revoked'})
+  for(const scope of scopes)body.append('scopes',scope)
+  const response=await app.request('/app/tokens/create',{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/x-www-form-urlencoded'},body:String(body)})
+  assert.equal(response.status,200)
+  assert.match(response.headers.get('content-disposition'),/attachment/)
+  const value=await response.text()
+  return (path,input)=>app.request('/api/pane/'+path,{headers:{Authorization:'Bearer '+value,Origin:origin,'Content-Type':'application/json',Cookie:cookie},...(input?{method:'POST',body:JSON.stringify(input)}:{})})
+ }
+ const reader=await request(['inquiries:read']),writer=await request(['inquiries:triage'])
+ const item=(await (await reader('inquiries')).json()).items[0]
+ assert.equal(item.id,id)
+ assert.doesNotMatch(JSON.stringify(item),/private bytes|marketing_consent|provider_id|reminder_to/)
+ for(const path of ['pages','files/'+id+'-file','submissions/export','outcomes','tokens'])assert.equal((await reader(path)).status,403)
+ for(const path of ['tokens/create','publishers/create','messages/reply','messages/erase','messages/update','inquiries/triage'])assert.equal((await reader(path,{id})).status,403)
+ assert.equal((await writer('inquiries')).status,403)
+ const update={id,version:item.version,status:'closed'}
+ assert.equal((await writer('inquiries/triage',{...update,status:'replied'})).status,400)
+ const race=await Promise.all([writer('inquiries/triage',update),writer('inquiries/triage',update)])
+ assert.deepEqual(race.map(r=>r.status).sort(),[200,409])
+ const changes=(await read('activity')).filter(event=>event.action==='inquiry.closed'&&event.subject==='enquiry:'+id)
+ assert.equal(changes.length,1)
+ assert.ok(changes[0].agent)
+ assert.equal((await owner('messages/update',{id,status:'new'})).status,200)
+ assert.equal((await writer('inquiries/triage',update)).status,409)
+ assert.equal((await owner('messages/erase',{id})).status,200)
+ assert.equal((await reader('inquiries')).status,200)
+ assert.equal((await (await reader('inquiries')).json()).total,0)
+ assert.equal((await writer('inquiries/triage',update)).status,409)
+ assert.doesNotMatch(await (await app.request('/site/contact')).text(),/synthetic-pane-61|project.pdf|private bytes|Please repair my chair/)
+})
+
+test('delegated inquiry pagination and native totals cover receipts beyond the first hundred',async t=>{
+ let instant=Date.parse('2032-03-01T12:00:00Z')
+ const {app,call,cookie,submit}=await formFixture({now:()=>instant})
+ t.after(()=>app.mf.dispose())
+ const ids=[]
+ for(let n=0;n<101;n++){
+  instant+=60000
+  const id=crypto.randomUUID()
+  assert.equal((await submit('contact',{name:'Visitor number '+n},undefined,id)).status,303)
+  ids.unshift(id)
+ }
+ const {token}=await (await call('/api/pane/tokens/create',{name:'Reader',scopes:['inquiries:read']},cookie)).json()
+ const get=query=>app.request('/api/pane/inquiries?'+query,{headers:{Authorization:'Bearer '+token}})
+ const first=await (await get('limit=100')).json()
+ assert.equal(first.total,101)
+ assert.equal(first.items.length,100)
+ const last=await (await get(new URLSearchParams({cursor:first.next}))).json()
+ assert.equal(last.next,null)
+ assert.deepEqual([...first.items,...last.items].map(item=>item.id),ids)
+ assert.equal((await get('limit=101')).status,400)
+ const older=await (await app.request('/app/inquiries?offset=100',{headers:{Cookie:cookie}})).text()
+ assert.match(older,/Visitor number 0/)
+ assert.match(older,/All messages<\/dt><dd>101/)
+ assert.doesNotMatch(older,/Visitor number 100/)
+})
+
+test('delegated form edits preserve consent, placements, private assets and separate upkeep permission',async t=>{
+ const {app,issue,owner,read,draft}=await publishingFixture(t)
+ const image={src:'data:image/png;base64,'+(await readFile('public/brand/icon-192.png')).toString('base64'),width:192,height:192,alt:'Studio',decorative:false}
+ const images=Array.from({length:101},(_,i)=>({id:'photo-'+i,name:'Private portrait '+i,image}))
+ const pdf=Buffer.from('%PDF-1.4\nprivate')
+ const files=Array.from({length:21},()=>({id:crypto.randomUUID(),name:'Private brochure.pdf',type:'application/pdf',size:pdf.length,data:pdf.toString('base64')}))
+ const saved=await owner('library',{base:draft.id,action:'upload',images,files})
+ assert.equal(saved.status,200)
+ const {id}=await saved.json()
+ const place=await owner('library',{action:'place',base:id,kind:'image',id:'photo-0',page:'about'})
+ assert.equal(place.status,200)
+ assert.equal((await owner('publish',{revision:(await place.json()).id})).status,200)
+ const forms=await issue({forms:true,policy:'autonomous'}),media=await issue({media:true})
+ const copy=await (await forms.request('/pages')).json()
+ const library=await (await media.request('/library')).json()
+ assert.deepEqual(library.assets.map(asset=>asset.id),['photo-0'])
+ assert.equal((await app.request(library.assets[0].path)).status,200)
+ assert.equal((await forms.request('/library')).status,403)
+ const original=copy.site.forms[0]
+ assert.doesNotMatch(JSON.stringify(await (await media.request('/pages')).json()),/Private portrait|Private brochure|marketing|image\/png/)
+ const edit=site=>forms.request('/prepare',{version:copy.version,site})
+ assert.equal((await edit({pages:[{slug:'home',search:{title:'Other'}}]})).status,400)
+ assert.equal((await edit({pages:[{slug:'home',formId:original.id}]})).status,403)
+ const pages=[{slug:'contact',formId:original.id}]
+ for(const field of ['email_marketing','consent','file']){
+  const changed=structuredClone(original)
+  changed.fields.find(item=>item.key===field).label='Altered'
+  assert.equal((await edit({pages,forms:[changed]})).status,403)
+ }
+ const sections=[{id:'gallery',backgroundImage:{asset:'photo-0'},blocks:[{id:'title',kind:'text',text:'Intro'}]}]
+ assert.equal((await media.request('/prepare',{version:copy.version,site:{pages:[{slug:'home',body:'Intro',sections}]}})).status,403)
+ const prepared=await edit({pages,forms:[{...original,submit:'Ask the studio'}]})
+ assert.equal(prepared.status,200)
+ const ready=await prepared.json()
+ assert.equal((await forms.request('/publish',{revision:ready.id,version:ready.version})).status,200)
+ assert.match(await (await app.request('/site/contact')).text(),/Ask the studio/)
+ assert.equal((await app.request('/site/files/'+files[0].id)).status,404)
+ assert.equal((await read('')).live.site.media.length,101)
+ const current=await (await media.request('/pages')).json()
+ const about=current.site.pages.find(page=>page.slug==='about')
+ const reuse=()=>media.request('/prepare',{version:current.version,site:{pages:[{...about,slug:'home'}]}})
+ const item=about.sections.at(-1).blocks[0].gallery.items[0]
+ item.asset='photo-1'
+ assert.equal((await reuse()).status,403)
+ item.asset='photo-0'
+ assert.equal((await reuse()).status,200)
+})
+
+test('delegated inbox grants expire independently and refuse stale or ambiguous authority',async t=>{
+ let now=Date.parse('2032-03-01T12:00:00Z')
+ const {app,cookie,call}=await formFixture({now:()=>now})
+ t.after(()=>app.mf.dispose())
+ const controls=async()=> (await app.request('/api/pane/publishers',{headers:{Cookie:cookie}})).json()
+ const create=options=>call('/api/pane/tokens/create',{name:'Intake',scopes:['inquiries:read'],...options},cookie)
+ for(const options of [{policy:'review'},{scopes:['draft:write','inquiries:read']},{scopes:['site:forms']},{days:0}])
+  assert.equal((await create(options)).status,400)
+ const generation=(await controls()).generation
+ for(const verb of ['stop','resume'])assert.equal((await call('/api/pane/publishers/'+verb,{generation:(await controls()).generation},cookie)).status,200)
+ assert.equal((await create({generation})).status,400)
+ const short=await (await create({days:1})).json()
+ const ongoing=await (await create({days:'until-revoked'})).json()
+ const read=grant=>app.request('/api/pane/inquiries',{headers:{Authorization:'Bearer '+grant.token}})
+ assert.equal((await read(short)).status,200)
+ const events=await (await app.request('/api/pane/activity',{headers:{Cookie:cookie}})).json()
+ const event=events.find(row=>row.subject==='token:'+short.id&&row.action==='token.create')
+ assert.equal(JSON.parse(event.details).expiresAt,short.expiresAt)
+ assert.ok(events.some(row=>row.agent===short.id&&row.subject==='api:inquiries'&&JSON.parse(row.details).classes.includes('sensitive')))
+ now=short.expiresAt
+ assert.equal((await read(short)).status,401)
+ assert.equal((await read(ongoing)).status,200)
+})

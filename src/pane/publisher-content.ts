@@ -1,4 +1,6 @@
 import { isProtected } from './access'
+import { pagePath } from './pages'
+import type { SiteForm } from './forms'
 import type { Page, Site } from './model'
 
 export class PublishingError extends Error {
@@ -7,11 +9,50 @@ export class PublishingError extends Error {
 
 const editable=(site:Site,page:Page)=>!page.deleted&&!page.hidden&&!isProtected(site,page)
 
+// Forms with any private placement and unused definitions stay entirely owner-managed.
+function publicForm(site:Site,id:string){
+ const placements=site.pages.filter(page=>page.formId===id)
+ return placements.length>0&&placements.every(page=>editable(site,page))
+}
+const ordinary=(form:SiteForm)=>!form.redirect&&form.fields.some(field=>field.type==='email'&&field.required)
+ &&form.fields.every(field=>['text','choice','date','email','phone','address'].includes(field.type))
+
+// Only reference images that visitors can already fetch from a public gallery.
+// Never return the library's private filenames, folders or original bytes.
+export function publicGallery(site:Site){
+ const images=new Map<string,{id:string;alt:string;decorative:boolean;path:string}>()
+ const library=new Map(site.media?.map(asset=>[asset.id,asset.image]))
+ for(const page of site.pages){
+  if(!editable(site,page))continue
+  for(const section of page.sections??[])for(const block of section.blocks)for(const {asset} of block.gallery?.items??[]){
+   const image=library.get(asset)
+   if(image)images.set(asset,{id:asset,alt:image.alt??'',decorative:image.decorative,
+    path:pagePath(site,page.slug)+'?pane-image='+encodeURIComponent(block.id+':'+asset)+'&width=0'})
+  }
+ }
+ return images
+}
+
+// Only self-contained text and image sections. Never resolve an agent-supplied
+// component, private library reference, original image, PDF or embed.
+const inline=(page:Page,gallery:ReadonlyMap<string,unknown>)=>!page.layout&&page.importedHtml===undefined&&(!page.sections||page.sections.every(section=>
+ !section.component&&!section.backgroundImage&&section.blocks.every(block=>
+  !block.link&&!block.content&&(block.kind==='text'||block.kind==='image'&&!block.image?.original||
+   block.kind==='gallery'&&block.gallery?.items.every(item=>!item.href&&gallery.has(item.asset))))))
+
 /** Never hand a publisher a full workspace snapshot, even on a conflict. */
-export function publisherCopy(site:Site){
+export function publisherCopy(site:Site,scopes:string[]){
  if(isProtected(site))throw new PublishingError('The site has restricted access.',403)
- return {name:site.name,description:site.description,pages:site.pages.filter(page=>editable(site,page))
-  .map(({slug,title,body,business})=>({slug,title,body,business}))}
+ const gallery=publicGallery(site)
+ return {name:site.name,description:site.description,
+  ...(scopes.includes('site:forms')?{forms:site.forms?.filter(form=>publicForm(site,form.id))}:{}),
+  pages:site.pages.filter(page=>editable(site,page)).map(page=>{
+   const {slug,title,body,business,search,searchBox,links,sections,formId}=page
+   return {slug,title,body,business,
+    ...(scopes.includes('site:upkeep')?{search,searchBox,links}:{}),
+    ...(scopes.includes('site:media')&&inline(page,gallery)?{sections}:{}),
+    ...(scopes.includes('site:forms')&&formId&&publicForm(site,formId)?{formId}:{})}
+  })}
 }
 
 export function onlyFields(value:unknown,allowed:string[]){
@@ -19,14 +60,18 @@ export function onlyFields(value:unknown,allowed:string[]){
   throw new PublishingError('Unsupported fields for this action.',400)
 }
 
-/** Overlay public copy on the server. Keep owner settings, forms, consent,
- * code, access rules, private posts and all other page data out of the input. */
-export function applyCopy(base:Site|null, input:Site){
- onlyFields(input,['schemaVersion','name','description','pages'])
+/** Overlay only named public pages and forms. All other data stays server-side. */
+export function applyCopy(base:Site|null, input:Site, scopes:string[]){
+ const forms=scopes.includes('site:forms')
+ onlyFields(input,['schemaVersion','name','description','pages',...(forms?['forms']:[])])
  if(!Array.isArray(input.pages)||!input.pages.length)throw new PublishingError('Supply page copy.',400)
+ const gallery=base?publicGallery(base):new Map()
  const edits=new Map<string,Page>()
  for(const page of input.pages){
-  onlyFields(page,['slug','title','body','business'])
+  onlyFields(page,['slug','title','body','business',...(forms?['formId']:[]),
+   ...(scopes.includes('site:upkeep')?['search','searchBox','links']:[]),
+   ...(scopes.includes('site:media')?['sections']:[])])
+  if(page.sections&&!inline(page,gallery))throw new PublishingError('Supply text, inline images or current public gallery images only.',403)
   if(typeof page.slug!=='string'||edits.has(page.slug))throw new PublishingError('Choose each page once.',400)
   edits.set(page.slug,page)
  }
@@ -38,22 +83,50 @@ export function applyCopy(base:Site|null, input:Site){
   return {...page,...edit}
  })
  if(edits.size)throw new PublishingError('Choose existing public pages.',403)
- return {...base,...input,pages}
+ const result={...base,...input,pages}
+ if(input.forms!==undefined){
+  const merged=new Map(base.forms?.map(form=>[form.id,form]))
+  const seen=new Set<string>()
+  for(const form of input.forms){
+   if(seen.has(form.id)||merged.has(form.id)&&!publicForm(base,form.id)||!publicForm(result,form.id))
+    throw new PublishingError('Choose each public form once and place new forms on a public page.',403)
+   seen.add(form.id)
+   merged.set(form.id,form)
+  }
+  result.forms=[...merged.values()]
+ }
+ return result
 }
 
-// A whole-site rollback must not undo a later access restriction, opt-in
-// wording, code setting or another independent publication.
-function outsideCopy(site:Site){
- const {name,description,pages,...rest}=site
- return JSON.stringify({...rest,pages:pages.map(page=>{
+// Compare both snapshots at prepare, approval, autonomous publication and
+// rollback. Keep sensitive fields and their placements in the comparison.
+function outsideCopy(site:Site,scopes:string[],gallery:ReadonlyMap<string,unknown>){
+ const {name,description,pages,forms:definitions,...rest}=site
+ const forms=scopes.includes('site:forms')
+ const fixedForms=forms?(definitions??[]).flatMap(form=>{
+  if(!publicForm(site,form.id))return [form]
+  if(ordinary(form))return []
+  return [{...form,name:'',submit:'',confirmation:'',
+   fields:form.fields.filter(field=>!['text','choice','date'].includes(field.type)||field.key==='name')}]
+ }):definitions
+ return JSON.stringify({...rest,forms:fixedForms,pages:pages.map(page=>{
   if(!editable(site,page))return page
   const {title,body,business,...fixed}=page
+  if(scopes.includes('site:upkeep')){
+   delete fixed.search
+   delete fixed.searchBox
+   delete fixed.links
+  }
+  if(scopes.includes('site:media')&&inline(page,gallery))delete fixed.sections
+  if(forms&&page.formId&&publicForm(site,page.formId)&&site.forms?.some(form=>form.id===page.formId&&ordinary(form)))delete fixed.formId
   return fixed
  })})
 }
-export function checkPublicationScope(target:Site,live:Site|null){
- if(isProtected(target)||live&&outsideCopy(target)!==outsideCopy(live))
-  throw new PublishingError('This change includes content or settings outside delegated page copy. Ask the owner to review it in Sites.',403)
+export function checkPublicationScope(target:Site,live:Site|null,scopes:string[]){
+ const gallery=live?publicGallery(live):new Map()
+ if(isProtected(target)||live&&outsideCopy(target,scopes,gallery)!==outsideCopy(live,scopes,gallery)
+    ||!live&&target.forms?.some(form=>!ordinary(form)||!publicForm(target,form.id)))
+  throw new PublishingError('This revision changes protected content or settings outside the publishing grant.',403)
 }
 
 export function publicationClasses(target:Site,live?:Site){

@@ -1,3 +1,6 @@
+import { trafficBreakdowns } from './visit-data'
+import { goalReports } from './goal-data'
+import { inquiries, triage } from './agent-inquiries'
 import { outcomes } from './outcomes'
 import {adobeResponse} from './adobe-fonts'
 import {siteStyleCss} from './site-styles'
@@ -79,8 +82,18 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
   if(requiredCapability&&!caps.includes(requiredCapability))return json({error:'Your role cannot perform this action.'},403)
   if(path==='/app/sites'&&!caps.includes('pages:read')&&!caps.includes('reports:read'))return json({error:'Your role cannot read this screen.'},403)
   const scopes='scopes' in session?session.scopes:undefined
+  if(path==='/api/pane/inquiries'||path==='/api/pane/inquiries/triage'){
+   const reading=path==='/api/pane/inquiries'
+   if(!session.tokenId||!scopes?.includes(reading?'inquiries:read':'inquiries:triage')||!caps.includes('inbox:write'))
+    return json({error:'Requires an inbox grant and current inbox assignment.'},403)
+   if(request.method!==(reading?'GET':'POST'))return json({error:'Method not allowed.'},405)
+   if(reading)return json(await inquiries(env.DB,session,url.searchParams))
+   if(Number(request.headers.get('content-length')??0)>4096)return json({error:'Input too large.'},413)
+   const changed=await triage(env.DB,session,await request.json())
+   return changed?json(changed):json({error:'Inquiry unavailable or changed. Read again.'},409)
+  }
   if(scopes){
-   const required=request.method==='GET'?({'/api/pane':'status:read','/api/pane/outcomes':'reports:read','/api/pane/pages':'pages:read','/api/pane/collections':'collections:read'} as Record<string,string>)[path]:
+   const required=request.method==='GET'?({'/api/pane':'status:read','/api/pane/outcomes':'reports:read','/api/pane/analytics':'analytics:read','/api/pane/pages':'pages:read','/api/pane/collections':'collections:read'} as Record<string,string>)[path]:
     path==='/api/pane/prepare'||path==='/api/pane/autosave'?'draft:write':path.startsWith('/api/pane/import/')?'imports:write':undefined
    if(!required||!scopes.includes(required))return json({error:'Token scope refused.'},403)
   }
@@ -91,6 +104,11 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
     if(api)return json({base:data.draft?.id,assets:data.draft?libraryAssets(data.draft.site,url.searchParams,data.live?.site):[]})
     return document('Media library',shell(data,'pages',mediaLibrary(data)))
    }
+  }
+  if(request.method==='GET'&&path==='/api/pane/analytics'){
+   if(url.search)throw Error('Analytics covers lifetime traffic and current published goals.')
+   const live=await env.DB.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()
+   return json({revision:live?.id??null,traffic:await trafficBreakdowns(env.DB),goals:live?await goalReports(env.DB,revision(live).site.goals):[]})
   }
   if(request.method==='GET'&&path==='/api/pane/outcomes')return json(await outcomes(env.DB,url.searchParams))
   if(request.method==='GET'&&['/app/submissions/export','/api/pane/submissions/export'].includes(path))return await submissionCsv(env.DB,url.searchParams)
@@ -179,7 +197,9 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    return new Response(JSON.stringify(rows),{headers:{'content-type':'application/json','cache-control':'no-store',...(path.endsWith('/export')?{'content-disposition':'attachment; filename="pane-activity.json"'}:{})}})
   }
   if(request.method==='GET') {
-   const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id),caps,actor)
+   const offset=path==='/app/inquiries'?Number(url.searchParams.get('offset')??0):0
+   if(!Number.isSafeInteger(offset)||offset<0)return json({error:'Invalid inbox offset.'},400)
+   const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id,offset),caps,actor)
    if(env.PANE_LIVE&&owner){const review=await env.PANE_LIVE.get(env.PANE_LIVE.idFromName('published-site')).fetch('https://pane.internal/review');Object.assign(data,await review.json())}
    if(path==='/app/templates'){if(!owner&&actor.role!=='admin')return json({error:'Native owner or admin only.'},403);return document('Templates',shell(data,'sites',templateCatalog(data)))}
    if(path==='/app/canvas')return adobeResponse(await document('Visual canvas',canvasEditor(data,url.searchParams.get('page')??''),'site'),data.draft?.site.styles)
@@ -339,13 +359,23 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
   } else if(action==='roles/set') {
    result=await assignRoles(env.DB,actor.id,input)
   } else if(action==='tokens/create') {
-   if(!session.kind||['dev','review'].includes(session.kind))return json({error:'Use a native owner sign-in to create persistent tokens.'},403)
-   result=await createToken(env.DB,actor.id,input)
+   if(!session.id||!session.kind||['dev','review'].includes(session.kind))return json({error:'Use a native owner sign-in to create persistent tokens.'},403)
+   if(!api){
+    if(!formData||!input.operatorId||!input.generation)throw Error('Reload agent controls.')
+    input.scopes=formData.getAll('scopes')
+    if(input.scopes.some((scope:string)=>!['inquiries:read','inquiries:triage','reports:read','analytics:read'].includes(scope)))throw Error('Choose inbox or reporting permissions.')
+    input.generation=Number(input.generation)
+    if(input.days!=='until-revoked')input.days=Number(input.days)
+   }
+   const issued=await createToken(env.DB,actor.id,input,ownerCheck(env.DB,{actor:actor.id,session:session.id}))
+   if(!api)return new Response(issued.token,{headers:{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="pane-integration"','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
+   result=issued
   } else if(action==='tokens/revoke') {
    if(!session.id||!session.kind||['dev','review'].includes(session.kind))return json({error:'Use a native owner sign-in to revoke tokens.'},403)
    await env.DB.batch([ownerCheck(env.DB,{actor:actor.id,session:session.id}),
     env.DB.prepare('UPDATE pane_api_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE id=?').bind(Date.now(),String(input.id??''))])
    result={revoked:true}
+   back='/app/publishers';notice='Integration revoked.'
   } else if(action==='prepare'||action==='autosave') {
    if(scopes&&input.version!==undefined)return json({error:'Publishing versions require a publishing grant.'},403)
    const currentAccess=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()

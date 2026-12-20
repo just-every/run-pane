@@ -109,7 +109,9 @@ The first release is described in [ACCEPTANCE.md](ACCEPTANCE.md).
 
 In **Sites → Agent publishing**, the owner can require review of each revision
 or allow autonomous publication, choose expiry or ongoing access, and authorize
-rollback separately. Each agent uses its own revocable token file. Keep owner
+rollback separately. Optional permissions cover public forms, gallery and inline
+images, links and search settings. Issue a separate token for private inbox
+reading, triage or aggregate reporting. Each agent uses its own revocable token file. Keep owner
 sessions private. Existing integrations retain their original permissions.
 
 ```sh

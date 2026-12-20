@@ -21,7 +21,10 @@ export async function assignRoles(db:D1Database,actorId:string,input:Record<stri
  const id=String(input.operatorId??''),person=await db.prepare("SELECT id FROM oa_operators WHERE id=? AND role='member' AND status IN ('active','invited') AND NOT EXISTS(SELECT 1 FROM pane_anonymized_people WHERE id=oa_operators.id)").bind(id).first()
  if(!person)throw Error('Assign Pane roles to an active or invited native member.')
  const roles=[...new Set(input.roles)].sort()
- await db.prepare('INSERT INTO pane_roles(operator_id,roles,changed_by,changed_at) VALUES(?,?,?,?) ON CONFLICT(operator_id) DO UPDATE SET roles=excluded.roles,changed_by=excluded.changed_by,changed_at=excluded.changed_at').bind(id,JSON.stringify(roles),actorId,Date.now()).run()
+ const save=db.prepare('INSERT INTO pane_roles(operator_id,roles,changed_by,changed_at) VALUES(?,?,?,?) ON CONFLICT(operator_id) DO UPDATE SET roles=excluded.roles,changed_by=excluded.changed_by,changed_at=excluded.changed_at').bind(id,JSON.stringify(roles),actorId,Date.now())
+ if(roles.includes('inbox'))await save.run()
+ else await db.batch([save,db.prepare(`UPDATE pane_api_tokens SET revoked_at=? WHERE operator_id=? AND revoked_at IS NULL
+  AND EXISTS(SELECT 1 FROM json_each(scopes) WHERE value IN ('inquiries:read','inquiries:triage'))`).bind(Date.now(),id)])
  return {operatorId:id,roles}
 }
 export const can=(data:Dashboard,capability:Capability)=>data.capabilities?.includes(capability)??(data.role.toLowerCase()==='owner'||data.role.toLowerCase()==='admin')
@@ -37,7 +40,7 @@ export function permittedDashboard(data:Dashboard,caps:Capability[],actor:{id:st
  return {...data,capabilities:caps,...(data.role==='owner'?{}:{rejectedContent:undefined,spamRetention:undefined,formRejections:[]}),
   ...(caps.includes('team')?{}:{ownershipPeople:undefined,privacyRequest:undefined}),
   ...(caps.includes('pages:read')?{}:{pageRequests:[],draft:null,live:null,revisions:[],approvals:[],schedules:undefined}),
-  ...(caps.includes('inbox:read')?{}:{formRejectionCount:0,formRejections:[],messages:[],replies:[],assignees:[],replyWindow:{zone:'America/New_York',days:1}}),
+  ...(caps.includes('inbox:read')?{}:{formRejectionCount:0,formRejections:[],inbox:undefined,messages:[],replies:[],assignees:[],replyWindow:{zone:'America/New_York',days:1}}),
   ...(caps.includes('reports:read')?{}:{visits:[],traffic:{day:[],source:[],referrer:[],device:[],location:[],campaign:[],campaignSource:[],medium:[]},goals:[]}),
   ...(caps.includes('imports:read')?{}:{imports:[]}),
   ...(caps.includes('audit')?{}:{activity:undefined}),
@@ -46,7 +49,7 @@ export function permittedDashboard(data:Dashboard,caps:Capability[],actor:{id:st
 export function routeCapability(path:string,method:string):Capability|undefined{
  if(['/app/library','/api/pane/library'].includes(path))return 'settings:write'
  if(path==='/app/collections'||path.startsWith('/app/collections/')||path==='/api/pane/collections'||path.startsWith('/api/pane/collections/'))return 'collections:write'
- if(method==='GET'&&path==='/api/pane/outcomes')return 'reports:read'
+ if(method==='GET'&&['/api/pane/analytics','/api/pane/outcomes'].includes(path))return 'reports:read'
  if(method==='GET'&&['/app/submissions/export','/api/pane/submissions/export'].includes(path))return 'inbox:read'
  if(['/app/comments','/api/pane/comments'].includes(path)&&method==='GET')return 'comments:moderate'
  if(path.startsWith('/app/comments/')||path.startsWith('/api/pane/comments/'))return ['export','import-review','import-apply','release-import'].includes(path.split('/').at(-1)!)?'erase':path.endsWith('/reply')?'posts:write':path.endsWith('/settings')||path.endsWith('/close')?'settings:write':'comments:moderate'
