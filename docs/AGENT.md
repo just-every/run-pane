@@ -1,7 +1,7 @@
 # Work with your agent
 
 By default, only the owner publishes. An owner can delegate public page
-updates to a named agent and decide who reviews each revision. The agent uses
+updates or posts to a named agent and decide who reviews publication. The agent uses
 a separate token. Never give it a person's sign-in link, session or browser
 profile.
 
@@ -32,6 +32,7 @@ on the command line. Keep `nativeOnly` commands with the signed-in person.
 | Inspect private receipts | Inbox assignment and `inquiries:read` | `inquiries --limit 10` |
 | Change receipt status | Inbox assignment and separate `inquiries:triage` permission | Review a current ID and version before `triage` |
 | Save a whole site without publication rights | Page writer and `draft:write` integration | Obtain the current full site and base from its editor before `prepare` |
+| [Write and schedule a post](#write-and-schedule-a-post) | One live blog, `posts:write` and optional `posts:schedule` | `status`, then `posts` |
 | [Review a copy change](#publish-and-check-the-exact-version) | Page writer and a `site:publish` grant with **Review every revision here** | `status`, then `pages` |
 
 For example, find Parts guide in the published directory, compare Spring
@@ -40,7 +41,7 @@ agree on the copy change with the owner. Keep the analytics file separate.
 Switch to the reviewed publisher file and confirm `publishing.policy` is
 `review` before proceeding. Stop if it is `autonomous` and review is required.
 Check `publishing.scopes` and `publishing.commands` against the proposed work.
-A publisher needs the base grant plus any extra scope and, for post or item
+A page publisher needs the base grant plus any extra scope and, for post or item
 dates, a matching target grant. An integration's `status:read` gives only role
 and IDs. No report, draft or inbox permission implies publication rights.
 
@@ -152,6 +153,119 @@ revision cannot be restored. For a change outside the grant, such as
 reinstating an older consent prompt, ask the owner to review the entire
 snapshot in **Sites**. Restore leaves newer drafts and inquiries intact.
 
+## Write and schedule a post
+
+**Owner setup.** Publish the site and blog first. Under **Sites → Agent
+publishing → Delegate posts**, choose the responsible author, one published
+blog, duration and policy. An owner, admin or active member with the author
+role qualifies. Check scheduled publication only if wanted. Download once
+and store the file privately as above. The equivalent native owner call is
+`POST /api/pane/publishers/create` with values from `GET /api/pane/publishers`
+(`postWriters`, `blogs`, `generation`).
+
+```json
+{"name":"Garden desk","operatorId":"WRITER_ID","generation":1,"postBlog":"news","policy":"review","days":"until-revoked","schedule":true}
+```
+
+Use `autonomous` only for dates the company wants executed without a human
+decision. Omit `schedule` for writing alone. Omitting `postBlog` selects the
+separate **page** grant. Never combine their options. A replacement grant cannot take
+over posts created under another grant, even with the same responsible person.
+The native owner can manage them in Posts. Existing publishers, including
+those with `date:post:*`, gain no writing rights.
+
+**Manager example.** Use this site's origin and the post file. Check
+`publishing.policy`, `expiresAt`, `commands` and `scopes` for `posts:write`
+and `blog:news`. For a date also require `posts:schedule`. Stop on a mismatch.
+The examples assume a blog with ID `news` and public prefix `notes`.
+
+```sh
+garden_post() {
+  node scripts/pane.mjs "$@" --origin http://127.0.0.1:8787 --token-file /private/path/garden
+}
+garden_post status
+garden_post posts
+garden_post post-save --input create.json
+garden_post post-save --input edit-post.json
+garden_post post-submit --input submit.json
+```
+
+Prepare each file only after reading the preceding result. Start with
+`base`, numeric `version` and `blog.id` from `posts` (`GET /api/pane/posts`).
+Use the returned post `id` and **new** base and version for each next write.
+Here are the three files in order.
+
+```json
+{"base":"BASE","version":18,"blog":"news","idempotency":"garden-create-1","byline":"Garden desk","authorSlug":"garden-desk","tags":["Winter"],"content":{"slug":"garden-notes","title":"Garden notes","body":"Our planting window opens soon."}}
+```
+```json
+{"base":"CREATED_BASE","version":19,"blog":"news","id":"POST_ID","idempotency":"garden-edit-1","content":{"slug":"garden-notes","title":"Garden notes","body":"Plant winter bulbs before the first frost."}}
+```
+```json
+{"base":"EDITED_BASE","version":20,"blog":"news","id":"POST_ID","idempotency":"garden-submit-1"}
+```
+
+`POST /api/pane/posts/save` takes complete plain text content. Optional
+excerpt, categories, tags and byline carry over on edit. Supply an explicit
+public byline before submission. The public author slug stays fixed. Pane
+assigns private authorship. Media, settings, code and assistance stay outside
+this grant. `POST /api/pane/posts/submit` returns `state: "review"` and sends
+nothing. Without scheduling, stop here. Only the owner can publish immediately.
+
+**Schedule and verify.** Inspect the submitted text. Use exactly the target,
+version, revision and hash from `date-copy`, with a future UTC instant inside
+the grant. The [date calls](#date-one-submitted-post-or-collection-item)
+below use the same paths and timing rules.
+
+```sh
+garden_post date-copy --target post:POST_ID
+garden_post date --target post:POST_ID --version 21 --revision SOURCE --hash HASH --at 2032-12-01T12:00:00Z
+garden_post dates --id DATE_ID
+garden_post verify --revision RESULT_REVISION
+```
+
+Review returns exit 2. The native owner inspects the exact copy and time
+in Agent publishing and approves or denies the date. Autonomous dates
+start scheduled. Neither outcome means live. After the minute tick, look for
+`published` and pass **resultRevision** to `verify`. Check its target and
+read the returned path signed out, here `/site/notes/garden-notes`. Compare
+title, byline and body. A later publication can supersede that exact revision.
+
+**Recovery.** Use a new `idempotency` value (1–100 letters, digits, underscores
+or hyphens) per save and submission. After a lost response, repeat the same
+file unchanged with the same grant to recover the receipt. It describes the
+original write. Refresh `posts` before continuing. Changed input with the
+same key or a stale base or version conflicts. Compare fresh copy on 409.
+After a lost date response inspect `dates --target post:POST_ID` first.
+An identical open request returns the same ID. Withdraw with
+`cancel-date --id DATE_ID`. A new save can invalidate open dates across the site.
+Stop suspends bearer calls and cancels plans. Resume leaves them closed.
+For a cancelled source, save and submit afresh before requesting a new date.
+Revocation and loss of the author role retire the grant. Native edits can
+take a post out of this file's view. Do not recreate missing work blindly.
+
+### Reverse and return with the same installation
+
+For a content reversal the owner reviews and restores an eligible previous
+live revision in Sites. This restores the whole snapshot. Withdrawal takes
+the site offline. A post grant cannot restore it, approve dates or issue access.
+
+For the software switch follow the [0.1.20 checklist](../CHANGELOG.md).
+Pause and drain before each switch. Apply `0048_post_delegation.sql` once.
+Before restoring 0.1.19 settle or cancel all new dates. Keep D1, live storage,
+migration 0048, grant history, Stop and revocations. The previous Worker refuses
+these post tokens and cannot execute their dates. On return refresh the helper,
+guide and inventory together, then recheck status, posts, dates and public
+delivery. Never replay old writes to reconstruct state.
+
+With both builds available run
+`node tests/post-delegation.mjs /path/to/built-0.1.19` from the candidate root.
+It uses one disposable installation across both switches and a second empty
+Worker to prove site isolation. The helper runs over loopback HTTP.
+The synthetic check at 2026-12-20T23:32:33Z recovered lost create, submission and
+date responses, delivered reviewed and autonomous posts once each and
+kept revocations and the owner's reversal through return.
+
 ## Date one submitted post or collection item
 
 In **Sites → Agent publishing**, enable scheduling and enter space-separated
@@ -167,7 +281,7 @@ Prefer exact IDs. A whole ID segment of `*` includes future matches.
 For example, `post:*` covers every submitted post, `item:offers:*` every
 item in offers, and `item:*:*` every collection item. A grant lets its holder
 inspect and request publication of matching copy. Ask the owner for concrete
-IDs. Authors still submit posts through native review and collection editors
+IDs. Authors or separately granted post writers submit posts and collection editors
 save items in the workspace. These commands cannot edit the source.
 
 ```sh

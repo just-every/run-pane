@@ -1,4 +1,5 @@
 import {dateScopes,selectedCopy} from './date-targets'
+import {cleanSlug} from './pages'
 import {newCredential} from './api-tokens'
 import {onlyFields,PublishingError} from './publisher-content'
 
@@ -20,16 +21,16 @@ export function ownerCheck(db:D1Database,owner:OwnerProof){
 }
 
 export async function publishingControls(db:D1Database){
- const [control,people,grants,requests,integrations,operators,schedules,dates]=await db.batch([
+ const [control,people,grants,requests,integrations,operators,schedules,dates,writers,blogs]=await db.batch([
   db.prepare('SELECT stopped,generation FROM pane_agent_control WHERE id=1'),
   db.prepare('SELECT id,display_name,role FROM pane_publishing_people ORDER BY display_name'),
   db.prepare(`SELECT t.id,t.name,t.operator_id,t.publication,t.scopes,t.expires_at,t.revoked_at,
    EXISTS(SELECT 1 FROM json_each(t.scopes) WHERE value='site:rollback') AS rollback_allowed,
    p.id IS NOT NULL AND (t.expires_at=0 OR t.expires_at>?) AS active
-   FROM pane_api_tokens t LEFT JOIN pane_active_publishers p ON p.id=t.id
+   FROM pane_api_tokens t LEFT JOIN pane_current_publishers p ON p.id=t.id
    WHERE t.publication IS NOT NULL ORDER BY t.created_at DESC,t.id`).bind(Date.now()),
   db.prepare(`SELECT r.id,r.agent,r.action,r.revision,r.created_at
-   FROM pane_publication_requests r JOIN pane_active_publishers p ON p.id=r.agent
+   FROM pane_publication_requests r JOIN pane_current_publishers p ON p.id=r.agent
    WHERE r.state='pending' AND (p.expires_at=0 OR p.expires_at>?) ORDER BY r.created_at`).bind(Date.now()),
   db.prepare(`SELECT t.id,t.name,o.display_name,t.scopes,t.expires_at,t.revoked_at
    FROM pane_api_tokens t JOIN oa_operators o ON o.id=t.operator_id
@@ -41,8 +42,13 @@ export async function publishingControls(db:D1Database){
   db.prepare(`SELECT d.id,d.agent,d.target,d.revision,d.hash,d.due,d.state,d.reason,r.site
    FROM pane_publisher_dates d JOIN pane_revisions r ON r.id=d.revision
    WHERE d.state IN ('pending','scheduled') ORDER BY d.due`),
+  db.prepare('SELECT id,display_name,role FROM pane_post_writers ORDER BY display_name'),
+  db.prepare(`SELECT json_extract(b.value,'$.id') AS id,json_extract(b.value,'$.title') AS title
+   FROM pane_state s JOIN pane_revisions r ON r.id=s.live,json_each(r.site,'$.blogs') b WHERE s.id=1`),
  ])
  return {
+  postWriters:writers.results as {id:string;display_name:string;role:string}[],
+  blogs:blogs.results as {id:string;title:string}[],
   dates:(dates.results as {id:string;agent:string;target:string;revision:string;hash:string;due:number;state:string;reason:string|null;site:string}[])
    .map(({site,...plan})=>({...plan,copy:selectedCopy(JSON.parse(site),plan.target),at:new Date(plan.due).toISOString()})),
   schedules:(schedules.results as {id:string;agent:string;revision:string;due:number;state:string;reason:string|null}[])
@@ -57,10 +63,12 @@ export async function publishingControls(db:D1Database){
 }
 
 export async function issuePublisher(db:D1Database,owner:OwnerProof,input:Record<string,unknown>){
- onlyFields(input,['name','operatorId','policy','days','rollback','generation','forms','media','upkeep','schedule','dates'])
+ const postGrant=input.postBlog!==undefined
+ onlyFields(input,['name','operatorId','policy','days','generation','schedule',
+  ...(postGrant?['postBlog']:['rollback','forms','media','upkeep','dates'])])
  const {name,operatorId,policy,generation,days=7,rollback=false}=input
  if(typeof name!=='string'||!name.trim()||name.length>80||typeof operatorId!=='string'||!Number.isSafeInteger(generation))
-  throw new PublishingError('Name the agent, choose a current page writer and supply the control generation.',400)
+  throw new PublishingError('Name the agent, choose a current writer and supply the control generation.',400)
  if((policy!=='review'&&policy!=='autonomous')||typeof rollback!=='boolean')
   throw new PublishingError('Choose a review policy and whether to allow rollback.',400)
  if(days!=='until-revoked'&&(typeof days!=='number'||!Number.isInteger(days)||days<1||days>30))
@@ -69,21 +77,31 @@ export async function issuePublisher(db:D1Database,owner:OwnerProof,input:Record
  if(extras.some(key=>input[key]!==undefined&&typeof input[key]!=='boolean'))throw new PublishingError('Choose each additional permission explicitly.',400)
  const {id,token,hash}=await newCredential(),now=Date.now()
  const expiresAt=days==='until-revoked'?null:now+days*86400000
- const scopes=rollback?['site:publish','site:rollback']:['site:publish']
- for(const key of extras)if(input[key]===true)scopes.push('site:'+key)
- if(input.dates!==undefined&&input.schedule!==true)throw new PublishingError('Enable scheduling before choosing date targets.',400)
- scopes.push(...dateScopes(input.dates))
+ const scopes:string[]=[]
+ if(postGrant){
+  scopes.push('posts:write','blog:'+cleanSlug(input.postBlog))
+  if(input.schedule)scopes.push('posts:schedule')
+ }else{
+  scopes.push('site:publish')
+  if(rollback)scopes.push('site:rollback')
+  for(const key of extras)if(input[key]===true)scopes.push('site:'+key)
+  if(input.dates!==undefined&&input.schedule!==true)throw new PublishingError('Enable scheduling before choosing date targets.',400)
+  scopes.push(...dateScopes(input.dates))
+ }
  const [,created]=await db.batch([ownerCheck(db,owner),
   db.prepare(`INSERT INTO pane_api_tokens(id,name,operator_id,operator_version,token_hash,scopes,
     created_at,expires_at,publication,issued_by,issuer_version)
-   SELECT ?,?,p.id,p.version,?,?,?,?,?,o.id,o.version FROM pane_publishing_people p
+   SELECT ?,?,p.id,p.version,?,?,?,?,?,o.id,o.version FROM ${postGrant?'pane_post_writers':'pane_publishing_people'} p
    JOIN oa_operators o ON o.id=? JOIN pane_agent_control c ON c.stopped=0 AND c.generation=?
-   WHERE p.id=?`).bind(id,name.trim(),hash,JSON.stringify(scopes),now,expiresAt??0,policy,owner.actor,generation,operatorId),
+   WHERE p.id=? AND (? IS NULL OR EXISTS(
+    SELECT 1 FROM pane_state s JOIN pane_revisions r ON r.id=s.live,json_each(r.site,'$.blogs') b
+    WHERE s.id=1 AND json_extract(b.value,'$.id')=?))`)
+   .bind(id,name.trim(),hash,JSON.stringify(scopes),now,expiresAt??0,policy,owner.actor,generation,operatorId,input.postBlog??null,input.postBlog??null),
   db.prepare(`INSERT INTO pane_activity(actor,action,agent,subject,created_at,details)
    SELECT ?, 'publisher.grant',id,'person:'||operator_id,?,? FROM pane_api_tokens WHERE id=?`)
    .bind(owner.actor,new Date(now).toISOString(),JSON.stringify({policy,rollback,expiresAt,scopes}),id),
  ])
- if(!created.meta.changes)throw new PublishingError('Agent controls or page permissions changed. Reload before granting access.')
+ if(!created.meta.changes)throw new PublishingError('Check agent controls, the writer’s permissions and any selected live blog.')
  return {id,token,policy,rollback,expiresAt,scopes}
 }
 

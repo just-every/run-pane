@@ -95,7 +95,7 @@ try{
  await helper(current,1,null)
  console.log('0.1.13 counted one inquiry from two visits. A booking request was refused.')
  await migrate(app.db,name=>name==='0046_booking_outcomes.sql')
- if(!bookings)await migrate(app.db,name=>name==='0047_publisher_dates.sql')
+ if(!bookings)await migrate(app.db,name=>name>='0047_')
  await open(bookings)
  assert.deepEqual(await helper([]),prior)
  assert.deepEqual(counts((await helper()).totals),[1,null,1])
@@ -159,7 +159,7 @@ try{
    assert.deepEqual(await dated(day(midnight-1)),yesterday)
    assert.deepEqual(await dated(day(midnight)),today)
   }
-  await migrate(app.db,name=>name==='0047_publisher_dates.sql')
+  await migrate(app.db,name=>name>='0047_')
   await open()
   await unchanged()
   // Aggregate reads must still work when both private tables are unavailable.

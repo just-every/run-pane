@@ -1,3 +1,4 @@
+import {publisherPosts,writePost} from './publisher-posts'
 import {dateCopy,dates,proposeDate,changeDate} from './publisher-dates'
 import {schedule,schedules,changeSchedule} from './publisher-schedules'
 import type { Bindings } from '../auth.server'
@@ -42,6 +43,14 @@ async function decision(env:Bindings,input:Publication){
 async function publisherCall(request:Request,env:Bindings,session:ApiIdentity,url:URL){
  const publisher={agent:session.tokenId!,actor:session.operator.id,generation:session.generation!}
  const path=url.pathname
+ if(session.scopes?.includes('posts:write')){
+  if(path==='/api/pane/posts'&&request.method==='GET'&&!url.search)return json(await publisherPosts(env.DB,publisher))
+  if(request.method==='POST'&&!url.search&&['/api/pane/posts/save','/api/pane/posts/submit'].includes(path))
+   return json(await writePost(env.DB,publisher,await body(request,true),path.endsWith('/submit')))
+  const calendar=['/api/pane/date-copy','/api/pane/dates','/api/pane/dates/cancel','/api/pane/verify']
+  if(path!=='/api/pane'&&(!calendar.includes(path)||!session.scopes.includes('posts:schedule')))
+   throw new PublishingError('Outside this post grant.',403)
+ }
  if(request.method==='GET'){
   if(path==='/api/pane/date-copy')return json(await dateCopy(env.DB,publisher,url.searchParams))
   if(path==='/api/pane/dates')return json(await dates(env.DB,publisher,url.searchParams,env.SESSION_SECRET))

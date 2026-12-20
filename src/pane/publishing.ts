@@ -1,4 +1,5 @@
-import { approvalStatements, publicationTarget, revision, revisionForDraft, revisionStatement } from './content'
+import { blogPostPath } from './post-links'
+import { approvalStatements, contentHash, publicationTarget, revision, revisionForDraft, revisionStatement } from './content'
 import type { Revision, Site } from './model'
 import { applyCopy, publicGallery, checkPublicationScope, publicationClasses, publisherCopy, PublishingError } from './publisher-content'
 import { ownerCheck, type Action, type OwnerProof, type Policy } from './publisher-control'
@@ -15,7 +16,7 @@ export async function publisherState(db:D1Database,publisher:Publisher){
  const row=await db.prepare(`SELECT p.*,t.issued_by,t.scopes,c.version,s.live,
   (SELECT id FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1) AS draft,
   EXISTS(SELECT 1 FROM pane_approvals) AS was_live
-  FROM pane_active_publishers p JOIN pane_api_tokens t ON t.id=p.id JOIN pane_agent_control c ON c.generation=?
+  FROM pane_current_publishers p JOIN pane_api_tokens t ON t.id=p.id JOIN pane_agent_control c ON c.generation=?
   LEFT JOIN pane_state s ON s.id=1 WHERE p.id=? AND p.operator_id=? AND (p.expires_at=0 OR p.expires_at>?)`)
   .bind(publisher.generation,publisher.agent,publisher.actor,Date.now()).first<State>()
  if(!row)throw new PublishingError('This publisher no longer has access.',403)
@@ -27,6 +28,13 @@ export async function publisherStatus(db:D1Database,publisher:Publisher,query:UR
  if(!Number.isSafeInteger(offset)||offset<0||query.getAll('offset').length>1)throw new PublishingError('Use a nonnegative offset.',400)
  const current=await publisherState(db,publisher)
  const scopes:string[]=JSON.parse(current.scopes)
+ if(scopes.includes('posts:write')){
+  if(query.size)throw new PublishingError('Post status takes no filters. Use dates for history.',400)
+  const commands=['posts','post-save','post-submit']
+  if(scopes.includes('posts:schedule'))commands.push('date-copy','date','dates','cancel-date','verify')
+  return {version:current.version,draft:current.draft?{id:current.draft}:null,live:current.live?{id:current.live}:null,
+   publishing:{scopes,policy:current.publication,rollback:false,expiresAt:current.expires_at||null,commands}}
+ }
  const requests=await db.prepare(`SELECT id,action,revision,state,created_at FROM pane_publication_requests
   WHERE agent=? ORDER BY created_at DESC,id DESC LIMIT 21 OFFSET ?`).bind(publisher.agent,offset).all()
  const history=current.rollback_allowed?await db.prepare(`SELECT revision,MAX(created_at) AS lastLive
@@ -54,6 +62,18 @@ export async function verifyPublication(db:D1Database,publisher:Publisher,id:str
   if(!row||served?.id!==id||served.hash!==row.hash)
    throw new PublishingError('The public snapshot differs from the live record. Ask the owner to verify Sites.')
  }
+ const scopes:string[]=JSON.parse(current.scopes)
+ if(scopes.includes('posts:write')){
+  const plan=await db.prepare(`SELECT target,revision FROM pane_publisher_dates
+   WHERE agent=? AND result_revision=? AND state='published'`).bind(publisher.agent,id).first<{target:string;revision:string}>()
+  if(!plan||!scopes.includes('posts:schedule'))throw new PublishingError('Choose this grant’s published date result.',403)
+  const live=served??await snapshot(db,id)
+  const post=live?.site.blogPosts?.find(p=>'post:'+p.id===plan.target)
+  const source=await snapshot(db,plan.revision)
+  if(!live||!post||await contentHash(live.site)!==live.hash||!scopes.includes('blog:'+post.blog)||post.sourceReview!==source?.site.posts?.find(p=>p.id===post.id)?.review)
+   throw new PublishingError('The published post differs from the scheduled copy.')
+  return {verified:true,revision:id,target:plan.target,path:blogPostPath(live.site,post),version:current.version}
+ }
  return {verified:true,revision:id,path:'/site',version:current.version}
 }
 
@@ -61,7 +81,7 @@ export async function verifyPublication(db:D1Database,publisher:Publisher,id:str
 // fence inside the same transaction as the edit, hold or live pointer change.
 export function publisherCheck(db:D1Database,publisher:Publisher,current:State,details:object,action?:Action,id?:string){
  return db.prepare(`UPDATE pane_audit_context SET agent=?,decision=?,valid=EXISTS(
-   SELECT 1 FROM pane_active_publishers p JOIN pane_api_tokens t ON t.id=p.id JOIN pane_agent_control c ON c.version=? AND c.generation=?
+   SELECT 1 FROM pane_current_publishers p JOIN pane_api_tokens t ON t.id=p.id JOIN pane_agent_control c ON c.version=? AND c.generation=?
    WHERE p.id=? AND p.operator_id=? AND p.publication=? AND t.scopes=? AND (p.expires_at=0 OR p.expires_at>?)
    AND (?!='publish' OR (p.prepared=? AND p.prepared_version=c.version
      AND p.prepared=(SELECT id FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1)))

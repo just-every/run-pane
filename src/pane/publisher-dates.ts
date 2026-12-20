@@ -5,14 +5,15 @@ import {isProtected} from './access'
 import {publishCollectionItem} from './collection-store'
 import {approvalStatements,contentHash,normalizeSite,revisionStatement} from './content'
 import {concreteTarget,permits,selectedCopy} from './date-targets'
-import {publishPost} from './posts'
+import {postPreview} from './posts'
+import {checkSubmission,lastPostHash} from './publisher-posts'
 import {onlyFields,PublishingError} from './publisher-content'
 import {ownerCheck,type OwnerProof,type Policy} from './publisher-control'
 import {future,futureInstant,windowMs} from './publisher-schedules'
 import {publisherCheck,publisherState,snapshot,type Publisher} from './publishing'
 
-type Plan={id:string;agent:string;target:string;revision:string;hash:string;version:number;generation:number;policy:Policy;scopes:string;due:number;state:string;replaces:string;reason:string|null;finished_at:number|null;result_revision:string|null}
-type DateRow=Omit<Plan,'agent'|'generation'|'policy'|'scopes'>
+type Plan={id:string;agent:string;reviewer:string|null;target:string;revision:string;hash:string;version:number;generation:number;policy:Policy;scopes:string;due:number;state:string;replaces:string;reason:string|null;finished_at:number|null;result_revision:string|null}
+type DateRow=Omit<Plan,'reviewer'|'agent'|'generation'|'policy'|'scopes'>
 const conflict=()=>new PublishingError('Date, copy or authority changed. Inspect dates and read the current copy.')
 const summary=({id,target,revision,hash,version,due,state,replaces,reason,finished_at,result_revision}:DateRow)=>({
  id,target,revision,hash,version,at:new Date(due).toISOString(),state,replaces:replaces||null,reason,finishedAt:finished_at,resultRevision:result_revision,
@@ -20,9 +21,15 @@ const summary=({id,target,revision,hash,version,due,state,replaces,reason,finish
 async function authority(db:D1Database,publisher:Publisher,target?:string){
  const current=await publisherState(db,publisher)
  const scopes:string[]=JSON.parse(current.scopes)
- if(!scopes.includes('site:schedule')||!scopes.some(s=>s.startsWith('date:'))||target!==undefined&&!permits(scopes,target))
+ let postHash:string|undefined
+ if(scopes.includes('posts:schedule')){
+  if(target!==undefined){
+   if(!concreteTarget(target)||!target.startsWith('post:'))throw new PublishingError('Choose this grant’s post.',403)
+   postHash=await lastPostHash(db,publisher.agent,target.slice(5))
+  }
+ }else if(!scopes.includes('site:schedule')||!scopes.some(s=>s.startsWith('date:'))||target!==undefined&&!permits(scopes,target))
   throw new PublishingError('Date target outside this grant.',403)
- return current
+ return {...current,postHash}
 }
 export async function dateCopy(db:D1Database,publisher:Publisher,query:URLSearchParams){
  const target=query.get('target')
@@ -30,6 +37,12 @@ export async function dateCopy(db:D1Database,publisher:Publisher,query:URLSearch
  const current=await authority(db,publisher,target)
  const draft=await snapshot(db,current.draft)
  if(!draft||!current.live||isProtected(draft.site))throw conflict()
+ if(current.postHash){
+  const live=await snapshot(db,current.live)
+  if(!live)throw conflict()
+  checkSubmission(JSON.parse(current.scopes),target,current.postHash,draft.site,live.site)
+  await db.batch([publisherCheck(db,publisher,current,{decision:'read'},undefined,draft.id)])
+ }
  return {target,revision:draft.id,version:current.version,hash:draft.hash,copy:selectedCopy(draft.site,target)}
 }
 
@@ -62,19 +75,24 @@ export async function dates(db:D1Database,publisher:Publisher,query:URLSearchPar
  else if(state){where.push('state=?');args.push(state)}
  // Only whole ID segments can be wildcards. Both forms have fixed arity
  // and IDs contain no glob metacharacters. Filter before the lookahead.
- where.push("EXISTS(SELECT 1 FROM json_each(?) WHERE ('date:'||target) GLOB value)")
- args.push(current.scopes)
+ const own=scopes.includes('posts:schedule')
+ if(own){
+  where.push("EXISTS(SELECT 1 FROM pane_post_writes w WHERE w.agent=pane_publisher_dates.agent AND target='post:'||w.post_id)")
+ }else{
+  where.push("EXISTS(SELECT 1 FROM json_each(?) WHERE ('date:'||target) GLOB value)")
+  args.push(current.scopes)
+ }
  // Recheck the grant in the same read transaction as both the rows and
  // the lookahead. A concurrent scope change must not expose either.
  const [access,page]=await db.batch([
-  db.prepare(`SELECT 1 FROM pane_active_publishers p JOIN pane_api_tokens t ON t.id=p.id
+  db.prepare(`SELECT 1 FROM pane_current_publishers p JOIN pane_api_tokens t ON t.id=p.id
    JOIN pane_agent_control c ON c.generation=? WHERE p.id=? AND p.operator_id=? AND t.scopes=?
    AND (p.expires_at=0 OR p.expires_at>?)`).bind(publisher.generation,publisher.agent,publisher.actor,current.scopes,Date.now()),
   db.prepare(`SELECT id,target,revision,hash,version,due,state,replaces,reason,finished_at,result_revision
    FROM pane_publisher_dates WHERE ${where.join(' AND ')} ORDER BY rowid DESC LIMIT ?`).bind(...args,limit+1)])
  if(!access.results.length)throw new PublishingError('This publisher no longer has access.',403)
  const rows=page.results as DateRow[]
- const dates=rows.slice(0,limit).filter(row=>permits(scopes,row.target)).map(summary)
+ const dates=rows.slice(0,limit).filter(row=>own||permits(scopes,row.target)).map(summary)
  if(id){
   if(!dates.length)throw new PublishingError('Date not found.',404)
   return {dates}
@@ -98,12 +116,18 @@ async function validate(db:D1Database,publisher:Publisher,plan:Plan,effect?:numb
  const [source,draft,live]=await Promise.all([snapshot(db,plan.revision),snapshot(db,current.draft),snapshot(db,current.live)])
  if(!source||!draft||!live||isProtected(source.site)||isProtected(live.site)||source.hash!==plan.hash||
   await contentHash(source.site)!==plan.hash||await contentHash(live.site)!==live.hash)throw conflict()
+ if(current.postHash){
+  const scopes:string[]=JSON.parse(current.scopes)
+  checkSubmission(scopes,plan.target,current.postHash,source.site,live.site)
+  checkSubmission(scopes,plan.target,current.postHash,draft.site,live.site)
+ }
  const copy=selectedCopy(source.site,plan.target)
  if(JSON.stringify(copy)!==JSON.stringify(selectedCopy(draft.site,plan.target)))throw conflict()
  const [kind,parent,id]=plan.target.split(':'),base=draft.id
  const options={source,preview:true,previewAt:effect}
  const preview=kind==='post'
-  ?await publishPost(db,{id:current.issued_by,role:'owner'},{base,id:parent,review:source.site.posts!.find(p=>p.id===parent)!.review!},options)
+  ?await postPreview(source,live,parent,source.site.posts!.find(p=>p.id===parent)!.review!,publisher.actor,
+    Math.max(effect??Date.now(),Date.parse(draft.created_at)+1))
   :await publishCollectionItem(db,current.issued_by,{base,collection:parent,id},options)
  // Native publication can introduce the first post/item in its container.
  // Never change settings of an existing blog or collection as a side effect.
@@ -113,7 +137,7 @@ async function validate(db:D1Database,publisher:Publisher,plan:Plan,effect?:numb
   site.libraryFiles??[],site.redirects??[],site.navigation])
  if(shared(preview.site)!==shared(live.site))throw new PublishingError('Publish shared blog, collection, file or navigation changes separately.')
  const checks=[
-  publisherCheck(db,publisher,current,{decision:plan.policy,target:plan.target,revision:plan.revision,due:plan.due,dateEffect:effect===undefined?undefined:plan.id},undefined,plan.revision),
+  publisherCheck(db,publisher,current,{classes:['external','live'],decision:plan.policy,target:plan.target,revision:plan.revision,due:plan.due,dateEffect:effect===undefined?undefined:plan.id},undefined,plan.revision),
   db.prepare(`UPDATE pane_audit_context SET valid=EXISTS(
    SELECT 1 FROM pane_api_tokens t JOIN pane_revisions r ON r.id=? JOIN pane_revisions l ON l.id=?
    JOIN pane_state s ON s.id=1 AND s.live=l.id
@@ -143,7 +167,7 @@ export async function proposeDate(db:D1Database,publisher:Publisher,input:Record
  if(!replace&&(current.version!==version||current.draft!==revision))throw conflict()
  if(!await db.prepare('SELECT 1 WHERE '+available).bind(target,target).first())
   throw new PublishingError('A human date or expiry reserves this target. Ask the owner to resolve it.')
- const plan:Plan={id:crypto.randomUUID(),agent:publisher.agent,target,revision,hash,version,generation:publisher.generation,
+ const plan:Plan={id:crypto.randomUUID(),reviewer:null,agent:publisher.agent,target,revision,hash,version,generation:publisher.generation,
   policy:current.publication,scopes:current.scopes,due,replaces:replace,state:current.publication==='review'?'pending':'scheduled',
   reason:null,finished_at:null,result_revision:null}
  const previous=replace?await db.prepare('SELECT * FROM pane_publisher_dates WHERE id=? AND agent=?')
@@ -195,14 +219,15 @@ export async function changeDate(db:D1Database,principal:OwnerProof|Publisher,ve
 }
 
 async function execute(db:D1Database,plan:Plan,now:number){
- const {checks,actor,preview,draft}=await checked(db,plan,now)
+ const {checks,actor,preview,draft,current}=await checked(db,plan,now)
  const at=Math.max(now,Date.parse(draft.created_at)+1)
  const published={...preview,actor,created_at:new Date(at).toISOString()}
  const known=new Set(draft.site.media?.map(asset=>asset.id))
  const additions=preview.site.media?.filter(asset=>!known.has(asset.id))??[]
  const site=normalizeSite({...draft.site,...(plan.target.startsWith('post:')?{blogPosts:preview.site.blogPosts}:{}),
   ...(additions.length?{media:[...(draft.site.media??[]),...additions]}:{})})
- const retained={id:crypto.randomUUID(),site,actor,hash:await contentHash(site),created_at:new Date(at+1).toISOString()}
+ const writer=current.postHash?draft.site.posts!.find(p=>'post:'+p.id===plan.target)!.author:actor
+ const retained={id:crypto.randomUUID(),site,actor:writer,hash:await contentHash(site),created_at:new Date(at+1).toISOString()}
  await db.batch([...checks,unchanged(db,plan),
   db.prepare(`UPDATE pane_audit_context SET actor=?,valid=EXISTS(
    SELECT 1 FROM pane_publisher_dates d WHERE d.id=? AND d.state='scheduled'
@@ -212,7 +237,7 @@ async function execute(db:D1Database,plan:Plan,now:number){
   ) WHERE id=1`).bind(actor,plan.id,now,windowMs),
   db.prepare("UPDATE pane_publisher_dates SET state='published',finished_at=?,result_revision=?,reason=NULL WHERE id=?").bind(now,published.id,plan.id),
   revisionStatement(db,published,'agent'),
-  ...approvalStatements(db,{id:crypto.randomUUID(),actor,action:'publish',revision:published.id,created_at:published.created_at,via:plan.policy}),
+  ...approvalStatements(db,{id:crypto.randomUUID(),actor:plan.reviewer??actor,action:'publish',revision:published.id,created_at:published.created_at,via:plan.policy}),
   revisionStatement(db,retained)])
 }
 export async function runDates(db:D1Database,now:number){

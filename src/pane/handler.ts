@@ -75,8 +75,9 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    if(home)return new Response(null,{status:303,headers:{location:home}})
   }
   const controls=api?'/api/pane/publishers':'/app/publishers'
-  if(session.scopes?.includes('site:publish')||path===controls||path.startsWith(controls+'/')){
-   if(session.tokenId&&!session.scopes?.includes('site:publish'))return json({error:'Token scope refused.'},403)
+  const publisher=session.scopes?.includes('site:publish')||session.scopes?.includes('posts:write')
+  if(publisher||path===controls||path.startsWith(controls+'/')){
+   if(session.tokenId&&!publisher)return json({error:'Token scope refused.'},403)
    return await publishingResponse(request,env,session,url,api)
   }
   const requiredCapability=routeCapability(path,request.method)
