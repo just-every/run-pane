@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.9 — 2026-12-20
+
+Use `GET /api/pane/outcomes` with `reports:read` to compare visits and accepted inquiries by published page revision and campaign. The report shows lifetime totals. Older visits keep their counts with an unknown revision. Do Not Track and Global Privacy Control exclude measurements without blocking inquiries.
+
+Apply 0041_rendered_outcomes.sql after 0040 before switching Workers. The two new tables leave the existing visit key intact, so both Worker versions can count visits. To return to v0.1.8, pause intake, drain pending inquiries with the new Worker and restore the previous Worker and assets. Keep D1, both added tables, the migration ledger, live storage and signing configuration. Resume intake after the switch. The older Worker accepts inquiries without recording rendered outcomes. On re-upgrade skip 0041 and compare the visit totals as described in docs/AGENT.md.
+
 ## 0.1.8 — 2026-12-12
 
 A paired Business can verify the active Pane owner after setup. Open uses a one-time sign-in link. Mailbox verification stays local to the installation. Contact forms stay closed until spam protection is configured. With rer 0.2.245, preview and demo open directly in the signed-in workspace.

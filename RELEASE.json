@@ -1,10 +1,10 @@
 {
-  "version": "0.1.8",
-  "previousVersion": "0.1.5",
-  "publicReleaseNotes": "A paired Business can verify the active Pane owner after setup. Open uses a one-time sign-in link. Mailbox verification stays local to the installation. Contact forms stay closed until spam protection is configured. With rer 0.2.245, preview and demo open directly in the signed-in workspace.",
+  "version": "0.1.9",
+  "previousVersion": "0.1.8",
+  "publicReleaseNotes": "Use GET /api/pane/outcomes with reports:read to compare visits and accepted inquiries by published page revision and campaign. The report shows lifetime totals. Older visits keep their counts with an unknown revision. Do Not Track and Global Privacy Control exclude measurements without blocking inquiries.",
   "migrations": [
-    "migrations/core/0040_owner_mail_proof.sql"
+    "migrations/core/0041_rendered_outcomes.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "Preserve the installation identity, settings, branding, first-run content, applied migrations and access revocations. Rehearse on a restored copy before updating with the pinned rer. Apply migrations/core/0040_owner_mail_proof.sql and confirm the owner mailbox again before using enabled mail checks. Verify the owner and test Open after deployment."
+  "agentUpdateInstructions": "Preserve the installation identity, settings, branding, first-run content, applied migrations and access revocations. Rehearse on a restored copy before updating with the pinned rer. Apply 0041_rendered_outcomes.sql after 0040 before switching Workers. The two new tables leave the existing visit key intact, so both Worker versions can count visits. To return to v0.1.8, pause intake, drain pending inquiries with the new Worker and restore the previous Worker and assets. Keep D1, both added tables, the migration ledger, live storage and signing configuration. Resume intake after the switch. The older Worker accepts inquiries without recording rendered outcomes. On re-upgrade skip 0041 and compare the visit totals as described in docs/AGENT.md."
 }
