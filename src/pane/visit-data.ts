@@ -8,16 +8,20 @@ export function recordVisit(db: D1Database, path: string, dimensions: VisitDimen
     VALUES(?,?,?,?,?,?,?,?,?,?,1) ON CONFLICT(day,path,source,device,country,region,campaign,referrer,medium,campaign_source)
     DO UPDATE SET count=count+1`)
     .bind(day, path, source, device, country, region, campaign, referrer, medium, campaignSource)
+  const placement = [page?.revisionId ?? '', page?.pageId ?? '', path, source, campaign, medium, campaignSource]
+  const byDevice = db.prepare(`INSERT INTO pane_device_visits(day,revision_id,page_id,path,source,campaign,medium,campaign_source,device,count)
+    VALUES(?,?,?,?,?,?,?,?,?,1) ON CONFLICT DO UPDATE SET count=count+1`)
+    .bind(day, ...placement, device)
   const daily = db.prepare(`INSERT INTO pane_daily_visits(day,revision_id,page_id,path,source,campaign,medium,campaign_source,count)
     VALUES(?,?,?,?,?,?,?,?,1) ON CONFLICT DO UPDATE SET count=count+1`)
-    .bind(day, page?.revisionId ?? '', page?.pageId ?? '', path, source, campaign, medium, campaignSource)
-  if (!page) return db.batch([visit, daily])
+    .bind(day, ...placement)
+  if (!page) return db.batch([visit, daily, byDevice])
 
-  // Commit the signed view and both visit counters together.
+  // Commit the signed view and all visit counters together.
   const rendered = db.prepare(`INSERT INTO pane_rendered_visits(revision_id,page_id,path,source,campaign,medium,campaign_source,count)
     VALUES(?,?,?,?,?,?,?,1) ON CONFLICT DO UPDATE SET count=count+1`)
-    .bind(page.revisionId, page.pageId, path, source, campaign, medium, campaignSource)
-  return db.batch([visit, daily, rendered])
+    .bind(...placement)
+  return db.batch([visit, daily, byDevice, rendered])
 }
 
 export type TrafficCount = { label: string; count: number }

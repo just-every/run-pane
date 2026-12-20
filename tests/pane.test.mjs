@@ -1058,10 +1058,14 @@ test('the real helper uses an authorized admin private session file for status, 
   assert.equal(dated.code,0)
   assert.deepEqual(JSON.parse(dated.output).window,{from:day,to:day,timeZone:'UTC'})
   assert.deepEqual(JSON.parse(dated.output).rows,JSON.parse(report.output).rows)
+  const split=await helper('outcomes',['--breakdown','device','--from',day,'--to',day])
+  assert.equal(split.code,0)
+  assert.equal(JSON.parse(split.output).breakdown,'device')
+  assert.equal(JSON.parse(split.output).rows[0].device,'unknown')
   const empty=await helper('outcomes',['--from','1999-01-01','--to','1999-01-02'])
   assert.equal(empty.code,0)
   assert.deepEqual(JSON.parse(empty.output).rows,[])
-  for(const args of [['--from',day],['--to',day],['--from',day,'--from',day,'--to',day],['--from','2026-02-29','--to',day]]){
+  for(const args of [['--breakdown','phone'],['--breakdown','device','--breakdown','device'],['--from',day],['--to',day],['--from',day,'--from',day,'--to',day],['--from','2026-02-29','--to',day]]){
    const refused=await helper('outcomes',args)
    assert.equal(refused.code,1)
    assert.doesNotMatch(refused.output,/totals|private@example/)
@@ -2057,15 +2061,64 @@ async function formFixture({marketing=false,...options}={}){
  const site=structuredClone(fixture);site.forms=[structuredClone(quoteDefinition)];if(marketing)site.forms[0].fields.push(...structuredClone(marketingFields));site.pages[1].formId=quoteDefinition.id;site.pages[4].formId=quoteDefinition.id
  const draft=await (await call('/api/pane/prepare',{site},cookie)).json();assert.ok(draft.id)
  assert.equal((await call('/api/pane/publish',{revision:draft.id},cookie)).status,200)
- const submit=async(slug='contact',changes={},file,id=crypto.randomUUID(),proof=true)=>{
+ const submit=async(slug='contact',changes={},file,id=crypto.randomUUID(),proof=true,headers={})=>{
   const fields=new FormData();for(const [key,value] of Object.entries({idempotency:id,name:'Synthetic visitor',email:'synthetic-pane-61@example.test',phone:'312 555 0123',address:'Workshop',service:'Repair',date:'2030-06-20',consent:'yes',message:'Please repair my chair.',...changes}))fields.set(key,value)
   if(marketing&&!Object.hasOwn(changes,'consent_schema'))fields.set('consent_schema',(await (await app.request('/site/'+slug)).text()).match(/name="consent_schema" value="([^"]+)"/)[1])
   if(proof)fields.set('cf-turnstile-response','synthetic-pane-3:'+createHash('sha256').update(slug).digest('hex'))
   if(file)fields.set('file',file,'project.pdf')
-  return app.request('/site/'+slug,{method:'POST',headers:{Origin:origin},body:fields})
+  return app.request('/site/'+slug,{method:'POST',headers:{Origin:origin,...headers},body:fields})
  }
  return {app,call,cookie,site,draft,submit}
 }
+test('device outcomes compare one campaign with reporting scope and preserve anonymous totals after erasure',async t=>{
+ const {app,cookie,call,submit,site,draft}=await formFixture({now:Date.parse('2032-03-01T12:00:00Z')})
+ t.after(()=>app.mf.dispose())
+ site.analyticsCampaigns=['winter']
+ const revision=(await (await call('/api/pane/prepare',{site,base:draft.id},cookie)).json()).id
+ assert.equal((await call('/api/pane/publish',{revision},cookie)).status,200)
+ const {token}=await (await call('/api/pane/tokens/create',{name:'Reporting',scopes:['reports:read']},cookie)).json()
+ const get=path=>app.request(path,{headers:{Authorization:'Bearer '+token}})
+ const path='/api/pane/outcomes?breakdown=device'
+ assert.equal((await get('/api/pane')).status,403)
+ assert.equal((await get('/api/pane/submissions/export?form=native:contact')).status,403)
+ assert.equal((await app.request(path)).status,401)
+ for(const extra of ['&breakdown=device','s','&from=2032-03-01','&device=phone'])assert.equal((await get(path+extra)).status,400)
+ const html=await (await app.request('/site/contact?utm_campaign=winter')).text()
+ const proof=html.match(/data-render="([^"]+)"/)[1]
+ const visit=async(agent,headers={})=>{
+  const response=await app.request('/site/visit',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','X-Pane-Render':proof,'User-Agent':agent,...headers},body:JSON.stringify({path:'contact',device:'tablet'})})
+  assert.equal(response.status,204)
+ }
+ const send=async(agent,id=crypto.randomUUID(),headers={})=>{
+  const response=await submit('contact',{'pane-render':proof,attribution:'{"device":"tablet"}'},undefined,id,true,{'User-Agent':agent,...headers})
+  assert.equal(response.status,303)
+ }
+ for(const agent of ['iPhone','iPhone','Macintosh','Macintosh','iPad','bot'])await visit(agent)
+ const id=crypto.randomUUID()
+ await send('iPhone',id)
+ await send('Macintosh',id)
+ await send('Macintosh')
+ await send('Macintosh')
+ for(const headers of [{DNT:'1'},{'Sec-GPC':'1'}]){
+  await visit('iPhone',headers)
+  await send('iPhone',undefined,headers)
+ }
+ const report=async()=> (await get(path+'&from=2032-03-01&to=2032-03-01')).json()
+ const data=await report()
+ assert.equal(data.breakdown,'device')
+ assert.deepEqual(data.missingDevice,{visits:0,inquiries:0})
+ assert.deepEqual(data.totals,{visits:6,inquiries:3,rate:0.5})
+ assert.deepEqual(data.totals,(await (await get('/api/pane/outcomes')).json()).totals)
+ assert.ok(data.rows.every(row=>row.revisionId===revision&&row.campaign==='winter'))
+ assert.deepEqual(data.rows.map(row=>[row.device,row.visits,row.inquiries,row.rate,row.forms[0]?.inquiries]),[
+  ['desktop',2,2,1,2],['phone',2,1,0.5,1],['tablet',1,0,0,undefined],['unknown',1,0,0,undefined]])
+ assert.doesNotMatch(JSON.stringify(data),/example.test|Synthetic visitor|iPhone|Macintosh|iPad|messages|idempotency/)
+ assert.deepEqual((await (await get(path)).json()).rows,data.rows)
+ assert.equal((await call('/api/pane/messages/erase',{id},cookie)).status,200)
+ await send('Macintosh',id)
+ assert.deepEqual(await report(),data)
+})
+
 test('rendered outcomes compare inclusive UTC windows by revision and acceptance day without receipt details',async t=>{
  let instant=Date.parse('2032-02-28T23:59:59.999Z')
  const {app,cookie,draft,site,call,submit}=await formFixture({now:()=>instant})
@@ -2083,12 +2136,12 @@ test('rendered outcomes compare inclusive UTC windows by revision and acceptance
   const html=await (await app.request('/site/contact?utm_medium=email',{headers})).text()
   const proof=html.match(/name="pane-render" value="([^"]+)"/)[1]
   assert.equal(html.includes('data-render='),!Object.keys(headers).length,'Opted-out pages omit the tracker')
-  const visit=await app.request('/site/visit',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','X-Pane-Render':proof,...headers},body:JSON.stringify({path:'contact'})})
+  const visit=await app.request('/site/visit',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','X-Pane-Render':proof,'User-Agent':'iPhone',...headers},body:JSON.stringify({path:'contact'})})
   assert.equal(visit.status,204)
   return proof
  }
  const send=async(proof,id=crypto.randomUUID())=>{
-  assert.equal((await submit('contact',{'pane-render':proof,receivedAt:'1990-01-01'},undefined,id)).status,303)
+  assert.equal((await submit('contact',{'pane-render':proof,receivedAt:'1990-01-01'},undefined,id,true,{'User-Agent':'Macintosh'})).status,303)
  }
  await send(await view())
  instant=Date.parse('2032-02-29T23:59:59.999Z')
@@ -2101,6 +2154,10 @@ test('rendered outcomes compare inclusive UTC windows by revision and acceptance
  const id=crypto.randomUUID()
  await send(pending,id)
  await send(pending,id)
+ const devices=async day=>(await (await read('?breakdown=device&from='+day+'&to='+day)).json()).rows
+ const counts=row=>[row.revisionId,row.device,row.visits,row.inquiries,row.rate]
+ assert.deepEqual((await devices('2032-02-29')).map(counts),[[draft.id,'desktop',0,1,null],[draft.id,'phone',2,0,0]])
+ assert.deepEqual((await devices('2032-03-01')).map(counts),[[draft.id,'desktop',0,1,null]])
  const delayed=await report('2032-03-01')
  assert.deepEqual(delayed.totals,{visits:0,inquiries:1,rate:null})
  assert.equal(delayed.coverage.status,'recorded')
@@ -2159,6 +2216,10 @@ test('rendered outcomes split signed views from legacy writes to the same traffi
  assert.deepEqual(report.rows.map(row=>[row.revisionId,row.source,row.visits]),[[null,'Direct',2],[draft.id,'Direct',2]])
  const {day}=await app.db.prepare('SELECT day FROM pane_daily_visits').first()
  const dated=await read('/api/pane/outcomes?from='+day+'&to='+day)
+ const split=await read('/api/pane/outcomes?breakdown=device&from='+day+'&to='+day)
+ assert.deepEqual(split.coverage,dated.coverage)
+ assert.deepEqual(split.totals,dated.totals)
+ assert.deepEqual(split.missingDevice,{visits:1,inquiries:0})
  assert.deepEqual(dated.rows.map(row=>[row.revisionId,row.visits,row.rate]),[[null,2,null],[draft.id,2,0]])
  assert.deepEqual(dated.totals,{visits:4,inquiries:0,rate:null})
  assert.deepEqual(dated.coverage,{status:'partial',firstRecordedDay:day,legacyVisits:1,lifetimeOnlyInquiries:0})
@@ -2202,7 +2263,7 @@ test('rendered outcomes credit delayed service and Contact receipts once across 
   const fields=Object.fromEntries([...html.matchAll(/type="hidden" name="([^"]+)" value="([^"]+)"/g)].map(([,name,value])=>[name,value]))
   const proof=html.match(/data-render="([^"]+)"/)?.[1]
   assert.ok(proof && fields['pane-render'] && fields.consent_schema)
-  const visit=slug=>app.request('/site/visit',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','X-Pane-Render':proof},body:JSON.stringify({path:slug,revision:draft.id,campaign:'forged'})})
+  const visit=slug=>app.request('/site/visit',{method:'POST',headers:{Origin:origin,'User-Agent':'iPhone','Content-Type':'application/json','X-Pane-Render':proof},body:JSON.stringify({path:slug,revision:draft.id,campaign:'forged'})})
   return {fields,visit,html}
  }
  Object.assign(site.pages[2],{id:'repair-page',kind:'service',formId:quoteDefinition.id,links:[{label:'Elsewhere',url:'https://example.org/'}]})
@@ -2223,7 +2284,11 @@ test('rendered outcomes credit delayed service and Contact receipts once across 
  assert.equal((await contact.visit('contact')).status,204)
  const send=item=>submit('services',{...item.fields,email_marketing:'yes',attribution:JSON.stringify({campaign:'spring',revisionId:b})})
  for(const item of [first[0],first[0],first[1],second[0],second[1]])assert.equal((await send(item)).status,303)
- assert.equal((await submit('contact',contact.fields)).status,303)
+ assert.equal((await submit('contact',contact.fields,undefined,undefined,true,{'User-Agent':'Macintosh'})).status,303)
+ const devices=await read('/api/pane/outcomes?breakdown=device')
+ const winter=devices.rows.filter(row=>row.revisionId===a)
+ assert.deepEqual(winter.map(row=>[row.device,row.visits,row.inquiries,row.rate]),[['desktop',0,1,null],['phone',3,0,0],['unknown',0,2,null]])
+ assert.equal(winter[0].forms[0].revisionId,b)
  const report=await read()
  assert.deepEqual(report.totals,{visits:7,inquiries:5,rate:5/7})
  const landing=report.rows.find(row=>row.revisionId===a)
@@ -2393,7 +2458,7 @@ test('durable typed intake retains private upload chunks through workspace outag
   const id=crypto.randomUUID(),file=new File([pdf],'project.pdf',{type:'application/pdf'})
   const html=await (await app.request('/site/contact?utm_medium=email')).text()
   const proof=html.match(/name="pane-render" value="([^"]+)"/)[1]
-  assert.equal((await submit('contact',{email_marketing:'yes','pane-render':proof},file,id)).status,303)
+  assert.equal((await submit('contact',{email_marketing:'yes','pane-render':proof},file,id,true,{'User-Agent':'iPhone'})).status,303)
   const namespace=await app.mf.getDurableObjectNamespace('PANE_LIVE'),stub=namespace.get(namespace.idFromName('published-site'))
   const original=(await stub.syntheticStored()).find(([key])=>key==='message:'+id)[1].consent
   assert.deepEqual(original.choices.map(choice=>[choice.channel,choice.granted]),[['email',true],['sms',false]])
@@ -2413,6 +2478,8 @@ test('durable typed intake retains private upload chunks through workspace outag
   const report=await (await app.request('/api/pane/outcomes',{headers:{Cookie:cookie}})).json()
   assert.deepEqual(report.rows.map(row=>[row.revisionId,row.source,row.inquiries,row.rate]),[[draft.id,'Email',1,null]])
   const daily=async day=>(await (await app.request('/api/pane/outcomes?from='+day+'&to='+day,{headers:{Cookie:cookie}})).json()).rows
+  const split=await (await app.request('/api/pane/outcomes?breakdown=device&from=2030-06-20&to=2030-06-20',{headers:{Cookie:cookie}})).json()
+  assert.deepEqual(split.rows,[{...report.rows[0],device:'phone'}])
   assert.deepEqual(await daily('2030-06-20'),report.rows)
   assert.deepEqual(await daily('2030-06-21'),[],'Drain and replay cannot move the acceptance day')
  }finally{await app.mf.dispose()}
