@@ -22,26 +22,57 @@ The [example site export](../fixtures/static-site.json) shows the whole-site
 shape. Owners, admins and assigned editors may prepare; unassigned members remain read-only. The helper returns JSON
 and a nonzero exit status when the request fails.
 
-## Compare published pages by inquiry count
+## Compare published pages by inquiries per visit
 
 Give the manager the **reporting** role. An agent can use a token with just
 `reports:read` bound to that manager. Keep the file outside the checkout with
-mode 0600. Run the following from the checkout, using the installation origin.
+mode 0600. A signed-in manager can use `--session-file /private/path/session`.
+For two consecutive Monday–Sunday weeks, use the installation origin and run
+each report separately.
 
 ```sh
-node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /private/path/reporting
+node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /private/path/reporting --from 2026-11-30 --to 2026-12-06
+node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /private/path/reporting --from 2026-12-07 --to 2026-12-13
 ```
 
-A signed-in manager can use `--session-file /private/path/session` instead.
-The helper reads `GET /api/pane/outcomes`. It returns only aggregate counts and
-published identifiers, with no drafts, receipt IDs, contact details or answers.
-The same request works after a publication rollback.
+The equivalent authenticated requests are
+`GET /api/pane/outcomes?from=2026-11-30&to=2026-12-06` and
+`GET /api/pane/outcomes?from=2026-12-07&to=2026-12-13`.
+Both dates are **inclusive UTC calendar days**. Use equal dates for one day.
+A missing end or start, a repeated parameter, an impossible date, a timestamp
+or a reversed range returns HTTP 400. Omit both dates for the original lifetime
+`GET /api/pane/outcomes`. The report contains aggregate counts and published
+identifiers only. It works across publication rollbacks.
+
+Check `window.from`, `window.to` and `window.timeZone` (UTC) before comparing.
+The helper refuses a lifetime response from an older Worker for a dated call.
+Check `coverage.status` in each response.
+
+- `recorded` means the window falls between `firstRecordedDay` and today
+  with no detected older-Worker visits. Today's figures are still changing.
+  The first day is the earliest dated visit or inquiry observed. It cannot
+  prove the exact upgrade time or continuous operation.
+- `unavailable` means no dated recording has been observed yet, or the entire
+  window precedes that first day or is in the future. Zero recorded inquiries
+  here cannot establish a zero conversion rate.
+- `partial` flags a window crossing those bounds or containing older traffic.
+  `legacyVisits` counts visits in this window without a daily outcome record.
+  They stay in visits under unknown revisions. Their row rates and the affected
+  total rate are null. Avoid comparing incomplete weeks.
+- `lifetimeOnlyInquiries` counts **all** undated 0041 outcomes across the
+  installation. They remain in lifetime totals and cannot be placed in any
+  window. An older Worker accepting inquiries without visits can leave an
+  undetectable gap. Check known rollout and rollback dates too.
 
 Compare `rows` with the same `pageId`, `path` (the published slug), `campaign`,
 `source` (channel), `campaignSource` and `medium` across different `revisionId`
 values. For example, three views and two inquiries give a `rate` of 2/3.
-A missing denominator gives `null`. Views count page loads, so blocked trackers,
-reloads and multiple submissions can affect the rate.
+For a whole page revision, divide its summed inquiries by its summed visits.
+Zero visits give a null rate. Compare page rows separately from site totals.
+Visits use the day the tracker request reached the Worker. Inquiries use
+the day of acceptance, even if storage recovers later. A form opened Sunday
+and submitted Monday can contribute a view to one week and an inquiry to the
+next. These are event counts, so the ratio can exceed one.
 
 - `totals.inquiries` counts each accepted, measurable receipt once, even with
   overlapping goals or no goals. Retries, rejections and clicks add nothing.
@@ -58,28 +89,28 @@ reloads and multiple submissions can affect the rate.
 - A missing campaign is `null`. Unapproved tags share the label
   `Unapproved campaign tag`. An unsigned or invalid form reference leaves the
   rendered page ID, revision and campaign unknown. Older visits retain their
-  recorded dimensions with a null revision and page ID. Only the new Worker
-  records inquiry outcomes. Earlier receipts and goal totals cannot establish
-  past attribution or opt-out choices.
+  recorded dimensions with a null revision and page ID when a signed render
+  is unavailable. Earlier receipts and goal totals cannot establish past
+  attribution or opt-out choices.
 
 ### Upgrade and roll back the Worker
 
-1. Apply `0041_rendered_outcomes.sql` to a database at 0040 before switching
-   Workers. Keep the current D1 binding, live storage and signing secret.
-   The migration adds two tables and leaves the existing `pane_visits` key
-   and counts intact. A test database with the superseded, unreleased 0041
-   needs a fresh copy of 0040. Editing the file cannot change an applied migration.
-2. For rollback, pause intake and let the new Worker's scheduled runs drain
-   pending inquiries after D1 recovers. The old Worker cannot record their
-   rendered outcomes. Switch the Worker and assets back to `dfe257da`, then
-   resume intake. Leave both new tables and the migration record in place.
-   The old dashboard still counts every visit. Inquiries handled by the old
-   Worker remain in the inbox but add no rendered outcomes.
-3. To upgrade again, switch back to the new build against the same storage.
-   There is no migration to replay or data to backfill. Compare the sum of
-   `GET /api/pane` visit counts with `GET /api/pane/outcomes` → `totals.visits`
-   while traffic is idle. Signed visits are a subset of that total. Visits
-   added by the old Worker appear under the unknown revision.
+1. Keep the existing D1 binding, live storage and signing secret. Apply
+   `0041_rendered_outcomes.sql` if starting at 0040, then
+   `0042_daily_outcomes.sql` before switching Workers. Both migrations are
+   additive. Leave applied migrations unchanged. A test database with the
+   superseded, unreleased 0041 needs a fresh copy of 0040.
+2. To roll back, pause intake and let scheduled runs drain pending inquiries
+   after D1 recovers. Switch the Worker and assets back to `584a9794` and
+   resume intake. Leave the daily tables and migration record in place.
+   This Worker continues to write lifetime outcomes. Workers before 0041
+   still write visits and inbox receipts but cannot add inquiry outcomes.
+3. Switch back to the new build against the same storage to resume recording.
+   No replay or backfill is needed. While traffic is idle, compare the sum of
+   `GET /api/pane` visit counts with `GET /api/pane/outcomes` → `totals.visits`.
+   Across disjoint windows covering all history, visits sum to lifetime visits.
+   Add `lifetimeOnlyInquiries` once to the sum of dated inquiries to reconcile
+   with lifetime inquiries.
 
 ## Review the draft
 

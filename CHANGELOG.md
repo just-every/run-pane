@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.10 — 2026-12-20
+
+Use GET /api/pane/outcomes or the Pane helper with from and to for inclusive UTC days. Visits count on arrival and inquiries on acceptance. Omit both dates for lifetime totals. Check coverage before comparing rates. Older inquiries remain lifetime-only and mixed traffic can leave rates unknown.
+
+Apply 0042_daily_outcomes.sql once after 0041_rendered_outcomes.sql before switching Workers. To return to v0.1.9, pause intake, drain pending inquiries with the current Worker, restore the previous Worker and assets, then resume intake. Keep D1, live storage, signing configuration, access revocations, both migrations, their tables and the migration ledger. Skip applied migrations on re-upgrade. Reconcile lifetime and dated totals as described in docs/AGENT.md.
+
 ## 0.1.9 — 2026-12-20
 
 Use `GET /api/pane/outcomes` with `reports:read` to compare visits and accepted inquiries by published page revision and campaign. The report shows lifetime totals. Older visits keep their counts with an unknown revision. Do Not Track and Global Privacy Control exclude measurements without blocking inquiries.

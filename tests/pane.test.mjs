@@ -1053,6 +1053,19 @@ test('the real helper uses an authorized admin private session file for status, 
   assert.equal(report.code,0)
   assert.deepEqual(JSON.parse(report.output).rows.map(row=>[row.revisionId,row.source,row.inquiries,row.rate]),[[revision,'Email',1,null]])
   assert.doesNotMatch(report.output,/Synthetic visitor|private@example|Private test content|messages|draft|idempotency/)
+  const day=await app.db.prepare('SELECT day FROM pane_daily_inquiries').first('day')
+  const dated=await helper('outcomes',['--from',day,'--to',day])
+  assert.equal(dated.code,0)
+  assert.deepEqual(JSON.parse(dated.output).window,{from:day,to:day,timeZone:'UTC'})
+  assert.deepEqual(JSON.parse(dated.output).rows,JSON.parse(report.output).rows)
+  const empty=await helper('outcomes',['--from','1999-01-01','--to','1999-01-02'])
+  assert.equal(empty.code,0)
+  assert.deepEqual(JSON.parse(empty.output).rows,[])
+  for(const args of [['--from',day],['--to',day],['--from',day,'--from',day,'--to',day],['--from','2026-02-29','--to',day]]){
+   const refused=await helper('outcomes',args)
+   assert.equal(refused.code,1)
+   assert.doesNotMatch(refused.output,/totals|private@example/)
+  }
   const postFile=join(folder,'post.json')
   await writeFile(postFile,JSON.stringify({base:revision,blog:'news',content:{slug:'workshop-story',title:'Workshop story',body:'A private workshop story.'}}))
   const savedPost=await helper('post-save',['--input',postFile]);assert.equal(savedPost.code,0,savedPost.output)
@@ -1139,7 +1152,17 @@ test('composable Pane roles are invited natively and enforced across workspace, 
    }
    assert.equal((await get('/api/pane/outcomes',cookie)).status,row.reports?200:403)
    const report=await (await call('/api/pane/tokens/create',{name:'Reporting',operatorId:person.operatorId,scopes:['reports:read']})).json()
-   const aggregate=()=>app.request(hosted+'/api/pane/outcomes',{headers:{Authorization:'Bearer '+report.token}})
+   const aggregate=(query='')=>app.request(hosted+'/api/pane/outcomes'+query,{headers:{Authorization:'Bearer '+report.token}})
+   const dated='?from=2000-01-01&to=2099-12-31'
+   assert.equal((await get('/api/pane/outcomes'+dated,cookie)).status,row.reports?200:403)
+   const window=await aggregate(dated)
+   assert.equal(window.status,row.reports?200:403)
+   if(row.reports){
+    const data=await window.json()
+    assert.equal(data.totals.inquiries,1)
+    assert.equal(data.window.timeZone,'UTC')
+    assert.doesNotMatch(JSON.stringify(data),/example.test|Synthetic enquirer|synthetic-pane-20|messages|draft/)
+   }
    const response=await aggregate()
    assert.equal(response.status,row.reports?200:403)
    if(row.reports){
@@ -1153,6 +1176,7 @@ test('composable Pane roles are invited natively and enforced across workspace, 
    assert.equal((await app.request(hosted+'/api/pane/collections',{headers:{Authorization:'Bearer '+scoped.token}})).status,row.edit?200:403,'Collection tokens intersect the current native grant')
    assert.equal((await call('/api/pane/roles/set',{operatorId:person.operatorId,roles:[]})).status,200)
    assert.equal((await aggregate()).status,403,'Reporting tokens lose a revoked grant on the next request')
+   assert.equal((await aggregate(dated)).status,403)
    assert.equal((await app.request(hosted+'/api/pane/collections',{headers:{Authorization:'Bearer '+scoped.token}})).status,403,'Collection tokens lose a revoked grant on the next request')
    assert.equal((await get('/app/collections',cookie)).status,403,'Collection screens lose a revoked grant on the next request')
    assert.equal((await app.request(hosted+'/api/pane/pages',{headers:{Authorization:'Bearer '+scoped.token}})).status,403,'Tokens lose revoked Pane capabilities on the next request')
@@ -2042,8 +2066,81 @@ async function formFixture({marketing=false,...options}={}){
  }
  return {app,call,cookie,site,draft,submit}
 }
+test('rendered outcomes compare inclusive UTC windows by revision and acceptance day without receipt details',async t=>{
+ let instant=Date.parse('2032-02-28T23:59:59.999Z')
+ const {app,cookie,draft,site,call,submit}=await formFixture({now:()=>instant})
+ t.after(()=>app.mf.dispose())
+ const read=(query='',headers={Cookie:cookie})=>app.request('/api/pane/outcomes'+query,{headers})
+ const report=async(from,to=from)=>{
+  const response=await read(from?'?from='+from+'&to='+to:'')
+  assert.equal(response.status,200)
+  assert.match(response.headers.get('cache-control'),/no-store/)
+  const data=await response.json()
+  if(from)assert.deepEqual(data.window,{from,to,timeZone:'UTC'})
+  return data
+ }
+ const view=async(headers={})=>{
+  const html=await (await app.request('/site/contact?utm_medium=email',{headers})).text()
+  const proof=html.match(/name="pane-render" value="([^"]+)"/)[1]
+  assert.equal(html.includes('data-render='),!Object.keys(headers).length,'Opted-out pages omit the tracker')
+  const visit=await app.request('/site/visit',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','X-Pane-Render':proof,...headers},body:JSON.stringify({path:'contact'})})
+  assert.equal(visit.status,204)
+  return proof
+ }
+ const send=async(proof,id=crypto.randomUUID())=>{
+  assert.equal((await submit('contact',{'pane-render':proof,receivedAt:'1990-01-01'},undefined,id)).status,303)
+ }
+ await send(await view())
+ instant=Date.parse('2032-02-29T23:59:59.999Z')
+ await send(await view())
+ const pending=await view()
+ site.pages.find(page=>page.slug==='contact').title='New landing page'
+ const next=await (await call('/api/pane/prepare',{site,base:draft.id},cookie)).json()
+ assert.equal((await call('/api/pane/publish',{revision:next.id},cookie)).status,200)
+ instant=Date.parse('2032-03-01T00:00:00.000Z')
+ const id=crypto.randomUUID()
+ await send(pending,id)
+ await send(pending,id)
+ const delayed=await report('2032-03-01')
+ assert.deepEqual(delayed.totals,{visits:0,inquiries:1,rate:null})
+ assert.equal(delayed.coverage.status,'recorded')
+ assert.equal(delayed.rows[0].revisionId,draft.id)
+ assert.equal(delayed.rows[0].rate,null)
+ await send(await view())
+ for(const headers of [{DNT:'1'},{'Sec-GPC':'1'}])await send(await view(headers))
+ const prior=await report('2032-02-23','2032-02-29'),current=await report('2032-03-01','2032-03-07')
+ assert.deepEqual(prior.totals,{visits:3,inquiries:2,rate:2/3})
+ assert.equal(prior.rows[0].forms.length,1)
+ assert.equal(prior.rows[0].forms[0].inquiries,2)
+ assert.deepEqual(current.totals,{visits:1,inquiries:2,rate:2})
+ const landing=current.rows.find(row=>row.revisionId===next.id)
+ assert.deepEqual([landing.path,landing.pageId,landing.source,landing.rate],['contact',prior.rows[0].pageId,'Email',1])
+ assert.deepEqual((await report('2032-02-29')).totals,{visits:2,inquiries:1,rate:0.5})
+ const combined=await report('2032-02-28','2032-03-01')
+ assert.deepEqual({rows:combined.rows,totals:combined.totals},await report())
+ assert.equal(combined.rows.find(row=>row.revisionId===draft.id).forms[0].inquiries,3)
+ assert.doesNotMatch(JSON.stringify(combined),/example\.test|Synthetic visitor|Please repair|312 555|receivedAt|idempotency|submission|consent|messages/)
+ assert.ok(!JSON.stringify(combined).includes(id))
+ assert.equal((await report('2032-03-02')).coverage.status,'unavailable','Future days have no observations')
+ instant=Date.parse('2032-03-03T00:00:00Z')
+ const empty=await report('2032-03-02'),historical=await report('2032-02-27')
+ assert.deepEqual(empty.totals,{visits:0,inquiries:0,rate:null})
+ assert.deepEqual(historical.totals,empty.totals)
+ assert.equal(empty.coverage.status,'recorded')
+ assert.equal(historical.coverage.status,'unavailable')
+ assert.equal(prior.coverage.status,'partial')
+ for(const query of ['from=2032-02-29','to=2032-02-29','from=&to=','from=2032-02-29&to=2032-02-28',
+  'from=2031-02-29&to=2032-03-01','from=2032-02-29&to=2032-02-30','from=2032-2-9&to=2032-03-01',
+  'from=2032-02-29&to=2032-03-01T00:00:00Z','from=2032-02-29&from=2032-02-28&to=2032-03-01']){
+  const response=await read('?'+query)
+  assert.equal(response.status,400,query)
+  assert.deepEqual(Object.keys(await response.json()),['error'])
+ }
+ assert.equal((await read('?from=bad',{})).status,401)
+})
+
 test('rendered outcomes split signed views from legacy writes to the same traffic bucket',async t=>{
- const {app,cookie,draft}=await formFixture()
+ const {app,cookie,draft}=await formFixture({now:Date.parse('2030-06-20T12:00:00Z')})
  t.after(()=>app.mf.dispose())
  const html=await (await app.request('/site/contact')).text()
  const proof=html.match(/data-render="([^"]+)"/)[1]
@@ -2060,6 +2157,27 @@ test('rendered outcomes split signed views from legacy writes to the same traffi
  const report=await read('/api/pane/outcomes')
  assert.equal(report.totals.visits,4)
  assert.deepEqual(report.rows.map(row=>[row.revisionId,row.source,row.visits]),[[null,'Direct',2],[draft.id,'Direct',2]])
+ const {day}=await app.db.prepare('SELECT day FROM pane_daily_visits').first()
+ const dated=await read('/api/pane/outcomes?from='+day+'&to='+day)
+ assert.deepEqual(dated.rows.map(row=>[row.revisionId,row.visits,row.rate]),[[null,2,null],[draft.id,2,0]])
+ assert.deepEqual(dated.totals,{visits:4,inquiries:0,rate:null})
+ assert.deepEqual(dated.coverage,{status:'partial',firstRecordedDay:day,legacyVisits:1,lifetimeOnlyInquiries:0})
+ // A 0041 Worker can still write undated attribution, even after a new view
+ // of the same page. No window can infer the dates of those aggregates.
+ await app.db.batch([
+  app.db.prepare("INSERT INTO pane_visits(day,path,source,count) VALUES('2030-06-19','contact','Direct',1)"),
+  app.db.prepare('UPDATE pane_rendered_visits SET count=count+1'),
+  app.db.prepare(`INSERT INTO pane_inquiry_outcomes
+   SELECT revision_id,page_id,path,source,campaign,medium,campaign_source,revision_id,page_id,path,?,1 FROM pane_rendered_visits`).bind(quoteDefinition.id),
+ ])
+ const prior=await read('/api/pane/outcomes?from=2030-06-19&to=2030-06-19')
+ assert.deepEqual(prior.totals,{visits:1,inquiries:0,rate:null})
+ assert.deepEqual(prior.coverage,{status:'unavailable',firstRecordedDay:day,legacyVisits:1,lifetimeOnlyInquiries:1})
+ assert.equal(prior.rows[0].revisionId,null)
+ assert.deepEqual((await read('/api/pane/outcomes?from='+day+'&to='+day)).rows,dated.rows)
+ const all=await read('/api/pane/outcomes')
+ assert.deepEqual(all.totals,{visits:5,inquiries:1,rate:0.2})
+ assert.deepEqual(all.rows.map(row=>[row.revisionId,row.visits,row.inquiries]),[[null,2,0],[draft.id,3,1]])
 })
 
 test('rendered outcomes credit delayed service and Contact receipts once across publish, rollback and Worker reopen',async t=>{
@@ -2267,7 +2385,8 @@ test('rejected PDFs leave no stored bytes and only opted-in validated text and m
 })
 
 test('durable typed intake retains private upload chunks through workspace outage and drains once after recovery',async()=>{
- const {app,cookie,submit,draft}=await formFixture({isolatedLive:true,marketing:true,now:Date.parse('2030-06-20T12:00:00.000Z')})
+ let instant=Date.parse('2030-06-20T12:00:00.000Z')
+ const {app,cookie,submit,draft}=await formFixture({isolatedLive:true,marketing:true,now:()=>instant})
  try{
   await app.db.prepare('ALTER TABLE pane_messages RENAME TO synthetic_unavailable_messages').run()
   const pdf=new Uint8Array(5*1024*1024);pdf.set(new TextEncoder().encode('%PDF-1.7\nsynthetic-pane-64'));pdf.fill(32,32)
@@ -2282,15 +2401,20 @@ test('durable typed intake retains private upload chunks through workspace outag
   await submit('contact',{sms_marketing:'yes'},file,id)
   assert.deepEqual((await stub.syntheticStored()).find(([key])=>key==='message:'+id)[1].consent,original,'An outage retry cannot replace affirmative or absent choices')
   assert.equal((await app.request('/site/about')).status,200)
+  instant=Date.parse('2030-06-21T00:01:00Z')
+  await app.request('/site/about')
   await app.db.prepare('ALTER TABLE synthetic_unavailable_messages RENAME TO pane_messages').run()
-  const worker=await app.mf.getWorker();assert.equal((await worker.scheduled({scheduledTime:new Date('2030-06-20T12:00:00Z'),cron:'* * * * *'})).outcome,'ok')
+  const worker=await app.mf.getWorker();assert.equal((await worker.scheduled({scheduledTime:new Date(instant),cron:'* * * * *'})).outcome,'ok')
   const dashboard=await (await app.request('/api/pane',{headers:{Cookie:cookie}})).json(),receipt=dashboard.messages.find(message=>message.id===id);assert.equal(receipt.files.length,1);assert.equal(JSON.parse(receipt.submission).formId,quoteDefinition.id);assert.equal(JSON.parse(receipt.submission).fields.find(field=>field.key==='service').value,'Repair')
   assert.deepEqual(JSON.parse(receipt.marketing_consent),original,'Recovery retains the captured wording, choices and acceptance time')
   const response=await app.request('/app/files/'+receipt.files[0].id,{headers:{Cookie:cookie}});assert.deepEqual(new Uint8Array(await response.arrayBuffer()),pdf)
-  await submit('contact',{},file,id);await worker.scheduled({scheduledTime:new Date('2030-06-20T12:01:00Z'),cron:'* * * * *'})
+  await submit('contact',{},file,id);await worker.scheduled({scheduledTime:new Date(instant+60000),cron:'* * * * *'})
   assert.equal((await app.db.prepare('SELECT COUNT(*) AS n FROM pane_files').first()).n,1)
   const report=await (await app.request('/api/pane/outcomes',{headers:{Cookie:cookie}})).json()
   assert.deepEqual(report.rows.map(row=>[row.revisionId,row.source,row.inquiries,row.rate]),[[draft.id,'Email',1,null]])
+  const daily=async day=>(await (await app.request('/api/pane/outcomes?from='+day+'&to='+day,{headers:{Cookie:cookie}})).json()).rows
+  assert.deepEqual(await daily('2030-06-20'),report.rows)
+  assert.deepEqual(await daily('2030-06-21'),[],'Drain and replay cannot move the acceptance day')
  }finally{await app.mf.dispose()}
 })
 

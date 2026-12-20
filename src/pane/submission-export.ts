@@ -2,7 +2,7 @@ import type { Site } from './model'
 import { uploadStatements, type SiteForm, type Upload } from './forms'
 import type { MarketingConsent } from './marketing-consent'
 import type { VisitDimensions } from './visit-dimensions'
-import { outcomeStatement, type Outcome } from './outcomes'
+import { isUtcDay, outcomeStatements, type Outcome } from './outcomes'
 import { goalStatement } from './goal-data'
 
 export type Submission = {formId:string;formName:string;page:string;fields:{key:string;label:string;type:string;value:string}[]}
@@ -23,8 +23,9 @@ export async function storeEnquiry(db:D1Database,message:Enquiry,uploads:Upload[
   .bind(message.id,message.name,message.email,message.message,message.received,message.acknowledgment?JSON.stringify(message.acknowledgment):null,message.acknowledgment?'pending':'not_requested',message.followUp,message.submission?.formId??null,message.submission?JSON.stringify(message.submission):null,message.consent?JSON.stringify(message.consent):null,message.id)
  const statements=[receipt]
  if(message.dimensions){
-  if(message.outcome && message.submission)statements.push(outcomeStatement(db,message.outcome,message.submission,message.dimensions))
-  for(const goal of message.goals)statements.push(goalStatement(db,goal.id,goal.page,message.dimensions,message.received.slice(0,10)))
+  const day=message.received.slice(0,10)
+  if(message.outcome && message.submission)statements.push(...outcomeStatements(db,message.outcome,message.submission,message.dimensions,day))
+  for(const goal of message.goals)statements.push(goalStatement(db,goal.id,goal.page,message.dimensions,day))
  }
  await db.batch([...statements,...uploadStatements(db,message.id,message.message,uploads)])
 }
@@ -34,12 +35,11 @@ export async function submissionForms(db:D1Database,site?:Site) {
  for(const record of records)if(!forms.has(record.form_id))forms.set(record.form_id,record.form_name)
  return [...forms].map(([id,name])=>({id,name}))
 }
-const day=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value
 // Quote every cell and neutralize spreadsheet formulas, retaining the original stored value.
 const cell=(value:string)=>'"'+(/^[\s]*[=+@-]/.test(value)?"'"+value:value).replaceAll('"','""')+'"'
 export async function submissionCsv(db:D1Database,query:URLSearchParams) {
  const form=query.get('form')??'',from=query.get('from')??'',to=query.get('to')??''
- if(!form||!(/^[a-zA-Z0-9-]{1,80}$/.test(form)||form==='native:contact')||from&&!day(from)||to&&!day(to)||from&&to&&from>to)throw Error('Choose a form and a valid date range. Dates include the entire day in UTC.')
+ if(!form||!(/^[a-zA-Z0-9-]{1,80}$/.test(form)||form==='native:contact')||from&&!isUtcDay(from)||to&&!isUtcDay(to)||from&&to&&from>to)throw Error('Choose a form and a valid date range. Dates include the entire day in UTC.')
  const start=from?from+'T00:00:00.000Z':'',end=to?to+'T23:59:59.999Z':''
  const records=(await db.prepare(`SELECT id,created_at,submission,marketing_consent FROM pane_messages m WHERE form_id=? AND submission IS NOT NULL
   AND (?='' OR created_at>=?) AND (?='' OR created_at<=?)
