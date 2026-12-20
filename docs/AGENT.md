@@ -131,8 +131,8 @@ pane_agent dates
    `at` and `replace` set to its ID. The replacement gets a new ID and
    requires fresh review under review policy. To withdraw send only
    `{"id":"PLAN"}` to `POST /api/pane/dates/cancel`. Read
-   `GET /api/pane/dates` for your last 20 results or add `?id=PLAN`.
-   Resolve a lost response there. An identical open proposal returns
+   `GET /api/pane/dates` for your newest 20 requests or add `?id=PLAN`.
+   Recover older IDs as below. An identical open proposal returns
    the same ID. Terminal decisions cannot be reused.
 4. Only the scheduled Worker executes a date. A pending date becomes
    `missed` at its deadline. Scheduled work has a 15-minute window. The
@@ -155,6 +155,50 @@ Never replay a successful effect. For `stale`, `missed`, `refused`, `denied`
 or `cancelled`, resolve the reason with the owner, obtain a fresh saved
 source and inspect again before choosing a new time. Respect a denial.
 Stop or grant changes cancel open work. Resume cannot revive it.
+
+### Recover a calendar or a lost date response
+
+```sh
+pane_agent dates --state open --limit 20
+pane_agent dates --state open --cursor NEXT
+pane_agent dates --state missed
+pane_agent dates --target item:offers:morning
+pane_agent dates --id PLAN
+```
+
+Use the flag names as query keys, e.g. `GET /api/pane/dates?state=open&limit=20`.
+For the full history omit both filters. Follow each non-null `next` as
+`cursor` with the same grant, `state` and `target`. Set `limit` from 1 to
+100 (default 20). Use each key once and `id` alone. Only this grant’s
+currently permitted targets appear. Use a concrete target without wildcards.
+`open` includes `pending` and `scheduled`, even overdue work awaiting a tick.
+Filter by either exact state or `missed`, `refused`, `denied`, `stale`,
+`cancelled`, `replaced` or `published`. Reading never runs a date.
+
+Pages follow request order, newest first, even for identical UTC times.
+New requests and replacements appear on a fresh traversal. Decisions and
+outcomes are current on each read. Refresh from the start to catch changes
+to rows already passed. Restart after a cursor error, scope change, Stop
+and resume, or key rotation. Inquiry cursors and whole-site schedules
+remain separate.
+
+After a lost response, search the exact target **across all states**.
+Match `target`, `revision`, `hash`, `version`, canonical UTC `at` and
+`replaces` (null for an initial request). Save the matching `id`, confirm
+with `--id` and inspect `state`, `reason`, `finishedAt` (milliseconds if
+recorded) and `resultRevision`. Follow a replacement by its `replaces`
+link. Do not schedule again. If the match is uncertain, reconcile with the
+owner in Agent publishing and Activity.
+
+**Retained rehearsal, 2026-12-20T16:24:58Z.** Save `dist/server` as `server/`
+and `scripts/pane.mjs` as `pane.mjs` from 0.1.15
+(`6c261961e2442bcbc7abafa58b0e1fe8b714a63f`). Build 0.1.16 and run
+`node tests/calendar-upgrade.mjs /path/to/saved-0.1.15`. The synthetic
+manager recovered a dropped response below 22 newer requests. After
+approval, 0.1.15 published it once. Returning to 0.1.16 preserved the
+result, live revision and earlier calendar and inbox cursors. The parent
+supports only the default and ID lookups. Save IDs before undo and follow
+the [0.1.16 switch instructions](../CHANGELOG.md).
 
 ### Upgrade dates from 0.1.14 and reverse safely
 

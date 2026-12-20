@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.16 — 2026-12-20
+
+Publishing agents can recover older post and item dates, find open work and inspect missed deadlines. Page through dates or filter by state and exact target. The default still shows the newest 20 requests. Existing grants and publication rules stay in force.
+
+Rehearse on a restored copy. Before each switch pause intake, edits, triage and agent jobs. Finish requests, drain queued forms and uploads on the current Worker with D1 and minute cron available, and reconcile receipts and goals. Record open reviews, whole-site schedules, date IDs and outcomes, human starts and expiries, live revision and signed-out delivery. Let due work settle once, avoid crossing deadlines and wait for the last tick. From 0.1.15 switch Worker, assets and helper together. No migration.
+
+To undo, pause and drain again. Save exact date IDs, source and result references before restoring the 0.1.15 Worker, assets and helper together. It still runs scheduled work but only lists the latest 20 or one known ID. Suspend paged calls there. Retain D1, live storage, installation identity, settings, branding, first-run content, bindings, keys, histories, queues, cursors, Stop, revocations, grants, consent, original bodies, approvals, withdrawals, erasure fences, retirements, audit and all migrations and ledger entries through 0047. Avoid portable archive replacement.
+
+On return repeat the drain and switch together without reapplying migrations. Check Stop, revocations, human and delegated dates, inquiry continuity, live and public delivery. Restart from the newest page and reconcile by ID before resuming. Keep writes paused on discrepancies. Never replay submissions or publications.
+
 ## 0.1.15 — 2026-12-20
 
 Owners can let a publisher schedule one submitted post or collection item. Enable scheduling and grant exact targets or whole ID segments with `*`. Human dates take priority. Under review, approval covers one copy and UTC time. Replacements need fresh approval. The Worker rechecks authority at execution and retries interruptions within 15 minutes. Existing permissions and booking reports by rendered revision stay intact.

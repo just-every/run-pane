@@ -14,7 +14,10 @@ Ask the owner for a grant in Sites → Agent publishing. Use --origin URL --toke
   schedule --version N --revision ID --at UTC [--replace ID]   Request an exact publication
   date-copy --target TARGET           Inspect post:ID or item:COLLECTION:ID
   date --target TARGET --version N --revision ID --hash HASH --at UTC [--replace ID]
-  dates [--id ID]                     Inspect dated posts and items
+  dates --id ID                       Inspect one post or item date
+  dates [--state STATE] [--target TARGET] [--limit N] [--cursor C]
+    Newest requests first, 1–100 (default 20). Repeat filters with next until null.
+    Use open for pending and scheduled, missed for missed deadlines, or an exact state.
   cancel-date --id ID                 Withdraw a post or item date
   schedules [--id ID]                 Inspect recent plans or one result
   cancel-schedule --id ID             Withdraw a pending or scheduled publication
@@ -33,7 +36,7 @@ for(let i=0;i<args.length;i+=2) {
  if(!args[i]?.startsWith('--')||!args[i+1])throw Error('Expected --flag value')
  const flag=args[i].slice(2)
  if(['date','date-copy','dates','cancel-date','schedule','schedules','cancel-schedule','analytics','library','inquiries','triage','status','pages','verify','prepare','publish','rollback'].includes(command)){
-  const flags={date:['target','version','revision','hash','at','replace'],'date-copy':['target'],dates:['id'],'cancel-date':['id'],schedule:['version','revision','at','replace'],schedules:['id'],'cancel-schedule':['id'],status:['offset'],inquiries:['limit','cursor'],triage:['input'],prepare:['version','input','base'],publish:['version','revision'],rollback:['version','revision'],verify:['revision']}
+  const flags={date:['target','version','revision','hash','at','replace'],'date-copy':['target'],dates:['id','state','target','limit','cursor'],'cancel-date':['id'],schedule:['version','revision','at','replace'],schedules:['id'],'cancel-schedule':['id'],status:['offset'],inquiries:['limit','cursor'],triage:['input'],prepare:['version','input','base'],publish:['version','revision'],rollback:['version','revision'],verify:['revision']}
   if(!['origin','session-file','token-file',...(flags[command]??[])].includes(flag)||Object.hasOwn(options,flag))throw Error('Unexpected or repeated option. See --help.')
  }
  if(command==='outcomes'&&(!['origin','session-file','token-file','from','to','breakdown','bookings'].includes(flag)||Object.hasOwn(options,flag)))throw Error('Expected unique outcomes options. Use --from YYYY-MM-DD --to YYYY-MM-DD for a UTC window.')
@@ -46,6 +49,7 @@ const routes={date:'/dates','date-copy':'/date-copy',dates:'/dates','cancel-date
 if(!Object.hasOwn(routes,command)||!options.origin||(!options['session-file']&&!options['token-file'])||(options['session-file']&&options['token-file']))throw Error('Usage: node scripts/pane.mjs status|pages|analytics|library|inquiries|triage|verify|outcomes|prepare|posts|post-save|post-submit|ai-propose|ai-decide|ai-undo|ai-history|publish|rollback|import-crawl-challenge|import-crawl|import-plan|import-apply|import-undo|erase --origin URL --session-file PRIVATE_FILE (or --token-file PRIVATE_FILE) [--input FILE] [--revision ID] [--version N] [--base ID] [--fingerprint HASH] [--job ID] [--id ID] [--from YYYY-MM-DD --to YYYY-MM-DD] [--breakdown device] [--bookings current]')
 if(['date','date-copy','dates','cancel-date','schedule','schedules','cancel-schedule'].includes(command)&&!options['token-file'])throw Error('Use a publisher token with scheduling permission.')
 if(command==='schedule'&&(!options.version||!options.revision||!options.at))throw Error('Send --version, --revision and --at in UTC.')
+if(command==='dates'&&options.id&&['state','target','limit','cursor'].some(key=>options[key]))throw Error('Use --id alone for a date lookup.')
 if(command==='date-copy'&&!options.target)throw Error('Supply --target.')
 if(command==='date'&&(!options.target||!options.hash||!options.version||!options.revision||!options.at))throw Error('Send --target, --hash, --version, --revision and --at in UTC.')
 if(['cancel-date','cancel-schedule'].includes(command)&&!options.id)throw Error('Supply --id.')
@@ -69,6 +73,7 @@ const read=['date-copy','dates','schedules','analytics','library','inquiries','v
 let body={target:options.target,hash:options.hash,at:options.at,replace:options.replace,version:options.version?Number(options.version):undefined,base:options.base,revision:options.revision,fingerprint:options.fingerprint,job:options.job,id:options.id}
 if(options.input){const value=await readFile(options.input,'utf8');if(command==='triage'||command.startsWith('import-crawl'))body=JSON.parse(value);else if(command==='prepare')body.site=JSON.parse(value);else if(command.startsWith('post-')||command.startsWith('ai-'))body=JSON.parse(value);else body.source=value}
 const target=new URL('/api/pane'+(routes[command]??''),origin)
+if(command==='dates')for(const key of ['cursor','limit','state','target'])if(options[key])target.searchParams.set(key,options[key])
 if(command==='inquiries')for(const key of ['cursor','limit'])if(options[key])target.searchParams.set(key,options[key])
 if(command==='status'&&options.offset)target.searchParams.set('offset',options.offset)
 if(command==='date-copy')target.searchParams.set('target',options.target)
@@ -90,7 +95,14 @@ if(response.ok&&command==='outcomes'&&options.from&&
 if(response.ok&&command==='outcomes'&&options.breakdown&&value.breakdown!==options.breakdown)throw Error('The Worker did not confirm the requested device breakdown.')
 if(response.ok&&command==='outcomes'&&options.bookings&&value.bookings!==options.bookings)throw Error('The Worker did not confirm current booking counts.')
 if(response.ok&&command==='date-copy'&&(value.target!==options.target||!value.copy||!value.hash||!value.revision||!Number.isSafeInteger(value.version)))throw Error('Worker did not confirm target copy.')
-if(response.ok&&command==='dates'&&(!Array.isArray(value.dates)||options.id&&value.dates[0]?.id!==options.id))throw Error('Worker did not confirm date lookup.')
+if(response.ok&&command==='dates'){
+ if(!Array.isArray(value.dates)||options.id&&(value.dates.length!==1||value.dates[0]?.id!==options.id))throw Error('Worker did not confirm date lookup.')
+ // A legacy default response is still usable. Never mistake it for a filtered or continued page.
+ if(!options.id&&['state','target','limit','cursor'].some(key=>options[key])&&
+  (value.state!==(options.state??null)||value.target!==(options.target??null)||value.cursor!==(options.cursor??null)||
+   String(value.limit)!==(options.limit??'20')||value.dates.length>value.limit||
+   value.next!==null&&(typeof value.next!=='string'||!value.next||value.next===value.cursor)))throw Error('Worker did not confirm the requested dates page.')
+}
 if(response.ok&&command==='date'&&(value.target!==options.target||value.hash!==options.hash))throw Error('Check dates before retrying.')
 if(response.ok&&['date','schedule'].includes(command)){
  if(!value.id||value.revision!==options.revision||value.version!==Number(options.version)||Date.parse(value.at)!==Date.parse(options.at)||

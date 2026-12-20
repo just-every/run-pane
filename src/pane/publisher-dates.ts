@@ -1,8 +1,10 @@
+import {Buffer} from 'node:buffer'
+import {createHmac,timingSafeEqual} from 'node:crypto'
 import type {Site} from './model'
 import {isProtected} from './access'
 import {publishCollectionItem} from './collection-store'
 import {approvalStatements,contentHash,normalizeSite,revisionStatement} from './content'
-import {permits,selectedCopy} from './date-targets'
+import {concreteTarget,permits,selectedCopy} from './date-targets'
 import {publishPost} from './posts'
 import {onlyFields,PublishingError} from './publisher-content'
 import {ownerCheck,type OwnerProof,type Policy} from './publisher-control'
@@ -10,8 +12,9 @@ import {future,futureInstant,windowMs} from './publisher-schedules'
 import {publisherCheck,publisherState,snapshot,type Publisher} from './publishing'
 
 type Plan={id:string;agent:string;target:string;revision:string;hash:string;version:number;generation:number;policy:Policy;scopes:string;due:number;state:string;replaces:string;reason:string|null;finished_at:number|null;result_revision:string|null}
+type DateRow=Omit<Plan,'agent'|'generation'|'policy'|'scopes'>
 const conflict=()=>new PublishingError('Date, copy or authority changed. Inspect dates and read the current copy.')
-const summary=({id,target,revision,hash,version,due,state,replaces,reason,finished_at,result_revision}:Plan)=>({
+const summary=({id,target,revision,hash,version,due,state,replaces,reason,finished_at,result_revision}:DateRow)=>({
  id,target,revision,hash,version,at:new Date(due).toISOString(),state,replaces:replaces||null,reason,finishedAt:finished_at,resultRevision:result_revision,
 })
 async function authority(db:D1Database,publisher:Publisher,target?:string){
@@ -29,16 +32,55 @@ export async function dateCopy(db:D1Database,publisher:Publisher,query:URLSearch
  if(!draft||!current.live||isProtected(draft.site))throw conflict()
  return {target,revision:draft.id,version:current.version,hash:draft.hash,copy:selectedCopy(draft.site,target)}
 }
-export async function dates(db:D1Database,publisher:Publisher,query:URLSearchParams){
- const current=await authority(db,publisher)
- const id=query.get('id')
- if(query.size&&(!id||query.size!==1))throw new PublishingError('Supply one date id.',400)
- const rows=await db.prepare(`SELECT * FROM pane_publisher_dates WHERE agent=? AND (? IS NULL OR id=?)
-  ORDER BY rowid DESC LIMIT 20`).bind(publisher.agent,id,id).all<Plan>()
- const scopes=JSON.parse(current.scopes)
- const dates=rows.results.filter(row=>permits(scopes,row.target)).map(summary)
- if(id&&!dates.length)throw new PublishingError('Date not found.',404)
- return {dates}
+
+const dateStates=['open','pending','scheduled','replaced','cancelled','denied','stale','missed','refused','published']
+export async function dates(db:D1Database,publisher:Publisher,query:URLSearchParams,secret:string){
+ const id=query.get('id'),target=query.get('target'),state=query.get('state'),cursor=query.get('cursor')
+ const size=query.get('limit')??'20'
+ if([...query.keys()].some(k=>!['id','target','state','cursor','limit'].includes(k)||query.getAll(k).length!==1)||
+  id!==null&&(!id||query.size!==1)||target!==null&&!concreteTarget(target)||
+  state!==null&&!dateStates.includes(state)||!/^([1-9]\d?|100)$/.test(size))
+  throw new PublishingError('Use id alone or limit 1–100, state, exact target and the returned cursor.',400)
+ const current=await authority(db,publisher,target??undefined)
+ const scopes:string[]=JSON.parse(current.scopes)
+ const limit=Number(size)
+ // Keep the existing insertion order. Sign the last visible ID, never a global
+ // sequence. The anchor still works after a decision removes it from the view.
+ const sign=(anchor:string)=>createHmac('sha256',secret).update('pane-dates-v1\0'+JSON.stringify([
+  publisher.agent,publisher.generation,current.scopes,state,target,anchor])).digest('base64url')
+ const where=['agent=?'],args=[publisher.agent]
+ if(cursor!==null){
+  const parts=/^([a-f0-9-]{36})\.([\w-]{43})$/.exec(cursor)
+  if(!parts||!timingSafeEqual(Buffer.from(parts[2]),Buffer.from(sign(parts[1]))))
+   throw new PublishingError('Invalid dates cursor. Restart with the current grant and filters.',400)
+  where.push('rowid < (SELECT rowid FROM pane_publisher_dates WHERE agent=? AND id=?)')
+  args.push(publisher.agent,parts[1])
+ }
+ if(id){where.push('id=?');args.push(id)}
+ if(target){where.push('target=?');args.push(target)}
+ if(state==='open')where.push("state IN ('pending','scheduled')")
+ else if(state){where.push('state=?');args.push(state)}
+ // Only whole ID segments can be wildcards. Both forms have fixed arity
+ // and IDs contain no glob metacharacters. Filter before the lookahead.
+ where.push("EXISTS(SELECT 1 FROM json_each(?) WHERE ('date:'||target) GLOB value)")
+ args.push(current.scopes)
+ // Recheck the grant in the same read transaction as both the rows and
+ // the lookahead. A concurrent scope change must not expose either.
+ const [access,page]=await db.batch([
+  db.prepare(`SELECT 1 FROM pane_active_publishers p JOIN pane_api_tokens t ON t.id=p.id
+   JOIN pane_agent_control c ON c.generation=? WHERE p.id=? AND p.operator_id=? AND t.scopes=?
+   AND (p.expires_at=0 OR p.expires_at>?)`).bind(publisher.generation,publisher.agent,publisher.actor,current.scopes,Date.now()),
+  db.prepare(`SELECT id,target,revision,hash,version,due,state,replaces,reason,finished_at,result_revision
+   FROM pane_publisher_dates WHERE ${where.join(' AND ')} ORDER BY rowid DESC LIMIT ?`).bind(...args,limit+1)])
+ if(!access.results.length)throw new PublishingError('This publisher no longer has access.',403)
+ const rows=page.results as DateRow[]
+ const dates=rows.slice(0,limit).filter(row=>permits(scopes,row.target)).map(summary)
+ if(id){
+  if(!dates.length)throw new PublishingError('Date not found.',404)
+  return {dates}
+ }
+ const last=dates.at(-1)
+ return {dates,limit,state,target,cursor,next:last&&rows.length>limit?last.id+'.'+sign(last.id):null}
 }
 
 // Native unapproved dates and pending expiries reserve the target too.

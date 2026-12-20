@@ -8,8 +8,9 @@ export function dateScopes(input:unknown){
   throw new PublishingError('Specify post:ID or item:COLLECTION:ID permissions. Use * for an entire segment.',400)
  return [...new Set(input.map(t=>'date:'+t))]
 }
+export const concreteTarget=(target:string)=>pattern.test(target)&&!target.includes('*')
 export function permits(scopes:string[],target:string){
- if(!pattern.test(target)||target.includes('*'))return false
+ if(!concreteTarget(target))return false
  const parts=('date:'+target).split(':')
  return scopes.some(scope=>{
   const grant=scope.split(':')

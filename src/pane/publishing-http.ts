@@ -44,7 +44,7 @@ async function publisherCall(request:Request,env:Bindings,session:ApiIdentity,ur
  const path=url.pathname
  if(request.method==='GET'){
   if(path==='/api/pane/date-copy')return json(await dateCopy(env.DB,publisher,url.searchParams))
-  if(path==='/api/pane/dates')return json(await dates(env.DB,publisher,url.searchParams))
+  if(path==='/api/pane/dates')return json(await dates(env.DB,publisher,url.searchParams,env.SESSION_SECRET))
   if(path==='/api/pane/schedules')return json(await schedules(env.DB,publisher,url.searchParams))
   if(path==='/api/pane')return json(await publisherStatus(env.DB,publisher,url.searchParams))
   if(path==='/api/pane/library')return json(await publisherLibrary(env.DB,publisher))
