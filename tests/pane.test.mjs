@@ -407,6 +407,7 @@ test('traffic groups real public visit events without retaining raw referrers or
   // Run the real upgrade against pre-attribution aggregates; merged channels
   // retain every count, without inventing domains or UTM attribution.
   await app.db.prepare('DROP TABLE pane_inquiry_outcomes').run()
+  await app.db.prepare('DROP TABLE pane_rendered_visits').run()
   await app.db.prepare('DROP TABLE pane_visits').run()
   const legacy = (await readFile('migrations/core/0018_visit_dimensions.sql', 'utf8')).split('INSERT INTO')[0].replace('pane_visits_dimensions', 'pane_visits')
   await app.db.prepare(legacy).run()
@@ -2041,6 +2042,26 @@ async function formFixture({marketing=false,...options}={}){
  }
  return {app,call,cookie,site,draft,submit}
 }
+test('rendered outcomes split signed views from legacy writes to the same traffic bucket',async t=>{
+ const {app,cookie,draft}=await formFixture()
+ t.after(()=>app.mf.dispose())
+ const html=await (await app.request('/site/contact')).text()
+ const proof=html.match(/data-render="([^"]+)"/)[1]
+ const visit=headers=>app.request('/site/visit',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...headers},body:JSON.stringify({path:'contact'})})
+ assert.equal((await visit({'X-Pane-Render':proof})).status,204)
+ // dfe257da still targets this exact unique key during rollout and rollback.
+ await app.db.prepare(`INSERT INTO pane_visits(day,path,source,device,country,region,campaign,referrer,medium,campaign_source,count)
+   SELECT day,path,source,device,country,region,campaign,referrer,medium,campaign_source,1 FROM pane_visits WHERE path='contact'
+   ON CONFLICT(day,path,source,device,country,region,campaign,referrer,medium,campaign_source) DO UPDATE SET count=count+1`).run()
+ assert.equal((await visit({})).status,204)
+ assert.equal((await visit({'X-Pane-Render':proof})).status,204)
+ const read=async path=>(await app.request(path,{headers:{Cookie:cookie}})).json()
+ assert.deepEqual((await read('/api/pane')).visits,[{path:'contact',count:4}])
+ const report=await read('/api/pane/outcomes')
+ assert.equal(report.totals.visits,4)
+ assert.deepEqual(report.rows.map(row=>[row.revisionId,row.source,row.visits]),[[null,'Direct',2],[draft.id,'Direct',2]])
+})
+
 test('rendered outcomes credit delayed service and Contact receipts once across publish, rollback and Worker reopen',async t=>{
  const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
  const {execFile}=await import('node:child_process'),{promisify}=await import('node:util')

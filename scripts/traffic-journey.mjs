@@ -30,7 +30,7 @@ async function emptyBrowserStorage(tab) {
 }
 function onlyAggregateWrites(before, after) {
  assert.deepEqual(Object.keys(after), Object.keys(before), 'Visits create no visitor table')
- for (const table of Object.keys(before)) if (!['pane_visits', 'pane_rate_limits'].includes(table)) {
+ for (const table of Object.keys(before)) if (!['pane_visits', 'pane_rendered_visits', 'pane_rate_limits'].includes(table)) {
   assert.deepEqual(after[table], before[table], 'Visits leave ' + table + ' unchanged')
  }
  const rateChanges = after.pane_rate_limits.filter(row => !before.pane_rate_limits.some(old => JSON.stringify(old) === JSON.stringify(row)))
@@ -60,6 +60,10 @@ async function aggregatePrivacyJourney(tab, width, campaign) {
  assert.equal(storage.pane_visits.filter(sameAggregate).length, 1, 'Earlier navigation seeded the coarse aggregate')
  const expected = storage.pane_visits.map(row => sameAggregate(row) ? {...row, count: row.count + 1} : row).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))
  assert.deepEqual(afterStorage.pane_visits, expected, 'Another address merges into the existing count without a visitor record or per-visitor dimension')
+ const sameRender = row => row.revision_id === before.live.id && row.path === 'home' && row.campaign === campaign && row.source === 'Local and review'
+ assert.equal(storage.pane_rendered_visits.filter(sameRender).length, 1, 'Earlier navigation seeded the signed count')
+ const rendered = storage.pane_rendered_visits.map(row => sameRender(row) ? {...row, count: row.count + 1} : row).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))
+ assert.deepEqual(afterStorage.pane_rendered_visits, rendered, 'Only the matching signed count increments')
  const after = await data()
  assert.deepEqual(after.visits, before.visits.map(row => row.path === 'home' ? {...row, count: count + 1} : row), 'A published navigation adds exactly one to its page, preserving other counts')
  assert.equal(after.traffic.referrer.find(row => row.label === 'yelp.com').count, before.traffic.referrer.find(row => row.label === 'yelp.com').count + 1, 'Approved coarse attribution survives normalization')

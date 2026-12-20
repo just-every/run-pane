@@ -31,10 +31,22 @@ const rate = (row: {visits: number; inquiries: number}) => row.visits ? row.inqu
 
 /** Read only aggregate tables. No joins to today's site, goals, or inbox. */
 export async function outcomes(db: D1Database) {
+  // Old Workers can add visits at any time. Subtract signed counts at the
+  // report's shared dimensions in the same snapshot, leaving only unknowns.
   const buckets = await db.prepare(`
+    WITH remaining AS (
+      SELECT path,source,campaign,medium,campaign_source,count FROM pane_visits
+      UNION ALL
+      SELECT path,source,campaign,medium,campaign_source,-count FROM pane_rendered_visits
+    ), visits_by_render AS (
+      SELECT '' AS revision_id,'' AS page_id,path,source,campaign,medium,campaign_source,SUM(count) AS count
+      FROM remaining GROUP BY path,source,campaign,medium,campaign_source HAVING SUM(count)>0
+      UNION ALL
+      SELECT revision_id,page_id,path,source,campaign,medium,campaign_source,count FROM pane_rendered_visits
+    )
     SELECT revision_id, page_id, path, source, campaign, medium, campaign_source,
-      '' AS form_revision_id, '' AS form_page_id, '' AS form_path, '' AS form_id, SUM(count) AS visits, 0 AS inquiries
-    FROM pane_visits GROUP BY revision_id,page_id,path,source,campaign,medium,campaign_source
+      '' AS form_revision_id, '' AS form_page_id, '' AS form_path, '' AS form_id, count AS visits, 0 AS inquiries
+    FROM visits_by_render
     UNION ALL
     SELECT revision_id,page_id,path,source,campaign,medium,campaign_source,
       form_revision_id,form_page_id,form_path,form_id,0,count FROM pane_inquiry_outcomes

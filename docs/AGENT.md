@@ -58,9 +58,28 @@ reloads and multiple submissions can affect the rate.
 - A missing campaign is `null`. Unapproved tags share the label
   `Unapproved campaign tag`. An unsigned or invalid form reference leaves the
   rendered page ID, revision and campaign unknown. Older visits retain their
-  recorded dimensions with a null revision. Inquiry counting begins with
-  migration `0041_rendered_outcomes.sql`. Earlier receipts and goal totals
-  cannot establish past attribution or opt-out choices.
+  recorded dimensions with a null revision and page ID. Only the new Worker
+  records inquiry outcomes. Earlier receipts and goal totals cannot establish
+  past attribution or opt-out choices.
+
+### Upgrade and roll back the Worker
+
+1. Apply `0041_rendered_outcomes.sql` to a database at 0040 before switching
+   Workers. Keep the current D1 binding, live storage and signing secret.
+   The migration adds two tables and leaves the existing `pane_visits` key
+   and counts intact. A test database with the superseded, unreleased 0041
+   needs a fresh copy of 0040. Editing the file cannot change an applied migration.
+2. For rollback, pause intake and let the new Worker's scheduled runs drain
+   pending inquiries after D1 recovers. The old Worker cannot record their
+   rendered outcomes. Switch the Worker and assets back to `dfe257da`, then
+   resume intake. Leave both new tables and the migration record in place.
+   The old dashboard still counts every visit. Inquiries handled by the old
+   Worker remain in the inbox but add no rendered outcomes.
+3. To upgrade again, switch back to the new build against the same storage.
+   There is no migration to replay or data to backfill. Compare the sum of
+   `GET /api/pane` visit counts with `GET /api/pane/outcomes` → `totals.visits`
+   while traffic is idle. Signed visits are a subset of that total. Visits
+   added by the old Worker appear under the unknown revision.
 
 ## Review the draft
 

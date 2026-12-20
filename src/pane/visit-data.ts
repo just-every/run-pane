@@ -3,10 +3,17 @@ import type { VisitDimensions } from './visit-dimensions'
 
 export function recordVisit(db: D1Database, path: string, dimensions: VisitDimensions, page?: Placement) {
   const {source, device, country, region, campaign, referrer, medium, campaignSource} = dimensions
-  return db.prepare(`INSERT INTO pane_visits(day,path,source,device,country,region,campaign,referrer,medium,campaign_source,revision_id,page_id,count)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1) ON CONFLICT DO UPDATE SET count=count+1`)
-    .bind(new Date().toISOString().slice(0,10), path, source, device, country, region, campaign, referrer, medium, campaignSource,
-      page?.revisionId ?? '', page?.pageId ?? '').run()
+  const visit = db.prepare(`INSERT INTO pane_visits(day,path,source,device,country,region,campaign,referrer,medium,campaign_source,count)
+    VALUES(?,?,?,?,?,?,?,?,?,?,1) ON CONFLICT(day,path,source,device,country,region,campaign,referrer,medium,campaign_source)
+    DO UPDATE SET count=count+1`)
+    .bind(new Date().toISOString().slice(0,10), path, source, device, country, region, campaign, referrer, medium, campaignSource)
+  if (!page) return visit.run()
+
+  // A signed view increments both counters or neither.
+  const rendered = db.prepare(`INSERT INTO pane_rendered_visits(revision_id,page_id,path,source,campaign,medium,campaign_source,count)
+    VALUES(?,?,?,?,?,?,?,1) ON CONFLICT DO UPDATE SET count=count+1`)
+    .bind(page.revisionId, page.pageId, path, source, campaign, medium, campaignSource)
+  return db.batch([visit, rendered])
 }
 
 export type TrafficCount = { label: string; count: number }
