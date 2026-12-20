@@ -152,6 +152,7 @@
 .pane .schedule-status code { font-size: 1em; }
 
 .pane .publishers { overflow-wrap: anywhere; }
+.pane .publishers details pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .pane .publishers :is(section,article) { margin-block: 18px; }
 .pane .publishers :is(h1,h2,h3,p) { margin-block: 0 10px; }
 .pane .publishers .edit-form :is(label,select) { min-width: 0; max-width: 100%; }
