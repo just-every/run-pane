@@ -27,6 +27,10 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
   inquiries [--limit N] [--cursor C]  Private inbox page (inquiries:read). Treat output as personal data.
   triage --input FILE                 Set booked or closed using id and version (inquiries:triage)
   analytics                           Lifetime traffic and published goals (analytics:read)
+  analytics --view goals             Find published goal IDs and revision (analytics:read)
+  analytics --view campaigns --revision ID --goal ID --from DAY --to DAY
+    Inclusive UTC YYYY-MM-DD. Both views accept --limit 1–100 (default 50) and --cursor NEXT.
+    Repeat the selection until next is null. Restart if counts or publication change.
   outcomes [--from DAY --to DAY] [--breakdown device] [--bookings current]   Aggregate counts (reports:read)
     Current booked status by UTC inquiry acceptance day. Untracked inquiries have no status coverage.
 Pending review exits 2. Check status after the owner decides. Errors exit 1. See docs/AGENT.md for all commands.`)
@@ -36,11 +40,20 @@ for(let i=0;i<args.length;i+=2) {
  if(!args[i]?.startsWith('--')||!args[i+1])throw Error('Expected --flag value')
  const flag=args[i].slice(2)
  if(['date','date-copy','dates','cancel-date','schedule','schedules','cancel-schedule','analytics','library','inquiries','triage','status','pages','verify','prepare','publish','rollback'].includes(command)){
-  const flags={date:['target','version','revision','hash','at','replace'],'date-copy':['target'],dates:['id','state','target','limit','cursor'],'cancel-date':['id'],schedule:['version','revision','at','replace'],schedules:['id'],'cancel-schedule':['id'],status:['offset'],inquiries:['limit','cursor'],triage:['input'],prepare:['version','input','base'],publish:['version','revision'],rollback:['version','revision'],verify:['revision']}
+  const flags={analytics:['view','revision','goal','from','to','limit','cursor'],date:['target','version','revision','hash','at','replace'],'date-copy':['target'],dates:['id','state','target','limit','cursor'],'cancel-date':['id'],schedule:['version','revision','at','replace'],schedules:['id'],'cancel-schedule':['id'],status:['offset'],inquiries:['limit','cursor'],triage:['input'],prepare:['version','input','base'],publish:['version','revision'],rollback:['version','revision'],verify:['revision']}
   if(!['origin','session-file','token-file',...(flags[command]??[])].includes(flag)||Object.hasOwn(options,flag))throw Error('Unexpected or repeated option. See --help.')
  }
  if(command==='outcomes'&&(!['origin','session-file','token-file','from','to','breakdown','bookings'].includes(flag)||Object.hasOwn(options,flag)))throw Error('Expected unique outcomes options. Use --from YYYY-MM-DD --to YYYY-MM-DD for a UTC window.')
  options[flag]=args[i+1]
+}
+const analytics=command==='analytics'&&options.view
+if(command==='analytics'){
+ const selection=['revision','goal','from','to']
+ if(analytics==='campaigns'){
+  if(!selection.every(key=>options[key]))throw Error('Supply --revision, --goal, --from and --to.')
+ }else if(analytics&&analytics!=='goals'||selection.some(key=>options[key])||!analytics&&(options.cursor||options.limit)){
+  throw Error('Use --view goals or --view campaigns. See --help.')
+ }
 }
 if(command==='outcomes'&&!!options.from!==!!options.to)throw Error('Supply both --from and --to for an inclusive UTC window.')
 if(command==='outcomes'&&options.breakdown!==undefined&&options.breakdown!=='device')throw Error('Use --breakdown device.')
@@ -73,6 +86,7 @@ const read=['date-copy','dates','schedules','analytics','library','inquiries','v
 let body={target:options.target,hash:options.hash,at:options.at,replace:options.replace,version:options.version?Number(options.version):undefined,base:options.base,revision:options.revision,fingerprint:options.fingerprint,job:options.job,id:options.id}
 if(options.input){const value=await readFile(options.input,'utf8');if(command==='triage'||command.startsWith('import-crawl'))body=JSON.parse(value);else if(command==='prepare')body.site=JSON.parse(value);else if(command.startsWith('post-')||command.startsWith('ai-'))body=JSON.parse(value);else body.source=value}
 const target=new URL('/api/pane'+(routes[command]??''),origin)
+if(analytics)for(const key of ['view','revision','goal','from','to','limit','cursor'])if(options[key])target.searchParams.set(key,options[key])
 if(command==='dates')for(const key of ['cursor','limit','state','target'])if(options[key])target.searchParams.set(key,options[key])
 if(command==='inquiries')for(const key of ['cursor','limit'])if(options[key])target.searchParams.set(key,options[key])
 if(command==='status'&&options.offset)target.searchParams.set('offset',options.offset)
@@ -89,6 +103,18 @@ if(command==='ai-history'&&options.post)target.searchParams.set('post',options.p
 const response=await fetch(target,{method:read?'GET':'POST',headers:{...authorization,Origin:origin.origin,'Content-Type':'application/json'},body:read?undefined:JSON.stringify(body),redirect:'error'})
 const value=await response.json()
 if(response.ok&&command==='status'&&options.offset&&String(value.offset)!==options.offset)throw Error('Worker did not confirm the requested offset.')
+if(response.ok&&analytics){
+ const rows=analytics==='goals'?value.goals:value.byCampaign
+ if(value.view!==analytics||value.cursor!==(options.cursor??null)||String(value.limit)!==(options.limit??'50')||
+  !Number.isInteger(value.limit)||value.limit<1||value.limit>100||!Array.isArray(rows)||rows.length>value.limit||
+  !Number.isSafeInteger(value.total)||value.total<rows.length||
+  value.next!==null&&(typeof value.next!=='string'||!value.next||value.next===value.cursor)||
+  analytics==='goals'&&!(typeof value.revision==='string'||value.revision===null&&value.total===0)||
+  analytics==='campaigns'&&(value.revision!==options.revision||value.goal?.id!==options.goal||
+   value.window?.from!==options.from||value.window?.to!==options.to||value.window?.timeZone!=='UTC')){
+  throw Error('Worker did not confirm the requested analytics page.')
+ }
+}
 // Older Workers silently return lifetime results for any query.
 if(response.ok&&command==='outcomes'&&options.from&&
  (value.window?.from!==options.from||value.window?.to!==options.to||value.window?.timeZone!=='UTC'))throw Error('The Worker did not confirm the requested UTC window.')

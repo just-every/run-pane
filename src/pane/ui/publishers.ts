@@ -90,7 +90,7 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>,z
  <label><input type="checkbox" name="scopes" value="inquiries:read"> Read private inquiry text and contact details</label>
  <label><input type="checkbox" name="scopes" value="inquiries:triage"> Mark inquiries booked or closed without review</label>
  <label><input type="checkbox" name="scopes" value="reports:read"> Read aggregate outcomes</label>
- <label><input type="checkbox" name="scopes" value="analytics:read"> Read lifetime traffic and published goal reports</label>
+ <label><input type="checkbox" name="scopes" value="analytics:read"> Read lifetime traffic, published goals and campaign counts by UTC date</label>
  ${lifetime}
  <p>Store the download privately with mode 0600. Reload to see the grant.</p>
  <button type="submit" class="primary">Grant and download integration token</button></form>`}

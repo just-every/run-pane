@@ -1,3 +1,4 @@
+import { campaignReport } from './campaign-report'
 import { trafficBreakdowns } from './visit-data'
 import { goalReports } from './goal-data'
 import { inquiries, triage } from './agent-inquiries'
@@ -106,7 +107,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    }
   }
   if(request.method==='GET'&&path==='/api/pane/analytics'){
-   if(url.search)throw Error('Analytics covers lifetime traffic and current published goals.')
+   if(url.search)return json(await campaignReport(env.DB,url.searchParams))
    const live=await env.DB.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()
    return json({revision:live?.id??null,traffic:await trafficBreakdowns(env.DB),goals:live?await goalReports(env.DB,revision(live).site.goals):[]})
   }

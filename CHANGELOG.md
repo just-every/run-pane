@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.18 — 2026-12-20
+
+Managers with analytics:read can find published goals and compare campaign visits and conversions over inclusive UTC dates. Both views return up to 100 rows at a time. The original analytics call still returns lifetime results.
+
+Rehearse on a restored copy. Before each switch pause intake, edits, triage and agent jobs. Finish calls, drain forms and uploads with the current Worker, D1 and minute cron available, and reconcile receipts and counts. Record live and draft IDs, reviews, human and delegated dates and expiries. Let due work settle once, avoid deadlines and wait for the last tick.
+
+From 0.1.17 switch Worker, assets and helper together. No migration. To undo, stop paged reads, discard cursors and repeat the drain before restoring the 0.1.17 set together. Its Worker rejects the new queries and its helper rejects the new flags. Allow for large lifetime responses. On return repeat the drain, switch together, skip applied migrations and start again with published goal discovery.
+
+Retain D1, live storage, installation identity, bindings, keys, settings, branding, first-run content, histories, queues, cursors for existing jobs, original bodies, consent, approvals, withdrawals, Pause, Stop, grants, revocations, erasure fences, retirements, audit and all migrations and ledger entries through 0047. Avoid portable archive replacement. Verify Stop, access, dates, signed-out delivery and aggregate totals before resuming. Hold writes on discrepancies and never replay submissions or publications.
+
 ## 0.1.17 — 2026-12-20
 
 Owners and admins can prepare more than 12 goals and 32 approved campaign labels across a site. Publication still controls what counts. Each page gets its own goals and the approved public labels. Unknown campaign text stays out of reports.

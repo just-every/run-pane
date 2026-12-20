@@ -467,6 +467,71 @@ with 400 labels retained a delayed click and counted 130 form goals once
 through drain, erasure and replay. Follow the [switch instructions](../CHANGELOG.md)
 before undo. Both the latest draft and live revision must fit the old reader.
 
+## Compare campaigns for one published goal
+
+With existing `analytics:read` access, find **Parts guide** by its published
+name, type and page. The directory lists goals in publication order. Use the
+returned ID and revision, even for a site with hundreds of goals. A missing
+page means site-wide. No live publication gives a null revision and no goals.
+
+```sh
+analytics() {
+  node scripts/pane.mjs analytics --origin http://127.0.0.1:8787 --token-file /private/analytics "$@"
+}
+analytics --view goals --limit 50
+# If needed, repeat with the exact next string from the preceding page.
+analytics --view goals --limit 50 --cursor "$NEXT"
+# Set REV to the returned revision. Check that parts-guide is outbound on services.
+analytics --view campaigns --revision "$REV" --goal parts-guide --from 2026-12-01 --to 2026-12-07
+analytics --view campaigns --revision "$REV" --goal parts-guide --from 2026-12-08 --to 2026-12-14
+```
+
+The same reads use `GET /api/pane/analytics?view=goals&limit=50` and
+`GET /api/pane/analytics?view=campaigns&revision=REV&goal=parts-guide&from=2026-12-01&to=2026-12-07`.
+URL-encode values. Both dates are required, inclusive UTC calendar days.
+Omit the entire query for the original lifetime response. Wrong, repeated
+or mixed selectors, invalid dates, stale revisions and unpublished IDs give
+HTTP 400. Both views accept `limit` from 1 to 100 (default 50).
+
+- Check `revision`, `goal` (ID, name, type and optional page) and `window` before
+  comparing. The revision pins the live definition. Counts include earlier
+  revisions in scope. IDs derive from names. Reusing a name or page slug
+  can combine different offers, targets or goal types. Give new measures
+  distinct names. Rediscover after publication and check what changed.
+- `total` counts labels in the union of visits and conversions. `visits`,
+  `conversions` and `rate` cover the entire selection and repeat on every
+  page. Never sum those repeated totals. Read `byCampaign` in descending
+  conversions, then visits, then ascending binary label order. An empty
+  label means untagged. `Unapproved campaign tag` pools unknown text.
+  Previously approved spellings remain in history after removal.
+- Follow `next` until null by repeating all options with `--cursor "$NEXT"`
+  (HTTP `cursor`). A changed selection, limit, publication or matching count
+  invalidates the continuation. Restart from page one and discard partial
+  pages. This is a live read. Busy windows may need a quieter interval.
+  Each request groups the matching ledger records again. Output is bounded,
+  while database work grows with the period and traffic.
+- Compare like periods and labels. For example, Spring Fair going from
+  2 conversions on 20 visits to 3 on 60 means more clicks but a lower
+  rate (10% to 5%). Visits include every counted visit in the current page
+  or site scope. Clicks count on event day and forms on receipt day, even
+  after a later drain. These independent events can exceed visits. A label
+  with only conversions still appears. With zero visits the rate is null.
+  No events gives zero totals and an empty list. Opt-outs, delayed receipts
+  and incomplete days limit what you can infer from a zero.
+- Version 0.1.17 rejects these queries and flags. The current helper checks
+  the returned selection and refuses a substituted lifetime response.
+  Switch Worker, assets and helper together following [undo](../CHANGELOG.md).
+
+**Synthetic check, 2026-12-20T21:28:01Z.** Save the 0.1.17 `dist/server` before
+building 0.1.18. Run `node tests/campaign-upgrade.mjs /path/to/saved/server`.
+With 260 published goals and 400 observed labels, compact lifetime JSON
+used 5,458,687 bytes for 104,000 campaign rows. At limit 100 the three
+directory pages used 20,422 bytes combined. Four pages for one goal used
+22,378 bytes combined (5,644 maximum per page). These are UTF-8 JSON sizes
+before compression, excluding headers and CLI indentation. Label lengths
+affect bytes. The test compares rows and totals, crosses UTC midnight and
+reopens the same installation on the parent and back without remigration.
+
 ## Handle inquiries and measure the next change
 
 Under **Sites → Agent publishing → Delegate inbox or reporting**, the owner
@@ -503,7 +568,7 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   requires a fresh read. Duplicates, stale changes and erased rows have no
   effect. A person can correct a status in **Inquiries**.
 - `GET /api/pane/analytics` returns lifetime traffic and aggregate results
-  for currently published goals. Use `outcomes` for dated revision comparisons.
+  for currently published goals. See [paged campaign reads](#compare-campaigns-for-one-published-goal) for one goal over UTC dates. Use `outcomes` for dated revision comparisons.
   Match the live ID from `verify` to `rows[].revisionId`. Compare like periods,
   then read `pages` again before preparing the next revision. A status change
   never creates a second conversion.
