@@ -176,7 +176,7 @@
       "executable": false
     },
     "docs/AGENT.md": {
-      "sha256": "d4d06bbb140ca43992784ae24db71df62f6f5b63e79967ea73373e9ab70a4005",
+      "sha256": "e3e7c326bc2adeb1fa4c3fe402fd209ff95f1c23c9ae4355485c69fc4bcb8c36",
       "executable": false
     },
     "docs/AI.md": {
@@ -312,7 +312,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "f9219a422691474c58c166a5f05bed47bb293a739969ef2f334bf205e1ccd570",
+      "sha256": "2212e0dae45a9a0116c5675a56cd987c60211221891ddd7b4d0cbb22a0951993",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -513,6 +513,10 @@
     },
     "migrations/core/0044_agent_publishing.sql": {
       "sha256": "0d8887695343e4e540dc6866d81d232b188f8ccd81fb730d6b4ec4196e83f4b6",
+      "executable": false
+    },
+    "migrations/core/0045_publisher_schedules.sql": {
+      "sha256": "47237bffa2bd86ed5c2cb204033f76b704b255350b037217ac52f53275009bee",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -1452,11 +1456,11 @@
       "executable": false
     },
     "scripts/pane-policy.mjs": {
-      "sha256": "5db88d7bfc369c446612c6bf2a845e469bd9294559b4fec433d9f2bfc90d7b5f",
+      "sha256": "d6350dc14e186fc48f37712611a640809477ea1df9907956f86b31ac0172c7b8",
       "executable": false
     },
     "scripts/pane.mjs": {
-      "sha256": "9134f7fa7f20f2a393f4d80c7a5500cb6171d90e3e14211a1d849b6e81fecb4e",
+      "sha256": "effa6cd6c085b80c7a1d616c1487ae84217ec35019c9e106ef52208659fe84ad",
       "executable": false
     },
     "scripts/post-schedules-journey.mjs": {
@@ -3520,7 +3524,7 @@
       "executable": false
     },
     "src/pane/api-tokens.ts": {
-      "sha256": "88c0a7a26d97748572fe6e885b338de2094c51f010240a3391e046e00a3badcb",
+      "sha256": "c291d283230c1581714afa3795549333c5a6c8d8f13ad219a3ddedb716d862ae",
       "executable": false
     },
     "src/pane/audit.ts": {
@@ -3812,7 +3816,7 @@
       "executable": false
     },
     "src/pane/page-schedules.ts": {
-      "sha256": "9952ce3588a4a15e9e3a560376a5277214642ef2504945068d02643686c35b80",
+      "sha256": "6106cf7ddd5455d8f774ca01e1cf35445e58fffd178e68bcfd34c69e3f33fbb8",
       "executable": false
     },
     "src/pane/page-translations.ts": {
@@ -3868,15 +3872,19 @@
       "executable": false
     },
     "src/pane/publisher-control.ts": {
-      "sha256": "80e784958cedabdf957db468aa804e8371d3759f7d42a3f0e9a5e516c4d68d4e",
+      "sha256": "6a7244542a0f19b8dc4921347213868d186cf1bc4d8f9241d3208a53681c15ac",
+      "executable": false
+    },
+    "src/pane/publisher-schedules.ts": {
+      "sha256": "ad5f1e4cc80e754d8a932241b0301f792f2b290b44d21ebe748f1b698e0e0cd7",
       "executable": false
     },
     "src/pane/publishing-http.ts": {
-      "sha256": "d788cd2c870db7dc7203e223c237840db88d877f147eba587b698e12b7006b71",
+      "sha256": "fc2eee22b4bf642a1a5bfc56323b1204037faaa4423b68c60abd5caf1035247a",
       "executable": false
     },
     "src/pane/publishing.ts": {
-      "sha256": "6691474885b153aa29e7d0baab47bc6e22c1746f4e087a90bf5811d37af1f8da",
+      "sha256": "9ce97c1f6775dc558c660289f40822b0f43388542e4e70ad8031f3c731f165ef",
       "executable": false
     },
     "src/pane/redirects.ts": {
@@ -4080,7 +4088,7 @@
       "executable": false
     },
     "src/pane/ui/publishers.ts": {
-      "sha256": "5f60234a64d689c536ab53f9ef39b7dd6f64190d215d28962ff7db67cb2f8d6b",
+      "sha256": "6311867eccd35d00d9709a22bb901e97bfa4407729c1b9c23bec7e0cdde3ad6f",
       "executable": false
     },
     "src/pane/ui/redirect-settings.ts": {
@@ -4324,7 +4332,7 @@
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "14d5b2072b6beae1de9a62f4907623a25e9e6a3300cb0951d80b5d4973bdbacb",
+      "sha256": "4911dbb0b7bf76575ed3f4b2f0905b602aa6a67aa0ea8d2fb55cc515a86d6cd7",
       "executable": false
     },
     "tests/post-fixture.mjs": {
@@ -4345,6 +4353,10 @@
     },
     "tests/runtime.mjs": {
       "sha256": "5379aa377de726a85c543361f66c7ca720fc367e41e5c872b41e2c9578eb1b17",
+      "executable": false
+    },
+    "tests/schedule-upgrade.mjs": {
+      "sha256": "86b3f94f6cc80666f1536f1fe5d779e572268391488d2300fb7cc51e5b405478",
       "executable": false
     },
     "tests/search.test.mjs": {

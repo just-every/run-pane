@@ -1,3 +1,4 @@
+import {runPublisherSchedules} from './publisher-schedules'
 import {latestContent,PostDenied} from './posts'
 import {pageVersionMatches,publishPage} from './page-review'
 import {DraftConflict,revision,normalizeSite,contentHash,revisionStatement,approvalStatements} from './content'
@@ -54,6 +55,7 @@ export async function runPageSchedules(db:D1Database,now:number,runId:string){
     .bind(JSON.stringify(['page-failure',row.id,row.executed_revision?'expiry':'publication']),runId,row.source,'page:'+row.page,row.executed_revision?row.ends:row.starts,row.executed_revision?row.ends_at:row.starts_at,row.time_zone,now,JSON.stringify({error:'The scheduled page change was refused. Review the source and owner approval; other schedules continue.'})).run()}catch(error){failures.push(error)}
   }
  }
+ await runPublisherSchedules(db,now)
  if(failures.length)throw new AggregateError(failures,'Page schedule failures could not be recorded.')
 }
 async function expirePage(db:D1Database,row:PageSchedule,now:number,runId:string){

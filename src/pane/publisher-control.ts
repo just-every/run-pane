@@ -19,7 +19,7 @@ export function ownerCheck(db:D1Database,owner:OwnerProof){
 }
 
 export async function publishingControls(db:D1Database){
- const [control,people,grants,requests,integrations,operators]=await db.batch([
+ const [control,people,grants,requests,integrations,operators,schedules]=await db.batch([
   db.prepare('SELECT stopped,generation FROM pane_agent_control WHERE id=1'),
   db.prepare('SELECT id,display_name,role FROM pane_publishing_people ORDER BY display_name'),
   db.prepare(`SELECT t.id,t.name,t.operator_id,t.publication,t.scopes,t.expires_at,t.revoked_at,
@@ -35,8 +35,12 @@ export async function publishingControls(db:D1Database){
    WHERE t.publication IS NULL ORDER BY t.created_at DESC,t.id`),
   db.prepare(`SELECT o.id,o.display_name,o.role,r.roles FROM oa_operators o
    LEFT JOIN pane_roles r ON r.operator_id=o.id WHERE o.status='active' ORDER BY o.display_name`),
+  db.prepare(`SELECT id,agent,revision,due,state,reason FROM pane_publisher_schedules
+   WHERE state IN ('pending','scheduled') ORDER BY due`),
  ])
  return {
+  schedules:(schedules.results as {id:string;agent:string;revision:string;due:number;state:string;reason:string|null}[])
+   .map(plan=>({...plan,at:new Date(plan.due).toISOString()})),
   integrations:integrations.results as {id:string;name:string;display_name:string;scopes:string;expires_at:number;revoked_at:number|null}[],
   operators:operators.results as {id:string;display_name:string;role:string;roles:string|null}[],
   ...control.results[0] as {stopped:number;generation:number},
@@ -47,7 +51,7 @@ export async function publishingControls(db:D1Database){
 }
 
 export async function issuePublisher(db:D1Database,owner:OwnerProof,input:Record<string,unknown>){
- onlyFields(input,['name','operatorId','policy','days','rollback','generation','forms','media','upkeep'])
+ onlyFields(input,['name','operatorId','policy','days','rollback','generation','forms','media','upkeep','schedule'])
  const {name,operatorId,policy,generation,days=7,rollback=false}=input
  if(typeof name!=='string'||!name.trim()||name.length>80||typeof operatorId!=='string'||!Number.isSafeInteger(generation))
   throw new PublishingError('Name the agent, choose a current page writer and supply the control generation.',400)
@@ -55,7 +59,7 @@ export async function issuePublisher(db:D1Database,owner:OwnerProof,input:Record
   throw new PublishingError('Choose a review policy and whether to allow rollback.',400)
  if(days!=='until-revoked'&&(typeof days!=='number'||!Number.isInteger(days)||days<1||days>30))
   throw new PublishingError('Choose 1 to 30 days or until-revoked.',400)
- const extras=['forms','media','upkeep']
+ const extras=['forms','media','upkeep','schedule']
  if(extras.some(key=>input[key]!==undefined&&typeof input[key]!=='boolean'))throw new PublishingError('Choose each additional permission explicitly.',400)
  const {id,token,hash}=await newCredential(),now=Date.now()
  const expiresAt=days==='until-revoked'?null:now+days*86400000

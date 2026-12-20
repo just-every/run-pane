@@ -83,6 +83,105 @@ revision cannot be restored. For a change outside the grant, such as
 reinstating an older consent prompt, ask the owner to review the entire
 snapshot in **Sites**. Restore leaves newer drafts and inquiries intact.
 
+## Schedule an exact publication
+
+The owner can check **Schedule whole revisions under the same policy** when
+issuing a publisher or send `"schedule":true` to
+`POST /api/pane/publishers/create`. Check for `site:schedule` in
+`status.publishing.scopes`. It defaults off. Existing publishers and integration
+tokens gain no permission. Explicit **Until revoked** access still works.
+The grant includes immediate publishing under the selected policy. There
+is no schedule-only grant.
+
+Use your own latest preparation. This publishes its **entire revision** once.
+It cannot select individual pages, schedule a rollback, expire a page, repeat
+a publication, or change a human's schedule. Use the native owner tools for
+business-local page scheduling and expiry. Choose a future UTC instant before
+grant expiry. Include seconds and optionally three digits of milliseconds.
+For example, after preparing revision DRAFT_ID at version 18, run these as
+needed, substituting the actual returned IDs.
+
+```sh
+pane_agent schedule --version 18 --revision DRAFT_ID --at 2030-05-01T13:00:00Z
+pane_agent schedules
+pane_agent schedules --id PLAN_ID
+pane_agent schedule --version 18 --revision DRAFT_ID --at 2030-05-01T15:00:00Z --replace PLAN_ID
+pane_agent cancel-schedule --id REPLACEMENT_ID
+```
+
+- `POST /api/pane/schedules` takes JSON with numeric `version`, `revision`,
+  `at` and optionally `replace`. The response includes `id`, canonical `at`
+  and `state`. Autonomous plans return `scheduled` (exit 0). Review plans
+  return `pending` (HTTP 202, exit 2). Neither response means the copy is live.
+- `GET /api/pane/schedules` lists the latest 20 for this grant. Add `?id=ID`
+  to inspect one, including older results. On an uncertain response, read
+  the list first. Repeating a matching open request returns the same ID.
+  A different time requires the current ID in `replace`. The old plan becomes
+  `replaced` and the new one requires its own decision under review policy.
+- In **Sites → Agent publishing**, preview the exact revision and check
+  the UTC time. Approve before that time, deny, or cancel. The native owner
+  API lists open plans in `GET /api/pane/publishers` under `schedules`.
+  POST the listed `id`, `revision` and `at` to
+  `/api/pane/publishers/schedule-approve`, `schedule-deny` or `schedule-cancel`
+  under the same prefix. Approval queues the change. Activity records the
+  owner's decision separately from the writer and agent that publish it.
+- A writer can withdraw its own open plan via
+  `POST /api/pane/schedules/cancel` with `{"id":"PLAN_ID"}`. If execution
+  won the race, read the result and verify live. Cancellation cannot undo
+  publication. Ask the owner about withdrawal or use authorized rollback.
+
+The minute cron uses the first eligible tick at or after the chosen time.
+There is no exact-second guarantee. A pending plan misses its deadline at
+the requested time. An approved or autonomous plan misses it 15 minutes
+later. The Worker rechecks the exact copy, grant boundaries, policy, writer,
+issuing owner, reviewer and deadline at execution. A newer save or live
+selection anywhere on the site, including a native scheduled publication,
+invalidates the plan. The owner can still publish independently. Stop cancels
+open agent schedules. Resume cannot revive them. Withdrawal of live approval
+leaves the site offline until the owner restores it.
+
+Check `state` and `reason`. For `denied`, `cancelled`, `missed`, `refused` or
+`stale`, resolve any refusal with the owner and prepare again. An immediate
+publication request and a schedule cannot share a preparation. A storage
+interruption before commit leaves the plan eligible for retry inside the
+window. The live pointer, approval and `published` result commit together.
+Run `pane_agent verify --revision DRAFT_ID` and check signed-out delivery.
+If the durable snapshot lags, let the next page sweep reconcile it and verify
+again before taking further action. Lost access requires help from the owner,
+who can inspect Activity even when agent reads are blocked.
+
+### Upgrade, drain and reversal
+
+Pause new changes. Let existing human work finish on its usual ticks or
+review outstanding native dates with the owner. Stop agents affects only
+agent work. Preserve D1, its ledger, live storage and settings. Apply
+`0045_publisher_schedules.sql` once after 0044, then switch Worker, assets
+and helper together. No credential or plan backfill runs. Plans stay local
+to the installation and are excluded from portable exports.
+
+Before reversing, pause intake and edits. To drain, leave the new Worker and
+cron running through the intended dates, check results and verify live.
+To hold publication, cancel open plans or **Stop agents** before their
+deadlines. This discards their authority and requires fresh preparation
+later. Wait for in-flight ticks, confirm the live selection and check no
+open plans remain. Stop agents before switching back, and revoke scheduling
+grants if the older Worker will resume agent access. It still understands
+their immediate publishing permission. Keep the applied migration and
+storage intact. Restore Worker, assets and helper from
+`86cce17f34c70de3915a27eaf851be268592b488` together. Check Stop, human
+schedules, live delivery and deadlines before reopening. Returning to the
+new Worker requires no replay of 0045.
+
+**Synthetic check, Sun Dec 20 08:44:28 UTC 2026.** Save the base build's
+`dist/server` as `server/` and `scripts/pane.mjs` as `pane.mjs` in one
+directory. After rebuilding, run `node tests/schedule-upgrade.mjs DIRECTORY`.
+The old helper refused scheduling and published immediately. The old Worker refused the new
+permission. After upgrade, the reviewed replacement survived restart and
+two ticks produced one approval. Autonomous cancellation and publication
+worked separately. A human schedule ran during Stop. Reversal and return
+on retained storage preserved live content and ongoing access without
+reviving the cancelled plan.
+
 ## Maintain a live site
 
 A new publisher gets public copy only unless the owner checks additional
@@ -229,7 +328,7 @@ Only the owner can bring a withdrawn site back online.
 
 ### Returning to the policy build
 
-This extension uses the existing 0044 schema. There is no migration or
+The earlier forms, media, upkeep and inbox extension uses the existing 0044 schema. There is no migration or
 backfill. Keep D1, its ledger, the durable store and installation settings
 together. To return to the policy build, pause writes and intake, let the
 scheduled drain finish, Stop agents and revoke the new grants. Verify an
