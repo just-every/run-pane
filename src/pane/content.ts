@@ -90,10 +90,24 @@ export function revision(row: any): Revision {
  const {via,...record}=row
  return {...record,site:JSON.parse(row.site),...(via?{via}:{})}
 }
+// D1 limits the whole SQLite record as well as each value. Include server
+// fields and the final site after any redirect offers. The six-column header
+// has a one-byte length and one varint per text serial type (13 + 2N) or NULL.
+function storedSite(row: Revision, via?: 'agent') {
+ const site=JSON.stringify(row.site), encoder=new TextEncoder()
+ let bytes=1
+ for(const value of [row.id,site,row.hash,row.actor,row.created_at,via]){
+  const size=value===undefined?0:encoder.encode(value).length
+  bytes+=size+1
+  for(let type=13+2*size;type>=128;type=Math.floor(type/128))bytes++
+ }
+ if(bytes>2_000_000)throw Error('The saved revision exceeds the 2 MB D1 row limit.')
+ return site
+}
 // One revision row and one recorded approval: the statements prepare and publish
 // write, and the demo's history (src/demo.ts) writes with fixed ids and times.
 export function revisionStatement(db: D1Database, row: Revision, via?: 'agent'): D1PreparedStatement {
- return db.prepare('INSERT INTO pane_revisions(id,site,hash,actor,created_at,via) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(row.id,JSON.stringify(row.site),row.hash,row.actor,row.created_at,via??null)
+ return db.prepare('INSERT INTO pane_revisions(id,site,hash,actor,created_at,via) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(row.id,storedSite(row,via),row.hash,row.actor,row.created_at,via??null)
 }
 export function approvalStatements(db: D1Database, approval: { id: string; action: 'publish'|'rollback'; revision: string; actor: string; created_at: string; via?: 'review'|'autonomous' }): D1PreparedStatement[] {
  return [
@@ -126,7 +140,7 @@ export async function prepare(db: D1Database, actor: string, value: unknown, exp
  const row=await revisionForDraft(db,actor,transition.site,created)
  const statement=expectedBase===undefined?revisionStatement(db,row):db.prepare(`INSERT INTO pane_revisions(id,site,hash,actor,created_at)
    SELECT ?,?,?,?,? WHERE COALESCE((SELECT id FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1),'')=?`)
-   .bind(row.id,JSON.stringify(row.site),row.hash,row.actor,row.created_at,expectedBase)
+   .bind(row.id,storedSite(row),row.hash,row.actor,row.created_at,expectedBase)
  const results=await db.batch([statement,...lifecycleAuditStatements(db,actor,row.id,transition.events)])
  if(expectedBase!==undefined&&!results[0].meta.changes){
   const current=await db.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()

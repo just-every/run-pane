@@ -452,9 +452,9 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   aggregates and signed visits already opened keep their original attribution.
 - There is no list count limit. Pane checks the declared 1,800,000-byte
   request limit and the existing 1,750,000-character serialized draft budget.
-  Generated IDs can expand the saved site beyond the 2,000,000-byte D1
-  binding limit. Shorten the content if rejected. Large lists increase page
-  size and report size grows with observed groups. Above the 16,384-character
+  Generated IDs and revision metadata count toward the [2,000,000-byte D1
+  row limit](https://developers.cloudflare.com/d1/platform/limits/). Shorten the content if rejected. Large lists increase page
+  size. Each goal repeats its observed visit groups in the report. Above the 16,384-character
   proof limit Pane uses the signed revision and page to resolve goals.
   Visits and clicks retain separate 300-per-minute limits. DNT and GPC
   suppress tracking.
