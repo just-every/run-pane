@@ -31,6 +31,17 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>,z
     form('/app/publishers/schedule-deny',fields,'Deny','secondary'):''}
    ${form('/app/publishers/schedule-cancel',fields,'Cancel schedule','secondary')}</div></article>`
  }).join('')
+ const dates=data.dates.map(plan=>{
+  const fields=hidden('id',plan.id)+hidden('revision',plan.revision)+hidden('at',plan.at)+hidden('target',plan.target)+hidden('hash',plan.hash)
+  return `<article class="card"><h3>${escape(plan.target)} · ${plan.state==='pending'?'Review needed':'Scheduled'}</h3>
+   <p>Agent ${escape(plan.agent)} · Publish only this copy at ${plan.at}, up to 15 minutes late.</p>
+   <p>Revision ${escape(plan.revision)} · ${escape(plan.hash)}</p>
+   <details><summary>Inspect submitted copy</summary><pre>${escape(JSON.stringify(plan.copy,null,2))}</pre></details>
+   ${plan.reason?'<p>'+escape(plan.reason)+'</p>':''}
+   <div class="actions">${plan.state==='pending'?form('/app/publishers/date-approve',fields,'Approve date','primary')+
+    form('/app/publishers/date-deny',fields,'Deny','secondary'):''}
+   ${form('/app/publishers/date-cancel',fields,'Cancel date','secondary')}</div></article>`
+ }).join('')
  const grants=data.grants.map(grant=>{
   const person=data.people.find(person=>person.id===grant.operator_id)
   const status=grant.revoked_at?'Revoked':grant.expires_at&&grant.expires_at<=Date.now()?'Expired':data.stopped?'Stopped':grant.active?'Active':'Inactive'
@@ -49,7 +60,7 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>,z
  <p>Stop suspends all Pane tokens, including reporting and imports. It cancels agent schedules and pending reviews and leaves the live site in place. Resume restores unexpired, unrevoked access. Agents must prepare again.</p></div>
  ${form('/app/publishers/'+stop,generation,data.stopped?'Resume agents':'Stop agents','secondary')}</section>
  <div class="sites-body"><div><section><h2>Waiting for review</h2>${pending||'<p>No pending revisions.</p>'}</section>
- <section><h2>Agent schedules</h2>${schedules||'<p>No upcoming publications.</p>'}</section>
+ <section><h2>Agent schedules</h2>${(dates+schedules)||'<p>No upcoming publications.</p>'}</section>
  <section><h2>Publishing grants</h2>${grants||'<p>Only the owner can publish. No grants yet.</p>'}</section></div>
  ${data.stopped?'':`<form class="card edit-form" action="/app/publishers/create" method="post">
  <h2>Delegate publishing</h2>${generation}
@@ -63,6 +74,7 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>,z
  <label><input type="checkbox" name="media" value="yes"> Edit inline images, public galleries and their text sections</label>
  <label><input type="checkbox" name="upkeep" value="yes"> Edit page links and search settings</label>
  <label><input type="checkbox" name="schedule" value="yes"> Schedule whole revisions under the same policy</label>
+ <label>Optional scheduled targets (requires scheduling). Space-separated post:ID or item:COLLECTION:ID. * grants all matching IDs, including future copy.<input name="dates"></label>
  <label><input type="checkbox" name="rollback" value="yes"> Allow rollback under the same policy</label>
  ${lifetime}
  <p>The token downloads once. Keep it outside the checkout with mode 0600. Reload to see the grant. To change it, revoke and issue a new one.</p>

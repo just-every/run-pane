@@ -1,3 +1,4 @@
+import {dateScopes,selectedCopy} from './date-targets'
 import {newCredential} from './api-tokens'
 import {onlyFields,PublishingError} from './publisher-content'
 
@@ -19,7 +20,7 @@ export function ownerCheck(db:D1Database,owner:OwnerProof){
 }
 
 export async function publishingControls(db:D1Database){
- const [control,people,grants,requests,integrations,operators,schedules]=await db.batch([
+ const [control,people,grants,requests,integrations,operators,schedules,dates]=await db.batch([
   db.prepare('SELECT stopped,generation FROM pane_agent_control WHERE id=1'),
   db.prepare('SELECT id,display_name,role FROM pane_publishing_people ORDER BY display_name'),
   db.prepare(`SELECT t.id,t.name,t.operator_id,t.publication,t.scopes,t.expires_at,t.revoked_at,
@@ -37,8 +38,13 @@ export async function publishingControls(db:D1Database){
    LEFT JOIN pane_roles r ON r.operator_id=o.id WHERE o.status='active' ORDER BY o.display_name`),
   db.prepare(`SELECT id,agent,revision,due,state,reason FROM pane_publisher_schedules
    WHERE state IN ('pending','scheduled') ORDER BY due`),
+  db.prepare(`SELECT d.id,d.agent,d.target,d.revision,d.hash,d.due,d.state,d.reason,r.site
+   FROM pane_publisher_dates d JOIN pane_revisions r ON r.id=d.revision
+   WHERE d.state IN ('pending','scheduled') ORDER BY d.due`),
  ])
  return {
+  dates:(dates.results as {id:string;agent:string;target:string;revision:string;hash:string;due:number;state:string;reason:string|null;site:string}[])
+   .map(({site,...plan})=>({...plan,copy:selectedCopy(JSON.parse(site),plan.target),at:new Date(plan.due).toISOString()})),
   schedules:(schedules.results as {id:string;agent:string;revision:string;due:number;state:string;reason:string|null}[])
    .map(plan=>({...plan,at:new Date(plan.due).toISOString()})),
   integrations:integrations.results as {id:string;name:string;display_name:string;scopes:string;expires_at:number;revoked_at:number|null}[],
@@ -51,7 +57,7 @@ export async function publishingControls(db:D1Database){
 }
 
 export async function issuePublisher(db:D1Database,owner:OwnerProof,input:Record<string,unknown>){
- onlyFields(input,['name','operatorId','policy','days','rollback','generation','forms','media','upkeep','schedule'])
+ onlyFields(input,['name','operatorId','policy','days','rollback','generation','forms','media','upkeep','schedule','dates'])
  const {name,operatorId,policy,generation,days=7,rollback=false}=input
  if(typeof name!=='string'||!name.trim()||name.length>80||typeof operatorId!=='string'||!Number.isSafeInteger(generation))
   throw new PublishingError('Name the agent, choose a current page writer and supply the control generation.',400)
@@ -65,6 +71,8 @@ export async function issuePublisher(db:D1Database,owner:OwnerProof,input:Record
  const expiresAt=days==='until-revoked'?null:now+days*86400000
  const scopes=rollback?['site:publish','site:rollback']:['site:publish']
  for(const key of extras)if(input[key]===true)scopes.push('site:'+key)
+ if(input.dates!==undefined&&input.schedule!==true)throw new PublishingError('Enable scheduling before choosing date targets.',400)
+ scopes.push(...dateScopes(input.dates))
  const [,created]=await db.batch([ownerCheck(db,owner),
   db.prepare(`INSERT INTO pane_api_tokens(id,name,operator_id,operator_version,token_hash,scopes,
     created_at,expires_at,publication,issued_by,issuer_version)

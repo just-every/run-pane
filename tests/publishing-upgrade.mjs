@@ -55,7 +55,7 @@ try{
  assert.equal((await run('writer','status')).live.id,first)
  assert.doesNotMatch(await (await read('/site')).text(),/First winter opening/)
  console.log('0043 prepared a draft, refused helper publish and rollback and kept the initial site live.')
- await migrate(app.db,name=>name.startsWith('0044'))
+ await migrate(app.db,name=>name>='0044')
  await open()
  const controls=async()=> (await read('/api/pane/publishers')).json()
  const ownerId=(await controls()).people.find(person=>person.role==='owner').id

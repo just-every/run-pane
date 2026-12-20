@@ -3,9 +3,9 @@ import {checkPublicationScope,onlyFields,publicationClasses,PublishingError} fro
 import {ownerCheck,type OwnerProof,type Policy} from './publisher-control'
 import {publisherCheck,publisherState,snapshot,type Publisher} from './publishing'
 
-const windowMs=15*60_000
+export const windowMs=15*60_000
 type Plan={id:string;agent:string;revision:string;hash:string;version:number;generation:number;policy:Policy;scopes:string;due:number;state:string;replaces:string;reviewer:string|null;reason:string|null;finished_at:number|null}
-const future=`UPDATE pane_audit_context SET valid=? > MAX(unixepoch('subsec')*1000,
+export const future=`UPDATE pane_audit_context SET valid=? > MAX(unixepoch('subsec')*1000,
  COALESCE((SELECT scheduled_at FROM pane_schedule_clock WHERE id=1),0)) WHERE id=1`
 const conflict=()=>new PublishingError('Schedule or authority changed. Check schedules and prepare again.')
 const summary=({id,revision,version,due,state,replaces,reason,finished_at}:Plan)=>({
@@ -47,16 +47,22 @@ async function validate(db:D1Database,publisher:Publisher,version:number,id:stri
   ) WHERE id=1`).bind(publisher.agent,id,target.hash,JSON.stringify(target.site),due,version)]
  return {current,target,checks}
 }
-export async function schedule(db:D1Database,publisher:Publisher,input:Record<string,unknown>){
- onlyFields(input,['revision','version','at','replace'])
- const {revision,version,at,replace=''}=input
- if(typeof revision!=='string'||!revision||typeof version!=='number'||!Number.isSafeInteger(version)||
-  typeof replace!=='string'||(input.replace!==undefined&&!replace)||typeof at!=='string'||
+export function futureInstant(at:unknown){
+ if(typeof at!=='string'||
   !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{3})?Z$/.test(at)||!Number.isFinite(Date.parse(at))||
   new Date(at).toISOString()!==(at.includes('.')?at:at.replace('Z','.000Z')))
   throw new PublishingError('Send version, revision and an exact UTC instant.',400)
  const due=Date.parse(at)
  if(due<=Date.now())throw new PublishingError('Choose a future publication time.',400)
+ return due
+}
+export async function schedule(db:D1Database,publisher:Publisher,input:Record<string,unknown>){
+ onlyFields(input,['revision','version','at','replace'])
+ const {revision,version,at,replace=''}=input
+ if(typeof revision!=='string'||!revision||typeof version!=='number'||!Number.isSafeInteger(version)||
+  typeof replace!=='string'||(input.replace!==undefined&&!replace))
+  throw new PublishingError('Send version, revision and an exact UTC instant.',400)
+ const due=futureInstant(at)
  const {current,target,checks}=await validate(db,publisher,version,revision,due)
  const prior=await db.prepare('SELECT * FROM pane_publisher_schedules WHERE agent=? AND version=? AND replaces=?')
   .bind(publisher.agent,version,replace).first<Plan>()

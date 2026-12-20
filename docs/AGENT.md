@@ -83,6 +83,101 @@ revision cannot be restored. For a change outside the grant, such as
 reinstating an older consent prompt, ask the owner to review the entire
 snapshot in **Sites**. Restore leaves newer drafts and inquiries intact.
 
+## Date one submitted post or collection item
+
+In **Sites → Agent publishing**, enable scheduling and enter space-separated
+IDs under **Optional scheduled targets**. The equivalent additions to the
+owner’s `POST /api/pane/publishers/create` are
+`"schedule":true,"dates":["post:POST_ID","item:offers:morning"]`.
+This publisher also has immediate and whole-site permissions. Check
+`status` for `site:schedule` and the matching `date:post:POST_ID` or
+`date:item:offers:morning`. Existing grants keep their scopes and deadlines.
+Scheduling alone grants no access to private posts or items.
+
+Prefer exact IDs. A whole ID segment of `*` includes future matches.
+For example, `post:*` covers every submitted post, `item:offers:*` every
+item in offers, and `item:*:*` every collection item. A grant lets its holder
+inspect and request publication of matching copy. Ask the owner for concrete
+IDs. Authors still submit posts through native review and collection editors
+save items in the workspace. These commands cannot edit the source.
+
+```sh
+pane_agent date-copy --target post:POST_ID
+pane_agent date --target post:POST_ID --revision SOURCE --hash HASH --version 21 --at 2030-05-01T13:00:00Z
+pane_agent dates --id PLAN
+pane_agent date --target post:POST_ID --revision SOURCE --hash HASH --version 21 --at 2030-05-01T14:00:00Z --replace PLAN
+pane_agent cancel-date --id REPLACEMENT
+pane_agent date-copy --target item:offers:morning
+pane_agent date --target item:offers:morning --revision SOURCE --hash HASH --version 22 --at 2030-05-02T14:00:00Z
+pane_agent dates
+```
+
+1. Read `GET /api/pane/date-copy?target=TARGET` and inspect `copy` privately.
+   Send the returned `target`, numeric `version`, `revision` and `hash` unchanged
+   in JSON to `POST /api/pane/dates`. Add `at`, a future UTC instant before
+   grant expiry with seconds and optional three-digit milliseconds. The hash
+   binds the entire immutable source including referenced media. Only the
+   selected target is merged into live. A first entry can introduce its blog
+   or collection. Publish changes to existing shared settings, files,
+   redirects or navigation separately.
+2. Review returns HTTP 202, helper exit 2 and `pending`. Autonomy returns
+   HTTP 200, exit 0 and `scheduled`. The signed-in owner inspects the exact
+   copy and time in Agent publishing or the `dates` array of
+   `GET /api/pane/publishers`. Send exactly `id`, `target`, `revision`, `hash`
+   and the returned canonical `at` to `POST /api/pane/publishers/date-approve`,
+   `date-deny` or `date-cancel` under the same prefix. Approval schedules
+   a future effect.
+3. Before your open date is due, repeat its original fields with a new
+   `at` and `replace` set to its ID. The replacement gets a new ID and
+   requires fresh review under review policy. To withdraw send only
+   `{"id":"PLAN"}` to `POST /api/pane/dates/cancel`. Read
+   `GET /api/pane/dates` for your last 20 results or add `?id=PLAN`.
+   Resolve a lost response there. An identical open proposal returns
+   the same ID. Terminal decisions cannot be reused.
+4. Only the scheduled Worker executes a date. A pending date becomes
+   `missed` at its deadline. Scheduled work has a 15-minute window. The
+   Worker rechecks the issuing owner, assigned writer, reviewer, policy,
+   scope, expiry, Stop generation, live approval and source at commit.
+   The result, approval, live pointer and retained draft commit together.
+   For `published`, check `resultRevision` and the public URL. Run
+   `pane_agent verify --revision RESULT` while that result is current.
+   Another date may have advanced live again. Check Activity and the
+   target before assuming a failed verification needs a new publication.
+
+**Collisions and recovery.** Each target can have one open agent date.
+A native date, even awaiting approval or expiry, takes priority. A new
+human date cancels the competing agent plan. Leave human dates intact and
+ask the owner to resolve conflicts. Independent delegated dates can run
+together. Other draft saves or live changes, including native publication,
+make open plans stale. If storage is interrupted, inspect the record and
+let ticks retry within the window or reconcile a committed snapshot.
+Never replay a successful effect. For `stale`, `missed`, `refused`, `denied`
+or `cancelled`, resolve the reason with the owner, obtain a fresh saved
+source and inspect again before choosing a new time. Respect a denial.
+Stop or grant changes cancel open work. Resume cannot revive it.
+
+**Upgrade and reversal.** From `8bf92776e7539c8668609ced2d6dcdcf3e5dc9c9`
+apply `0046_publisher_dates.sql` once after 0045. The installation-local
+queue stays outside exports. Switch Worker, assets and helper together.
+For reversal pause changes, drain or cancel dates, Stop agents, wait for
+in-flight ticks and check live and native dates. Revoke new grants before
+resuming access on the seed because it still understands their existing
+publishing permissions. Restore the seed build and helper together, retaining
+D1, migration ledger and live storage. On return check Stop and live before
+resuming. Leave 0046 applied and never reinsert old decisions.
+
+**Synthetic proof, Sun Dec 20 11:49:10 UTC 2026.** Save that seed’s built
+`dist/server` as `server/` and `scripts/pane.mjs` as `pane.mjs` in a private
+directory. After rebuilding run `node tests/dates-upgrade.mjs DIRECTORY`.
+The seed rejected target selection for both types. On populated storage
+the new Worker and helper exercised review, replacement, interruption,
+restart, concurrent ticks, refusal, cancellation, narrowing, edits, missed
+dates and autonomous delivery. Stop held during reversal while both native
+dates ran. Withdrawal left the site offline on return. The older publishing
+and scheduling upgrade tests now apply all remaining migrations before
+starting the current build. Their grant and publication expectations are
+unchanged.
+
 ## Schedule an exact publication
 
 The owner can check **Schedule whole revisions under the same policy** when

@@ -4,7 +4,7 @@ import { applyCopy, publicGallery, checkPublicationScope, publicationClasses, pu
 import { ownerCheck, type Action, type OwnerProof, type Policy } from './publisher-control'
 
 export type Publisher={agent:string;actor:string;generation:number}
-type State={scopes:string;publication:Policy;version:number;rollback_allowed:number;expires_at:number;prepared:string|null;prepared_version:number|null;draft:string|null;live:string|null;was_live:number}
+type State={issued_by:string;scopes:string;publication:Policy;version:number;rollback_allowed:number;expires_at:number;prepared:string|null;prepared_version:number|null;draft:string|null;live:string|null;was_live:number}
 type RequestRow={id:string;agent:string;action:Action;revision:string;version:number;state:string}
 export type Publication=
  | {publisher:Publisher;action:Action;revision:string;version:number}
@@ -12,7 +12,7 @@ export type Publication=
 
 const stale=()=>new PublishingError('The draft, live site or authority changed. Read status and prepare again.')
 export async function publisherState(db:D1Database,publisher:Publisher){
- const row=await db.prepare(`SELECT p.*,t.scopes,c.version,s.live,
+ const row=await db.prepare(`SELECT p.*,t.issued_by,t.scopes,c.version,s.live,
   (SELECT id FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1) AS draft,
   EXISTS(SELECT 1 FROM pane_approvals) AS was_live
   FROM pane_active_publishers p JOIN pane_api_tokens t ON t.id=p.id JOIN pane_agent_control c ON c.generation=?
@@ -26,6 +26,7 @@ export async function publisherStatus(db:D1Database,publisher:Publisher,query:UR
  const offset=Number(query.get('offset')??0)
  if(!Number.isSafeInteger(offset)||offset<0||query.getAll('offset').length>1)throw new PublishingError('Use a nonnegative offset.',400)
  const current=await publisherState(db,publisher)
+ const scopes:string[]=JSON.parse(current.scopes)
  const requests=await db.prepare(`SELECT id,action,revision,state,created_at FROM pane_publication_requests
   WHERE agent=? ORDER BY created_at DESC,id DESC LIMIT 21 OFFSET ?`).bind(publisher.agent,offset).all()
  const history=current.rollback_allowed?await db.prepare(`SELECT revision,MAX(created_at) AS lastLive
@@ -35,9 +36,12 @@ export async function publisherStatus(db:D1Database,publisher:Publisher,query:UR
  const denied=current.prepared&&await db.prepare(`SELECT 1 FROM pane_publication_requests
   WHERE agent=? AND action='publish' AND revision=? AND state='denied'`).bind(publisher.agent,current.prepared).first()
  return {version:current.version,draft:current.draft?{id:current.draft}:null,live:current.live?{id:current.live}:null,
-  publishing:{scopes:JSON.parse(current.scopes),policy:current.publication,rollback:!!current.rollback_allowed,expiresAt:current.expires_at||null,
+  publishing:{scopes,policy:current.publication,rollback:!!current.rollback_allowed,expiresAt:current.expires_at||null,
    publishable:!scheduled&&!denied&&current.prepared_version===current.version?current.prepared:null,
-   commands:[...(JSON.parse(current.scopes).includes('site:schedule')?['schedules','schedule','cancel-schedule']:[]),...(JSON.parse(current.scopes).includes('site:media')?['library']:[]),'pages','prepare','publish','verify',...(history?['rollback']:[])]},
+   commands:[
+    ...(scopes.includes('site:schedule')&&scopes.some(s=>s.startsWith('date:'))?['date-copy','date','dates','cancel-date']:[]),
+    ...(scopes.includes('site:schedule')?['schedules','schedule','cancel-schedule']:[]),
+    ...(scopes.includes('site:media')?['library']:[]),'pages','prepare','publish','verify',...(history?['rollback']:[])]},
   offset,requests:requests.results.slice(0,20),nextRequests:requests.results.length>20?offset+20:null,
   history:history?.results.slice(0,50),nextHistory:history&&history.results.length>50?offset+50:null}
 }

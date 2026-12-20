@@ -79,7 +79,7 @@ try{
  assert.ok(!old.publishing.commands.includes('schedule'))
  console.log('Previous Worker published immediately and saved a human schedule. No scheduling grant.')
  await open()
- await migrate(app.db,name=>name.startsWith('0045_'))
+ await migrate(app.db,name=>name>='0045_')
  await run('copy','schedules',[],1)
  assert.equal((await run('copy','status')).publishing.expiresAt,null)
  await issue('writer',{...grant,schedule:true,policy:'review'})
