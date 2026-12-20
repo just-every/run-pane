@@ -1,0 +1,98 @@
+import type { Bindings } from '../auth.server'
+import type { ApiIdentity } from './api-tokens'
+import { dashboardData } from './data'
+import { liveSnapshot, liveStore } from './outage'
+import { onlyFields, PublishingError } from './publisher-content'
+import { changeAccess, issuePublisher, publishingControls } from './publisher-control'
+import { decidePublication, preparePublication, publisherPages, publisherStatus, verifyPublication, type Publication } from './publishing'
+import { publishers } from './ui/publishers'
+import { shell } from './ui/shell'
+import { document } from './views'
+
+const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'cache-control':'no-store'}})
+const refused=()=>json({error:'This action requires a native owner sign-in.'},403)
+
+async function body(request:Request,api:boolean){
+ if(Number(request.headers.get('content-length')??0)>1800000)throw new PublishingError('Input exceeds 1.8 MB.',413)
+ if(api){
+  if(!request.headers.get('content-type')?.includes('application/json'))throw new PublishingError('Send JSON.',400)
+  return await request.json() as Record<string,any>
+ }
+ const fields:Record<string,any>=Object.fromEntries(await request.formData())
+ delete fields.idempotency
+ if(fields.generation!==undefined)fields.generation=Number(fields.generation)
+ if(fields.days!==undefined&&fields.days!=='until-revoked')fields.days=Number(fields.days)
+ if(fields.rollback!==undefined)fields.rollback=fields.rollback==='yes'
+ return fields
+}
+
+async function decision(env:Bindings,input:Publication){
+ if(!env.PANE_LIVE){
+  const {result,status}=await decidePublication(env.DB,input)
+  return json(result,status)
+ }
+ const response=await liveStore(env).fetch('https://pane.internal/agent-publication',{method:'POST',body:JSON.stringify(input)})
+ return json(await response.json(),response.status)
+}
+
+async function publisherCall(request:Request,env:Bindings,session:ApiIdentity,url:URL){
+ const publisher={agent:session.tokenId!,actor:session.operator.id,generation:session.generation!}
+ const path=url.pathname
+ if(request.method==='GET'){
+  if(path==='/api/pane')return json(await publisherStatus(env.DB,publisher))
+  if(path==='/api/pane/pages')return json(await publisherPages(env.DB,publisher))
+  if(path==='/api/pane/verify'){
+   const id=url.searchParams.get('revision')
+   if(!id||url.searchParams.getAll('revision').length!==1)throw new PublishingError('Supply one revision to verify.',400)
+   return json(await verifyPublication(env.DB,publisher,id,env.PANE_LIVE?await liveSnapshot(env):undefined))
+  }
+ }
+ if(request.method==='POST'&&['/api/pane/prepare','/api/pane/publish','/api/pane/rollback'].includes(path)){
+  const input=await body(request,true)
+  const prepare=path.endsWith('/prepare')
+  onlyFields(input,['version',prepare?'site':'revision'])
+  if(!Number.isSafeInteger(input.version))throw new PublishingError('Read status and send its version.',400)
+  if(prepare)return json(await preparePublication(env.DB,publisher,input.version,input.site))
+  if(typeof input.revision!=='string'||!input.revision)throw new PublishingError('Choose an exact revision.',400)
+  return decision(env,{publisher,action:path.endsWith('/rollback')?'rollback':'publish',version:input.version,revision:input.revision})
+ }
+ return json({error:'Token scope refused.'},403)
+}
+
+export async function publishingResponse(request:Request,env:Bindings,session:ApiIdentity,url:URL,api:boolean){
+ try{
+  if(session.tokenId)return await publisherCall(request,env,session,url)
+  if(session.operator.role!=='owner'||!session.id||!session.kind||['review','dev'].includes(session.kind))return refused()
+  const owner={actor:session.operator.id,session:session.id}
+  const base=api?'/api/pane/publishers':'/app/publishers'
+  if(request.method==='GET'&&url.pathname===base){
+   const controls=await publishingControls(env.DB)
+   if(api)return json(controls)
+   const data=await dashboardData(env.DB,session.operator.displayName,'owner',owner.actor)
+   data.notice=url.searchParams.get('notice')??undefined
+   return document('Agent publishing',shell(data,'sites',publishers(controls,data.timeZone??data.replyWindow.zone,data.locale)))
+  }
+  if(request.method!=='POST')return json({error:'Method not allowed.'},405)
+  const verb=url.pathname.slice(base.length+1),input=await body(request,api)
+  if(verb==='create'){
+   const result=await issuePublisher(env.DB,owner,input)
+   return api?json(result):new Response(result.token,{headers:{
+    'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="pane-publisher"',
+    'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
+  }
+  let result:Response
+  if(verb==='approve'||verb==='deny'){
+   onlyFields(input,['id','revision'])
+   result=await decision(env,{owner,decision:verb,id:String(input.id),revision:String(input.revision)})
+  }else if(['revoke','stop','resume'].includes(verb)){
+   result=json(await changeAccess(env.DB,owner,verb,input))
+  }else return json({error:'Unknown publishing action.'},404)
+  if(api||!result.ok)return result
+  const notices:Record<string,string>={approve:'Approved revision is live.',deny:'Request denied.',stop:'Agents stopped. Pending reviews cancelled.',resume:'Agent access resumed.',revoke:'Publishing grant revoked.'}
+  return new Response(null,{status:303,headers:{location:base+'?notice='+encodeURIComponent(notices[verb])}})
+ }catch(error){
+  if(error instanceof PublishingError)return json({error:error.message},error.status)
+  if(error instanceof Error&&error.message.includes('D1_'))return json({error:'Could not commit this change. Check access and read current status.'},409)
+  return json({error:'Check the selected revision, page copy and publication requirements.'},400)
+ }
+}

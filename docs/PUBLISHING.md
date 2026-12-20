@@ -3,6 +3,12 @@
 Each revision contains your complete five-page site. Preparing a revision
 leaves the live site as it is. Publishing makes the selected revision live.
 
+By default the owner decides each publication. To let an agent publish
+public page copy, open **Sites → Agent publishing**. Choose review of every
+revision or autonomous publication and separately allow rollback if needed.
+Use **Stop agents** to pause all bearer access and cancel pending reviews
+while retaining the live site. See [delegation and recovery](AGENT.md).
+
 ## Make a change
 
 1. Choose **Pages** in your workspace, then the page's brick along the bottom
@@ -63,7 +69,8 @@ your computer; they do not grant access on a hosted installation.
 ## Publication record
 
 **Approvals** shows each publication or restoration, its exact revision, the
-approving operator and the time. A restoration is recorded as `rollback`;
-publication is recorded as `publish`.
+operator and the time. Agent decisions show either the reviewing owner or
+the page writer an autonomous agent acted for. Pane records restorations as
+`rollback` and publications as `publish`.
 
 For a first site from an export, see [Move in a site](MOVE-IN.md).

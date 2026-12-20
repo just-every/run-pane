@@ -1,0 +1,165 @@
+import { approvalStatements, publicationTarget, revision, revisionForDraft, revisionStatement } from './content'
+import type { Revision, Site } from './model'
+import { applyCopy, checkPublicationScope, publicationClasses, publisherCopy, PublishingError } from './publisher-content'
+import { ownerCheck, type Action, type OwnerProof, type Policy } from './publisher-control'
+
+export type Publisher={agent:string;actor:string;generation:number}
+type State={publication:Policy;version:number;rollback_allowed:number;expires_at:number;prepared:string|null;prepared_version:number|null;draft:string|null;live:string|null;was_live:number}
+type RequestRow={id:string;agent:string;action:Action;revision:string;version:number;state:string}
+export type Publication=
+ | {publisher:Publisher;action:Action;revision:string;version:number}
+ | {owner:OwnerProof;id:string;revision:string;decision:'approve'|'deny'}
+
+const stale=()=>new PublishingError('The draft, live site or authority changed. Read status and prepare again.')
+async function state(db:D1Database,publisher:Publisher){
+ const row=await db.prepare(`SELECT p.*,c.version,s.live,
+  (SELECT id FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1) AS draft,
+  EXISTS(SELECT 1 FROM pane_approvals) AS was_live
+  FROM pane_active_publishers p JOIN pane_agent_control c ON c.generation=?
+  LEFT JOIN pane_state s ON s.id=1 WHERE p.id=? AND p.operator_id=? AND (p.expires_at=0 OR p.expires_at>?)`)
+  .bind(publisher.generation,publisher.agent,publisher.actor,Date.now()).first<State>()
+ if(!row)throw new PublishingError('This publisher no longer has access.',403)
+ return row
+}
+
+export async function publisherStatus(db:D1Database,publisher:Publisher){
+ const current=await state(db,publisher)
+ const requests=await db.prepare(`SELECT id,action,revision,state,created_at FROM pane_publication_requests
+  WHERE agent=? ORDER BY created_at DESC,id DESC LIMIT 20`).bind(publisher.agent).all()
+ const history=current.rollback_allowed?await db.prepare(`SELECT revision,MAX(created_at) AS lastLive
+  FROM pane_approvals WHERE revision NOT IN (SELECT revision FROM pane_revoked_revisions)
+  GROUP BY revision ORDER BY lastLive DESC LIMIT 50`).all():null
+ const denied=requests.results.some(request=>request.action==='publish'&&request.revision===current.prepared&&request.state==='denied')
+ return {version:current.version,draft:current.draft?{id:current.draft}:null,live:current.live?{id:current.live}:null,
+  publishing:{policy:current.publication,rollback:!!current.rollback_allowed,expiresAt:current.expires_at||null,
+   publishable:!denied&&current.prepared_version===current.version?current.prepared:null,
+   commands:['pages','prepare','publish','verify',...(history?['rollback']:[])]},
+  requests:requests.results,history:history?.results}
+}
+
+export async function verifyPublication(db:D1Database,publisher:Publisher,id:string,served?:Revision|null){
+ const current=await state(db,publisher)
+ if(current.live!==id)throw new PublishingError('The requested revision is not live.')
+ if(served!==undefined){
+  const row=await db.prepare('SELECT hash FROM pane_revisions WHERE id=?').bind(id).first<{hash:string}>()
+  if(!row||served?.id!==id||served.hash!==row.hash)
+   throw new PublishingError('The public snapshot differs from the live record. Ask the owner to verify Sites.')
+ }
+ return {verified:true,revision:id,path:'/site',version:current.version}
+}
+
+// The version changes even on native writes and Stop/resume. SQL evaluates this
+// fence inside the same transaction as the edit, hold or live pointer change.
+function publisherCheck(db:D1Database,publisher:Publisher,current:State,details:object,action?:Action,id?:string){
+ return db.prepare(`UPDATE pane_audit_context SET agent=?,decision=?,valid=EXISTS(
+   SELECT 1 FROM pane_active_publishers p JOIN pane_agent_control c ON c.version=? AND c.generation=?
+   WHERE p.id=? AND p.operator_id=? AND p.publication=? AND (p.expires_at=0 OR p.expires_at>?)
+   AND (?!='publish' OR (p.prepared=? AND p.prepared_version=c.version
+     AND p.prepared=(SELECT id FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1)))
+   AND (?!='rollback' OR (p.rollback_allowed=1 AND EXISTS(SELECT 1 FROM pane_approvals WHERE revision=?)))
+   AND NOT EXISTS(SELECT 1 FROM pane_revoked_revisions WHERE revision=?)
+  ) WHERE id=1`).bind(publisher.agent,JSON.stringify(details),current.version,publisher.generation,
+   publisher.agent,publisher.actor,current.publication,Date.now(),action??'',id??'',action??'',id??'',id??'')
+}
+
+async function snapshot(db:D1Database,id:string|null){
+ if(!id)return null
+ const row=await db.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(id).first()
+ if(!row)throw stale()
+ return revision(row)
+}
+
+async function copyBase(db:D1Database,current:State){
+ if(current.was_live&&!current.live)throw new PublishingError('The site is offline. The owner must restore publication.',403)
+ const live=await snapshot(db,current.live)
+ if(!current.draft||current.draft===current.live)return {base:live,live}
+ const draft=await snapshot(db,current.draft)
+ if(current.prepared_version===current.version&&current.prepared===draft?.id)return {base:draft,live}
+ // Following rollback or a cancelled request, begin again from live. Never
+ // silently make another editor's unfinished work part of an agent publication.
+ if(!draft?.via&&!await db.prepare('SELECT 1 FROM pane_approvals WHERE revision=?').bind(current.draft).first())
+  throw new PublishingError('A private draft is open. Ask the owner to resolve it in Sites.')
+ return {base:live,live}
+}
+
+export async function publisherPages(db:D1Database,publisher:Publisher){
+ const current=await state(db,publisher)
+ const {base}=await copyBase(db,current)
+ return {version:current.version,revision:base?.id??null,site:base?publisherCopy(base.site):null}
+}
+
+export async function preparePublication(db:D1Database,publisher:Publisher,version:number,input:Site){
+ const current=await state(db,publisher)
+ if(version!==current.version)throw stale()
+ const {base,live}=await copyBase(db,current)
+ const site=applyCopy(base?.site??null,input)
+ const head=await db.prepare('SELECT MAX(created_at) AS at FROM pane_revisions').first<{at:string|null}>()
+ const at=new Date(Math.max(Date.now(),head?.at?Date.parse(head.at)+1:0)).toISOString()
+ const draft=await revisionForDraft(db,publisher.actor,site,at)
+ checkPublicationScope(draft.site,live?.site??null)
+ await db.batch([
+  publisherCheck(db,publisher,current,{classes:['standard'],decision:'draft'}),
+  revisionStatement(db,draft,'agent'),
+  db.prepare('UPDATE pane_api_tokens SET prepared=?,prepared_version=(SELECT version FROM pane_agent_control) WHERE id=?')
+   .bind(draft.id,publisher.agent),
+ ])
+ return {id:draft.id,version:version+1,state:'draft',classes:['standard']}
+}
+
+async function pending(db:D1Database,input:Extract<Publication,{owner:OwnerProof}>){
+ const row=await db.prepare(`SELECT r.*,t.operator_id,c.generation FROM pane_publication_requests r
+  JOIN pane_api_tokens t ON t.id=r.agent JOIN pane_agent_control c ON c.id=1
+  WHERE r.id=? AND r.revision=? AND r.state='pending'`).bind(input.id,input.revision)
+  .first<RequestRow&{operator_id:string;generation:number}>()
+ if(!row)throw new PublishingError('Review is no longer pending for this revision.')
+ return {publisher:{agent:row.agent,actor:row.operator_id,generation:row.generation},action:row.action,version:row.version}
+}
+
+/** Shared D1/PaneLive entry. Only the owner can resolve a hold. Approval and
+ * publication are one effect, so there is no reusable permission to redeem. */
+export async function decidePublication(db:D1Database,input:Publication):Promise<{result:object;live?:Revision;status:number}>{
+ const reviewing='owner' in input
+ const {publisher,action,version}=reviewing?await pending(db,input):input
+ const current=await state(db,publisher),id=input.revision
+ if(action==='rollback'&&!current.rollback_allowed)throw new PublishingError('This grant does not include rollback.',403)
+ if(current.version!==version||current.live===id)throw stale()
+ if(!current.live&&current.was_live)throw new PublishingError('The owner must restore the offline site.',403)
+ if(action==='publish'&&(current.prepared!==id||current.prepared_version!==version||current.draft!==id))throw stale()
+ const policy=current.publication
+ if(reviewing&&policy!=='review')throw stale()
+ const target=await publicationTarget(db,id,action).catch(()=>{
+  throw new PublishingError('Choose an eligible revision. Check previous publication, revocation and image descriptions.',400)
+ })
+ const live=await snapshot(db,current.live)
+ checkPublicationScope(target.site,live?.site??null)
+ const classes=publicationClasses(target.site,live?.site),now=new Date().toISOString()
+ const checks=[publisherCheck(db,publisher,current,{classes,decision:policy},action,id)]
+ const actor=reviewing?input.owner.actor:publisher.actor
+ const event=(decision:string)=>db.prepare(`INSERT INTO pane_activity(actor,agent,action,subject,created_at,details)
+    VALUES(?,?,?,?,?,?)`).bind(actor,publisher.agent,action+'.'+decision,'revision:'+id,now,JSON.stringify({classes,decision}))
+ if(policy==='review'&&!reviewing){
+  const prior=await db.prepare('SELECT id,state FROM pane_publication_requests WHERE agent=? AND version=? AND action=? AND revision=?')
+   .bind(publisher.agent,version,action,id).first<RequestRow>()
+  if(prior?.state==='denied')throw new PublishingError('The owner denied this request.',403)
+  const request=prior?.id??crypto.randomUUID()
+  if(!prior)await db.batch([...checks,
+   db.prepare(`INSERT INTO pane_publication_requests(id,agent,action,revision,version,state,created_at)
+     VALUES(?,?,?,?,?,'pending',?)`).bind(request,publisher.agent,action,id,version,now),event('pending')])
+  return {status:202,result:{state:'pending',action,request,revision:id,classes}}
+ }
+ if(reviewing){
+  const decision=input.decision==='deny'?'denied':'approved'
+  checks.push(ownerCheck(db,input.owner),
+   db.prepare(`UPDATE pane_audit_context SET valid=EXISTS(SELECT 1 FROM pane_publication_requests
+     WHERE id=? AND agent=? AND action=? AND revision=? AND version=? AND state='pending') WHERE id=1`)
+    .bind(input.id,publisher.agent,action,id,version),
+   db.prepare('UPDATE pane_publication_requests SET state=? WHERE id=?').bind(decision,input.id),
+   event(decision))
+  if(decision==='denied'){
+   await db.batch(checks)
+   return {status:200,result:{state:decision,action,revision:id}}
+  }
+ }
+ await db.batch([...checks,...approvalStatements(db,{id:crypto.randomUUID(),action,revision:id,actor,created_at:now,via:policy})])
+ return {status:200,live:target,result:{state:'live',action,revision:id,version:version+1,classes}}
+}

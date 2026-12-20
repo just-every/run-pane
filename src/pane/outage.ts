@@ -11,6 +11,8 @@ import { DurableObject } from 'cloudflare:workers'
 import type { Bindings } from '../auth.server'
 import type { Revision } from './model'
 import { publish, revokePublication, DraftConflict } from './content'
+import { decidePublication } from './publishing'
+import { PublishingError } from './publisher-content'
 import { auditedDatabase } from './audit'
 import { deliverAcknowledgment } from './acknowledgment'
 import type { FormRejection } from './form-protection'
@@ -126,6 +128,17 @@ export class PaneLive extends DurableObject<Bindings>{
   if(path==='/item-publish')return this.ctx.blockConcurrencyWhile(async()=>{
    try{const live=await publishCollectionItem(auditedDatabase(this.env.DB,input.actor.id,'workspace.change'),input.actor.id,input);await storage.put({live,banners:[]});return Response.json(live)}
    catch(error){if(error instanceof DraftConflict)return Response.json({error:error.message,latest:error.latest},{status:409});return Response.json({error:error instanceof Error?error.message:'Item publication failed.'},{status:error instanceof PostDenied?403:400})}
+  })
+  if(path==='/agent-publication')return this.ctx.blockConcurrencyWhile(async()=>{
+   try{
+    const db=auditedDatabase(this.env.DB,input.publisher?.actor??input.owner.actor,'workspace.change')
+    const {live,result,status}=await decidePublication(db,input)
+    if(live)await storage.put({live,banners:[]})
+    return Response.json(result,{status})
+   }catch(error){
+    if(error instanceof PublishingError)return Response.json({error:error.message},{status:error.status})
+    return Response.json({error:'Publication could not be confirmed. Verify live and check access before retrying.'},{status:409})
+   }
   })
   if(path==='/publish')return this.ctx.blockConcurrencyWhile(async()=>{
    const db=auditedDatabase(this.env.DB,input.actor,'workspace.change')

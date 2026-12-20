@@ -3,18 +3,36 @@ import { readFile, open } from 'node:fs/promises'
 import { constants } from 'node:fs'
 // Session credentials stay in a private file and never in command arguments.
 const [command,...args]=process.argv.slice(2),options={}
+if(command==='--help'||command==='help'){
+ console.log(`Pane publishing with a private token file
+Ask the owner for a grant in Sites → Agent publishing. Use --origin URL --token-file FILE with every command.
+  status                              Read policy, version, draft, live, requests and rollback history
+  pages                               Read editable public copy under site
+  prepare --version N --input FILE    Save page copy with the current version
+  publish --version N --revision ID   Use the ID and new version returned by prepare
+  verify --revision ID                Check the exact published revision
+  rollback --version N --revision ID  Restore a prior live revision if authorized
+Pending review exits 2. Check status after the owner decides. Errors exit 1. See docs/AGENT.md for all commands.`)
+ process.exit(0)
+}
 for(let i=0;i<args.length;i+=2) {
  if(!args[i]?.startsWith('--')||!args[i+1])throw Error('Expected --flag value')
  const flag=args[i].slice(2)
+ if(['status','pages','verify','prepare','publish','rollback'].includes(command)){
+  const flags={prepare:['version','input','base'],publish:['version','revision'],rollback:['version','revision'],verify:['revision']}
+  if(!['origin','session-file','token-file',...(flags[command]??[])].includes(flag)||Object.hasOwn(options,flag))throw Error('Unexpected or repeated option. See --help.')
+ }
  if(command==='outcomes'&&(!['origin','session-file','token-file','from','to','breakdown'].includes(flag)||Object.hasOwn(options,flag)))throw Error('Expected unique outcomes options. Use --from YYYY-MM-DD --to YYYY-MM-DD for a UTC window.')
  options[flag]=args[i+1]
 }
 if(command==='outcomes'&&!!options.from!==!!options.to)throw Error('Supply both --from and --to for an inclusive UTC window.')
 if(command==='outcomes'&&options.breakdown!==undefined&&options.breakdown!=='device')throw Error('Use --breakdown device.')
-const routes={outcomes:'/outcomes','ai-history':'/ai/history',posts:'/posts','post-save':'/posts/save','post-submit':'/posts/submit','ai-propose':'/ai/propose','ai-decide':'/ai/decide','ai-undo':'/ai/undo',status:'',prepare:'/prepare',publish:'/publish',rollback:'/rollback','import-crawl-challenge':'/import/crawl-challenge','import-crawl':'/import/crawl','import-plan':'/import/dry-run','import-apply':'/import/apply','import-undo':'/import/undo',erase:'/messages/erase',pages:'/pages',collections:'/collections'}
-if(!(command in routes)||!options.origin||(!options['session-file']&&!options['token-file'])||(options['session-file']&&options['token-file']))throw Error('Usage: node scripts/pane.mjs status|outcomes|prepare|posts|post-save|post-submit|ai-propose|ai-decide|ai-undo|ai-history|publish|rollback|import-crawl-challenge|import-crawl|import-plan|import-apply|import-undo|erase --origin URL --session-file PRIVATE_FILE (or --token-file PRIVATE_FILE) [--input FILE] [--revision ID] [--fingerprint HASH] [--job ID] [--id ID] [--from YYYY-MM-DD --to YYYY-MM-DD] [--breakdown device]')
+const routes={verify:'/verify',outcomes:'/outcomes','ai-history':'/ai/history',posts:'/posts','post-save':'/posts/save','post-submit':'/posts/submit','ai-propose':'/ai/propose','ai-decide':'/ai/decide','ai-undo':'/ai/undo',status:'',prepare:'/prepare',publish:'/publish',rollback:'/rollback','import-crawl-challenge':'/import/crawl-challenge','import-crawl':'/import/crawl','import-plan':'/import/dry-run','import-apply':'/import/apply','import-undo':'/import/undo',erase:'/messages/erase',pages:'/pages',collections:'/collections'}
+if(!Object.hasOwn(routes,command)||!options.origin||(!options['session-file']&&!options['token-file'])||(options['session-file']&&options['token-file']))throw Error('Usage: node scripts/pane.mjs status|pages|verify|outcomes|prepare|posts|post-save|post-submit|ai-propose|ai-decide|ai-undo|ai-history|publish|rollback|import-crawl-challenge|import-crawl|import-plan|import-apply|import-undo|erase --origin URL --session-file PRIVATE_FILE (or --token-file PRIVATE_FILE) [--input FILE] [--revision ID] [--version N] [--base ID] [--fingerprint HASH] [--job ID] [--id ID] [--from YYYY-MM-DD --to YYYY-MM-DD] [--breakdown device]')
+if(['publish','rollback','verify'].includes(command)&&!options.revision)throw Error('Supply --revision ID.')
+if(options.version!==undefined&&(!/^[1-9]\d*$/.test(options.version)||!Number.isSafeInteger(Number(options.version))||!options['token-file']))throw Error('Supply the version from publisher status with --token-file.')
 const origin=new URL(options.origin)
-if(origin.protocol!=='https:'&&!['localhost','127.0.0.1','[::1]'].includes(origin.hostname))throw Error('Use HTTPS or loopback.')
+if(origin.username||origin.password||origin.protocol!=='https:'&&!(origin.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(origin.hostname)))throw Error('Use HTTPS or loopback.')
 const file=await open(options['session-file']??options['token-file'],constants.O_RDONLY|(constants.O_NOFOLLOW??0))
 let credential
 try {
@@ -24,10 +42,11 @@ try {
  if(!credential||/[\r\n\0]/.test(credential))throw Error('Invalid credential file.')
 }finally{await file.close()}
 const authorization=options['token-file']?{Authorization:'Bearer '+credential}:{Cookie:credential}
-const read=['status','outcomes','pages','collections','posts','ai-history'].includes(command)
-let body={revision:options.revision,fingerprint:options.fingerprint,job:options.job,id:options.id}
+const read=['verify','status','outcomes','pages','collections','posts','ai-history'].includes(command)
+let body={version:options.version?Number(options.version):undefined,base:options.base,revision:options.revision,fingerprint:options.fingerprint,job:options.job,id:options.id}
 if(options.input){const value=await readFile(options.input,'utf8');if(command.startsWith('import-crawl'))body=JSON.parse(value);else if(command==='prepare')body.site=JSON.parse(value);else if(command.startsWith('post-')||command.startsWith('ai-'))body=JSON.parse(value);else body.source=value}
 const target=new URL('/api/pane'+(routes[command]??''),origin)
+if(command==='verify')target.searchParams.set('revision',options.revision)
 if(command==='outcomes'&&options.breakdown)target.searchParams.set('breakdown',options.breakdown)
 if(command==='outcomes'&&options.from){
  target.searchParams.set('from',options.from)
@@ -40,5 +59,10 @@ const value=await response.json()
 if(response.ok&&command==='outcomes'&&options.from&&
  (value.window?.from!==options.from||value.window?.to!==options.to||value.window?.timeZone!=='UTC'))throw Error('The Worker did not confirm the requested UTC window.')
 if(response.ok&&command==='outcomes'&&options.breakdown&&value.breakdown!==options.breakdown)throw Error('The Worker did not confirm the requested device breakdown.')
+if(response.ok&&command==='verify'&&(value.verified!==true||value.revision!==options.revision))throw Error('Worker did not verify this revision.')
+if(response.ok&&options.version&&['publish','rollback'].includes(command)){
+ if(value.revision!==options.revision||value.action!==command||value.state!==(response.status===202?'pending':'live'))throw Error('Worker did not confirm this publication. Verify before retrying.')
+ if(response.status===202)process.exitCode=2
+}
 console.log(JSON.stringify(value,null,2))
 if(!response.ok)process.exitCode=1

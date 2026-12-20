@@ -150,3 +150,16 @@
 
 .pane .comment-actions[hidden] { display: none; }
 .pane .schedule-status code { font-size: 1em; }
+
+.pane .publishers { overflow-wrap: anywhere; }
+.pane .publishers :is(section,article) { margin-block: 18px; }
+.pane .publishers :is(h1,h2,h3,p) { margin-block: 0 10px; }
+.pane .publishers .edit-form :is(label,select) { min-width: 0; max-width: 100%; }
+.pane .publishers .agent-stop { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; }
+.pane .publishers .agent-stop > div { flex: 1 1 36rem; }
+.pane .publishers .agent-stop p { margin-bottom: 0; }
+.pane .publishers .sites-body { grid-template-columns: minmax(0, 1fr) minmax(340px, 38%); }
+.pane .publishers .sites-body section:first-child { margin-top: 0; }
+@media (max-width: 840px) {
+  .pane .publishers .sites-body { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}

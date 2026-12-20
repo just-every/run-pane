@@ -3,11 +3,18 @@ import { erasureStatements,invalidateTransfersStatements } from '@runeditrun/rer
 /** Request-local attribution is installed and removed inside each D1 transaction.
  * Triggers therefore record the successful change atomically, without modifying
  * Base copies or allowing concurrent requests to borrow another actor. */
-export function auditedDatabase(db: D1Database, actor: string | null, action: string): D1Database {
+export function auditedDatabase(db: D1Database, actor: string | null, action: string, principal?: import('./api-tokens').ApiIdentity | null): D1Database {
  const originals = new WeakMap<object, D1PreparedStatement>()
  const transact = async (statements: D1PreparedStatement[]) => {
   const results = await db.batch<Record<string, unknown>>([
-   db.prepare('INSERT INTO pane_audit_context(id,actor,action) VALUES(1,?,?)').bind(actor,action),
+   principal?.tokenId ? db.prepare(`INSERT INTO pane_audit_context(id,actor,action,agent,valid)
+    SELECT 1,?,?,?,EXISTS(SELECT 1 FROM pane_api_tokens t JOIN oa_operators o ON o.id=t.operator_id
+     JOIN pane_agent_control c ON c.stopped=0 AND c.generation=?
+     WHERE t.id=? AND t.operator_id=? AND o.version=t.operator_version AND o.status='active' AND t.revoked_at IS NULL
+     AND (t.expires_at>MAX(?,unixepoch('subsec')*1000) OR (t.expires_at=0 AND t.publication IS NOT NULL))
+     AND NOT EXISTS(SELECT 1 FROM pane_anonymized_people WHERE id=o.id))`)
+    .bind(actor,action,principal.tokenId,principal.generation,principal.tokenId,actor,Date.now())
+    : db.prepare('INSERT INTO pane_audit_context(id,actor,action) VALUES(1,?,?)').bind(actor,action),
    ...statements.map(s=>originals.get(s)??s),
    db.prepare('DELETE FROM pane_audit_context WHERE id=1'),
   ])

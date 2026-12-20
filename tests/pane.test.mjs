@@ -3222,3 +3222,154 @@ test('smoke declaration, automatic Finish setup on claim, and first-run booking 
   assert.deepEqual(smokeOutcome.created,[])
  }finally{await app.mf.dispose()}
 })
+
+async function publishingFixture(t){
+ const {app,cookie,call,site,draft,submit}=await formFixture({marketing:true})
+ t.after(()=>app.mf.dispose())
+ const owner=(verb,input)=>call('/api/pane/'+verb,input,cookie)
+ const read=async path=>(await app.request(path?'/api/pane/'+path:'/api/pane',{headers:{Cookie:cookie}})).json()
+ const {people,generation}=await read('publishers')
+ const grant={name:'Winter copy',operatorId:people[0].id,policy:'review',generation}
+ async function issue(options={}){
+  const response=await owner('publishers/create',{...grant,...options})
+  assert.equal(response.status,200)
+  const {token,id}=await response.json()
+  const request=(path,body,headers={})=>app.request('/api/pane'+path,{headers:{Origin:origin,Authorization:'Bearer '+token,'Content-Type':'application/json',...headers},...(body?{method:'POST',body:JSON.stringify(body)}:{})})
+  const status=async()=> (await request('')).json()
+  const prepare=async title=>{
+   const reply=await request('/prepare',{version:(await status()).version,site:{pages:[{slug:'home',title}]}})
+   assert.equal(reply.status,200)
+   const saved=await reply.json()
+   return {revision:saved.id,version:saved.version}
+  }
+  return {id,request,status,prepare}
+ }
+ return {app,cookie,owner,read,issue,grant,site,draft,submit}
+}
+
+test('publishing grants exclude unrelated doors, self-approval, policy overrides and ungranted rollback',async t=>{
+ const {app,cookie,owner,read,issue,grant,draft}=await publishingFixture(t)
+ assert.equal((await app.request('/api/pane/publishers')).status,401)
+ const workspace=await (await app.request('/app/sites',{headers:{Cookie:cookie}})).text()
+ assert.match(workspace,/href="\/app\/publishers"/)
+ for(const change of [{policy:undefined},{days:0},{days:null},{days:31},{rollback:'yes'},{scopes:['reports:read']}])
+  assert.equal((await owner('publishers/create',{...grant,...change})).status,400)
+ assert.equal((await owner('tokens/create',{name:'No implicit delegation',scopes:['site:publish']})).status,400)
+ const agent=await issue({days:30})
+ for(const path of ['/publishers','/roles','/tokens','/activity','/outcomes','/posts','/collections','/submissions/export'])
+  assert.equal((await agent.request(path)).status,403,path)
+ for(const path of ['/tokens/create','/publishers/create','/publishers/stop','/roles/set','/people/erase','/publication-revoke','/page-publish','/posts/publish','/import/apply','/autosave'])
+  assert.equal((await agent.request(path,{}, {Cookie:cookie})).status,403,path)
+ const older=await agent.prepare('Superseded title')
+ const stale=await (await agent.request('/publish',older)).json()
+ const edit=await agent.prepare('Review this title')
+ assert.equal((await owner('publishers/approve',{id:stale.request,revision:older.revision})).status,409)
+ assert.equal((await agent.request('/publish',{...edit,policy:'autonomous'})).status,400)
+ const hold=await (await agent.request('/publish',edit)).json()
+ assert.equal(hold.state,'pending')
+ const decision={id:hold.request,revision:hold.revision}
+ assert.equal((await agent.request('/publishers/approve',decision,{Cookie:cookie})).status,403)
+ assert.equal((await owner('publishers/approve',{...decision,revision:draft.id})).status,409)
+ const screen=await (await app.request('/app/publishers',{headers:{Cookie:cookie}})).text()
+ assert.ok(screen.includes('/preview/'+edit.revision)&&screen.includes('Deny'))
+ const race=await Promise.all([owner('publishers/approve',decision),owner('publishers/approve',decision)])
+ assert.deepEqual(race.map(response=>response.status).sort(),[200,409])
+ assert.equal((await agent.request('/rollback',{revision:draft.id,version:(await agent.status()).version})).status,403)
+ const effects=(await read('activity')).filter(row=>row.subject==='revision:'+edit.revision&&row.action==='publish')
+ assert.equal(effects.length,1)
+ assert.equal(effects[0].agent,agent.id)
+ assert.equal(JSON.parse(effects[0].details).decision,'review')
+})
+
+test('publishing review loses authority on expiry, removal of the editor role and erasure',async t=>{
+ const {app,cookie,owner,read,issue,grant}=await publishingFixture(t)
+ let invitation
+ const native=createOperatorAuth({db:app.db,config:{...settings,origin,local:true},clientIp:()=> '127.0.0.1',mailSender:{send:async message=>{invitation=message;return {status:'accepted',provider:'test-network-edge',providerMessageId:null}}}})
+ await native.invite(new Request(origin+'/auth/invite',{method:'POST',headers:{Host:new URL(origin).host,Origin:origin,Cookie:cookie}}),{email:'writer@example.test',displayName:'Synthetic writer',role:'member'})
+ const token=new URL(invitation.text.match(/http:\/\/[^\s]+/)[0]).searchParams.get('token')
+ const signed=await app.request('/auth/confirm',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({token})})
+ const member=signed.headers.get('set-cookie').split(';')[0]
+ const operatorId=(await read('roles')).find(person=>person.role==='member').id
+ assert.equal((await owner('publishers/create',{...grant,operatorId})).status,409)
+ const roles=roles=>owner('roles/set',{operatorId,roles})
+ await roles(['editor'])
+ assert.equal((await app.request('/app/publishers',{headers:{Cookie:member}})).status,403)
+ const writer=await issue({operatorId})
+ const ready=await writer.prepare('Reviewed by a person')
+ const review=await (await writer.request('/publish',ready)).json()
+ const choice={id:review.request,revision:ready.revision}
+ assert.equal((await app.request('/api/pane/publishers/approve',{method:'POST',headers:{Origin:origin,Cookie:member,'Content-Type':'application/json'},body:JSON.stringify(choice)})).status,403)
+ assert.equal((await owner('publishers/approve',choice)).status,200)
+ const events=(await read('activity')).filter(item=>item.agent===writer.id&&item.subject==='revision:'+ready.revision)
+ assert.equal(events.find(item=>item.action==='edit').actor,'Synthetic writer')
+ assert.equal(events.find(item=>item.action==='publish').actor,'Forms owner')
+ for(const loss of ['expiry','role','erasure']){
+  const agent=await issue({operatorId,days:1})
+  const edit=await agent.prepare('Private draft')
+  const hold=await (await agent.request('/publish',edit)).json()
+  assert.equal(hold.state,'pending')
+  if(loss==='expiry')await app.db.prepare('UPDATE pane_api_tokens SET expires_at=? WHERE id=?').bind(Date.now()-1,agent.id).run()
+  if(loss==='role'){await roles([]);await roles(['editor'])}
+  if(loss==='erasure')assert.equal((await owner('people/erase',{id:operatorId,confirm:'erase-person'})).status,200)
+  assert.ok([403,409].includes((await owner('publishers/approve',{id:hold.request,revision:edit.revision})).status))
+  assert.equal((await agent.request('')).status,401)
+  assert.doesNotMatch(await (await app.request('/site')).text(),/Private draft/)
+  if(loss==='erasure'){
+   const after=await read('activity')
+   assert.ok(!JSON.stringify(after).includes(agent.id)&&!JSON.stringify(after).includes(writer.id))
+   assert.equal(after.find(item=>item.subject==='revision:'+ready.revision&&item.action==='publish').actor,'Forms owner')
+  }
+ }
+})
+
+test('publishing autonomy fences stale edits and protects consent, private intake and the live revision',async t=>{
+ const {app,issue,read,owner,site,draft,submit}=await publishingFixture(t)
+ assert.equal((await submit('contact',{email_marketing:'yes'})).status,303)
+ const agent=await issue({policy:'autonomous',days:'until-revoked',rollback:true})
+ const status=await agent.status()
+ assert.equal(status.publishing.expiresAt,null)
+ const copy=await (await agent.request('/pages')).json()
+ assert.doesNotMatch(JSON.stringify([status,copy]),/marketing|example.test|Forms owner|messages|credentials|forms/)
+ const invalid=await agent.request('/prepare',{version:copy.version,site:{...copy.site,forms:[]}})
+ assert.equal(invalid.status,400)
+ const edit=await agent.prepare('Public spring opening')
+ assert.equal((await agent.request('/prepare',{version:copy.version,site:copy.site})).status,409)
+ const change=await (await owner('prepare',{site,base:edit.revision})).json()
+ assert.equal((await agent.request('/publish',edit)).status,409)
+ assert.equal((await owner('publish',{revision:change.id})).status,200)
+ const next=await agent.prepare('Public spring opening')
+ const response=await agent.request('/publish',next)
+ assert.equal(response.status,200)
+ assert.doesNotMatch(await response.text(),/marketing|example.test|site|actor|forms/)
+ const html=await (await app.request('/site')).text()
+ assert.match(html,/Public spring opening/)
+ assert.ok(!html.includes(agent.id)&&!html.includes('Winter copy'))
+ const activity=await read('activity')
+ for(const action of ['edit','publish'])assert.ok(activity.some(row=>row.subject==='revision:'+next.revision&&row.agent===agent.id&&row.action===action))
+ const data=await read('')
+ assert.deepEqual(data.live.site.forms,draft.site.forms)
+ assert.equal(JSON.parse(data.messages[0].marketing_consent).choices[0].granted,true)
+ assert.equal((await agent.request('/rollback',{revision:edit.revision,version:(await agent.status()).version})).status,400)
+ site.forms[0].fields.find(field=>field.key==='email_marketing').label='A different mailing choice'
+ const updated=await (await owner('prepare',{site,base:next.revision})).json()
+ await owner('publish',{revision:updated.id})
+ assert.equal((await agent.request('/rollback',{revision:next.revision,version:(await agent.status()).version})).status,403)
+ assert.equal((await read('')).live.id,updated.id)
+})
+
+test('publishing rollback respects withdrawn approvals and cannot put an offline site back up',async t=>{
+ const {app,issue,owner,draft}=await publishingFixture(t)
+ const agent=await issue({policy:'autonomous',rollback:true})
+ const next=await agent.prepare('The new opening')
+ assert.equal((await agent.request('/publish',next)).status,200)
+ const withdraw=revision=>owner('publication-revoke',{revision,confirm:'revoke-publication'})
+ assert.equal((await withdraw(draft.id)).status,200)
+ const {version,history}=await agent.status()
+ assert.ok(!history.some(entry=>entry.revision===draft.id))
+ assert.equal((await agent.request('/rollback',{revision:draft.id,version})).status,400)
+ assert.equal((await withdraw(next.revision)).status,200)
+ const stopped=await agent.status()
+ assert.equal(stopped.live,null)
+ assert.equal((await agent.request('/prepare',{version:stopped.version,site:fixture})).status,403)
+ assert.doesNotMatch(await (await app.request('/site')).text(),/The new opening/)
+})

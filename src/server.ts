@@ -78,14 +78,15 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>(withFirstRun<Bindin
         if(pending&&pending.approved_by!=='setup')actor=pending.approved_by
       }catch{}
     }
-    env = {...env, DB: auditedDatabase(env.DB,actor,path.startsWith('/auth/') ? 'authentication.change' : path.startsWith('/app/search') ? 'settings.search' : 'workspace.change')}
+    const db=env.DB
+    env = {...env, DB: auditedDatabase(db,actor,path.startsWith('/auth/') ? 'authentication.change' : path.startsWith('/app/search') ? 'settings.search' : 'workspace.change',principal)}
     const auth = await authResponse(request, env)
     if (auth) return auth
     const search = await searchResponse(request, env)
     if (search) return search
-    const pane = await paneResponse(request, env)
+    const pane = await paneResponse(request, env, principal)
     if (pane) {
-      if(isApi)await recordApi(env.DB,principal,request,pane.status)
+      if(isApi)await recordApi(db,principal,request,pane.status)
       return searchMetadata(request, pane, env)
     }
     const website = await publicResponse(request, env)
