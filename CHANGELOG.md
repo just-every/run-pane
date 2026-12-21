@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.22 — 2026-12-21
+
+In Sites → Agent publishing, the owner can transfer one exact unpublished working draft to another active post grant in the same blog, even after the first grant retires. The successor continues with the existing HTTP helper. Review, scheduling and publishing permissions stay with each grant.
+
+Rehearse on an isolated copy. Before each switch pause intake, uploads, edits, tracking, triage, reviews and agent jobs. Finish in-flight requests. Keep the current Worker, both stores and minute cron available while draining forms and uploads. Reconcile receipts, counts, live and draft IDs, grants, reviews, human and delegated dates and expiries. Let due work settle once and avoid deadlines.
+
+From 0.1.21 switch the Worker, assets, helper, guide and native inventory together. No new migration is needed. Keep 0048 recorded. Check node scripts/pane.mjs --surface, private post access for both writers, transfer activity, withdrawals, signed-out delivery and report totals before resuming.
+
+To undo, repeat the drain. Settle or explicitly cancel dated work, including pending reviews and interrupted plans. Confirm none remains open and wait for the last tick. Restore the complete 0.1.21 bundle from 9e508b1fada04ec4855f42a87278da9c6bff04d7. That Worker honors completed transfers but cannot initiate one. Repeat the checks on return to 0.1.22. Use a new explicit transfer to change writers again while the draft qualifies.
+
+Retain D1 and separate live storage, installation identity, bindings, keys, settings, branding, original bodies, files, grants and restrictions, consent, approvals, Pause, Stop, withdrawals, revocations, retirements, erasure fences, histories, queues, cursors, audit, receipts and the full migration ledger. Hold writes on discrepancies. Never replay jobs, rewind storage or replace it with an archive.
+
 ## 0.1.21 — 2026-12-21
 
 Pane updates its build tools, web routing, XML parsing and mail development dependencies. The native HTTP commands, grants and publishing rules stay the same.

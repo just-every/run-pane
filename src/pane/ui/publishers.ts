@@ -1,12 +1,21 @@
+import type {transferChoices} from '../post-transfer'
 import type { publishingControls } from '../publisher-control'
 import {escape,form,hidden,when} from './kit'
 
-export function publishers(data:Awaited<ReturnType<typeof publishingControls>>,zone:string,locale?:string){
+export function publishers(data:Awaited<ReturnType<typeof publishingControls>>&{transfers:Awaited<ReturnType<typeof transferChoices>>},zone:string,locale?:string){
  const generation=hidden('generation',String(data.generation))
  const lifetime=` <label>Access lasts<select name="days">${Array.from({length:30},(_,i)=>`<option value="${i+1}"${i===6?' selected':''}>${i+1} day${i?'s':''}</option>`).join('')}
  <option value="until-revoked">Until revoked</option></select></label>
 `
  const stop=data.stopped?'resume':'stop'
+ const transfers=data.transfers.map(({title,successors,...draft})=>{
+  const fields=Object.entries(draft).map(([key,value])=>hidden(key,String(value))).join('')
+  const options=data.grants.filter(g=>successors.includes(g.id)).map(g=>
+   `<option value="${escape(g.id)}">${escape(g.name)} · ${JSON.parse(g.scopes).includes('posts:schedule')?g.publication:'writing only'} · ${escape(g.id)}</option>`).join('')
+  return `<article><h3>${escape(title)} · ${escape(draft.blog)}</h3>
+   <p><a href="/app/posts?id=${encodeURIComponent(draft.id)}">Inspect post ${escape(draft.id)}</a> · From ${escape(draft.from)} · Revision ${escape(draft.base)}</p>
+   ${form('/app/publishers/transfer',generation+fields+`<label>New writer<select required name="to"><option value="">Choose a grant</option>${options}</select></label>`,'Transfer this draft','secondary')}</article>`
+ }).join('')
  const pending=data.requests.map(request=>{
   const grant=data.grants.find(item=>item.id===request.agent)
   const fields=hidden('id',request.id)+hidden('revision',request.revision)
@@ -97,6 +106,10 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>,z
  ${lifetime}
  <p>Without scheduling, submissions stay private for a native owner. Download once and keep the file private with mode 0600.</p>
  <button type="submit" class="primary">Grant post access and download token</button></form>`:'<p>Publish a blog first.</p>'}</section>`}
+ ${data.stopped?'':`<section class="card"><h2>Transfer a private draft</h2>
+ <p>The previous writer loses this post. The new writer keeps its existing permissions and must submit again.
+ Only unpublished working drafts with another active grant in the same blog qualify. Resolve open agent reviews and dates first.</p>
+ ${transfers||'<p>No eligible drafts.</p>'}</section>`}
  <div class="sites-body"><section><h2>Integration tokens</h2>${integrations||'<p>No integrations yet.</p>'}</section>
  ${data.stopped?'':`<form class="card edit-form" action="/app/tokens/create" method="post">
  <h2>Delegate inbox or reporting</h2>${generation}

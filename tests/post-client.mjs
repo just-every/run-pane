@@ -12,10 +12,16 @@ import {migrate,runtime,settings} from './runtime.mjs'
 
 const exec=promisify(execFile)
 const read=path=>readFile(path,'utf8')
-export async function postClient(previous){
- assert.ok(previous,'Supply the built 0.1.19 checkout root')
- assert.equal(JSON.parse(await read(join(previous,'package.json'))).version,'0.1.19')
- await checkPrevious(previous)
+export async function postClient(previous,version='0.1.19'){
+ assert.ok(previous,'Supply the built '+version+' checkout root')
+ assert.equal(JSON.parse(await read(join(previous,'package.json'))).version,version)
+ if(version==='0.1.19')await checkPrevious(previous)
+ else{
+  assert.equal(version,'0.1.21')
+  const prior=JSON.parse((await exec('node',['scripts/pane.mjs','--surface'],{cwd:previous})).stdout)
+  const rights=inventory=>inventory.tools.map(({effect,...tool})=>tool)
+  assert.deepEqual(rights(surface),rights(prior))
+ }
  const {argv}=surface.transport
  assert.equal(tools.length,9)
  const installation=await mkdtemp(join(tmpdir(),'pane-posts-'))
@@ -46,6 +52,8 @@ export async function postClient(previous){
  const request=(path,body,headers={})=>app.request(origin+path,{
   headers:{Origin:origin,'Content-Type':'application/json',...headers},
   ...(body===undefined?{}:{method:'POST',body:JSON.stringify(body)})})
+ const submitForm=(path,fields)=>app.request(origin+path,{method:'POST',body:new URLSearchParams(fields).toString(),
+  headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/x-www-form-urlencoded'}})
  const asOwner=(path,body,headers={})=>request(path,body,{Cookie:cookie,...headers})
  async function owner(path='',body,status=200){
   const res=await asOwner('/api/pane'+(path?'/'+path:''),body)
@@ -87,7 +95,7 @@ export async function postClient(previous){
  const member=crypto.randomUUID()
  try{
   await open(true)
-  await migrate(app.db,name=>name<'0048')
+  await migrate(app.db,name=>name<(version==='0.1.21'?'0049':'0048'))
   const start=await request('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Synthetic owner'})
   cookie=start.headers.get('set-cookie').split(';')[0]
   values.push(cookie)
@@ -95,6 +103,12 @@ export async function postClient(previous){
   await app.db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) VALUES(?,?,?,'member','active',1,?)")
    .bind(member,'writer@example.test','Synthetic writer',Date.now()).run()
  }catch(error){await close();throw error}
- return {origin,member,request,asOwner,owner,grant,bearer,run,tick,safe,open,close,tools,seen,
+ async function loseOwner(path,body){
+  drop=true
+  await assert.rejects(fetch(origin+'/api/pane/'+path,{method:'POST',body:JSON.stringify(body),
+   headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json'}}),/fetch failed/)
+  assert.deepEqual(calls.splice(0),[['POST','/api/pane/'+path,200]])
+ }
+ return {loseOwner,submitForm,origin,member,request,asOwner,owner,grant,bearer,run,tick,safe,open,close,tools,seen,
   upgrade:async()=>{await migrate(app.db,name=>name==='0048_post_delegation.sql');await open()}}
 }

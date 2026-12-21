@@ -33,6 +33,7 @@ on the command line. Keep `nativeOnly` commands with the signed-in person.
 | Inspect private receipts | Inbox assignment and `inquiries:read` | `inquiries --limit 10` |
 | Change receipt status | Inbox assignment and separate `inquiries:triage` permission | Review a current ID and version before `triage` |
 | Save a whole site without publication rights | Page writer and `draft:write` integration | Obtain the current full site and base from its editor before `prepare` |
+| [Continue a predecessor’s draft](#transfer-one-private-draft) | Explicit owner transfer to an active grant for the same blog | `status`, then `posts` with the successor file |
 | [Write and schedule a post](#write-and-schedule-a-post) | One live blog, `posts:write` and optional `posts:schedule` | `status`, then `posts` |
 | [Review a copy change](#publish-and-check-the-exact-version) | Page writer and a `site:publish` grant with **Review every revision here** | `status`, then `pages` |
 
@@ -66,7 +67,7 @@ the native HTTP transport only. Use `node scripts/pane.mjs --surface` to
 read the JSON. The product tests validate it against the pinned schema,
 contract and helper without starting a Worker.
 
-In 0.1.20 the inventory has 34 entries across 25 token commands. The 14
+In 0.1.22 the inventory has 34 entries across 25 token commands. The 14
 page publisher and 11 integration entries are unchanged. Nine entries cover
 post grants. Seven other commands still require a native session.
 
@@ -177,9 +178,9 @@ and store the file privately as above. The equivalent native owner call is
 
 Use `autonomous` only for dates the company wants executed without a human
 decision. Omit `schedule` for writing alone. Omitting `postBlog` selects the
-separate **page** grant. Never combine their options. A replacement grant cannot take
-over posts created under another grant, even with the same responsible person.
-The native owner can manage them in Posts. Existing publishers, including
+separate **page** grant. Never combine their options. A replacement grant starts
+without its predecessor’s posts, even for the same responsible person.
+Only the native owner can [transfer one draft](#transfer-one-private-draft). Existing publishers, including
 those with `date:post:*`, gain no writing rights.
 
 **Manager example.** Use this site's origin and the post file. Check
@@ -252,13 +253,75 @@ For a cancelled source, save and submit afresh before requesting a new date.
 Revocation and loss of the author role retire the grant. Native edits can
 take a post out of this file's view. Do not recreate missing work blindly.
 
+### Transfer one private draft
+
+Suppose the Garden desk writer leaves after saving Garden notes. The owner
+can revoke that grant immediately. Keep the old file out of the successor’s
+hands. In **Sites → Agent publishing → Transfer a private draft**, inspect the
+post, revision, blog and outgoing grant ID. Choose a different active writer
+for that blog, confirm its policy and select **Transfer this draft**. A page
+grant, integration or post token cannot make the decision. The owner needs
+to do this once per draft. Routine saves need no owner action.
+
+For the equivalent native owner request, read `GET /api/pane/publishers`.
+Find the exact row in `transfers`, verify its title and ID against Posts,
+and match a `successors` ID to `grants`. Send that ID as `to`, the top-level
+`generation` and the row’s exact fields below as same-origin JSON to
+`POST /api/pane/publishers/transfer` in the signed-in workspace.
+
+```json
+{"generation":1,"version":19,"base":"DRAFT_REVISION","blog":"news","id":"POST_ID","hash":"COPY_HASH","from":"OLD_GRANT_ID","to":"NEW_GRANT_ID","idempotency":"garden-handoff-1"}
+```
+
+Keep the site open with matching published blog settings. The last grant
+receipt must still match the working draft. Native changes, deleted posts,
+submitted reviews, live posts and active post dates are excluded. An open
+agent review, schedule or date anywhere blocks transfer because changing
+the draft would invalidate that decision. Let it finish or resolve it
+separately. Stop suspends transfer. Resume requires fresh controls.
+
+The receipt gives the same post ID, both grants, blog, new base and version
+and draft state. After a lost response repeat the identical owner request.
+This returns the original receipt even after further edits. On conflict,
+check Activity for `post.transfer` and reread controls before deciding again.
+A retired grant stays retired. An active predecessor keeps its other posts.
+Earlier revisions stay private. No approval or date follows the draft.
+
+Point `garden_post` above at the **successor’s** private file. Run
+`garden_post status` and `garden_post posts`. Check policy, blog and post ID.
+Compare the returned text and latest base with the expected handoff before
+editing. For example, if the current version is 20, save this as `continue.json`.
+
+```json
+{"base":"CURRENT_BASE","version":20,"blog":"news","id":"POST_ID","idempotency":"garden-continue-1","content":{"slug":"garden-notes","title":"Garden notes","body":"Plant bulbs before the first frost."}}
+```
+
+Run `garden_post post-save --input continue.json`, then `garden_post posts`
+to verify the change. Use the new base and version for `post-submit` as
+above. Only a grant with `posts:schedule` can request a fresh date under
+its own policy. Stop on missing work, withdrawal or lost authority.
+
 ### Reverse and return with the same installation
 
 For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For the software switch follow the [0.1.20 checklist](../CHANGELOG.md).
+For 0.1.22 use the [switch checklist](../CHANGELOG.md). Pause and drain
+before each switch. Keep both stores, the full ledger through 0048, audit,
+receipts and access controls. Restore the complete 0.1.21 bundle to undo
+the software change. Completed transfers remain effective. Check both
+writers’ lists, live delivery, dates, Stop and revoked grants on each side.
+On return to 0.1.22 refresh discovery. To reverse a handoff, explicitly
+transfer the current eligible draft to an active grant. Never revive one.
+
+Build 0.1.21 (`9e508b1fada04ec4855f42a87278da9c6bff04d7`) and 0.1.22
+separately with the pinned frozen install and `pnpm build`. From 0.1.22 run
+`node tests/post-transfer.mjs /path/to/built-0.1.21`. This exercises the
+native form, owner HTTP decisions, helper, lost responses, competing edits,
+review, retirement and both switches on one synthetic installation.
+
+**Earlier 0.1.20 switch.** Follow the [0.1.20 checklist](../CHANGELOG.md).
 Pause and drain before each switch. Apply `0048_post_delegation.sql` once.
 Before restoring repaired 0.1.19 settle or cancel all post grant dates.
 Check for open dates in Agent publishing. Keep D1, live storage,
@@ -790,6 +853,7 @@ Only the owner has these controls under `/api/pane/publishers`.
 | Call | Input or result |
 | --- | --- |
 | `GET /api/pane/publishers` | Eligible people, grants, pending requests, Stop and control `generation` |
+| `POST /api/pane/publishers/transfer` | [Move one exact working draft](#transfer-one-private-draft) using the current generation and a row from `transfers`. |
 | `POST /api/pane/publishers/create` | `{"name":"Friday editor","operatorId":"PERSON_ID","policy":"review","rollback":false,"days":7,"generation":1}`. Save `token` once. Other choices are `"autonomous"` and `"until-revoked"`. |
 | `POST /api/pane/publishers/approve` or `POST /api/pane/publishers/deny` | `{"id":"REQUEST_ID","revision":"EXACT_ID"}`. The stored request determines the action. |
 | `POST /api/pane/publishers/revoke` | `{"id":"GRANT_ID"}`. Cancels pending requests permanently. |

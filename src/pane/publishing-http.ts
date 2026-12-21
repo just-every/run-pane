@@ -1,3 +1,4 @@
+import {transferChoices,transferPost} from './post-transfer'
 import {publisherPosts,writePost} from './publisher-posts'
 import {dateCopy,dates,proposeDate,changeDate} from './publisher-dates'
 import {schedule,schedules,changeSchedule} from './publisher-schedules'
@@ -22,7 +23,9 @@ async function body(request:Request,api:boolean){
   return await request.json() as Record<string,any>
  }
  const fields:Record<string,any>=Object.fromEntries(await request.formData())
- delete fields.idempotency
+ if(new URL(request.url).pathname==='/app/publishers/transfer'){
+  fields.version=Number(fields.version)
+ }else delete fields.idempotency
  if(fields.dates)fields.dates=fields.dates.trim().split(/\s+/)
  else delete fields.dates
  if(fields.generation!==undefined)fields.generation=Number(fields.generation)
@@ -95,7 +98,8 @@ export async function publishingResponse(request:Request,env:Bindings,session:Ap
   const owner={actor:session.operator.id,session:session.id}
   const base=api?'/api/pane/publishers':'/app/publishers'
   if(request.method==='GET'&&url.pathname===base){
-   const controls=await publishingControls(env.DB)
+   const state=await publishingControls(env.DB)
+   const controls={...state,transfers:await transferChoices(env.DB,state)}
    if(api)return json(controls)
    const data=await dashboardData(env.DB,session.operator.displayName,'owner',owner.actor)
    data.notice=url.searchParams.get('notice')??undefined
@@ -110,7 +114,9 @@ export async function publishingResponse(request:Request,env:Bindings,session:Ap
     'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
   }
   let result:Response
-  if(['date-approve','date-deny','date-cancel'].includes(verb)){
+  if(verb==='transfer'){
+   result=json(await transferPost(env.DB,owner,input))
+  }else if(['date-approve','date-deny','date-cancel'].includes(verb)){
    result=json(await changeDate(env.DB,owner,verb.slice(5),input))
   }else if(['schedule-approve','schedule-deny','schedule-cancel'].includes(verb)){
    result=json(await changeSchedule(env.DB,owner,verb.slice(9),input))
@@ -121,7 +127,7 @@ export async function publishingResponse(request:Request,env:Bindings,session:Ap
    result=json(await changeAccess(env.DB,owner,verb,input))
   }else return json({error:'Unknown publishing action.'},404)
   if(api||!result.ok)return result
-  const notices:Record<string,string>={'date-approve':'Date approved.','date-deny':'Date denied.','date-cancel':'Date cancelled.','schedule-approve':'Scheduled for publication.','schedule-deny':'Schedule denied.','schedule-cancel':'Schedule cancelled.',approve:'Approved revision is live.',deny:'Request denied.',stop:'Agents stopped. Agent schedules and pending reviews cancelled.',resume:'Agent access resumed.',revoke:'Publishing grant revoked.'}
+  const notices:Record<string,string>={transfer:'Private draft transferred. Check the new writer’s posts.', 'date-approve':'Date approved.','date-deny':'Date denied.','date-cancel':'Date cancelled.','schedule-approve':'Scheduled for publication.','schedule-deny':'Schedule denied.','schedule-cancel':'Schedule cancelled.',approve:'Approved revision is live.',deny:'Request denied.',stop:'Agents stopped. Agent schedules and pending reviews cancelled.',resume:'Agent access resumed.',revoke:'Publishing grant revoked.'}
   return new Response(null,{status:303,headers:{location:base+'?notice='+encodeURIComponent(notices[verb])}})
  }catch(error){
   if(error instanceof PublishingError)return json({error:error.message},error.status)

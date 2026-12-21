@@ -44,7 +44,7 @@
   },
   "authority": {
     "publisher": "Owner in Sites → Agent publishing. Requires site:publish and current page editing access. Check publishing.scopes and publishing.commands in status.",
-    "post": "Owner in Sites → Agent publishing → Delegate posts. Requires a current author, posts:write and blog:ID. Optional posts:schedule covers only this grant’s own submissions. No page or whole-site access.",
+    "post": "Owner in Sites → Agent publishing → Delegate posts. Requires a current author, posts:write and blog:ID. Only the native owner can transfer an exact private working draft to another active grant in that blog via POST /api/pane/publishers/transfer. Optional posts:schedule covers only this grant’s own submissions. No page or whole-site access.",
     "integration": "Owner via POST /api/pane/tokens/create. Ask for the specific scope and current native role. Inbox scopes cannot combine with draft:write or imports:write."
   },
   "nativeOnly": [
@@ -312,7 +312,7 @@
       "classes": ["standard"],
       "clauses": ["API-001", "ROLE-002"],
       "review": "none",
-      "effect": "Read the granted live blog, base, version and this grant’s own current text posts.",
+      "effect": "Read the granted live blog, base, version and this grant’s current text posts including explicit owner transfers.",
       "nativeCapability": "posts:write",
       "targetScopes": ["blog:ID"]
     },

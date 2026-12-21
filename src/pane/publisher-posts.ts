@@ -8,8 +8,9 @@ import {publisherCheck,publisherState,snapshot,type Publisher} from './publishin
 
 const denied=()=>new PublishingError('Choose a post and blog within this writing grant.',403)
 const stale=()=>new PublishingError('Copy or authority changed. Read posts again before editing.')
-const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
+export const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const author='post-agent:'
+export const newPostWriter=()=>author+crypto.randomUUID()
 type Receipt={post_id:string;copy_hash:string;fingerprint:string;revision:string;version:number;state:string}
 
 function grantBlog(scopes:string[]){
@@ -20,7 +21,7 @@ function grantBlog(scopes:string[]){
 
 // A token never inherits the sponsor's posts, even when the sponsor is the owner.
 // If a native manager takes over a draft, keep their new work private too.
-function owned(post:Post,blog:string,hash?:string){
+export function owned(post:Post,blog:string,hash?:string){
  return hash!==undefined&&!post.deleted&&post.blog===blog&&post.author.startsWith(author)&&digest(post)===hash
 }
 export async function lastPostHash(db:D1Database,agent:string,id:string){
@@ -29,11 +30,15 @@ export async function lastPostHash(db:D1Database,agent:string,id:string){
  if(!receipt)throw denied()
  return receipt.copy_hash
 }
-function liveBlog(scopes:string[],draft:Site,live:Site){
- const blog=grantBlog(scopes)
+export function matchingBlog(blog:string,draft:Site,live:Site){
  const settings=live.blogs?.find(b=>b.id===blog)
  if(!settings||isProtected(live)||isProtected(draft)||JSON.stringify(settings)!==JSON.stringify(draft.blogs?.find(b=>b.id===blog)))
-  throw new PublishingError('The owner must confirm an open site and matching live blog settings.')
+  return
+ return settings
+}
+function liveBlog(scopes:string[],draft:Site,live:Site){
+ const settings=matchingBlog(grantBlog(scopes),draft,live)
+ if(!settings)throw new PublishingError('The owner must confirm an open site and matching live blog settings.')
  return settings
 }
 
@@ -42,12 +47,12 @@ export function checkSubmission(scopes:string[],target:string,hash:string,draft:
  if(!post||!owned(post,liveBlog(scopes,draft,live).id,hash)||post.state!=='review')throw denied()
 }
 
-async function workspace(db:D1Database,publisher:Publisher){
+export async function workspace(db:D1Database,publisher:Publisher){
  const current=await publisherState(db,publisher)
  const [draft,live]=await Promise.all([snapshot(db,current.draft),snapshot(db,current.live)])
  if(!draft||!live)throw new PublishingError('The owner must first publish the site and blog.')
  const settings=liveBlog(JSON.parse(current.scopes),draft.site,live.site)
- return {current,blog:settings.id,settings,draft}
+ return {current,blog:settings.id,settings,draft,live}
 }
 
 export async function publisherPosts(db:D1Database,publisher:Publisher){
@@ -96,7 +101,7 @@ export async function writePost(db:D1Database,publisher:Publisher,input:Record<s
  if(id){
   if(!existing||!owned(existing,blog,await lastPostHash(db,publisher.agent,id)))throw denied()
  }
- const writer=existing?.author??author+crypto.randomUUID()
+ const writer=existing?.author??newPostWriter()
  const {site,saved,unchanged}=await postChange(draft,writer,input,false,submit)
  if(unchanged)throw new PublishingError('Already submitted. Check posts and dates.')
  if(submit&&!saved.byline)throw new PublishingError('Save an explicit public byline before submitting.',400)

@@ -29,7 +29,7 @@ Review waits for owner approval. Autonomous publication can go live immediately.
   verify --revision ID                Check the exact published revision
   rollback --version N --revision ID  Restore an eligible live revision (site:rollback)
 Site scheduling needs site:schedule. Post and item dates also need the matching date target.
-Separate post grant (posts:write and blog:ID, only posts created with this grant)
+Separate post grant (posts:write and blog:ID, own drafts and explicit owner transfers only)
   status                              Check blog, policy, expiry and enabled commands
   posts                               Read blog, base, version and own text drafts
   post-save --input FILE              Create or edit with blog, base, version, idempotency and content
