@@ -1,10 +1,8 @@
 import {createHash} from 'node:crypto'
-import {createPortability,readArchive} from '@runeditrun/rer/modules/portability'
-import {productPolicy} from '../scripts/pane-policy.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {runtime,settings} from './runtime.mjs'
+import {runtime,settings,exportData,restore,stageRestore} from './runtime.mjs'
 import {createOperatorAuth} from '../src/modules/operator-auth/index.mjs'
 import {postBody} from './post-fixture.mjs'
 
@@ -510,11 +508,11 @@ test('native comment moderation protects notifications, threaded replies, closur
   await native.requestMagicLink(new Request(origin+'/auth/magic-link',{method:'POST',headers:{Host:new URL(origin).host,Origin:origin}}),{email:settings.OWNER_EMAIL})
   const signed=await call('/auth/confirm',{token:new URL(signIn.text.match(/https:\/\/[^\s]+/)[0]).searchParams.get('token')},'');assert.equal(signed.status,303);owner=signed.headers.get('set-cookie').split(';')[0]
   const exported=await ok(await call('/api/pane/privacy/export',{email:'synthetic-pane-commenter@example.test'}));assert.deepEqual(exported.comments.map(row=>row.id).sort(),[commentId,spamId].sort());assert.deepEqual(exported.rejected.map(row=>row.id).sort(),[rejectedId,invalidProofId].sort(),'Person export includes each retained rejected comment before erasure');assert.equal(exported.comments.find(row=>row.id===commentId).body,'A visitor <img src=x onerror=alert(1)> comment')
-  const portability=await createPortability({db:f.db,policy:productPolicy}),archiveId=await portability.exports.create();while((await portability.exports.advance(archiveId,{maxParts:100})).phase==='building'){}const older=[];for await(const record of readArchive(await portability.exports.download(archiveId)))older.push(record)
-  const populated=await runtime();try{const target=await createPortability({db:populated.db,policy:productPolicy}),id=await target.imports.create(older[0]);for(const part of older.filter(record=>record.kind==='part'))await target.imports.uploadPart(id,part.index,part);assert.equal((await target.imports.finalize(id,{contentHash:older.at(-1).contentHash,archiveHash:older.at(-1).archiveHash})).phase,'complete');const restoredHtml=await (await populated.request('/site/news/story')).text();assert.match(restoredHtml,/A visitor &lt;img/);assert.match(restoredHtml,/Thank you from the workshop\./);assert.ok(!restoredHtml.includes('synthetic-pane-commenter@example.test'))}finally{await populated.mf.dispose()}
+  const older=await exportData(f.db)
+  const populated=await runtime();try{assert.equal((await restore(populated.db,older)).phase,'complete');const restoredHtml=await (await populated.request('/site/news/story')).text();assert.match(restoredHtml,/A visitor &lt;img/);assert.match(restoredHtml,/Thank you from the workshop\./);assert.ok(!restoredHtml.includes('synthetic-pane-commenter@example.test'))}finally{await populated.mf.dispose()}
   const erased=await ok(await call('/api/pane/privacy/erase',{email:'synthetic-pane-commenter@example.test',confirm:'erase-person-data'}));assert.equal(erased.erasedComments,2);assert.equal(erased.backupFence,true)
-  const laterId=await portability.exports.create();while((await portability.exports.advance(laterId,{maxParts:100})).phase==='building'){}const later=[];for await(const record of readArchive(await portability.exports.download(laterId)))later.push(record)
-  const restored=await runtime();try{const target=await createPortability({db:restored.db,policy:productPolicy}),id=await target.imports.create(older[0]);for(const part of older.filter(record=>record.kind==='part'))await target.imports.uploadPart(id,part.index,part);await assert.rejects(target.imports.finalize(id,{contentHash:older.at(-1).contentHash,archiveHash:older.at(-1).archiveHash,laterJournal:later[0]}),/erased_row|erasure_epoch/)}finally{await restored.mf.dispose()}
+  const later=await exportData(f.db)
+  const restored=await runtime();try{const finalize=await stageRestore(restored.db,older);await assert.rejects(finalize(later),/erased_row|erasure_epoch/)}finally{await restored.mf.dispose()}
   assert.deepEqual((await ok(await call('/api/pane/privacy/find',{email:'synthetic-pane-commenter@example.test'}))).comments,[])
   assert.ok(!(await (await get('/site/news/story','')).text()).includes('A visitor &lt;img'))
   await ok(await call('/api/pane/comments/close',{post:post.id,closed:'off'}))

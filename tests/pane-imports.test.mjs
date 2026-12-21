@@ -3,9 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {parseFragment} from 'parse5'
 import {crawlEdge,sourceOrigin} from './import-crawl-edge.mjs'
-import {runtime,origin,settings} from './runtime.mjs'
-import {createPortability,readArchive} from '@runeditrun/rer/modules/portability'
-import {productPolicy} from '../scripts/pane-policy.mjs'
+import {runtime,origin,settings,exportData,restore} from './runtime.mjs'
 import {createOperatorAuth} from '../src/modules/operator-auth/index.mjs'
 let f,owner,member,verifiedCapture
 const edge=crawlEdge()
@@ -252,14 +250,10 @@ test('controlled crawls refuse private DNS and source redirects without contacti
 
 
 test('verified capture receipts survive installation archive restore and report reads grant no further network authority',async()=>{
- const service=await createPortability({db:f.db,policy:productPolicy}),id=await service.exports.create()
- while((await service.exports.advance(id,{maxParts:100})).phase==='building'){}
- const records=[];for await(const record of readArchive(await service.exports.download(id)))records.push(record)
+ const archive=await exportData(f.db)
  const destination=await runtime({outboundService:()=>{throw Error('Restored report unexpectedly requested the network')}})
  try{
-  const restore=await createPortability({db:destination.db,policy:productPolicy}),job=await restore.imports.create(records[0])
-  for(const part of records.filter(record=>record.kind==='part'))await restore.imports.uploadPart(job,part.index,part)
-  const closing=records.at(-1),result=await restore.imports.finalize(job,{contentHash:closing.contentHash,archiveHash:closing.archiveHash})
+  const result=await restore(destination.db,archive)
   assert.equal(result.phase,'complete')
   let mail
   const auth=createOperatorAuth({db:destination.db,config:{...settings,origin,local:true},clientIp:()=> '127.0.0.1',mailSender:{send:async message=>{mail=message;return {status:'accepted',provider:'test-network-edge',providerMessageId:null}}}})

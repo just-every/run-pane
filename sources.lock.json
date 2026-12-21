@@ -4355,6 +4355,10 @@
       "sha256": "30a9685932951d3549ea0216ca84e65feab81c00817e2ab06e3ef0b17e9dad4a",
       "executable": false
     },
+    "tests/fixture-worker.mjs": {
+      "sha256": "f6b423e0b2d060e8c7853c1f5d7d9d9909185cef9878539cf61908ec598808ae",
+      "executable": false
+    },
     "tests/fonts/README.md": {
       "sha256": "d66494a2b26da49201e271ea58bb7cdb63416f3c68c7f828dce4b5796f051f8b",
       "executable": false
@@ -4388,11 +4392,11 @@
       "executable": false
     },
     "tests/pane-imports.test.mjs": {
-      "sha256": "9cd05f7fc012eb3e8fd8c24e93b32bb2d0a238229542ebfcab15266bd3e467c9",
+      "sha256": "41192e697ba67bafb83606a73a90ce85c577f6bc2d5c00c0b01cb28f9a323eeb",
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "bdcb027f16adc8414741cb3c5de7fc66fd1f25d4f25e9672ee49afa9c04c70ee",
+      "sha256": "048df2ccec835d1cafb48af1cc596aea2311a3b480d32813969ed5d62f9f201d",
       "executable": false
     },
     "tests/post-client.mjs": {
@@ -4412,7 +4416,7 @@
       "executable": false
     },
     "tests/posts.test.mjs": {
-      "sha256": "0befb7937672cdaadac3a66cf72b7dc688435f13e27969c1a5968b72f8074127",
+      "sha256": "2eff4cb5d73f19fee2d3c50277b36e0f888cf9495dec7b64bb15e0268dbbe8a1",
       "executable": false
     },
     "tests/publishing-upgrade.mjs": {
@@ -4420,7 +4424,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "5379aa377de726a85c543361f66c7ca720fc367e41e5c872b41e2c9578eb1b17",
+      "sha256": "244d5aa465e4035f81adaca16aea619265f2b22f2ab506c1dec38a1fceb6a164",
       "executable": false
     },
     "tests/schedule-upgrade.mjs": {

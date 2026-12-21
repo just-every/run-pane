@@ -2,19 +2,15 @@ import {createHash,createHmac} from 'node:crypto'
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { runtime, origin, settings, moveInSnapshot } from './runtime.mjs'
+import { exportData, restore, runtime, origin, settings, moveInSnapshot } from './runtime.mjs'
 import { createOperatorAuth } from '../src/modules/operator-auth/index.mjs'
-import { createPortability, readArchive } from '@runeditrun/rer/modules/portability'
 import { validateSmoke } from '@runeditrun/rer/internal/cli/smoke-declaration.mjs'
 import { runSmokeSteps } from '@runeditrun/rer/internal/cli/smoke-steps.mjs'
-import { productPolicy } from '../scripts/pane-policy.mjs'
 import { buildFirstSite, safeHttpUrl } from '../src/pane/first-run-site.mjs'
 let f,owner,admin,member,first,second,importJob,contactId,oldArchive,laterArchive
 const fixture=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
 const json=async (path,body,cookie=owner,headers={})=>f.request(path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:cookie??'',...headers},body:JSON.stringify(body),redirect:'manual'})
 const data=async()=> (await f.request('/api/pane',{headers:{Cookie:owner}})).json()
-async function exportData(db){const s=await createPortability({db,policy:productPolicy}),id=await s.exports.create();while((await s.exports.advance(id,{maxParts:100})).phase==='building'){}const records=[];for await(const r of readArchive(await s.exports.download(id)))records.push(r);return {manifest:records[0],parts:records.filter(r=>r.kind==='part'),closing:records.at(-1)}}
-async function restore(db,a,later){const s=await createPortability({db,policy:productPolicy}),id=await s.imports.create(a.manifest);for(const part of a.parts)await s.imports.uploadPart(id,part.index,part);return s.imports.finalize(id,{contentHash:a.closing.contentHash,archiveHash:a.closing.archiveHash,laterJournal:later?.manifest})}
 before(async()=>{f=await runtime()})
 after(async()=>{await f?.mf.dispose()})
 test('native owner sign-in and role sessions protect direct handlers',async()=>{
