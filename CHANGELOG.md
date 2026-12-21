@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.21 — 2026-12-21
+
+Pane updates its build tools, web routing, XML parsing and mail development dependencies. The native HTTP commands, grants and publishing rules stay the same.
+
+Rehearse on an isolated copy. Before each switch pause intake, uploads, edits, tracking, triage, reviews and agent jobs. Finish in-flight requests. Keep the current Worker, both stores and minute cron available while draining forms and uploads. Reconcile receipts, counts, live and draft IDs, grants, reviews, human and delegated dates and expiries. Let due work settle once and avoid deadlines.
+
+Switch the Worker, assets, helper, guide and native inventory together. There is no new migration. Keep 0048 recorded. Check node scripts/pane.mjs --surface, current authority, private access, withdrawals, live delivery and report totals before resuming.
+
+To undo, repeat the drain. Settle or explicitly cancel all dated work, including pending reviews and interrupted plans. Confirm none remains open and wait for the last tick. Restore the complete 0.1.20 bundle from 215c37026b298445356b23d1b1460571d90d320f. Repeat the checks on return to 0.1.21.
+
+Retain D1 and separate live storage, installation identity, bindings, keys, settings, branding, original bodies, files, grants and restrictions, consent, approvals, Pause, Stop, withdrawals, revocations, retirements, erasure fences, histories, queues, cursors, audit, receipts and the full migration ledger. Keep private reads isolated throughout. Hold writes on discrepancies. Never replay jobs, rewind storage or replace it with an archive.
+
 ## 0.1.20 — 2026-12-20
 
 In Sites → Agent publishing, owners can delegate plain text posts for one published blog. The manager can write, edit and submit its own posts. Optional scheduling follows the owner’s review or autonomous policy and verifies the exact published result. Existing tokens gain no permissions.

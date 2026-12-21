@@ -1448,8 +1448,9 @@
     {
       "path": "src/modules/mail",
       "originPath": "modules/mail",
-      "revision": "e26d9cc6697772b6444498cb0c417ba61ce10cd8",
+      "revision": "2297f470fe0466a95f1bf9e40d0a97bddb472580",
       "files": {
+        "src/modules/mail/README.md": "00154803c5caf2fa952b4b1a26f849dc44fd9fbbc23db18a5715eb592f63fef9",
         "src/modules/mail/.gitignore": "bac5cb305c3cbf6aa42e50e7f2c0f5331a71d70dac15f239b8ec6746afed0db5",
         "src/modules/mail/doctor.mjs": "861a2be20c051247d590cc14d173037f648666fc28ac39f826d69e38e5e2f5d9",
         "src/modules/mail/index.d.mts": "6d960a678df82b5c814cb96c0433ab7cae2f9483749bb178a6f4a8226d1ed053",
@@ -1457,9 +1458,8 @@
         "src/modules/mail/LICENSE": "2f5076ef027045b9e0e72df8aa61ca8551e54b1877d531656d6e7985b2c32324",
         "src/modules/mail/live-proof/README.md": "da6fc00221b57846e0fc6dc0e6c3bcb178481313188f299f0ed21e9f80bbeef6",
         "src/modules/mail/live-proof/run.mjs": "e0c9a4838d6e3ab467f98a7c5be3a74f874267ced6ec025e4de26e906fb45a04",
-        "src/modules/mail/package.json": "b6e2d1e285c44deffbec6ae94ab67599d8dda0aaa548066c415ec94418ffbd30",
-        "src/modules/mail/pnpm-lock.yaml": "4b8846fd11bb799afabcb07e44e9a3297086144ef18521fcfc458718233941e6",
-        "src/modules/mail/README.md": "00154803c5caf2fa952b4b1a26f849dc44fd9fbbc23db18a5715eb592f63fef9",
+        "src/modules/mail/package.json": "02accbd24c710047cab06463766f2f42574ce881011ee78bcfc3b5fd7b61f153",
+        "src/modules/mail/pnpm-lock.yaml": "69a94c76edcf685dcb6b62bf092c22ad5f8786d4d402383e9ae9197d7fafa2f3",
         "src/modules/mail/src/adapters/cloudflare/binding.mjs": "11c8551c843c1a6c149261a8ecf74a593f24fa902d112a0b9a31eb614ed04333",
         "src/modules/mail/src/adapters/cloudflare/headers.mjs": "6bee46c1edb6228b9d3df8b26ca1acbb163c36d94ecbd8e28ace1a6811095f23",
         "src/modules/mail/src/adapters/cloudflare/index.mjs": "6401ca955954c6ceae3e00297e6b807372a4c96d7c0af296d425dde6abe5972e",
@@ -1521,6 +1521,7 @@
         "src/modules/mail/src/unsubscribe/index.mjs": "5804439f7b5981c73dba442cb33237ba73eedfaf1a71fd1c2f5e5a91cb1b2927"
       },
       "modes": {
+        "src/modules/mail/README.md": "100644",
         "src/modules/mail/.gitignore": "100644",
         "src/modules/mail/doctor.mjs": "100644",
         "src/modules/mail/index.d.mts": "100644",
@@ -1530,7 +1531,6 @@
         "src/modules/mail/live-proof/run.mjs": "100644",
         "src/modules/mail/package.json": "100644",
         "src/modules/mail/pnpm-lock.yaml": "100644",
-        "src/modules/mail/README.md": "100644",
         "src/modules/mail/src/adapters/cloudflare/binding.mjs": "100644",
         "src/modules/mail/src/adapters/cloudflare/headers.mjs": "100644",
         "src/modules/mail/src/adapters/cloudflare/index.mjs": "100644",
