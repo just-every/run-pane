@@ -4124,7 +4124,7 @@
       "executable": false
     },
     "src/pane/ui/publishers.ts": {
-      "sha256": "8387313ce4fe6057dac051054a450e061f2a219574ad4cc98ec850f0369aea7e",
+      "sha256": "e48c379589b80681b47a4609b1ecd2e83136c459ee1866c4e51e3b82c406fd87",
       "executable": false
     },
     "src/pane/ui/redirect-settings.ts": {

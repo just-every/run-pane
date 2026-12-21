@@ -1,6 +1,6 @@
 import type {transferChoices} from '../post-transfer'
 import type { publishingControls } from '../publisher-control'
-import {escape,form,hidden,when} from './kit'
+import {escape,form,hidden,key,when} from './kit'
 
 export function publishers(data:Awaited<ReturnType<typeof publishingControls>>&{transfers:Awaited<ReturnType<typeof transferChoices>>},zone:string,locale?:string){
  const generation=hidden('generation',String(data.generation))
@@ -14,7 +14,9 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>&{
    `<option value="${escape(g.id)}">${escape(g.name)} · ${JSON.parse(g.scopes).includes('posts:schedule')?g.publication:'writing only'} · ${escape(g.id)}</option>`).join('')
   return `<article><h3>${escape(title)} · ${escape(draft.blog)}</h3>
    <p><a href="/app/posts?id=${encodeURIComponent(draft.id)}">Inspect post ${escape(draft.id)}</a> · From ${escape(draft.from)} · Revision ${escape(draft.base)}</p>
-   ${form('/app/publishers/transfer',generation+fields+`<label>New writer<select required name="to"><option value="">Choose a grant</option>${options}</select></label>`,'Transfer this draft','secondary')}</article>`
+   <form class="edit-form" action="/app/publishers/transfer" method="post">${key()}${generation}${fields}
+   <label>New writer<select required name="to"><option value="">Choose a grant</option>${options}</select></label>
+   <button type="submit" class="secondary">Transfer this draft</button></form></article>`
  }).join('')
  const pending=data.requests.map(request=>{
   const grant=data.grants.find(item=>item.id===request.agent)
