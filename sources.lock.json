@@ -184,7 +184,7 @@
       "executable": false
     },
     "docs/AGENT.md": {
-      "sha256": "678602446ccadace02b4b0d7ca3dda196bd5df6671eccdc78bd87863edba38e9",
+      "sha256": "1a09daaf6d2c8973a707e62619c6e7fb7f16e0f60a82e2abd80aaf9994e86e49",
       "executable": false
     },
     "docs/AI.md": {
@@ -4137,6 +4137,10 @@
     },
     "src/pane/agent-door/tools.ts": {
       "sha256": "04c134b8cbe4ca99709ffb941708483dd4de52e40cecfafbca8b709aa43c74fc",
+      "executable": false
+    },
+    "src/pane/agent-door/waiting.ts": {
+      "sha256": "a16a7a04d2c76c676dd802db42ac9a22e08e5eb9940344838def70a116bfba69",
       "executable": false
     },
     "src/pane/agent-inquiries.ts": {

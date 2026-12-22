@@ -496,17 +496,26 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.27 use the [switch checklist](../CHANGELOG.md). Pause and drain
-before each switch. Apply `0060_places.sql` once, before the new Worker serves. The
-number 0059 is not used. Keep both stores, the full ledger through 0060, audit,
-receipts and access controls. Before an undo, close every event, export each list,
+For 0.1.28 use the [switch checklist](../CHANGELOG.md). Pause and drain before each
+switch. It needs no migration. Keep both stores, the full ledger through 0060, audit,
+receipts and access controls. Before an undo to 0.1.27, and while 0.1.28 still serves,
+publish a version of the website that 0.1.27 can show: a language other than `en-NZ`, a
+currency other than `NZD`, and each phone number in the business facts as ten US digits
+or as `+` and digits without spaces. With `en-NZ` or `NZD` live, 0.1.27 answers every page
+that has business facts with an error. Changing the currency converts no price, so first
+move prices into the page text. Then restore the complete 0.1.27 bundle and use its
+helper. There the bare address shows the Lobby again, and forms refuse phone numbers from
+outside the US numbering plan.
+
+**Earlier 0.1.27 switch.** It applies `0060_places.sql` once, before its Worker serves. The
+number 0059 is not used. Before an undo to 0.1.26, close every event, export each list,
 give people with an unconfirmed payment more time, send the people with a place
 their joining link, change a text-message help line that begins with "Email
 marketing:", and decide what waits at `/agents`. Then restore the complete 0.1.26
 bundle, bring its Worker version back in Cloudflare and use its helper. Leave 0060
 recorded. That Worker shows no places and no private pages, and answers Stripe with
-404. The lists stay stored. On return to 0.1.27 repeat the erasures made meanwhile,
-compare each list with Stripe and refresh discovery.
+404. The lists stay stored. On return to 0.1.27 or later repeat the erasures made
+meanwhile, compare each list with Stripe and refresh discovery.
 
 **Earlier 0.1.26 switch.** Restore the complete 0.1.25 bundle to undo it. It needs
 no migration. A request made on 0.1.26 that still waits there closes when a yes
