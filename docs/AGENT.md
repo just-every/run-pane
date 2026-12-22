@@ -384,13 +384,20 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.23 use the [switch checklist](../CHANGELOG.md). Pause and drain
-before each switch. Keep both stores, the full ledger through 0048, audit,
-receipts and access controls. Restore the complete 0.1.22 bundle to undo
-the software change, and use its helper. Pages already added stay live, and
-replies and statuses stay recorded. That Worker refuses `preview`, `reply` and
-new pages, counts spam in `outcomes`, and answers `pages?revision=` with the
-current copy. On return to 0.1.23 refresh discovery.
+For 0.1.24 use the [switch checklist](../CHANGELOG.md). Pause and drain
+before each switch. Apply `0049_sales_tool.sql` once, before the new Worker
+serves. Keep both stores, the full ledger through 0049, audit, receipts and
+access controls. Restore the complete 0.1.23 bundle to undo the software
+change, and use its helper. Leave 0049 recorded. That Worker sends nothing to
+the sales tool and refuses `send-again`. Inquiries it accepts wait and go out
+after the return. It shows no reply sentence, and refuses page agents until the
+owner saves and publishes once. On return to 0.1.24 refresh discovery, then have the
+owner save and publish the forms again.
+
+**Earlier 0.1.23 switch.** Restore the complete 0.1.22 bundle to undo it. Pages
+already added stay live, and replies and statuses stay recorded. That Worker
+refuses `preview`, `reply` and new pages, counts spam in `outcomes`, and answers
+`pages?revision=` with the current copy.
 
 **Earlier 0.1.22 switch.** Restore the complete 0.1.21 bundle to undo it.
 Completed transfers remain effective. Check both writers’ lists, live
