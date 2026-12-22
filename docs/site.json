@@ -33,6 +33,12 @@
           "summary": "Read contact messages and understand the cookie-free page counts."
         },
         {
+          "slug": "places",
+          "source": "docs/PLACES.md",
+          "label": "Places on classes and events",
+          "summary": "Offer places on a class, keep the waiting list and know who still owes what."
+        },
+        {
           "slug": "move-in",
           "source": "docs/MOVE-IN.md",
           "label": "Move in a site",

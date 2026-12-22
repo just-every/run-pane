@@ -43,6 +43,8 @@ export async function submissionForms(db:D1Database,site?:Site) {
 }
 // Quote every cell and neutralize spreadsheet formulas, retaining the original stored value.
 const cell=(value:string)=>'"'+(/^[\s]*[=+@-]/.test(value)?"'"+value:value).replaceAll('"','""')+'"'
+export const csv=(lines:string[][])=>lines.map(line=>line.map(cell).join(',')).join('\r\n')+'\r\n'
+export const csvResponse=(file:string,name:string)=>new Response(file,{headers:{'content-type':'text/csv; charset=utf-8','content-disposition':`attachment; filename="${name}"`,'cache-control':'private, no-store','x-content-type-options':'nosniff','x-robots-tag':'noindex, nofollow','content-security-policy':"default-src 'none'; sandbox",'vary':'Cookie'}})
 export async function submissionCsv(db:D1Database,query:URLSearchParams) {
  const form=query.get('form')??'',from=query.get('from')??'',to=query.get('to')??''
  if(!form||!(/^[a-zA-Z0-9-]{1,80}$/.test(form)||form==='native:contact')||from&&!isUtcDay(from)||to&&!isUtcDay(to)||from&&to&&from>to)throw Error('Choose a form and a valid date range. Dates include the entire day in UTC.')
@@ -53,5 +55,5 @@ export async function submissionCsv(db:D1Database,query:URLSearchParams) {
  const submissions=records.map(row=>({...row,values:JSON.parse(row.submission) as Submission}))
  const keys=[...new Set(submissions.flatMap(row=>row.values.fields.map(field=>field.key)))].sort()
  const lines=[['submission_id','form_id','form_name','submitted_at_utc','page',...keys.map(key=>'field:'+key),'marketing_consent'],...submissions.map(row=>[row.id,row.values.formId,row.values.formName,row.created_at,row.values.page,...keys.map(key=>row.values.fields.find(field=>field.key===key)?.value??''),row.marketing_consent??''])]
- return new Response(lines.map(line=>line.map(cell).join(',')).join('\r\n')+'\r\n',{headers:{'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="pane-submissions.csv"','cache-control':'private, no-store','x-content-type-options':'nosniff','x-robots-tag':'noindex, nofollow','content-security-policy':"default-src 'none'; sandbox",'vary':'Cookie'}})
+ return csvResponse(csv(lines),'pane-submissions.csv')
 }

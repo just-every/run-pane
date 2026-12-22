@@ -1,4 +1,5 @@
 import { operatorAuth, type Bindings } from '../auth.server'
+import { placeRoutes } from './places/routes'
 export const tokenScopes=['status:read','reports:read','analytics:read','pages:read','collections:read','draft:write','imports:write','inquiries:read','inquiries:triage','inquiries:reply','inquiries:send'] as const
 export type ApiIdentity={operator:{id:string;displayName:string;role:string;version:number};id?:string;kind?:string;scopes?:string[];tokenId?:string;generation?:number
  /** The person whose approval at the Business door released this exact call. */
@@ -74,10 +75,11 @@ export async function recordApi(db:D1Database,identity:ApiIdentity|null,request:
  const actor=identity?.operator.id??null,agent=identity?.tokenId??await presentedTokenId(db,request)
  // A caller with neither a session nor a stored token has nothing to attribute, so it never grows the log.
  if(!actor&&!agent)return
- const classes=route==='inquiries'?['standard','sensitive']:['inquiries/reply','inquiries/send'].includes(route)?['external','sensitive']:route==='dates'&&method==='POST'?['external','live']:
+ known.push(...placeRoutes)
+ const classes=route==='places/events/save'?['external','live']:route==='places/joining-link'?['live']:route==='inquiries'||placeRoutes.includes(route)&&route!=='places/events'?['standard','sensitive']:['inquiries/reply','inquiries/send'].includes(route)?['external','sensitive']:route==='dates'&&method==='POST'?['external','live']:
   route==='dates/cancel'?['live']:['standard']
  const details=agent&&['posts','posts/save','posts/submit','date-copy','dates','dates/cancel','verify','preview',
-  'inquiries','inquiries/triage','inquiries/reply','inquiries/send','library','analytics','outcomes'].includes(route)
+  'inquiries','inquiries/triage','inquiries/reply','inquiries/send','library','analytics','outcomes',...placeRoutes].includes(route)
   ?JSON.stringify({classes,decision:status===202?'pending':status<400?'allowed':'refused'}):null
  await db.prepare(`INSERT INTO pane_activity(actor,action,subject,created_at,agent,details) VALUES(
   CASE WHEN ? IN (SELECT id FROM pane_anonymized_people) THEN NULL ELSE ? END,?,?,?,

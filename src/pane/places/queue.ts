@@ -1,0 +1,72 @@
+import {hour,storedEvent,type PaneEvent,type Place} from './model'
+
+/** SQL for what one payment `x` has received, on evidence that still stands. */
+export const received="(SELECT COALESCE(SUM(r.cents),0) FROM pane_place_receipts r WHERE r.payment=x.id AND r.kind='received' AND r.withdrawn_at IS NULL)"
+export const refunded="(SELECT COALESCE(SUM(r.cents),0) FROM pane_place_receipts r WHERE r.payment=x.id AND r.kind='refunded' AND r.withdrawn_at IS NULL)"
+export const held="(SELECT COUNT(*) FROM pane_places h WHERE h.event=e.id AND h.state IN ('place','offered'))"
+
+/** Brings the list up to this moment, first in every batch that reads or changes
+ * a free place: offers run out, places not paid for in time go where the company
+ * chose that, and every free place is offered to the next in line. */
+export function advance(db:D1Database,now:number,events?:string[]):D1PreparedStatement[]{
+ const scope=JSON.stringify(events??[]),within=(column:string)=>`(?2='[]' OR ${column} IN (SELECT value FROM json_each(?2)))`
+ return [
+  db.prepare(`UPDATE pane_places SET state='lapsed',offer_until=NULL,reason='The offer was not taken in time.',version=version+1,changed_at=?1
+   WHERE state='offered' AND offer_until<=?1 AND ${within('event')}`).bind(now,scope),
+  db.prepare(`UPDATE pane_places SET state='released',reason='Not paid for in time.',version=version+1,changed_at=?1
+   WHERE state='place' AND ${within('event')} AND event IN (SELECT id FROM pane_events WHERE state!='cancelled' AND starts_at>?1)
+   AND EXISTS(SELECT 1 FROM pane_place_payments x WHERE x.place=pane_places.id AND x.if_late='release' AND x.waived_at IS NULL AND x.due_at<=?1 AND ${received}<x.cents)`).bind(now,scope),
+  db.prepare(`WITH free AS (SELECT e.id,e.places-${held} AS places FROM pane_events e WHERE e.state!='cancelled' AND e.starts_at>?1 AND ${within('e.id')}),
+    line AS (SELECT id,event,ROW_NUMBER() OVER (PARTITION BY event ORDER BY position,id) AS turn FROM pane_places WHERE state='waiting')
+   UPDATE pane_places SET state='offered',reason='A place came free.',version=version+1,changed_at=?1,
+    offer_until=(SELECT MIN(?1+e.offer_hours*${hour},e.starts_at) FROM pane_events e WHERE e.id=pane_places.event)
+   WHERE id IN (SELECT line.id FROM line JOIN free ON free.id=line.event WHERE line.turn<=free.places)`).bind(now,scope),
+ ]
+}
+
+/** What a person owes is fixed when the place becomes theirs. A later part is
+ * never due before an earlier one. Repeating it adds nothing. */
+export const agreePayments=(db:D1Database,place:string,now:number)=>db.prepare(`INSERT INTO pane_place_payments(id,place,part,label,cents,currency,link,due_at,if_late,reference)
+ SELECT p.id||'-'||(j.key+1),p.id,j.key+1,json_extract(j.value,'$.label'),json_extract(j.value,'$.cents'),e.currency,json_extract(j.value,'$.link'),
+  MAX(MAX(COALESCE(json_extract(j.value,'$.dueAt'),0),?2+json_extract(j.value,'$.dueHours')*${hour})) OVER (ORDER BY j.key),json_extract(j.value,'$.ifLate'),lower(hex(randomblob(16)))
+ FROM pane_places p JOIN pane_events e ON e.id=p.event,json_each(e.payments) j
+ WHERE p.id=?1 AND p.state='place' AND NOT EXISTS(SELECT 1 FROM pane_place_payments WHERE place=p.id)`).bind(place,now)
+
+/** The unguessable part of a person's private page address. */
+export const newToken=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),byte=>byte.toString(16).padStart(2,'0')).join('')
+
+export type Ask={id:string;event:string;name:string;email:string;answers:{label:string;value:string}[];waiting:boolean;reason:string|null}
+/** Takes a place when one is free, joins the line when that was asked for, and
+ * otherwise changes nothing. One transaction decides, so the last place goes to
+ * one person. Null means full, closed or already on the list: read which. */
+export async function takePlace(db:D1Database,ask:Ask,now:number,checks:D1PreparedStatement[]=[],byHand=false):Promise<Place|null>{
+ const results=await db.batch([...checks,...advance(db,now,[ask.event]),
+  db.prepare(`INSERT INTO pane_places(id,event,token,name,email,answers,state,position,reason,created_at,changed_at)
+   SELECT ?1,e.id,?3,?4,?5,?6,CASE WHEN ${held}<e.places THEN 'place' ELSE 'waiting' END,
+    (SELECT COALESCE(MAX(position),0)+1 FROM pane_places WHERE event=e.id),?7,?8,?8
+   FROM pane_events e WHERE e.id=?2 AND ${byHand?"e.state!='cancelled'":"e.state='open' AND e.closes_at>?8"} AND (${held}<e.places OR ?9=1 AND e.starts_at>?8)
+   AND NOT EXISTS(SELECT 1 FROM pane_places WHERE id=?1)
+   AND NOT EXISTS(SELECT 1 FROM pane_places WHERE event=e.id AND lower(email)=lower(?5) AND state IN ('place','waiting','offered'))`)
+   .bind(ask.id,ask.event,newToken(),ask.name,ask.email,JSON.stringify(ask.answers),ask.reason,now,ask.waiting?1:0),
+  agreePayments(db,ask.id,now),
+  db.prepare('SELECT * FROM pane_places WHERE id=? AND event=? AND lower(email)=lower(?)').bind(ask.id,ask.event,ask.email)])
+ return results.at(-1)!.results[0] as Place|undefined??null
+}
+
+export async function readEvent(db:D1Database,id:unknown):Promise<PaneEvent|null>{
+ const row=typeof id==='string'&&id?await db.prepare('SELECT * FROM pane_events WHERE id=?').bind(id).first():null
+ return row?storedEvent(row):null
+}
+export const onList=(db:D1Database,event:string,email:string)=>db.prepare("SELECT state FROM pane_places WHERE event=? AND lower(email)=lower(?) AND state IN ('place','waiting','offered')").bind(event,email).first<{state:string}>()
+
+/** Every minute. Reads first, so a company without events never writes. */
+export async function runPlaces(db:D1Database,now:number){
+ const due=(await db.prepare(`SELECT e.id FROM pane_events e WHERE e.state!='cancelled' AND EXISTS(SELECT 1 FROM pane_places p WHERE p.event=e.id AND (
+   p.state='offered' AND p.offer_until<=?1
+   OR p.state='waiting' AND e.starts_at>?1 AND ${held}<e.places
+   OR p.state='place' AND e.starts_at>?1 AND EXISTS(SELECT 1 FROM pane_place_payments x WHERE x.place=p.id AND x.if_late='release' AND x.waived_at IS NULL AND x.due_at<=?1 AND ${received}<x.cents)))`)
+  .bind(now).all<{id:string}>()).results.map(row=>row.id)
+ if(due.length)await db.batch(advance(db,now,due))
+}
+/** The pages that carry places, for the independent copy that serves the website. */
+export const eventPages=async(db:D1Database,now:number)=>(await db.prepare('SELECT DISTINCT page FROM pane_events WHERE ends_at>?').bind(now).all<{page:string}>()).results.map(row=>row.page)

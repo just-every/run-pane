@@ -59,6 +59,10 @@ export default async function agentDoorFixtures({request,origin,cookie,database,
   const id=crypto.randomUUID();inquiries.push(id)
   await db.prepare('INSERT INTO pane_messages(id,name,email,message,created_at) VALUES(?,?,?,?,?)').bind(id,name,mark+index+'@example.test','How much for 18 windows?',new Date(Date.now()-index*1000).toISOString()).run()
  }
- return {values:{site:{live:posted,site:{...site,name:'Harrow Lane Windows'},later,posted:dated,slug:'offer-'+mark,post:'second-'+mark,inquiries,
+ // A class with two people on its list. The owner put them there.
+ const local=days=>new Date(Math.floor(Date.now()/60000)*60000+days*86400000).toISOString().slice(0,16),starts=local(30),ends=local(31),email='noor-'+mark+'@example.test'
+ const {id:event}=await owner('places/events/save',{page:'home',title:'Window class '+mark,zone:'America/Chicago',dates:[{start:starts,end:ends}],places:12,payments:[{label:'Class',cents:24000,dueHours:72,ifLate:'ask'}],idempotency:crypto.randomUUID()})
+ for(const name of ['Marta Oyelaran','Ilse Brandt'])await owner('places/add',{event,name,email:name.split(' ')[0].toLowerCase()+'-'+mark+'@example.test',reason:'Asked by phone',idempotency:crypto.randomUUID()})
+ return {values:{site:{event,starts,ends,email,live:posted,site:{...site,name:'Harrow Lane Windows'},later,posted:dated,slug:'offer-'+mark,post:'second-'+mark,inquiries,
   source:exportOf(mark),from:new Date(Date.now()-86400000).toISOString().slice(0,10),to:new Date().toISOString().slice(0,10)}}}
 }

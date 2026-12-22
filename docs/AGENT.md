@@ -28,6 +28,7 @@ themselves and `tools/list` shows only what this agent was granted.
 | Date one post or collection item | `pane:dates.write` | `pane.dates.date_copy` |
 | Write and date its own posts | `pane:posts.write`, `pane:posts.schedule` | `pane.posts.list` |
 | Read, answer and sort inquiries, or send one to the sales tool | `pane:inquiries.read`, `pane:inquiries.reply`, `pane:inquiries.triage`, `pane:inquiries.send` | `pane.inquiries.list` |
+| Offer [places on a class or event](PLACES.md), and keep its list and payments | `pane:places.read`, `pane:places.write`. Separately `pane:places.offer` for the event and its price | `pane.places.events` |
 | Read what each page and version brought | `pane:results.read`, `pane:analytics.read` | `pane.results.outcomes` |
 | Read or save a whole-site draft | `pane:workspace.read`, `pane:workspace.draft` | `pane.workspace.status` |
 | Import a site as a draft, [WordPress included](#move-a-wordpress-site-through-the-business) | `pane:imports.write` | `pane.imports.plan` |
@@ -39,9 +40,11 @@ While public pages carry prices, changing the whole site also counts as a commit
 with the highest price as its value.
 Answering an inquiry counts as sending outside the company and reading personal data,
 and an import that brings past inquiries counts as reading personal data.
+Offering an event counts as sending to the public, changing a live service and, with a price, a commitment.
+Reading or changing its list counts as reading personal data.
 
 On top of that, Pane keeps one rule of its own. If the agent acts for anyone but the
-owner, the owner approves each publication, restore, schedule and date.
+owner, the owner approves each publication, restore, schedule, date and event offered.
 
 ### What people do
 

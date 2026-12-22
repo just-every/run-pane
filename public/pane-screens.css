@@ -164,3 +164,6 @@
 @media (max-width: 840px) {
   .pane .publishers .sites-body { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
+.pane .place-cards { display: grid; gap: 14px; margin: 16px 0; padding: 0; list-style: none; }
+.pane .screen-places .card > * + * { margin-top: 10px; }
+.pane .screen-places summary { min-height: 32px; font-weight: 700; cursor: pointer; }

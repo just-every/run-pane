@@ -19,6 +19,9 @@ import { withDemo } from './modules/demo/index.mjs'
 import { searchResponse, searchMetadata } from './pane/search'
 import { paneResponse } from './pane/handler'
 import { publicResponse } from './pane/public'
+import { placeResponse } from './pane/places/public'
+import { eventPages, runPlaces } from './pane/places/queue'
+import { stripeResponse } from './pane/places/stripe'
 import { oldAddressResponse } from './pane/old-addresses'
 import { rejectedResponse } from './base/rejected-response'
 import { Hono } from 'hono'
@@ -61,9 +64,10 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>(withFirstRun<Bindin
     const sweeps=await Promise.allSettled([expireAgentAuthority(env.DB),sendCommentDigests(bindings,controller.scheduledTime),expireRejected(bindings.DB,controller.scheduledTime),runSchedules(bindings.DB,controller.scheduledTime),collectOutcomes(sales,controller.scheduledTime).finally(()=>runFollowUps(bindings,controller.scheduledTime)),...(env.PANE_LIVE?[liveCall(bindings,'/drain',{})]:[])])
     // Reconcile banners before surfacing failures from any independent sweep.
     const bannerSweep=await Promise.allSettled([...(env.PANE_LIVE?[(async()=>{const row=await env.DB.prepare('SELECT live FROM pane_state WHERE id=1').first<{live:string}>();await liveCall(bindings,'/banners',{banners:row?await activeBanners(env.DB,row.live):[]})})()]:[])])
+    const placeSweep=await Promise.allSettled([runPlaces(bindings.DB,controller.scheduledTime),...(env.PANE_LIVE?[eventPages(env.DB,controller.scheduledTime).then(pages=>liveCall(bindings,'/event-pages',{pages}))]:[])])
     // Last, so that it takes what was just drained and a slow receiver holds nothing else up.
     const deliverySweep=await Promise.allSettled([deliverEnquiries(sales,controller.scheduledTime)])
-    for(const sweep of [...postSweep,...pageSweep,...itemSweep,...sweeps,...bannerSweep,...deliverySweep]) if(sweep.status==='rejected') throw sweep.reason
+    for(const sweep of [...postSweep,...pageSweep,...itemSweep,...sweeps,...bannerSweep,...placeSweep,...deliverySweep]) if(sweep.status==='rejected') throw sweep.reason
   },
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
@@ -101,6 +105,8 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>(withFirstRun<Bindin
     }
     const website = await publicResponse(request, env)
     if (website) return website
+    const place = await placeResponse(request, env) ?? await stripeResponse(request, env)
+    if (place) return place
     const moved = await oldAddressResponse(request, runtimeBindings(env))
     if (moved) return moved
     // The installed variant: the Lobby at / and the public claim state it reads.

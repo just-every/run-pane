@@ -8,6 +8,7 @@ import {preparedImageResponse,sectionBackgroundImage} from './image-response'
 import {tags,tagSource,tagSources} from './tags'
 import {blogResponse} from './blog-public'
 import {blogPostPath} from './post-links'
+import {eventResponse,placeCards} from './places/public'
 import { customCodeSource, codeConfirmation } from './custom-code'
 import { typedForm,validateForm,boundedForm,type Upload } from './forms'
 import { accessResponse } from './access'
@@ -55,6 +56,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  if(request.method==='POST'&&url.searchParams.has('unlock'))return new Response(null,{status:303,headers:{location:path,'cache-control':'private, no-store'}})
  const redirect=site.redirects?.find(redirect=>redirect.from===path)
  if (redirect && ['GET','HEAD'].includes(request.method)) return new Response(null,{status:redirect.status,headers:{location:redirect.to,'cache-control':'no-store'}})
+ const event=await eventResponse(request,env,site,slug,path+'?pane-revision='+row.id);if(event)return event
  const approvedPost=site.blogPosts?.find(post=>blogPostPath(site,post)===path)
  if(approvedPost&&request.method==='POST'&&url.searchParams.has('like'))return likePost(request,env,site,approvedPost.id)
  if(approvedPost&&request.method==='POST')return submitComment(request,env,site,approvedPost.id)
@@ -67,7 +69,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   const bytes=Uint8Array.from(atob(image.src.split(',')[1]),c=>c.charCodeAt(0))
   return new Response(request.method==='HEAD'?null:bytes,{headers:{'content-type':'image/png','content-length':String(bytes.length),'cache-control':'private, no-store','x-content-type-options':'nosniff','vary':'Cookie'}})
  }
- const collection=await collectionResponse(request,site,env);if(collection)return styled(collection)
+ const collection=await collectionResponse(request,site,env,snapshot?.eventPages);if(collection)return styled(collection)
  if(url.searchParams.has('pane-image')){
   if(!['GET','HEAD'].includes(request.method)||!page)return new Response(null,{status:404})
   const selection=url.searchParams.get('pane-image')??''
@@ -182,7 +184,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  const notice=(form||page.kind==='contact'||slug==='contact')&&url.searchParams.has('sent')?'<div class="public-site public-sent"><div class="public-shell"><p class="notice" role="status">'+escape(form?.confirmation??'Thank you. Your message has been received.')+'</p></div></div>':''
  const embed=page.embed
  const render=selectedPage?liveRender(env.SESSION_SECRET,request,String(row.id),site,selectedPage,form,optedOut(request)):undefined
- const rendered=await styled(await document(site.name,announcements+notice+publicPage(site,slug,'live',request.headers.get('Sec-GPC')==='1',optedOut(request),env.TURNSTILE_SITE_KEY,undefined,path+'?pane-revision='+row.id,render?.proof)+promotionMarkup(site,slug),'site',pageEmbedOrigins(page),optedOut(request) ? undefined : site.analytics,locale,optedOut(request)?'':customCodeSource(site,page!)+tags(site).map(tagSource).join(''),optedOut(request)?undefined:tagSources(site)))
+ const rendered=await styled(await document(site.name,announcements+notice+publicPage(site,slug,'live',request.headers.get('Sec-GPC')==='1',optedOut(request),env.TURNSTILE_SITE_KEY,undefined,path+'?pane-revision='+row.id,render?.proof,selectedPage?await placeCards(env,site,slug,snapshot?.eventPages):'')+promotionMarkup(site,slug),'site',pageEmbedOrigins(page),optedOut(request) ? undefined : site.analytics,locale,optedOut(request)?'':customCodeSource(site,page!)+tags(site).map(tagSource).join(''),optedOut(request)?undefined:tagSources(site)))
  const response=selectedPage&&render?await searchMetadata(request,render.links(rendered),original,{site,page:selectedPage}):rendered
  if(form||page.kind==='contact'||slug==='contact'){
   const headers=new Headers(response.headers);headers.set('vary','Cookie');headers.set('cache-control','private, no-store');const policy=headers.get('content-security-policy')!

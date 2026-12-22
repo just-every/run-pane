@@ -5,20 +5,10 @@ import {publicationClasses} from '../publisher-content'
 import {importKinds} from '../import-report'
 import {callPane,type Route} from './call'
 import {importInput,importResult,importSource,importSummary,pastInquiries} from './import-tools'
-import {copySummary,dateSummary,inquiry,liveSite,named,open,publication,publicationSummary,type Args,type Summary} from './summaries'
+import {placeTools} from './place-tools'
+import {copySummary,dateSummary,inquiry,liveSite,named,open,publication,publicationSummary,type Args} from './summaries'
+import {everyone,live,text,type Facts,type Schemas,type Tool} from './tool'
 
-type Schemas=Record<string,{[key:string]:unknown}>
-type Facts=Awaited<ReturnType<ToolDefinition['classify']>>
-interface Tool{
- name:string;title:string;description:string;scope:string;route:Route;clauses:string[]
- properties?:Schemas;required?:string[]
- readOnly?:boolean;classes?:ToolDefinition['classes'];facts?:(args:Args,ctx:ToolContext)=>Facts|Promise<Facts>
- /** The native input, when it is not the arguments themselves. */
- input?:(args:Args,ctx:ToolContext)=>Args|Promise<Args>;blog?:true
- summary?:Summary;kind?:string;untrusted?:true;output?:(result:Args,args:Args)=>Args
-}
-
-const text=(description:string,extra:object={})=>({type:'string',minLength:1,description,...extra})
 const version={type:'integer',description:'The version from the latest status, pages, prepare or posts result. Any change to the draft or live site makes it stale.'}
 const revision=text('Exact revision id returned by an earlier call.')
 const at=text('Exact future UTC time, such as 2027-03-01T14:00:00Z. Pane acts within 15 minutes after it.')
@@ -26,8 +16,6 @@ const blog=text('Blog id. Leave it out when the site has one published blog. Wit
 const target=text('post:POST_ID or item:COLLECTION_ID:ITEM_ID.')
 const standard=():Facts=>[{class:'standard',facts:{measure:1}}]
 const sensitive=(measure=1):Facts[number]=>({class:'sensitive',facts:{measure,kind:'inquiries'}})
-const live:Facts[number]={class:'live',facts:{measure:1,service:'website'}}
-const everyone:Facts[number]={class:'external',facts:{measure:1,counterparty:'public'}}
 
 const site={type:'object',description:'Page copy: {name, description, pages:[{slug, title, body, business?}]}. Send only pages you change; unnamed pages stay as they are. '+
  'For the first website send every page it needs: slug home is the front page, contact carries a working inquiry form. '+
@@ -131,6 +119,8 @@ const list:Tool[]=[
  {name:'pane.inquiries.send_again',title:'Send an inquiry to the sales tool',scope:'pane:inquiries.send',route:post('inbox','/inquiries/send'),clauses:['FORM-005','API-001'],classes:['external','sensitive'],
   facts:()=>[{class:'external',facts:{measure:1,counterparty:'known'}},sensitive()],properties:{id:text('Inquiry id.')},required:['id'],
   description:'Send one undelivered inquiry to the company’s connected sales tool now. The same inquiry never arrives there twice. salesTool.state says whether it was delivered.',summary:inquiry('Send this inquiry to the sales tool'),kind:'inquiry'},
+
+ ...placeTools,
 
  {name:'pane.results.outcomes',title:'Read visits and inquiries',scope:'pane:results.read',route:get('workspace','/outcomes'),readOnly:true,clauses:['AGENT-005','API-001'],
   properties:{from:text('First UTC day, YYYY-MM-DD.'),to:text('Last UTC day.'),breakdown:{type:'string',enum:['device']},bookings:{type:'string',enum:['current']}},

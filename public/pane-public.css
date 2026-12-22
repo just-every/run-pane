@@ -24,6 +24,9 @@
 .pane .contact-section { padding: 28px; border: 1px solid var(--pn-line); border-radius: 16px; background: var(--pn-white); box-shadow: var(--pn-shadow); }
 .pane .contact-section h2 { font-size: 24px; font-weight: 800; }
 .pane .contact-section .notice { margin: 14px 0 0; }
+.pane .place-event > * + * { margin-top: 12px; }
+.pane .place-event > * + h2, .pane .place-event + .place-event { margin-top: 28px; }
+.pane .place-event li > p + p { margin: 8px 0 14px; }
 .pane .contact-form { margin-top: 18px; }
 .rer-themed .pane .contact-form label { font-size: 14px; }
 .rer-themed .pane .contact-form input:not([type=hidden]), .rer-themed .pane .contact-form textarea { min-height: 44px; font-size: 16px; }

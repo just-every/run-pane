@@ -7,6 +7,7 @@ export {collectionItemPage,collectionPages} from './collection-page'
 import {pagePath} from './pages'
 import {preparedImageResponse,sectionBackgroundImage} from './image-response'
 import {pageEmbedOrigins} from './embeds'
+import {placeCards} from './places/public'
 import {publicPage} from './public-view'
 import {document} from './views'
 
@@ -23,7 +24,7 @@ function imageResponse(site:Site,page:Page,url:URL,head:boolean):Response{
 }
 
 /** The caller supplies only the approved, access-filtered site snapshot. */
-export async function collectionResponse(request:Request,site:Site,env:Bindings):Promise<Response|null>{
+export async function collectionResponse(request:Request,site:Site,env:Bindings,eventPages?:string[]):Promise<Response|null>{
  if(!['GET','HEAD'].includes(request.method))return null
  const url=new URL(request.url),head=request.method==='HEAD'
  let path:string
@@ -42,7 +43,7 @@ export async function collectionResponse(request:Request,site:Site,env:Bindings)
  if(url.searchParams.has('pane-image'))return imageResponse(site,page,url,head)
  const publicSite={...site,pages:[...site.pages.filter(candidate=>candidate.slug!==page.slug),page]}
  const gpc=request.headers.get('Sec-GPC')==='1',quiet=gpc||request.headers.get('DNT')==='1'
- const markup=publicPage(publicSite,page.slug,'live',gpc,quiet)
+ const markup=publicPage(publicSite,page.slug,'live',gpc,quiet,undefined,undefined,undefined,undefined,item?await placeCards(env,publicSite,page.slug,eventPages):'')
  const origin=new URL(env.AUTH_ORIGIN).origin
  const metadata=item?collectionTemplateHead(collection,item,page,origin):''
  const rendered=await document(collection.template&&item?page.title:page.title+' · '+site.name,markup,'site',pageEmbedOrigins(page),undefined,site.locale?.locale,collection.template?metadata:'')

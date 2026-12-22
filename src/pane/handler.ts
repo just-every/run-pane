@@ -7,6 +7,7 @@ import { outcomes } from './outcomes'
 import {adobeResponse} from './adobe-fonts'
 import {submissionCsv,submissionForms} from './submission-export'
 import {collectionPrivateResponse} from './collection-handlers'
+import {placesPrivateResponse} from './places/http'
 import {collectionPages} from './collection-page'
 import {contentTrash,contentHistory,deleteContent,restoreContent} from './lifecycle-store'
 import {trashScreen,historyScreen} from './ui/lifecycle'
@@ -99,6 +100,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    const changed=replying?await reply(env,session,input):sending?await sendAgain(env,input.id,session):await triage(env.DB,session,input)
    return changed?json(changed):json({error:sending?'Nothing was sent. Read inquiries again: salesTool gives the reason and who can act.':'Inquiry unavailable or changed, or its status does not allow this. Read again.'},409)
   }
+  const places=await placesPrivateResponse(request,env,session,caps);if(places)return places
   if(scopes){
    const required=request.method==='GET'?({'/api/pane':'status:read','/api/pane/outcomes':'reports:read','/api/pane/analytics':'analytics:read','/api/pane/pages':'pages:read','/api/pane/collections':'collections:read'} as Record<string,string>)[path]:
     path==='/api/pane/prepare'||path==='/api/pane/autosave'?'draft:write':path.startsWith('/api/pane/import/')?'imports:write':undefined

@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 45 | 49 | 38 | 132 |
+| Core | 45 | 51 | 36 | 132 |
 | Agent surface | 0 | 3 | 1 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 45 | 52 | 39 | 136 |
+| Full target | 45 | 54 | 37 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -670,7 +670,7 @@ Core · target · **done**
 
 #### CMS-009 — Events calendar with list and month views
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** An events collection holds each event's title, description, image, start and end date and time with its IANA time zone (all-day and multi-day events included), location (address with a map, `MEDIA-004`, or an online link), price in USD, capacity note and a register or buy action. Recurring events (weekly, monthly, custom dates) produce one item per occurrence. An events page shows them as a list or a month calendar (switchable by the visitor, keyboard-navigable), splits upcoming and past automatically at request time in the event's time zone, and each event has its own page (`CMS-002`) with add-to-calendar links (an ICS download and Google Calendar and Outlook links) and Event structured data (`SEO-005`). Calendar and summary blocks (`CMS-003`) put upcoming events on any page. The register or buy action hands off to Dial for a booked session (`LINK-001`), to Stall, a Stripe Payment Link or PayPal for a paid workshop or ticket (`LINK-002`), or to a Pane registration form (`FORM-001`), and a completed registration or purchase counts as a conversion on that event (`STATS-002`).
 
@@ -679,8 +679,8 @@ Core · target · **missing**
 2. Let one event's end time pass and see it move to past without a new publication.
 3. Download the ICS and import it into Google Calendar and Outlook with the right times, pass Google's Rich Results Test for the Event page, and complete a test-mode Stall purchase and a Dial booking from two events, each counted as a conversion on its event.
 
-**Evidence.** None.
-**Gap.** No events or calendar. PAGE-015 requires this future content door to retain deletion actor and time, at least 30-day trash availability, immutable source, original URL and menu place, draft-only single-item restoration and history without changing unrelated content, separate permission-checked publication that removes only its deletion redirect, and exact restore actor and time in activity.
+**Evidence.** `tests/agent-door.test.mjs` — “a company sells places on a class and its agent always knows who has one, what is owed and who waits” (dated events with IANA zone, place limit, closing time and price on their page, last place sold once, ordered waiting list, private joining link, attendance, erasure)
+**Gap.** No calendar, month view, events page of its own, recurrence, add-to-calendar links, all-day events, location, structured data, calendar blocks or conversions. PAGE-015 requires this future content door to retain deletion actor and time, at least 30-day trash availability, immutable source, original URL and menu place, draft-only single-item restoration and history without changing unrelated content, separate permission-checked publication that removes only its deletion redirect, and exact restore actor and time in activity.
 
 #### CMS-010 — Blog comments and moderation
 
@@ -1088,15 +1088,15 @@ Core · target · **missing**
 
 #### LINK-002 — Checkout through Stall, Stripe Payment Links or PayPal
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** A buy or pay button and a product block hand visitors to Stall (first), a Stripe Payment Link or PayPal. Pane never handles card details; completed payments come back as conversions where the provider reports them. Sales tax is calculated by Stall or Stripe.
 
 **Acceptance.**
 1. Add a Stall product block, a Stripe Payment Link button and a PayPal button, complete a test-mode (PayPal sandbox) purchase through each, and see each counted as a conversion with no card data reaching Pane.
 
-**Evidence.** None.
-**Gap.** No checkout; the previous contract excluded payments.
+**Evidence.** `tests/agent-door.test.mjs` — “a company sells places on a class and its agent always knows who has one, what is owed and who waits” (company payment link per payment, Stripe signature required, repeated and late events, refunds, recorded references)
+**Gap.** Only places on events hand off to a payment link. No buy button or product block, Stall connection, PayPal events or conversions, and no test-mode purchase at a real provider.
 
 #### LINK-003 — Newsletter signup through Mango or Mailchimp
 

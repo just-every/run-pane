@@ -1,0 +1,111 @@
+# Places on classes, workshops and events
+
+Offer a class, workshop or event on a page of your website. Visitors take a place
+and pay on your own payment page. Pane keeps the list: who has a place, who waits,
+what each person still owes and who came. Your agent reads and keeps the same list
+through [your Business](AGENT.md#connect-pane-to-your-business).
+
+Pane never sees a card and moves no money. It also writes to nobody about a place.
+You or your agent send each message from your own mail tool.
+
+## Offer an event
+
+Open **Places** and choose **New event**, or let your agent call
+`pane.places.save_event`. Give it:
+
+- **Page.** The website page it stands on, or `COLLECTION/ITEM` for a collection item.
+- **Dates.** Start and end in local time, with the time zone. One place is for all
+  sessions of the event. Make a second event for a second group.
+- **Places**, and until when they can be taken. Without a closing time, that is the start.
+- **Payments.** One line per payment, or none when it is free. Each has an amount, a due
+  time and, if you like, your payment link.
+- **What happens when a payment is late**, for each payment. **keep** keeps the place.
+  **release** gives it to somebody else. **ask** keeps it and tells you.
+- **How long an offer stands** for people on the waiting list, 48 hours unless you change it.
+
+The event shows at once when its page is live. A new price counts for people who take
+a place from then on. Everybody else keeps the price they agreed to.
+
+## What a visitor sees
+
+The page shows the dates, the price and whether places are free. The visitor gives a
+name and email address, answers your own questions, and gets a private page with
+their place, their payments and a button for each payment. They can cancel there too.
+
+When every place is taken, the page offers a waiting list. If two people press the
+button for the last place, one gets it. The other keeps their answers and can join the list.
+
+A place that comes free is offered to the next person in line. They accept it on their
+private page. If they do not in time, it goes to the next. **Pane does not tell them**:
+the event shows “Is offered a place”, and you send that person their page.
+
+## When a payment counts
+
+A payment is **not confirmed** until there is evidence:
+
+- **Stripe says so.** The owner opens **Places → Payments** and pastes the signing
+  secret of a Stripe webhook. In Stripe, send `checkout.session.completed`,
+  `checkout.session.async_payment_succeeded` and `charge.refunded` to
+  `https://YOUR-SITE/api/places/stripe`. Pane checks the signature of each event.
+- **Somebody records it**, with the reference from the bank or provider.
+
+A person who says they paid, or who comes back from the payment page, is not evidence.
+The same event or reference counts once. Test payments never count.
+
+Pane adds a random reference to Stripe payment links, so an event finds its person.
+For another provider, put `{reference}` in the address where it takes one. Otherwise record the
+payment by hand.
+
+A payment can arrive after the place was given away. Pane keeps it, leaves the
+place alone, and lists it for you: refund it, or give a place back if one is free.
+Make refunds at your payment provider. Stripe reports them, or you record them.
+
+## The joining link
+
+Set it on the event, not on the page. Only people with a place see it, each on their
+private page. When you change it, their pages show the new one at once. Then
+download the people with a place and write to them.
+
+## For agents
+
+| To do this | Call |
+| --- | --- |
+| See every event, its numbers and what needs attention | `pane.places.events` |
+| Offer or change an event | `pane.places.save_event` |
+| Read who has a place, waits, owes or came | `pane.places.list` |
+| Get exactly the people for one message, as CSV | `pane.places.recipients` |
+| Cancel, release, restore, move, give time or waive | `pane.places.change` |
+| Add somebody who asked by phone | `pane.places.add` |
+| Record a payment, a refund or a wrong record | `pane.places.record_payment` |
+| Change the joining link | `pane.places.set_link` |
+| Record who came | `pane.places.attendance` |
+| Export the whole list as CSV | `pane.places.export` |
+
+Read `attention` first. Each entry names the person, what happened and what to do next.
+Unknown attendance stays `unknown`, and an unproven payment stays `not confirmed`.
+Never record a payment because somebody says they paid.
+
+Read `pane.places.recipients` right before you send, because the list changes. Each
+`privatePage` belongs to one person: put it only in the message to them.
+
+Saving an event counts as sending to the public and changing a live service. With a price it is also a
+commitment. When the agent acts for anyone but the owner, the owner approves it.
+
+## Undo, export and erasure
+
+- **Close** or **cancel** an event to stop new places. The list stays.
+- Give a cancelled or released place back with **restore** while one is free.
+- Take back a payment recorded by mistake with `withdrawn`. Stripe's own events stay.
+- **Download the list (CSV)** has every person, state, amount and answer.
+- Erasing a person under **Inquiries → Person privacy request** removes their name,
+  address, answers and private page, and frees their place. The amounts stay, without the person, so the totals
+  remain right. Refund first: the references go too, and Stripe's later refund then finds no payment.
+
+## Limits
+
+- No calendar view, repeating events, calendar files or waiting list across events.
+- A refund that Stripe reports before its payment is not counted. Record it by hand.
+- Somebody whose email address is already on the list is told so when they try again.
+- Private pages are in English. Dates and amounts follow the site's language.
+- Taking a place needs the database. If it is down, the website stays up and says that
+  places cannot be shown.

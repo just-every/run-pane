@@ -4,6 +4,7 @@ import type { MarketingConsent } from './marketing-consent'
 import type { Submission } from './submission-export'
 import { inboxCheck,origin,version } from './agent-inquiries'
 import { dns,limitedText,publicAddress,publicHost } from './import-crawl'
+import { seal,unseal } from './sealed'
 
 const minute=60000,day=86400000,timeLimit=10000
 /** Minutes to wait after each unsuccessful attempt. Twelve attempts span three days. */
@@ -19,37 +20,13 @@ export type DeliveryView={state:'waiting'|'delivered'|'retrying'|'failed'|'not s
 export type SalesToolStatus={receiver:string;address?:string;connectedAt:string;outcomes:string;undelivered:{waiting:number;retrying:number;failed:number;notSent:number}}
 
 const utf8=new TextEncoder()
-const base64=(bytes:ArrayBuffer|Uint8Array)=>btoa(String.fromCharCode(...new Uint8Array(bytes)))
-const unbase64=(value:string)=>Uint8Array.from(atob(value),char=>char.charCodeAt(0))
-const label='rer-at-rest-v1:pane-sales-tool'
-
-// The same custody as the installation's other stored keys: HKDF from
-// INSTALLATION_KEY, then AES-GCM bound to this one purpose.
-async function sealingKey(root:string|undefined){
- if(!root||!/^[a-f0-9]{64}$/.test(root))return null
- const key=await crypto.subtle.importKey('raw',utf8.encode(root),'HKDF',false,['deriveKey'])
- return crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:utf8.encode('rer-at-rest-v1'),info:utf8.encode(label)},key,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
-}
-async function seal(env:Bindings,secret:string){
- const key=await sealingKey(env.INSTALLATION_KEY)
- if(!key)throw Error('This installation has no usable installation key, so Pane cannot store the secret. Nothing was saved.')
- const iv=crypto.getRandomValues(new Uint8Array(12))
- return JSON.stringify({version:1,iv:base64(iv),ciphertext:base64(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:utf8.encode(label)},key,utf8.encode(secret)))})
-}
 /** Null when no tool is connected. A null secret means neither installation key opens it. */
 async function openTool(env:Bindings):Promise<Tool|null>{
  const tool=await env.DB.prepare('SELECT * FROM pane_sales_tool WHERE id=1').first<Tool>()
  if(!tool)return null
- const stored=tool.secret!,{iv,ciphertext}=JSON.parse(stored) as {iv:string;ciphertext:string}
- tool.secret=null
- for(const root of [env.INSTALLATION_KEY,env.INSTALLATION_KEY_PREVIOUS]){
-  const key=await sealingKey(root)
-  if(!key)continue
-  try{tool.secret=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unbase64(iv),additionalData:utf8.encode(label)},key,unbase64(ciphertext)))}catch{continue}
-  if(root!==env.INSTALLATION_KEY)await env.DB.prepare('UPDATE pane_sales_tool SET secret=? WHERE id=1 AND secret=?').bind(await seal(env,tool.secret),stored).run()
-  break
- }
- return tool
+ const stored=tool.secret!,opened=await unseal(env,'pane-sales-tool',stored)
+ if(opened?.stale)await env.DB.prepare('UPDATE pane_sales_tool SET secret=? WHERE id=1 AND secret=?').bind(await seal(env,'pane-sales-tool',opened.secret),stored).run()
+ return {...tool,secret:opened?.secret??null}
 }
 
 type Received={id:string;name:string;email:string;message:string;created_at:string;submission:string|null;marketing_consent:string|null;came_from:string|null}
@@ -221,7 +198,7 @@ export async function connectSalesTool(env:Bindings,input:Record<string,unknown>
    connection=CASE WHEN address=excluded.address THEN connection ELSE excluded.connection END,
    connected_at=CASE WHEN address=excluded.address THEN connected_at ELSE excluded.connected_at END,
    address=excluded.address,secret=excluded.secret,outcomes=NULL,outcomes_next=0`)
-   .bind(crypto.randomUUID(),address,await seal(env,secret),new Date().toISOString()),
+   .bind(crypto.randomUUID(),address,await seal(env,'pane-sales-tool',secret),new Date().toISOString()),
   // A corrected secret also releases what this same address had refused.
   db.prepare(`UPDATE pane_enquiry_deliveries SET state='waiting',attempts=0,next_at=0,cause=NULL,http_status=NULL
    WHERE state IN ('failed','retrying') AND connection=(SELECT connection FROM pane_sales_tool WHERE id=1)

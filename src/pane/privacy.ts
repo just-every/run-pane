@@ -5,6 +5,7 @@ import type { QueuedEnquiry } from './outage'
 import { discountSpam } from './outcomes'
 import { copiesElsewhere } from './sales-tool'
 import { agentErasure } from './agent-door/erasure'
+import { erasePlaces,personPlaces } from './places/erasure'
 export const personEmail=(value:unknown)=>{
  const email=typeof value==='string'?value.trim().toLowerCase():''
  if(email.length>254||!/^\S+@\S+\.\S+$/.test(email))throw Error('Enter the person’s complete email address.')
@@ -42,7 +43,8 @@ export async function findPersonData(db:D1Database,email:string,queued:QueuedEnq
  const elsewhere=(await db.prepare(`SELECT substr(subject,9) AS message_id,json_extract(details,'$.reference') AS reference FROM pane_activity
   WHERE action='inquiry.replied' AND subject IN (SELECT 'enquiry:'||value FROM json_each(?)) ORDER BY sequence`).bind(ids).all<{message_id:string;reference:string}>()).results
  downstream.push(...elsewhere.map(row=>({service:'Another tool, reported by an agent',kind:'answer',messageId:row.message_id,status:'reported',receipt:row.reference})))
- return {version:1,email,comments,rejected,messages,marketingConsents,files,fileChunks,replies,queued:pending,accounts,roles,externalIdentities,credentials,sessions,signInLinks,nativeCredentials,activity,downstream,crmDeliveries,notHeld:['Analytics and embed choices are browser-local and are not associated with an email address.','Marketing choices are recorded locally; no subscription is initiated.'+(crmDeliveries.length?' Agreed wording went with the inquiry to the listed sales tool.':' No CRM delivery is recorded.')],retainedAfterErasure:['Value-free message replay receipts and portability tombstones.','Anonymized account placeholder and activity metadata.'],canErase:!accounts.some(account=>account.role==='owner')}
+ const events=await personPlaces(db,email)
+ return {version:1,email,events,comments,rejected,messages,marketingConsents,files,fileChunks,replies,queued:pending,accounts,roles,externalIdentities,credentials,sessions,signInLinks,nativeCredentials,activity,downstream,crmDeliveries,notHeld:['Analytics and embed choices are browser-local and are not associated with an email address.','Marketing choices are recorded locally; no subscription is initiated.'+(crmDeliveries.length?' Agreed wording went with the inquiry to the listed sales tool.':' No CRM delivery is recorded.')],retainedAfterErasure:['Value-free message replay receipts and portability tombstones.','Anonymized account placeholder and activity metadata.',...(events.places.length?['Places on events without name, address, answers or payment references, so that counts and amounts stay right.']:[])],canErase:!accounts.some(account=>account.role==='owner')}
 }
 export type PersonPrivacy=Awaited<ReturnType<typeof findPersonData>>
 /** All current rows are one guarded D1 batch. A concurrent new record aborts the
@@ -52,7 +54,7 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
  const found=await findPersonData(db,email,queued)
  if(!found.canErase)throw Error('Transfer ownership before erasing an owner account. Nothing was erased.')
  if(found.rejected.some(row=>row.held))throw Error('Release the legal hold before person erasure. Nothing was erased.')
- const wire=wireDatabase(db),messageIds=[...new Set([...found.rejected.map(row=>row.id),...found.messages.map(row=>row.id),...found.queued.map(row=>row.id)])],ids=JSON.stringify(found.messages.map(row=>row.id)),people=JSON.stringify(found.accounts.map(row=>row.id)),now=Date.now()
+ const wire=wireDatabase(db),messageIds=[...new Set([...found.rejected.map(row=>row.id),...found.messages.map(row=>row.id),...found.queued.map(row=>row.id)])],ids=JSON.stringify(found.messages.map(row=>row.id)),people=JSON.stringify(found.accounts.map(row=>row.id)),placeIds=found.events.places.map(place=>place.id),now=Date.now()
  const statements:any[]=[
   wire.prepare(`UPDATE pane_audit_context SET valid=CASE WHEN
    EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND role='owner' AND status='active')
@@ -65,9 +67,10 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
    AND (SELECT COUNT(*) FROM pane_messages WHERE lower(trim(email))=?)=?
    AND NOT EXISTS(SELECT 1 FROM pane_messages WHERE lower(trim(email))=? AND id NOT IN (SELECT value FROM json_each(?)))
    AND (SELECT COUNT(*) FROM pane_inquiry_replies WHERE message_id IN (SELECT value FROM json_each(?)))=?
+   AND NOT EXISTS(SELECT 1 FROM pane_places WHERE lower(email)=? AND id NOT IN (SELECT value FROM json_each(?)))
    AND (SELECT COUNT(*) FROM oa_operators WHERE lower(trim(email))=?)=?
    AND NOT EXISTS(SELECT 1 FROM oa_operators o JOIN json_each(?) j ON o.id=json_extract(j.value,'$.id') WHERE o.version!=json_extract(j.value,'$.version') OR o.role='owner')
-   THEN 1 ELSE 0 END WHERE id=1`).bind(actor.id,actor.version,actor.sessionId??'',actor.id,Date.now(),email,email,found.rejected.length,email,JSON.stringify(found.rejected.map(row=>row.id)),email,found.comments.length,email,JSON.stringify(found.comments.map(row=>row.id)),email,found.messages.length,email,ids,ids,found.replies.length,email,found.accounts.length,JSON.stringify(found.accounts)),
+   THEN 1 ELSE 0 END WHERE id=1`).bind(actor.id,actor.version,actor.sessionId??'',actor.id,Date.now(),email,email,found.rejected.length,email,JSON.stringify(found.rejected.map(row=>row.id)),email,found.comments.length,email,JSON.stringify(found.comments.map(row=>row.id)),email,found.messages.length,email,ids,ids,found.replies.length,email,JSON.stringify(placeIds),email,found.accounts.length,JSON.stringify(found.accounts)),
   // Read with the erasure, so a delivery that started since the search is named too.
   wire.prepare('DELETE FROM pane_enquiry_deliveries WHERE message_id IN (SELECT value FROM json_each(?)) RETURNING message_id,copies').bind(ids),
  ]
@@ -97,8 +100,9 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
   wire.prepare('DELETE FROM pane_api_tokens WHERE operator_id IN (SELECT value FROM json_each(?))').bind(people),
   wire.prepare('UPDATE oa_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id IN (SELECT value FROM json_each(?))').bind(now,people),
   wire.prepare('UPDATE oa_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id IN (SELECT value FROM json_each(?)) OR issuer_id IN (SELECT value FROM json_each(?))').bind(now,people,people),
-  ...await agentErasure(db,secret,messageIds,found.accounts.map(row=>row.id)),
+  ...erasePlaces(wire as unknown as D1Database,found.events.places,now),
+  ...await agentErasure(db,secret,[...messageIds,...placeIds,...found.events.receipts.map(row=>row.id)],found.accounts.map(row=>row.id)),
  )
  const crmDeliveries=copiesElsewhere((await wire.batch(statements))[1].results as {message_id:string;copies:string}[])
- return {erasedComments:found.comments.length,erasedMessages:messageIds.length,erasedReplies:found.replies.length,anonymizedAccounts:found.accounts.length,downstream:found.downstream,crmDeliveries,backupFence:true,retained:found.retainedAfterErasure}
+ return {erasedPlaces:placeIds.length,erasedComments:found.comments.length,erasedMessages:messageIds.length,erasedReplies:found.replies.length,anonymizedAccounts:found.accounts.length,downstream:found.downstream,crmDeliveries,backupFence:true,retained:found.retainedAfterErasure}
 }
