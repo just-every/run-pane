@@ -485,7 +485,7 @@
     {
       "name": "pane.integration.inquiries",
       "command": "inquiries",
-      "usage": "[--limit N] [--cursor C]",
+      "usage": "[--limit N] [--cursor C] [--find TEXT]",
       "method": "GET",
       "path": "/api/pane/inquiries",
       "grant": "integration",
@@ -589,7 +589,7 @@
     {
       "name": "pane.integration.import_plan",
       "command": "import-plan",
-      "usage": "--input FILE or --job ID",
+      "usage": "--input FILE [--redirects FILE] [--files-at URL] [--save FILE] or --job ID",
       "method": "POST",
       "path": "/api/pane/import/dry-run",
       "grant": "integration",
@@ -604,7 +604,7 @@
     {
       "name": "pane.integration.import_apply",
       "command": "import-apply",
-      "usage": "--input FILE --fingerprint HASH",
+      "usage": "--input FILE --fingerprint HASH [--redirects FILE] [--files-at URL] [--save FILE]",
       "method": "POST",
       "path": "/api/pane/import/apply",
       "grant": "integration",
@@ -613,7 +613,7 @@
       "classes": ["standard"],
       "clauses": ["API-001"],
       "review": "Use the reviewed plan fingerprint and same source.",
-      "effect": "Record import inventory and create an unpublished draft when supported.",
+      "effect": "Record import inventory, create an unpublished draft when supported and keep past enquiries closed.",
       "nativeCapability": "imports:write"
     },
     {
@@ -628,7 +628,7 @@
       "classes": ["standard"],
       "clauses": ["API-001"],
       "review": "none",
-      "effect": "Original operator reverses eligible import. Journal retained.",
+      "effect": "Original operator reverses eligible import and its untouched past enquiries. Journal retained.",
       "nativeCapability": "imports:write"
     }
   ],

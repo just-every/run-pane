@@ -1,4 +1,6 @@
 import { isProtected } from './access'
+import { importedDestinations, importedParagraphs, rewriteImported } from './imported-copy'
+import { importedText } from './import-body'
 import { homeSlug, pageId, pagePath } from './pages'
 import type { SiteForm } from './forms'
 import type { Page, Site } from './model'
@@ -48,7 +50,7 @@ export function publisherCopy(site:Site,scopes:string[]){
   ...(scopes.includes('site:forms')?{forms:site.forms?.filter(form=>publicForm(site,form.id))}:{}),
   pages:site.pages.filter(page=>editable(site,page)).map(page=>{
    const {slug,title,body,business,search,searchBox,links,sections,formId}=page
-   return {slug,title,body,business,
+   return {slug,title,body:page.importedHtml===undefined?body:importedParagraphs(page.importedHtml),business,
     ...(scopes.includes('site:upkeep')?{search,searchBox,links}:{}),
     ...(scopes.includes('site:media')&&inline(page,gallery)?{sections}:{}),
     ...(scopes.includes('site:forms')&&formId&&publicForm(site,formId)?{formId}:{})}
@@ -101,7 +103,9 @@ export function applyCopy(base:Site|null, input:Site, scopes:string[]){
   const edit=edits.get(page.slug)
   if(!edit||!editable(base,page))return page
   edits.delete(page.slug)
-  return {...page,...edit}
+  if(page.importedHtml===undefined||typeof edit.body!=='string')return {...page,...edit}
+  const importedHtml=rewriteImported(page.importedHtml,edit.body)
+  return {...page,...edit,importedHtml,body:importedText(importedHtml)}
  })
  // A new address only. A hidden, deleted or restricted page is still taken.
  for(const page of edits.values()){
@@ -142,6 +146,7 @@ function outsideCopy(site:Site,scopes:string[],gallery:ReadonlyMap<string,unknow
  return JSON.stringify({...rest,forms:fixedForms,pages:pages.map(page=>{
   if(!editable(site,page))return page
   const {title,body,business,...fixed}=page
+  if(fixed.importedHtml!==undefined)fixed.importedHtml=importedDestinations(fixed.importedHtml)
   if(scopes.includes('site:upkeep')){
    delete fixed.search
    delete fixed.searchBox

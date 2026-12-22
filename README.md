@@ -165,7 +165,10 @@ Cloudflare token, give the token the `Turnstile: Edit` permission; a deploy unde
 a Business grant gets the widget from the Business. If the deploy cannot make it,
 its last lines name the one thing missing, and until then the form tells
 visitors plainly that it cannot take messages yet.
-Business-site custom domains are outside the current release. The separate public
+To serve the business website on its own domain, deploy with `PUBLIC_ORIGIN` set
+to that address and add it to the Worker as a Cloudflare Custom Domain. The order
+of steps and the way back are in [Move the domain](docs/MOVE-IN.md#move-the-domain).
+Pane does not change DNS itself. The separate public
 run site includes the landing page, `/run` and these docs. It is published at
 [https://run-pane.com](https://run-pane.com), and its run page is
 [https://run-pane.com/run](https://run-pane.com/run). To see the same page from

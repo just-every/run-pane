@@ -26,6 +26,8 @@ import {aiHistory,undoAiHistory} from './ai-history'
 import {proposeAi,decideAi} from './ai'
 import {canvasEditor} from './ui/canvas'
 import { parseImportDocument, squarespaceUpload } from './import-formats'
+import { reviewedSource } from './import-wordpress-source'
+import { packedJson } from './packed-json'
 import { createComponent } from './components'
 import { normalizeForms, privateFile } from './forms'
 import { accessFromForm,isProtected } from './access'
@@ -208,9 +210,10 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    return adobeResponse(await document(screens[path][1],workspace(data,path,url.searchParams.get('page')??''),'app',undefined,undefined,data.locale),path==='/app'?data.draft?.site.styles:undefined)
   }
   if(request.method!=='POST')return json({error:'Method not allowed.'},405)
-  if(Number(request.headers.get('content-length')??0)>1800000)return json({error:'Input exceeds 1.8 MB.'},413)
+  const importing=path.startsWith('/api/pane/import/')||path.startsWith('/app/import/')
+  if(Number(request.headers.get('content-length')??0)>1800000)return json({error:'Input exceeds 1.8 MB.'+(importing?' Send a larger export through scripts/pane.mjs, which packs it.':'')},413)
   const formData=request.headers.get('content-type')?.includes('application/json')?null:await request.formData()
-  const input:Record<string,any>=formData?Object.fromEntries(formData):await request.json()
+  const input:Record<string,any>=formData?Object.fromEntries(formData):importing&&request.headers.get('content-encoding')==='gzip'?await packedJson(request):await request.json()
   if(formData&&path.startsWith('/app/comments/')&&formData.has('ids'))input.ids=formData.getAll('ids')
   if(formData&&path==='/app/access')input.members=formData.getAll('members')
   const action=api?path.slice('/api/pane/'.length):path.slice('/app/'.length)
@@ -222,9 +225,9 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    input.source=await squarespaceUpload(formData)
   }
   if((!owner||scopes)&&['/api/pane/import/dry-run','/api/pane/import/apply','/app/import/dry-run','/app/import/apply'].includes(path)&&input.source){
-   const imported=parseImportDocument(typeof input.source==='string'?input.source:JSON.stringify(input.source)).site
+   const imported=parseImportDocument(reviewedSource(typeof input.source==='string'?input.source:JSON.stringify(input.source)).source).site
    const currentStyles=await env.DB.prepare('SELECT site FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first<{site:string}>()
-   if(JSON.stringify(imported?.styles??null)!==JSON.stringify(currentStyles?JSON.parse(currentStyles.site).styles??null:null))return json({error:'Only the native owner changes site styles, including imports.'},403)
+   if(imported&&JSON.stringify(imported.styles??null)!==JSON.stringify(currentStyles?JSON.parse(currentStyles.site).styles??null:null))return json({error:'Only the native owner changes site styles, including imports.'},403)
    if(imported?.customCode||imported?.pages.some(page=>page.customCode))return json({error:'Only a native owner authors custom code, including imports.'},403)
   }
   if(action==='library'){

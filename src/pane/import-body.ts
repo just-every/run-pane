@@ -35,6 +35,9 @@ export function importedBody(html:string,options:{base?:string;link?:(href:strin
    if(explicitAlt&&!alt.trim())return '<span aria-hidden="true"></span>'
    return '<span role="img" aria-label="'+escape(alt||'Source image unavailable')+'"></span>'
   }
+  // Table rows, questions and terms keep their own lines, and cells their distance.
+  if(['td','th'].includes(tag))return children()+' '
+  if(['tr','caption','summary','dt','dd'].includes(tag))return children().trimEnd()+'<br>'
   // Retain visible labels from forms/widgets without activating them.
   if(!elements.has(tag))return children()
   const attrs:string[]=[]

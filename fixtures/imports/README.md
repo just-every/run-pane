@@ -12,6 +12,15 @@ No provider account, key, production crawl or delivery is represented.
   two pages, 100 posts, 50 comments (17 approved, 17 pending, 16 spam), parent
   comment IDs, an author, a category and media references. It is a documented
   synthetic export, not a live WordPress.com account receipt.
+- `tests/move-in-company.mjs` makes a complete WordPress business for the move-in
+  journey: 25 pages, 60 posts, 140 pictures, menus, Yoast fields, two Contact Form 7
+  forms with 300 Flamingo messages, a Redirection CSV and forgotten shortcodes.
+  `node tests/move-in-company.mjs DIR` writes its files, and
+  `node tests/move-in-week.mjs` moves it and runs five working days. Formats:
+  <https://developer.wordpress.org/reference/functions/export_wp/>,
+  <https://plugins.svn.wordpress.org/flamingo/trunk/includes/csv.php>,
+  <https://redirection.me/support/import-export-redirects/> and
+  <https://yoast.com/help/list-available-snippet-variables-yoast-seo/>.
 - `wix.json` is an offline capture envelope with the published URL sitemap,
   blog RSS and captured HTML. The sitemap includes a missing page. Capture
   provenance does not establish owner domain control or execute a live crawl.

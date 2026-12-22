@@ -14,7 +14,7 @@ export async function dashboardData(db:D1Database,name:string,role:string,operat
    db.prepare('SELECT * FROM pane_messages ORDER BY created_at DESC,id DESC LIMIT 100 OFFSET ?').bind(offset),
    db.prepare(`SELECT COUNT(*) AS total,COUNT(*) FILTER(WHERE status='new') AS open,
     COUNT(*) FILTER(WHERE status='new' AND follow_up_at<?) AS overdue,
-    COUNT(*) FILTER(WHERE created_at>?) AS recent FROM pane_messages`).bind(Date.now(),new Date(Date.now()-7*86400000).toISOString()),
+    COUNT(*) FILTER(WHERE created_at>? AND json_extract(submission,'$.imported') IS NULL) AS recent FROM pane_messages`).bind(Date.now(),new Date(Date.now()-7*86400000).toISOString()),
   ]),
   db.prepare('SELECT path,SUM(count) AS count FROM pane_visits GROUP BY path ORDER BY path').all(),
   db.prepare('SELECT * FROM pane_approvals ORDER BY created_at DESC LIMIT 100').all(),
