@@ -3,9 +3,9 @@ import type {Site} from '../model'
 import {collectionPages} from '../collection-page'
 import {activePages} from '../pages'
 import {localInstant} from '../schedule-time'
-import {emailOf,eventFrom,httpsLink,line,only,reasonOf,type PaneEvent,type Payment,type Place} from './model'
+import {emailOf,eventFrom,hour,httpsLink,line,only,reasonOf,type PaneEvent,type Payment,type Place} from './model'
 import {late,paymentsOf} from './money'
-import {advance,agreePayments,held,onList,readEvent,takePlace} from './queue'
+import {advance,agreePayments,held,onList,readEvent,received,takePlace} from './queue'
 
 type Input=Record<string,unknown>
 /** Someone else changed it first, or it is gone. The caller reads again. */
@@ -27,6 +27,10 @@ export async function saveEvent(env:Bindings,input:Input,sites:{live?:Site;draft
    :db.prepare(`INSERT INTO pane_events(page,title,zone,dates,starts_at,ends_at,closes_at,places,currency,payments,questions,offer_hours,state,created_at,updated_at,id)
     VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?14,?15)`).bind(...values,id),
   eventNote(db,id,stored?'event changed':'event created',null,Object.keys(input).filter(key=>!['id','version'].includes(key)),now),
+  // Nobody was asked to pay while the event was cancelled, so what fell due then gets time again.
+  ...(stored?.state==='cancelled'&&next.state!=='cancelled'?[db.prepare(`UPDATE pane_place_payments AS x SET due_at=?1+${hour}*MAX(24,COALESCE((SELECT json_extract(payments,'$['||(x.part-1)||'].dueHours') FROM pane_events WHERE id=?2),24))
+   WHERE x.due_at<=?1 AND x.if_late='release' AND x.waived_at IS NULL AND ${received}<x.cents AND x.place IN (SELECT id FROM pane_places WHERE event=?2 AND state='place')
+   AND EXISTS(SELECT 1 FROM pane_events WHERE id=?2 AND version=?3+1 AND updated_at=?1)`).bind(now,id,input.version)]:[]),
   ...advance(db,now,[id])])
  if(!results[checks.length].meta.changes){
   const current=await readEvent(db,id)
@@ -56,7 +60,7 @@ export const actions=Object.keys(from)
 export async function changePlace(db:D1Database,input:Input,now:number,checks:D1PreparedStatement[]){
  const action=String(input.action??''),states=Object.hasOwn(from,action)?from[action]:null
  if(!states)throw Error('action is one of '+actions.join(', ')+'.')
- only(input,['id','version','action','reason',...(action==='move'?['event']:action==='restore'?['due']:action==='set_due'?['payment','due']:action==='waive'?['payment']:[])])
+ only(input,['id','version','action','reason',...(action==='move'?['event','due']:action==='restore'?['due']:action==='set_due'?['payment','due']:action==='waive'?['payment']:[])])
  const reason=reasonOf(input.reason),id=String(input.id??''),version=Number(input.version)
  const place=await db.prepare('SELECT * FROM pane_places WHERE id=?').bind(id).first<Place>()
  if(!place)throw new PlaceChanged('No person on a list has this id.')
@@ -67,18 +71,20 @@ export async function changePlace(db:D1Database,input:Input,now:number,checks:D1
   WHERE id=?1 AND version=?2 AND state IN (SELECT value FROM json_each(?5)) AND ${extra}`).bind(id,version,now,reason,JSON.stringify(states),...values)
  const room=(event:string)=>`EXISTS(SELECT 1 FROM pane_events e WHERE e.id=${event} AND e.state!='cancelled' AND e.ends_at>?3 AND ${held}<e.places)`
  const statements:D1PreparedStatement[]=[]
+ // Coming to an event with a payment that is overdue there would lose the place in the same step.
+ const overdue=action==='restore'||action==='move'&&place.state==='place'?(await paymentsOf(db,'x.place=?',id).all<Payment>()).results.filter(payment=>late(payment,now)&&payment.if_late==='release'):[]
+ if(overdue.length&&!input.due)throw Error('A payment that releases the place is overdue, so the place would be released again. Send due with the new time to pay.')
+ const moreTime=overdue.length?[db.prepare('UPDATE pane_place_payments SET due_at=? WHERE changes()=1 AND id IN (SELECT value FROM json_each(?))').bind(future(input.due,target,now),JSON.stringify(overdue.map(payment=>payment.id)))]:[]
  if(action==='cancel'||action==='release')statements.push(set(`state='${action==='cancel'?'cancelled':'released'}',offer_until=NULL`))
  else if(action==='accept_offer')statements.push(set("state='place',offer_until=NULL",'offer_until>?3'),agreePayments(db,id,now))
  else if(action==='restore'){
-  const overdue=(await paymentsOf(db,'x.place=?',id).all<Payment>()).results.filter(payment=>late(payment,now)&&payment.if_late==='release')
-  if(overdue.length&&!input.due)throw Error('A payment that releases the place is overdue, so the place would be released again. Send due with the new time to pay.')
   await freeFor(db,place)
-  statements.push(set("state='place',offer_until=NULL",room('pane_places.event')),...(input.due?[db.prepare('UPDATE pane_place_payments SET due_at=? WHERE changes()=1 AND id IN (SELECT value FROM json_each(?))').bind(future(input.due,event,now),JSON.stringify(overdue.map(payment=>payment.id)))]:[]),agreePayments(db,id,now))
+  statements.push(set("state='place',offer_until=NULL",room('pane_places.event')),...moreTime,agreePayments(db,id,now))
  }else if(action==='move'){
   if(target.id===event.id)throw Error('This person is already on that event.')
   if(await onList(db,target.id,place.email))throw Error('This email address is already on the list of the event to move to.')
   statements.push(set("event=?6,position=(SELECT COALESCE(MAX(position),0)+1 FROM pane_places WHERE event=?6)",
-   place.state==='place'?room('?6'):"EXISTS(SELECT 1 FROM pane_events e WHERE e.id=?6 AND e.state!='cancelled' AND e.starts_at>?3)",target.id))
+   place.state==='place'?room('?6'):"EXISTS(SELECT 1 FROM pane_events e WHERE e.id=?6 AND e.state!='cancelled' AND e.starts_at>?3)",target.id),...moreTime)
  }else{
   const payment=await paymentsOf(db,'x.id=? AND x.place=?',String(input.payment??''),id).first<Payment>()
   if(!payment)throw Error('payment needs the id of one of this person’s payments.')

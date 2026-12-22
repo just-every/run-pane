@@ -53,7 +53,7 @@ function attention(event:PaneEvent,list:Person[],site:Site|undefined,now:number)
    say(`Stripe reported a ${what}: ${amount(seen.cents,seen.currency)}, ${seen.reference}.`,'Look at it in Stripe. If it is this person’s, record it with that reference.')
   }
   for(const payment of payments){
-   if(payment.received>payment.cents)say(`${payment.label}: ${money(payment.received)} was received and ${money(payment.cents)} was asked.`,'Check for a double payment at the provider.')
+   if(payment.received-payment.refunded>payment.cents)say(`${payment.label}: ${money(payment.received)} was received and ${money(payment.cents)} was asked.`,'Check for a double payment at the provider.')
    if(place.state==='place'&&payment.refunded)say(`${payment.label}: ${money(payment.refunded)} was refunded, and the person still has a place.`,'Decide whether to release the place.')
    if(owes(event,place)&&late(payment,now))say(`${payment.label}: ${money(open(payment))} was due ${local(payment.due_at,event)} and is not confirmed.`,
     payment.if_late==='ask'?'Look for the payment. Then record it, set a new due time, waive it or release the place.':payment.if_late==='keep'?'The company keeps the place. Remind the person or look for the payment.':'The company releases places for this. The event has started, so Pane no longer does it by itself.')
@@ -74,10 +74,11 @@ function counts(event:PaneEvent,list:Person[],now:number){
 }
 
 export async function listEvents(db:D1Database,site:Site|undefined,query:{id?:string;past?:boolean},now:number){
- const rows=(await db.prepare("SELECT * FROM pane_events WHERE (?1='' OR id=?1) AND (?1!='' OR ?2=1 OR ends_at>?3) ORDER BY starts_at,id LIMIT 100").bind(query.id??'',query.past?1:0,now).all()).results.map(storedEvent)
+ // What is still to come first, the soonest on top. Then the past, the latest on top.
+ const rows=(await db.prepare("SELECT * FROM pane_events WHERE (?1='' OR id=?1) AND (?1!='' OR ?2=1 OR ends_at>?3) ORDER BY ends_at<=?3,CASE WHEN ends_at>?3 THEN starts_at ELSE -starts_at END,id LIMIT 101").bind(query.id??'',query.past?1:0,now).all()).results.map(storedEvent)
  const events=[]
- for(const event of rows){const list=await people(db,event.id);events.push({...eventView(event,site,now),joiningLink:event.joining_link?'set':'not set',...counts(event,list,now),attention:attention(event,list,site,now).length})}
- return {paymentProvider:await provider(db),events}
+ for(const event of rows.slice(0,100)){const list=await people(db,event.id);events.push({...eventView(event,site,now),joiningLink:event.joining_link?'set':'not set',...counts(event,list,now),attention:attention(event,list,site,now).length})}
+ return {paymentProvider:await provider(db),events,...(rows.length>100?{more:'There are more than 100 events. These are the next ones, then the latest past ones. Read any other by its id.'}:{})}
 }
 /** Whom a change at this moment offered a place, on whichever event it freed one. */
 export async function justOffered(db:D1Database,now:number){

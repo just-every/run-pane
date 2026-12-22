@@ -3,6 +3,9 @@ import {hour,storedEvent,type PaneEvent,type Place} from './model'
 /** SQL for what one payment `x` has received, on evidence that still stands. */
 export const received="(SELECT COALESCE(SUM(r.cents),0) FROM pane_place_receipts r WHERE r.payment=x.id AND r.kind='received' AND r.withdrawn_at IS NULL)"
 export const refunded="(SELECT COALESCE(SUM(r.cents),0) FROM pane_place_receipts r WHERE r.payment=x.id AND r.kind='refunded' AND r.withdrawn_at IS NULL)"
+/** What of a refund total that Stripe reports for the payment intent `intent` is in the books already. A refund
+ * recorded by hand counts, because it may be this one. A refund of a second, double payment does not. */
+export const refundedOf=(payment:string,intent:string)=>`(SELECT COALESCE(SUM(f.cents),0) FROM pane_place_receipts f WHERE f.payment=${payment} AND f.kind='refunded' AND f.withdrawn_at IS NULL AND (f.source='recorded' OR f.other_reference=${intent}))`
 /** A refund whose payment Stripe has not reported yet. It names no person and no event, and goes
  * once its payment arrives or after a week. Stripe repeats an event for three days at most. */
 export const early='refund before payment',earlyKept=7*24*hour

@@ -308,6 +308,55 @@ test('a company sells places on a class and its agent always knows who has one, 
  assert.match(freed.justOfferedNext,/told these people nothing/)
 })
 
+test('a place survives a cancelled date, a double payment is refunded in full and nobody agrees to a price they were not shown',async t=>{
+ const a=await company(t),secret='whsec_'+randomBytes(16).toString('hex')
+ const {id:revision}=await a.owner('/api/pane/prepare',{site:{name:'Harrow Lane',description:'Classes.',pages:[{slug:'home',title:'Classes',body:'Small classes.'},{slug:'contact',title:'Contact us',body:'Write to us.'}]}})
+ await a.owner('/api/pane/publish',{revision})
+ const form=(path,body,headers={})=>a.request(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',...headers},body:new URLSearchParams(body).toString()})
+ await form('/app/places/stripe',{secret,idempotency:crypto.randomUUID()},{Cookie:a.cookie})
+ const local=days=>new Date(Date.now()+days*86400000).toISOString().slice(0,16),fee=(cents=10000)=>[{label:'Fee',cents,dueHours:48,ifLate:'release'}]
+ const offer=async(title,days,extra={})=>ok(await a.act('pane.places.save_event',{page:'home',title,zone:'Etc/UTC',dates:[{start:local(days),end:local(days+1)}],places:1,payments:fee(),...extra}))
+ const event=async id=>ok(await a.agent('pane.places.events',{id})).events[0],save=async(id,extra)=>ok(await a.act('pane.places.save_event',{id,version:(await event(id)).version,...extra}))
+ const add=async(id,name,extra={})=>ok(await a.act('pane.places.add',{event:id,name,email:name.toLowerCase()+'@example.test',reason:'Asked by phone',...extra}))
+ const read=async(id,person)=>ok(await a.agent('pane.places.list',{event:id,id:person})),overdue=id=>a.db.prepare('UPDATE pane_place_payments SET due_at=? WHERE place=?').bind(Date.now()-1000,id).run()
+
+ // The date is called off, the payment falls due, and the person goes to another date with their place.
+ const old=await offer('Old date',20),next=await offer('New date',40),bob=await add(old.id,'Bob')
+ await save(old.id,{state:'cancelled'});await overdue(bob.id)
+ const move={id:bob.id,version:bob.version,action:'move',event:next.id,reason:'New date'},refused=await a.act('pane.places.change',move)
+ assert.match(JSON.stringify(refused.result),/Send due with the new time to pay/)
+ assert.equal(ok(await a.act('pane.places.change',{...move,due:local(10)})).state,'place')
+ // A cancelled event that goes ahead after all takes nobody's place for that time.
+ const again=await offer('Back on',20),cy=await add(again.id,'Cy')
+ await save(again.id,{state:'cancelled'});await overdue(cy.id);await save(again.id,{state:'open'})
+ const [kept]=(await read(again.id,cy.id)).people
+ assert.deepEqual([kept.state,kept.payments[0].late],['place',false])
+
+ // Two payments for one fee, both given back.
+ const {reference}=await a.db.prepare('SELECT reference FROM pane_place_payments WHERE place=?').bind(cy.id).first()
+ const stripe=async(type,object)=>{const at=Math.floor(Date.now()/1000),body=JSON.stringify({type,livemode:true,created:at,data:{object}});return (await (await a.request('/api/places/stripe',{method:'POST',headers:{'Stripe-Signature':`t=${at},v1=${createHmac('sha256',secret).update(at+'.'+body).digest('hex')}`},body})).json()).result}
+ for(const n of [1,2])assert.equal(await stripe('checkout.session.completed',{id:'cs_'+n,payment_intent:'pi_'+n,payment_status:'paid',amount_total:10000,currency:'usd',client_reference_id:reference}),'received')
+ const back=(n,cents)=>stripe('charge.refunded',{id:'ch_'+n,payment_intent:'pi_'+n,amount_refunded:cents})
+ assert.deepEqual([await back(2,4000),await back(2,10000),await back(1,10000),await back(1,10000)],['refunded','refunded','refunded','nothing to add'])
+ const {received,refunded}=(await read(again.id,cy.id)).money
+ assert.deepEqual([received,refunded],[20000,20000])
+
+ // The price goes up between the offer that somebody reads and the button they press.
+ const small=await offer('Small class',30),first=await add(small.id,'Dee'),eli=await add(small.id,'Eli',{waiting:true})
+ ok(await a.act('pane.places.change',{id:first.id,version:first.version,action:'cancel',reason:'Dee wrote'}))
+ const {token}=await a.db.prepare('SELECT token FROM pane_places WHERE id=?').bind(eli.id).first(),page=async()=>(await a.request('/place/'+token)).text()
+ const accept=html=>form('/place/'+token,Object.fromEntries([...html.match(/<form[^>]*>(?:(?!<\/form>).)*accept_offer.*?<\/form>/s)[0].matchAll(/name="([^"]+)" value="([^"]*)"/g)].map(m=>[m[1],m[2]])))
+ const stale=await page();await save(small.id,{payments:fee(25000)})
+ const asked=await accept(stale),shown=await asked.text()
+ assert.equal(asked.status,409);assert.match(shown,/time to pay has changed/);assert.match(shown,/\$250\.00/)
+ assert.equal((await read(small.id,eli.id)).people[0].state,'offered')
+ assert.equal((await accept(shown)).status,303)
+ assert.equal((await read(small.id,eli.id)).people[0].owed,25000)
+
+ // An address of the website's own that says place still opens its page.
+ assert.equal((await a.request('/site/contact?place=london')).status,200)
+})
+
 test('an agent of an editor brings publication to the owner, erasure reaches the door, and Stop closes it',async t=>{
  const editor='theo@example.test',a=await company(t,{team:[editor]},async({request,cookie,db})=>{
   let link

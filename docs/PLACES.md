@@ -56,6 +56,11 @@ Pane adds a random reference to Stripe payment links, so an event finds its pers
 For another provider, put `{reference}` in the address where it takes one. Otherwise record the
 payment by hand.
 
+Nobody agrees to a price they were not shown: when it changes while somebody has the page
+open, they see the new one before they take or accept the place. While an event is cancelled,
+no place is released. If you open it again, payments that fell due meanwhile get new time.
+To move somebody whose payment is overdue, give the new time to pay with the move.
+
 A payment can arrive after the place was given away. Pane keeps it, leaves the
 place alone, and lists it for you: refund it, or give a place back if one is free.
 Make refunds at your payment provider. Stripe reports them, or you record them.

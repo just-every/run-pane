@@ -101,7 +101,7 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
   wire.prepare('UPDATE oa_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id IN (SELECT value FROM json_each(?))').bind(now,people),
   wire.prepare('UPDATE oa_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id IN (SELECT value FROM json_each(?)) OR issuer_id IN (SELECT value FROM json_each(?))').bind(now,people,people),
   ...erasePlaces(wire as unknown as D1Database,found.events.places,now),
-  ...await agentErasure(db,secret,[...messageIds,...placeIds,...found.events.receipts.map(row=>row.id)],found.accounts.map(row=>row.id)),
+  ...await agentErasure(db,secret,[...messageIds,...placeIds,...found.events.receipts.map(row=>row.id)],found.accounts.map(row=>row.id),true),
  )
  const crmDeliveries=copiesElsewhere((await wire.batch(statements))[1].results as {message_id:string;copies:string}[])
  return {erasedPlaces:placeIds.length,erasedComments:found.comments.length,erasedMessages:messageIds.length,erasedReplies:found.replies.length,anonymizedAccounts:found.accounts.length,downstream:found.downstream,crmDeliveries,backupFence:true,retained:found.retainedAfterErasure}

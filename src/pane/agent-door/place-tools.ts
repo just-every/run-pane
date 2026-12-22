@@ -3,6 +3,7 @@ import {amount} from '../places/money'
 import {eventFrom,type Price} from '../places/model'
 import {readEvent} from '../places/queue'
 import {groups} from '../places/views'
+import {localAt} from '../schedule-time'
 import type {Args,Summary} from './summaries'
 import {everyone,live,text,type Facts,type Tool} from './tool'
 
@@ -44,7 +45,7 @@ const eventSummary:Summary=async(args,ctx)=>{
  const event=await next(args,ctx)
  return {target:{...(args.id?{id:args.id}:{}),name:event.title},items:[args.id?'Change this event':'Offer places on this event',`Page: ${event.page}`,...event.dates.map(date=>`Date: ${date.start} to ${date.end} ${event.zone}`),`Places: ${event.places}`,
   ...(event.payments.length?event.payments.map(item=>`Payment: ${item.label}, ${amount(item.cents,event.currency)}, due ${[item.due,`${item.dueHours} hours after taking the place`].filter(Boolean).join(' or ')}, if late: ${item.ifLate}, ${item.link?'paid at '+item.link:'without a payment link'}`):['Free of charge']),
-  `Offers to the waiting list stand for ${event.offerHours} hours`,...event.questions.map(field=>`Asks: ${field.label}`),`State: ${event.state}`]}
+  ...(event.closes===event.starts?[]:[`Closes for new places: ${localAt(event.closes,event.zone)} ${event.zone}`]),`Offers to the waiting list stand for ${event.offerHours} hours`,...event.questions.map(field=>`Asks: ${field.label}`),`State: ${event.state}`]}
 }
 
 export const placeTools:Tool[]=[
@@ -73,7 +74,7 @@ export const placeTools:Tool[]=[
   properties:{event:eventId,name:text('Name.',{maxLength:120}),email:text('Email address.'),waiting:{type:'boolean',description:'Join the waiting list when no place is free.'},reason},required:['event','name','email','reason'],
   description:'Put somebody on the list who asked by phone or mail, or who was on a list kept elsewhere. They owe what the event costs now. Record what they already paid with pane.places.record_payment.'},
  {name:'pane.places.change',title:'Change a place',scope:write,route:post('/change'),clauses,classes:['standard','sensitive'],facts:one,input:keyed,summary:person(args=>({cancel:'Cancel the place',release:'Release the place',restore:'Give the place back',accept_offer:'Accept the offered place',move:'Move to another event',set_due:'Give more time to pay',waive:'Ask for no more of this payment'} as Record<string,string>)[args.action]),kind:'person',
-  properties:{id:personId,version:personVersion,action:{type:'string',enum:['cancel','release','restore','accept_offer','move','set_due','waive']},reason,event:text('With move: the id of the event to move to.'),payment:text('With set_due or waive: the payment id.'),due:text('With set_due, or with restore when a payment is overdue. '+localTime)},required:['id','version','action','reason'],
+  properties:{id:personId,version:personVersion,action:{type:'string',enum:['cancel','release','restore','accept_offer','move','set_due','waive']},reason,event:text('With move: the id of the event to move to.'),payment:text('With set_due or waive: the payment id.'),due:text('With set_due, or with restore or move when a payment is overdue. '+localTime)},required:['id','version','action','reason'],
   description:'Change one person’s place. cancel is the person’s wish, release the company’s decision. A freed place is offered to the next in line in the same step: justOffered in the answer names who, and Pane has told them nothing, so you send each of them their page from pane.places.recipients. move keeps the agreed price and everything already paid. No action moves money: refunds are made at the payment provider and then recorded.'},
  {name:'pane.places.attendance',title:'Record who came',scope:write,route:post('/attendance'),clauses,classes:['standard','sensitive'],facts:args=>[{class:'standard',facts:{measure:1}},people(Array.isArray(args.people)?args.people.length:1)],input:keyed,kind:'event',
   summary:args=>({target:{id:args.event},items:(args.people??[]).slice(0,100).map((item:Args)=>`${item.id}: ${item.attended===null?'unknown':item.attended?'came':'did not come'}`)}),

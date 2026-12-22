@@ -54,6 +54,7 @@ function prices(value:unknown,zone:string):Price[]{
   only(item,['label','cents','link','due','dueHours','ifLate','dueAt'])
   const name=`Payment ${index+1}`,due=item.due===undefined||item.due===''?undefined:String(item.due)
   if(due===undefined&&item.dueHours===undefined)throw Error(`${name} needs due (local time) or dueHours after the place is taken.`)
+  if(due===undefined&&item.dueHours===0&&item.ifLate==='release')throw Error(`${name} would release each place before anybody can pay. Give at least 1 for dueHours, or choose keep or ask.`)
   if(!lateChoices.includes(item.ifLate as IfLate))throw Error(`${name} needs ifLate: keep, release or ask. It is the company’s choice.`)
   return {label:line(item.label,`${name} label`,120),cents:whole(item.cents,`${name} cents`,1,100000000),
    ...(item.link===undefined||item.link===''?{}:{link:httpsLink(item.link,`${name} link`)}),
