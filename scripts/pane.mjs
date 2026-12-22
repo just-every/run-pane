@@ -7,9 +7,40 @@ const [command,...args]=process.argv.slice(2),options={}
 const routes={date:'/dates','date-copy':'/date-copy',dates:'/dates','cancel-date':'/dates/cancel',schedule:'/schedules',schedules:'/schedules','cancel-schedule':'/schedules/cancel',analytics:'/analytics',library:'/library',inquiries:'/inquiries',triage:'/inquiries/triage',reply:'/inquiries/reply','send-again':'/inquiries/send',verify:'/verify',preview:'/preview',outcomes:'/outcomes','ai-history':'/ai/history',posts:'/posts','post-save':'/posts/save','post-submit':'/posts/submit','ai-propose':'/ai/propose','ai-decide':'/ai/decide','ai-undo':'/ai/undo',status:'',prepare:'/prepare',publish:'/publish',rollback:'/rollback','import-crawl-challenge':'/import/crawl-challenge','import-crawl':'/import/crawl','import-plan':'/import/dry-run','import-apply':'/import/apply','import-undo':'/import/undo',erase:'/messages/erase',pages:'/pages',collections:'/collections'}
 if(command==='--surface'){
  process.stdout.write(await readFile(new URL('../docs/agent-surface.json',import.meta.url)))
+}else if(command==='--forms'){
+ console.log(`Pane forms, for prepare --input FILE with site:forms
+A complete file. Change the words and add only the questions the company needs:
+${JSON.stringify({
+ pages:[{slug:'contact',formId:'quote-request'}],
+ forms:[{id:'quote-request',name:'Request a quote',submit:'Send request',confirmation:'Thank you. We answer within one working day.',fields:[
+  {key:'name',type:'text',label:'Your name',required:true},
+  {key:'email',type:'email',label:'Email address',required:true},
+  {key:'phone',type:'phone',label:'Phone number',help:'We call only about this request.'},
+  {key:'service',type:'choice',label:'What do you need?',options:['Repair','New work'],required:true},
+  {key:'message',type:'text',label:'Tell us more'}]}]},null,1)}
+Form
+  id            1 to 80 letters, digits and hyphens. Each form has its own. Keep the id of a form you change.
+  name          The heading above the form, up to 120 characters
+  submit        The text on the button, up to 80 characters
+  confirmation  The thank-you message shown after sending, up to 1000 characters
+  fields        1 to 40 questions, in order. One must have type email and required true.
+Field
+  key           A small letter, then small letters, digits and _, up to 40 characters. Different for each field.
+    Use name for the person's name. website, idempotency, attribution and consent_schema are reserved.
+  type          text, email, phone, address, choice or date. phone takes numbers as written in any country.
+  label         The question people read, up to 120 characters
+  options       Only for choice, and needed there: 1 to 30 answers of up to 120 characters
+  required      true or false. Left out means false.
+  help          Optional hint under the question, up to 500 characters
+  placeholder   Optional example inside the box, up to 120 characters
+  error         Optional message for a refused answer, up to 300 characters
+Send each changed form complete. A form you leave out stays as it is. A new form needs a public page
+under pages with its id as formId. Read pages for the forms and pages there now.
+Only the owner adds redirect and the types file, consent, email-consent and sms-consent. On a form that
+has them, send them back exactly as pages returned them. A refusal names the form, the field and the rule.`)
 }else if(command==='--help'||command==='help'){
  console.log(`Pane publishing with a private token file
-Use --surface for docs/agent-surface.json. See docs/AGENT.md. Use --origin URL --token-file FILE for token calls.
+Use --surface for docs/agent-surface.json. Use --forms for the shape of a form with an example. See docs/AGENT.md. Use --origin URL --token-file FILE for token calls.
 Sites → Agent publishing (site:publish). Check policy before requesting changes.
 Review waits for owner approval. Autonomous publication can go live immediately.
   status [--offset N]                 Read policy, version, draft, live, requests and rollback history
@@ -22,6 +53,7 @@ Review waits for owner approval. Autonomous publication can go live immediately.
   prepare --version N --input FILE    Save permitted edits with the current version
     With site:pages a new slug adds a public page. Send kind service for a service page.
     A new page cannot become the front page. A page at contact also needs site:forms.
+    With site:forms send forms and place each with formId on a page. Run --forms for the shape.
     With both, one draft takes a new page with formId and its form under forms.
   publish --version N --revision ID   Use the ID and new version returned by prepare
   preview --revision ID               Get private 15-minute page addresses for your own draft

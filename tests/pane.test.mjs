@@ -4127,6 +4127,39 @@ test('delegated form edits preserve consent, placements, private assets and sepa
  assert.equal((await reuse()).status,200)
 })
 
+test('a refused form edit names the form, the field and the rule, and the helper’s own example is accepted',async t=>{
+ const {issue,app}=await publishingFixture(t)
+ const agent=await issue({forms:true,pages:true,policy:'autonomous'}),copy=await (await agent.request('/pages')).json()
+ const edit=site=>agent.request('/prepare',{version:copy.version,site})
+ const kept=copy.site.forms[0],quote={id:'quote',name:'Quote',submit:'Ask',confirmation:'Thanks.',fields:[{key:'email',type:'email',label:'Email',required:true}]}
+ const about=[{slug:'about',formId:'quote'}],refused=async(status,site,...words)=>{
+  const response=await edit(site),{error}=await response.json()
+  assert.equal(response.status,status,error)
+  for(const word of words)assert.ok(error.includes(word),error+'\nwanted: '+word)
+ }
+ for(const forms of [null,{},'quote'])await refused(400,{pages:about,forms},'forms must be a list')
+ await refused(400,{pages:about,forms:[null]},'Form forms[0]: must be an object')
+ await refused(400,{pages:about,forms:[quote,quote]},'Form "quote" (forms[1]): id is already used by forms[0]')
+ await refused(400,{pages:about,forms:[{...quote,fields:[...quote.fields,...Array.from({length:12},()=>({key:'website'}))]}]},'key is reserved','And ')
+ // The page keeps a form the owner manages, so each new form goes elsewhere.
+ await refused(403,{pages:[{slug:'home',title:'Home'}],forms:[quote]},'Form "quote" (forms[0]): it is on no public page','formId "quote"')
+ await refused(403,{pages:about,forms:[quote]},'Page "about": the owner manages the form here')
+ await refused(400,{pages:[{slug:'home',formId:'missing'}]},'Page "home": formId names no form')
+ const home=[{slug:'home',formId:'quote'}]
+ await refused(403,{pages:home,forms:[{...quote,redirect:'/site/about'}]},'Form "quote" (forms[0]): redirect is set')
+ await refused(403,{pages:home,forms:[{...quote,fields:[...quote.fields,{key:'plan',type:'file',label:'Plan'}]}]},'field "plan" (fields[1]): type file is added and changed by the owner only')
+ await refused(403,{pages:home,forms:[{...quote,fields:[{key:'name',type:'text',label:'Name'}]}]},'no field asks for an email address')
+ await refused(403,{pages:[{slug:'home',title:'Home'}],forms:[{...kept,fields:kept.fields.filter(field=>field.key!=='consent')}]},'Form "'+kept.id+'"','the owner manages part of this form')
+ const spring={slug:'spring',title:'Spring',body:'New.'}
+ await refused(403,{pages:[{...spring,formId:kept.id}]},'Page "spring": the owner decides where this form goes')
+ const {execFile}=await import('node:child_process'),{promisify}=await import('node:util')
+ const {stdout}=await promisify(execFile)(process.execPath,['scripts/pane.mjs','--forms'])
+ const example=JSON.parse(stdout.slice(stdout.indexOf('{'),stdout.indexOf('\n}')+2)),saved=await edit({...example,pages:[{slug:'home',formId:example.pages[0].formId},{...spring,formId:example.pages[0].formId}]}),ready=await saved.json()
+ assert.equal(saved.status,200,ready.error)
+ assert.equal((await agent.request('/publish',{revision:ready.id,version:ready.version})).status,200)
+ for(const path of ['/site','/site/spring'])assert.match(await (await app.request(path)).text(),/What do you need\?/)
+})
+
 test('delegated inbox grants expire independently and refuse stale or ambiguous authority',async t=>{
  let now=Date.parse('2032-03-01T12:00:00Z')
  const {app,cookie,call}=await formFixture({now:()=>now})

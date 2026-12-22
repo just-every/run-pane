@@ -2,7 +2,7 @@ import { blogPostPath } from './post-links'
 import { approvalStatements, contentHash, normalizeSite, publicationTarget, revision, revisionForDraft, revisionStatement } from './content'
 import type { Page, Revision, Site } from './model'
 import { withReplySentences } from './reply-sentence'
-import { applyCopy, earlierCopy, onlyPostWork, publicGallery, checkPublicationScope, publicationClasses, publisherCopy, PublishingError } from './publisher-content'
+import { applyCopy, earlierCopy, onlyPostWork, publicGallery, checkPublicationScope, publicationClasses, publisherCopy, PublishingError, written } from './publisher-content'
 import { ownerCheck, type Action, type OwnerProof, type Policy } from './publisher-control'
 
 export type Publisher={agent:string;actor:string;generation:number}
@@ -151,20 +151,11 @@ export async function publisherPages(db:D1Database,publisher:Publisher,revision:
  return {version:current.version,revision:base?.id??null,site:base?publisherCopy(base.site,JSON.parse(current.scopes)):null}
 }
 
-// Say which rule the copy broke. Anything but a written validation message
-// stays behind the caller's general refusal.
-function checkedCopy(site:Site){
- try{return normalizeSite(site)}catch(error){
-  if(error instanceof Error&&error.name==='Error')throw new PublishingError(error.message,400)
-  throw error
- }
-}
-
 export async function preparePublication(db:D1Database,publisher:Publisher,version:number,input:Site){
  const current=await publisherState(db,publisher)
  if(version!==current.version)throw stale()
  const {base,live}=await copyBase(db,current)
- const scopes:string[]=JSON.parse(current.scopes),copy=checkedCopy(applyCopy(base?.site??null,input,scopes))
+ const scopes:string[]=JSON.parse(current.scopes),copy=written(()=>normalizeSite(applyCopy(base?.site??null,input,scopes)))
  // The first site, or forms this grant manages and this copy names.
  const named=(page:Page)=>!base||scopes.includes('site:forms')&&(input.pages.some(edit=>edit.slug===page.slug)||!!input.forms?.some(form=>form.id===page.formId))
  const site=withReplySentences(copy,named)

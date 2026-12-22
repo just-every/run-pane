@@ -160,6 +160,29 @@ test('a company connects Pane to its Business and its agent runs the website und
  assert.match((await publicPage('/site')).html,/Clear windows in Madison/)
 })
 
+test('an agent learns the shape of a form at the door and puts a refused form right from the answer alone',async t=>{
+ const a=await company(t),{agent,act}=a
+ const {version}=ok(await agent('pane.site.pages')),first=ok(await act('pane.site.prepare',{version,site:{name:'Harrow Lane Window Care',description:'Window cleaning.',pages:[
+  {slug:'home',title:'Clear windows',body:'We clean windows.'},{slug:'contact',title:'Contact us',body:'Tell us about your home.'}]}}))
+ assert.equal(ok(await act('pane.site.publish',{version:first.version,revision:first.id})).state,'live')
+ const {tools}=await (await agent.connect()).rpc('tools/list')
+ const {forms,pages}=tools.find(tool=>tool.name==='pane.site.prepare_forms').inputSchema.properties.site.properties
+ assert.ok(pages.items.properties.formId)
+ const wrong={id:'quote',name:'Get a price',submit:'Ask',fields:[{key:'Email',type:'email',label:'Email',required:true},{key:'rooms',type:'dropdown',label:'Rooms',options:['1','2']},{key:'when',type:'choice',label:'When'}]}
+ const draft=async(forms,slug='contact')=>act('pane.site.prepare_forms',{version:ok(await agent('pane.site.pages')).version,site:{pages:[{slug,formId:forms[0].id}],forms}})
+ const refusal=await draft([wrong]),said=JSON.parse(refusal.result.content[0].text).message
+ assert.equal(refusal.error,'request_invalid')
+ for(const problem of [/Form "quote" \(forms\[0\]\): confirmation is missing/,/field "Email" \(fields\[0\]\): key is not valid\. Start with a small letter/,
+  /field "rooms" \(fields\[1\]\): type is not supported\. Use text, email, phone/,/field "when" \(fields\[2\]\): options is missing/])assert.match(said,problem)
+ const right={...wrong,confirmation:'Thank you.',fields:[{...wrong.fields[0],key:'email'},{...wrong.fields[1],type:'choice'},{...wrong.fields[2],options:['This week','Later']}]}
+ for(const [slug,path,list] of [['contact','/site/contact',[right]],['home','/site',forms.examples[0]]]){
+  const saved=ok(await draft(list,slug))
+  assert.equal(ok(await act('pane.site.publish',{version:saved.version,revision:saved.id})).state,'live')
+  const html=await (await a.request(path)).text()
+  for(const field of list[0].fields)assert.ok(html.includes(`name="${field.key}"`),field.key)
+ }
+})
+
 test('an agent moves a WordPress site through the door, the owner publishes it, and its posts go on after one is deleted',async t=>{
  const a=await company(t),{agent,act}=a,xml=exportXml(),source={format:'wordpress-export-v1',xml,redirects:redirectsCsv,filesAt:'https://old.tamarackhearth.example'}
  const packed=gzipSync(JSON.stringify(source)).toString('base64')
