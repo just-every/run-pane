@@ -11,8 +11,9 @@ Use **Older inquiries** and **Newer inquiries** to move through them. The
 summary counts the full inbox. The owner can [delegate private reading,
 triage, replies, sending again and aggregate reporting separately](AGENT.md). **Visits by page** is on **Sites**.
 
-Messages are stored in your installation's database. Pane does not forward
-them by email or send new-message notifications. **Reply to enquiry** sends an
+Messages are stored in your installation's database. Pane sends no email when a
+message arrives, so check the inbox. It does email a person when an inquiry
+[stays unanswered](#reminders-about-unanswered-inquiries). **Reply to enquiry** sends an
 email from your configured sender and marks the message **Replied** once the
 provider accepts it. You can also answer from your usual mail application or
 CRM, then set the status to **Replied** so reminders stop. An agent with triage
@@ -26,6 +27,27 @@ may contain up to 5,000 characters. Beside the send button stands one sentence,
 inquiry shows the exact sentence its sender saw, with the time. The draft
 preview disables this form, so send a message from the live Contact page when
 checking your inbox.
+
+## Reminders about unanswered inquiries
+
+Pane emails you when an inquiry is still **New** after its **Follow up by** time.
+Unless someone changes that time, it is one business day after the inquiry
+arrived, at the same time of day. Weekends do not count. Pane uses the time zone
+from **Schedules**, or US Eastern when none is set.
+
+- The first email, “Enquiry needs a reply”, goes to the person under **Owner** on
+  the inquiry. If it is unassigned, it goes to the site owner.
+- If that person was not the site owner and the inquiry is still **New** one
+  reply window later, the site owner gets “Unanswered enquiry escalated”.
+
+Nobody gets more than these two emails about one inquiry unless it is reopened.
+They name the sender and link to the inbox, without the message or contact
+details. The inquiry lists each reminder and whether the mail service accepted it.
+
+To stop them for one inquiry, answer it from Pane or set any status other than
+**New**. To delay them, choose a later **Follow up by**. For all new inquiries,
+set **Reply window (business days)** in the page editor to as many as 10 and publish.
+There is no switch that turns reminders off for the whole site.
 
 ## Send inquiries to your sales tool
 

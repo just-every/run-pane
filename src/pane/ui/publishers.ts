@@ -56,7 +56,7 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>&{
  const grants=data.grants.map(grant=>{
   const person=data.operators.find(person=>person.id===grant.operator_id)
   const scopes:string[]=JSON.parse(grant.scopes)
-  const policy=scopes.includes('posts:write')&&!scopes.includes('posts:schedule')?'Private writing only':
+  const policy=grant.business?'Decided by your <a href="/agents">company policy</a>':scopes.includes('posts:write')&&!scopes.includes('posts:schedule')?'Private writing only':
    grant.publication==='review'?'Review every revision':'Autonomous publishing'
   const status=grant.revoked_at?'Revoked':grant.expires_at&&grant.expires_at<=Date.now()?'Expired':data.stopped?'Stopped':grant.active?'Active':'Inactive'
   return `<article class="card"><h3>${escape(grant.name)} · ${status}</h3>

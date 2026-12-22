@@ -6,6 +6,8 @@ export { PaneLive } from './pane/outage'
 import { expireRejected } from './pane/rejected-content'
 import { liveCall } from './pane/outage'
 import { activeBanners } from './pane/schedules'
+import { agentResponse } from './pane/agent-door/index'
+import { expireAgentAuthority } from './pane/agent-door/maintenance'
 import { apiIdentity, recordApi, type ApiIdentity } from './pane/api-tokens'
 import { auditedDatabase } from './pane/audit'
 import { operatorAuth } from './auth.server'
@@ -56,7 +58,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>(withFirstRun<Bindin
     const itemSweep=await Promise.allSettled([env.PANE_LIVE?liveCall(bindings,'/item-schedules',{now:controller.scheduledTime}):runItemSchedules(bindings.DB,controller.scheduledTime)])
     const sales={...bindings,DB:auditedDatabase(env.DB,null,'enquiry.outcome')}
     // One failing sweep must not stop the other. Outcomes come first, so nobody is reminded of an inquiry already answered elsewhere.
-    const sweeps=await Promise.allSettled([sendCommentDigests(bindings,controller.scheduledTime),expireRejected(bindings.DB,controller.scheduledTime),runSchedules(bindings.DB,controller.scheduledTime),collectOutcomes(sales,controller.scheduledTime).finally(()=>runFollowUps(bindings,controller.scheduledTime)),...(env.PANE_LIVE?[liveCall(bindings,'/drain',{})]:[])])
+    const sweeps=await Promise.allSettled([expireAgentAuthority(env.DB),sendCommentDigests(bindings,controller.scheduledTime),expireRejected(bindings.DB,controller.scheduledTime),runSchedules(bindings.DB,controller.scheduledTime),collectOutcomes(sales,controller.scheduledTime).finally(()=>runFollowUps(bindings,controller.scheduledTime)),...(env.PANE_LIVE?[liveCall(bindings,'/drain',{})]:[])])
     // Reconcile banners before surfacing failures from any independent sweep.
     const bannerSweep=await Promise.allSettled([...(env.PANE_LIVE?[(async()=>{const row=await env.DB.prepare('SELECT live FROM pane_state WHERE id=1').first<{live:string}>();await liveCall(bindings,'/banners',{banners:row?await activeBanners(env.DB,row.live):[]})})()]:[])])
     // Last, so that it takes what was just drained and a slow receiver holds nothing else up.
@@ -66,6 +68,9 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>(withFirstRun<Bindin
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
+    // The Business door. Each tool then uses Pane's own API with its own attribution.
+    const agent = await agentResponse(request, env)
+    if (agent) return agent
     // Resolve attribution using the unwrapped native store, then scope all writes.
     const path = new URL(request.url).pathname, isApi=path==='/api/pane'||path.startsWith('/api/pane/')
     let principal: ApiIdentity | null = null

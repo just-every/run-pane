@@ -9,9 +9,9 @@ The primary journey: Move the existing business site in, inspect its content and
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Core | 45 | 49 | 38 | 132 |
-| Agent surface | 0 | 0 | 4 | 4 |
+| Agent surface | 0 | 3 | 1 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 45 | 49 | 42 | 136 |
+| Full target | 45 | 52 | 39 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -1701,7 +1701,7 @@ Core · push-further · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 1. Under a company policy with a $5 monthly budget for each of two enabled agents, exhaust one budget, read the stop notice and costs, then undo a permitted site change and read both activity outcomes.
 
 **Evidence.** None.
-**Gap.** No agents run inside Pane; outside agents use the command helper (`API-001`). Every future agent door must enforce the existing API-001 native authority intersection, explicit scope, credential custody and transactional metadata audit.
+**Gap.** No agents run inside Pane; outside agents use the shared agent door (`SURFACE-001`) or the command helper (`API-001`). Both enforce the API-001 native authority intersection, explicit scope and transactional metadata audit.
 
 ## Agent surface
 
@@ -1709,7 +1709,7 @@ Core · push-further · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 
 #### SURFACE-001 — The website specialist registry
 
-Agent surface · target · **missing** · From new · Cites BASE-AGENT-001, BASE-AGENT-002, BASE-AGENT-003, BASE-AGENT-010, BASE-AGENT-013 · Register R-12
+Agent surface · target · **partial** · From new · Cites BASE-AGENT-001, BASE-AGENT-002, BASE-AGENT-003, BASE-AGENT-010, BASE-AGENT-013 · Register R-12
 
 **Requirement.** Pane's website steward exposes the jobs, record resources, handoffs and prompts listed here through the shared agent door.
 
@@ -1719,12 +1719,12 @@ Agent surface · target · **missing** · From new · Cites BASE-AGENT-001, BASE
 3. Follow page, publication, enquiry and import changes from the workspace through Pane's event feed and webhook handoffs; match their event and record identities.
 4. Discover and use the interview, maintain-site, prove-enquiries, recover-search, compare-leads, migrate and follow-up prompts against the clauses listed here.
 
-**Evidence.** None.
-**Gap.** No MCP journey implements this Pane surface; the existing helper and scoped API do not prove this shared door or its company-policy matrix.
+**Evidence.** `tests/agent-door.test.mjs` — “a company connects Pane to its Business and its agent runs the website under company policy”; `tests/agent-door.test.mjs` — “an agent of an editor brings publication to the owner, erasure reaches the door, and Stop closes it”; `agent-surface.json`
+**Gap.** The door offers the jobs Pane tokens have. Record resources, events, prompts and the remaining listed tools are missing.
 
 #### SURFACE-002 — Content exposure and live-site classes
 
-Agent surface · target · **missing** · From new · Cites BASE-AGENT-006, BASE-AGENT-007 · Register R-12
+Agent surface · target · **partial** · From new · Cites BASE-AGENT-006, BASE-AGENT-007 · Register R-12
 
 **Requirement.** Pane computes standard, external, live and commitment from its revision's visibility, recipients and binding business claims.
 
@@ -1734,8 +1734,8 @@ Agent surface · target · **missing** · From new · Cites BASE-AGENT-006, BASE
 3. Apply a services price or binding offer to published content: commitment carries the affected offer value and counterparty alongside external and live; a wording-only private draft remains standard.
 4. Send selected assistance input to its declared processor: classify the outside recipient as external from the installation's connection, regardless of an agent or imported page claiming it is internal.
 
-**Evidence.** None.
-**Gap.** No MCP journey implements this Pane surface; the existing helper and scoped API do not prove this shared door or its company-policy matrix.
+**Evidence.** `tests/agent-door.test.mjs` — “a company connects Pane to its Business and its agent runs the website under company policy”; `tests/agent-door.test.mjs` — “an agent of an editor brings publication to the owner, erasure reaches the door, and Stop closes it”; `agent-surface.json`
+**Gap.** Publication, prices and replies are classed from the saved revision and inquiry. Assistance input has no tool, and a reply always names a known counterparty.
 
 #### SURFACE-003 — Authority, provider and data classes
 
@@ -1751,11 +1751,11 @@ Agent surface · target · **missing** · From new · Cites BASE-AGENT-005, BASE
 5. Encounter Cloudflare authorization, destination verification or a provider's hosted payment step that requires a person: gated names that provider and exact step; use a company API credential where the provider accepts it and compute the remaining classes from that route.
 
 **Evidence.** None.
-**Gap.** No MCP journey implements this Pane surface; the existing helper and scoped API do not prove this shared door or its company-policy matrix.
+**Gap.** People, protective settings, permanent erasure, archives, domains and provider resources have no tool and stay with a person. Inquiries alone are classed sensitive.
 
 #### SURFACE-004 — A seeded week through the website door
 
-Agent surface · target · **missing** · From new · Cites BASE-AGENT-004, BASE-AGENT-007, BASE-AGENT-009, BASE-AGENT-011, BASE-AGENT-012, BASE-AGENT-013 · Register R-12
+Agent surface · target · **partial** · From new · Cites BASE-AGENT-004, BASE-AGENT-007, BASE-AGENT-009, BASE-AGENT-011, BASE-AGENT-012, BASE-AGENT-013 · Register R-12
 
 **Requirement.** A stranger website steward given the installation URL completes a week of site work entirely through Pane's MCP tools under two named company policies.
 
@@ -1765,8 +1765,8 @@ Agent surface · target · **missing** · From new · Cites BASE-AGENT-004, BASE
 3. Under a company policy that blocks outside replies, attempt the follow-up: see no message sent and retain the enquiry for handoff; permitted private site work still completes.
 4. Reconcile the week's site changes, enquiry outcomes and handoffs against the site's activity and record resources.
 
-**Evidence.** None.
-**Gap.** No MCP journey implements this Pane surface; the existing helper and scoped API do not prove this shared door or its company-policy matrix.
+**Evidence.** `tests/agent-door.test.mjs` — “a company connects Pane to its Business and its agent runs the website under company policy”; `tests/agent-door.test.mjs` — “an agent of an editor brings publication to the owner, erasure reaches the door, and Stop closes it”; `agent-surface.json`
+**Gap.** The conformance journey runs every tool under an autonomous and a held policy and with each class blocked. A seeded week with imported content and checked redirects remains required.
 
 ## Later
 

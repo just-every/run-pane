@@ -1,9 +1,65 @@
 # Work with your agent
 
+There are two ways in. If your company runs its tools through its Business,
+[connect Pane to it](#connect-pane-to-your-business): its agents then work here under
+the company's own policy, and nobody copies a token file. Without one, give each
+agent its own token file as described from
+[Discover calls](#discover-calls-before-requesting-access) on. Both do the same work
+in the same workspace and can run side by side.
+
 By default, only the owner publishes. An owner can delegate public page
 updates or posts to a named agent and decide who reviews publication. The agent uses
 a separate token. Never give it a person's sign-in link, session or browser
 profile.
+
+## Connect Pane to your Business
+
+An installation set up by your Business already trusts it. In the Business, connect
+Pane and choose which agents work in it, for whom and with which permissions. Each agent acts for one person in Pane and can never do more
+than that person's role allows.
+
+The agent finds everything at `/mcp` on the installation. Its tools explain
+themselves and `tools/list` shows only what this agent was granted.
+
+| Job | Permissions | First tool |
+| --- | --- | --- |
+| Write or change pages | `pane:site.read`, `pane:site.draft`. Separately `pane:site.links`, `pane:site.forms`, `pane:site.media` and `pane:site.pages` for new pages | `pane.site.status` |
+| Publish, restore or schedule the site | `pane:site.publish`, `pane:site.rollback`, `pane:site.schedule` | `pane.site.preview` |
+| Date one post or collection item | `pane:dates.write` | `pane.dates.date_copy` |
+| Write and date its own posts | `pane:posts.write`, `pane:posts.schedule` | `pane.posts.list` |
+| Read, answer and sort inquiries, or send one to the sales tool | `pane:inquiries.read`, `pane:inquiries.reply`, `pane:inquiries.triage`, `pane:inquiries.send` | `pane.inquiries.list` |
+| Read what each page and version brought | `pane:results.read`, `pane:analytics.read` | `pane.results.outcomes` |
+| Read or save a whole-site draft | `pane:workspace.read`, `pane:workspace.draft` | `pane.workspace.status` |
+| Import a site as a draft | `pane:imports.write` | `pane.imports.plan` |
+
+The company's policy decides every call. It can allow an action, let it through for
+later review, hold it until a person approves, or block it. Publishing, restoring,
+scheduling and dating count as sending to the public and changing a live service.
+While public pages carry prices, changing the whole site also counts as a commitment,
+with the highest price as its value.
+Answering an inquiry counts as sending outside the company and reading personal data.
+
+On top of that, Pane keeps one rule of its own. If the agent acts for anyone but the
+owner, the owner approves each publication, restore, schedule and date.
+
+### What people do
+
+- **Approve** at `/agents`. A publication shows its changed pages, its new prices and
+  a private preview. The agent then repeats the same call to carry it out.
+- **Pause or Stop** in the Business, or pause at `/agents`. Pause refuses every call
+  until it is lifted. A schedule whose time comes during a pause does not publish
+  and must be set again. **Stop agents** under
+  **Sites → Agent publishing** also stops them, and cancels their schedules.
+- **Withdraw** one agent in the Business or at `/agents`. Its access and schedules
+  end. The website stays as it is.
+- Choose consent and legal wording, connect or change the domain, manage people and
+  roles, remove or rename pages, and erase personal data. No tool does these.
+
+**Sites → Agent publishing** lists the access each agent holds as “through your
+Business”. Revoking it there, or taking away the person's role, also ends it. Connect
+the agent again in the Business to restore it. An agent whose permissions change gets new
+access: it prepares its page draft again, and the owner can
+[transfer its private posts](#transfer-one-private-draft).
 
 ## Discover calls before requesting access
 
@@ -66,9 +122,10 @@ operations. Never assume a general retry guarantee. Reads can leave audit
 metadata. Classes describe possible effects, including commitment when
 prices are present. The Worker enforces the current grant and review policy.
 The journey contains examples with illustrative files, IDs and dates. Do
-not run it as a batch. The inventory lives in `docs/agent-surface.json` because rer reserves
-the root declaration for its shared Business and MCP protocol. Pane exposes
-the native HTTP transport only. Use `node scripts/pane.mjs --surface` to
+not run it as a batch. The inventory of token commands lives in `docs/agent-surface.json`.
+The root `agent-surface.json` declares the separate tools a
+[connected Business](#connect-pane-to-your-business) uses at `/mcp`. Token files do
+not work there. Use `node scripts/pane.mjs --surface` to
 read the JSON. The product tests validate it against the pinned schema,
 contract and helper without starting a Worker.
 
