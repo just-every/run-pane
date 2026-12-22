@@ -5044,7 +5044,7 @@
       "executable": false
     },
     "tests/agent-discovery.test.mjs": {
-      "sha256": "14bf78c05c17bc53af7d56287d3a4398fbdc0d2e119ee19ad47aa82c43349b49",
+      "sha256": "7144d84ab51d73926fb0fc2e6146db3a03c4ef879be40b829372f03cf9f33450",
       "executable": false
     },
     "tests/agent-door.test.mjs": {
@@ -5072,7 +5072,7 @@
       "executable": false
     },
     "tests/agent-surface.mjs": {
-      "sha256": "74483f3a9e6418b0481424c7443b09958185c5c2730b4f97b145703b75d59dd2",
+      "sha256": "fad59135776f59fcb2e229b93451185ff8966d05d4731d68b20bc26ecb618157",
       "executable": false
     },
     "tests/ai-post-proof.mjs": {
@@ -5192,7 +5192,7 @@
       "executable": false
     },
     "tests/post-client.mjs": {
-      "sha256": "6f807495956df624ca2f5775bb1fe26d76846d88a710047cb02c577facdbc9f9",
+      "sha256": "c17951ff62c634b9809744ffb8678e6ca1167bec4ad3bf77853532c790045a82",
       "executable": false
     },
     "tests/post-delegation.mjs": {
@@ -5208,7 +5208,7 @@
       "executable": false
     },
     "tests/post-transfer.mjs": {
-      "sha256": "0218422c0e2e0ba6731a47e696e98c46d2f20524c3861c88e569332c49bed362",
+      "sha256": "371912ed59deb2b9e30a5057f9db0a149756bea6b68f6e1d93e68eb44f7272ec",
       "executable": false
     },
     "tests/posts.test.mjs": {

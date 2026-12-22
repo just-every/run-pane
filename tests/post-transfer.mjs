@@ -1,11 +1,11 @@
-// node tests/post-transfer.mjs /path/to/built-0.1.24 (or built-0.1.21)
+// node tests/post-transfer.mjs /path/to/built-0.1.25 (or built-0.1.24, built-0.1.21)
 import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {postClient} from './post-client.mjs'
 
 const {version}=JSON.parse(await readFile(process.argv[2]+'/package.json','utf8'))
-const client=await postClient(process.argv[2],version==='0.1.24'?version:'0.1.21')
+const client=await postClient(process.argv[2],['0.1.24','0.1.25'].includes(version)?version:'0.1.21')
 const {member,request,owner,asOwner,grant,run,open,bearer}=client
 const controls=()=>owner('publishers')
 const path='publishers/transfer'

@@ -85,7 +85,7 @@ export async function checkPrevious(cwd) {
   assert.deepEqual(knownTools.filter(t => t.grant !== 'post'),withChanges(previous.tools))
   assert.deepEqual(previous.nativeOnly,['posts','post-save','post-submit',...surface.nativeOnly])
 }
-/** 0.1.24 already had every tool of this version. */
+/** 0.1.24 and 0.1.25 already had every tool of this version. */
 export async function checkReleased(cwd) {
   const previous = JSON.parse((await exec(transport.argv[0],[...transport.argv.slice(1),'--surface'],{cwd})).stdout)
   assert.deepEqual(tools,withChanges(previous.tools))
