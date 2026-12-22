@@ -9,12 +9,15 @@ export const lateChoices=['keep','release','ask'] as const
 export type IfLate=typeof lateChoices[number]
 /** One payment as the event offers it. A place keeps its own copy once taken. */
 export type Price={label:string;cents:number;link?:string;due?:string;dueAt:number|null;dueHours:number;ifLate:IfLate}
+/** From when somebody with a place gets the joining link. The company chooses it for each event. */
+export const linkChoices=['place','first_payment'] as const
+export type LinkWhen=typeof linkChoices[number]
 export type EventDate={start:string;end:string}
 export type EventState='open'|'closed'|'cancelled'
 export type PaneEvent={id:string;page:string;title:string;zone:string;dates:EventDate[];starts_at:number;ends_at:number;closes_at:number
- places:number;currency:string;payments:Price[];questions:FormField[];offer_hours:number;state:EventState;joining_link:string|null;version:number;created_at:number;updated_at:number}
+ places:number;currency:string;payments:Price[];questions:FormField[];offer_hours:number;state:EventState;joining_link:string|null;link_when:LinkWhen;version:number;created_at:number;updated_at:number}
 export type PlaceState='place'|'waiting'|'offered'|'cancelled'|'released'|'lapsed'
-export type Place={id:string;event:string;token:string;name:string;email:string;answers:string;state:PlaceState;position:number;offer_until:number|null
+export type Place={id:string;event:string;token:string;name:string;email:string;answers:string;state:PlaceState;position:number;offer_until:number|null;offer_told:number|null
  attended:number|null;reason:string|null;version:number;created_at:number;changed_at:number}
 export type Payment={id:string;place:string;part:number;label:string;cents:number;currency:string;link:string|null;due_at:number;if_late:IfLate
  waived_at:number|null;reference:string|null;received:number;refunded:number}
@@ -74,7 +77,7 @@ function questions(value:unknown):FormField[]{
 export const placeForm=(event:PaneEvent,waiting:boolean):SiteForm=>({id:'place-'+event.id,name:waiting?'Join the waiting list':'Take a place',submit:waiting?'Join the waiting list':'Take a place',confirmation:'Your place is recorded.',
  fields:[{key:'name',type:'text',label:'Name',help:'',placeholder:'',required:true},{key:'email',type:'email',label:'Email',help:'',placeholder:'',required:true},...event.questions]})
 
-const fields=['id','version','page','title','zone','dates','places','currency','payments','closes','offerHours','questions','state']
+const fields=['id','version','page','title','zone','dates','places','currency','payments','closes','offerHours','questions','state','joiningLinkWhen']
 /** A whole event from what was sent, over what is stored. Times are local to the event's own zone. */
 export function eventFrom(input:Input,stored:PaneEvent|null,site:Site|undefined,now:number){
  only(input,fields)
@@ -95,8 +98,10 @@ export function eventFrom(input:Input,stored:PaneEvent|null,site:Site|undefined,
  if(closes>ends)throw Error('The event must close before it ends.')
  const state=String(given('state',stored?.state??'open'))
  if(!['open','closed','cancelled'].includes(state))throw Error('state is open, closed or cancelled.')
+ const linkWhen=given('joiningLinkWhen',stored?.link_when??'place') as LinkWhen
+ if(!linkChoices.includes(linkWhen))throw Error('joiningLinkWhen is place or first_payment.')
  if(!stored&&starts<=now)throw Error('A new event must start in the future.')
  return {page:String(given('page',stored?.page)).replace(/^\/?site\//,'').replace(/^\/+/,''),title:line(given('title',stored?.title),'title'),zone,dates:dates.map(({start,end})=>({start,end})),starts,ends,closes,
   places:whole(given('places',stored?.places),'places',1,10000),currency,payments:prices(given('payments',stored?.payments),zone),
-  questions:input.questions===undefined?stored?.questions??[]:questions(input.questions),offerHours:whole(given('offerHours',stored?.offer_hours??48),'offerHours',1,720),state:state as EventState}
+  questions:input.questions===undefined?stored?.questions??[]:questions(input.questions),offerHours:whole(given('offerHours',stored?.offer_hours??48),'offerHours',1,720),state:state as EventState,linkWhen}
 }

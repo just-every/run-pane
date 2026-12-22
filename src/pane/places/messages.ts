@@ -1,16 +1,17 @@
 import type {Bindings} from '../../auth.server'
 import {mailOn} from '../followups'
 import {line,only,type PaneEvent,type Payment,type Place,type PlaceState} from './model'
-import {late,owed,owes,paymentsOf} from './money'
-import {readEvent} from './queue'
-import {added,audiences,changedFacts,checkedText,factsOf,groupWords,letter,linkFor,type EventFacts,type Who} from './message-text'
+import {late,linkWait,linkWaitWords,owed,owes,paymentsOf} from './money'
+import {promised,readEvent} from './queue'
+import {added,audiences,changedFacts,checkedText,factsOf,groupWords,letter,linkFor,withoutLink,type EventFacts,type Who} from './message-text'
 
 type Input=Record<string,unknown>
 /** Mail cannot leave this installation. Said before anybody writes a text. */
 export class MailOff extends Error{}
 export type MailState={state:'on';from:string;note:string}|{state:'off'|'suppressed';note:string}
-export function placeMail(env:Bindings):MailState{
- if(mailOn(env))return {state:'on',from:env.MAIL_FROM!.trim(),note:'Pane can write to the people on a list with pane.places.prepare_message, if this agent has the permission pane:places.message. Answers go to this address.'}
+export function placeMail(env:Bindings,permitted=true):MailState{
+ if(mailOn(env))return {state:'on',from:env.MAIL_FROM!.trim(),note:permitted?'Pane can write to the people on a list with pane.places.prepare_message. Answers go to this address.'
+  :'Pane can write to the people on a list and keep the result for each person, but you do not have the permission for it yet: pane:places.message. You can ask for it. Tell the owner: “Please give me the permission pane:places.message for Pane in your Business, where you connected me, so that I can write to the people on a list from Pane.” Once you have it, tools/list shows pane.places.prepare_message and pane.places.send_message. Until then read pane.places.recipients and use the company’s own mail tool.'}
  if(env.RER_DEMO==='1'||env.AUTH_LOCAL==='true')return {state:'suppressed',note:'This is a demo or local installation. A message can be tried, but no mail leaves it.'}
  return {state:'off',note:'Mail is not set up here, so Pane can write to nobody. Read pane.places.recipients and send with the company’s own mail tool, or ask the owner to set up mail for this installation.'}
 }
@@ -20,7 +21,7 @@ export const most=500
 type Listed={place:Place;payments:Payment[]}
 export type Message={id:string;event:string;who:Who;chosen:number;subject:string;body:string;facts:EventFacts;written_at:number;written_with:string;started_at:number|null;actor:string|null;agent:string|null;own:number}
 export type MailStatus='prepared'|'sending'|'accepted'|'refused'|'unknown'|'skipped'
-type Mail={message:string;place:string;name:string;email:string;status:MailStatus;why:string|null;receipt:string|null;at:number|null}
+type Mail={message:string;place:string;name:string;email:string;status:MailStatus;why:string|null;receipt:string|null;at:number|null;earlier_address:number}
 
 export const belongs=(who:Who,event:PaneEvent,{place,payments}:Listed,now:number)=>!!place.email&&(who==='owing'?owed(event,place,payments)>0:who==='late'?owes(event,place)&&payments.some(payment=>late(payment,now)):place.state===who&&(who!=='offered'||place.offer_until!>now))
 async function listed(db:D1Database,event:string):Promise<Listed[]>{
@@ -30,7 +31,13 @@ async function listed(db:D1Database,event:string):Promise<Listed[]>{
  return (places.results as Place[]).map(place=>({place,payments:by.get(place.id)??[]}))
 }
 const named=({place}:Listed)=>({id:place.id,name:place.name,email:place.email})
-const own='(EXISTS(SELECT 1 FROM pane_api_tokens WHERE id=m.written_with) OR EXISTS(SELECT 1 FROM oa_sessions WHERE id=m.written_with)) AS own'
+const ours='(EXISTS(SELECT 1 FROM pane_api_tokens WHERE id=m.written_with) OR EXISTS(SELECT 1 FROM oa_sessions WHERE id=m.written_with))',own=ours+' AS own'
+/** Mail that left, or may have left, for the address the person `x.place` has now. */
+const wentOut=`x.earlier_address=0 AND (x.status NOT IN ('prepared','skipped') OR x.status='prepared' AND NOT (SELECT ${ours} FROM pane_place_messages m WHERE m.id=x.message))`
+export const mailTo=async(db:D1Database,place:string)=>(await db.prepare(`SELECT m.id,m.subject,x.status,x.at FROM pane_place_mail x JOIN pane_place_messages m ON m.id=x.message WHERE x.place=? AND ${wentOut} ORDER BY m.written_at,x.id`).bind(place).all<{id:string;subject:string;status:MailStatus;at:number|null}>())
+ .results.map(({id,subject,status,at})=>({message:id,subject,result:status==='prepared'?'unknown':results[status],...(at?{at:new Date(at).toISOString()}:{})}))
+/** With a corrected address: what went out before was for the old one. The new token proves that the correction was made. */
+export const leaveBehind=(db:D1Database,place:string,token:string)=>db.prepare(`UPDATE pane_place_mail AS x SET earlier_address=1 WHERE x.place=?1 AND ${wentOut} AND EXISTS(SELECT 1 FROM pane_places WHERE id=?1 AND token=?2)`).bind(place,token)
 const stored=(row:Record<string,unknown>)=>({...row,facts:JSON.parse(String(row.facts))}) as Message
 export async function readMessage(db:D1Database,id:unknown):Promise<Message|null>{
  const row=typeof id==='string'&&id?await db.prepare(`SELECT m.*,${own} FROM pane_place_messages m WHERE m.id=?`).bind(id).first():null
@@ -70,13 +77,16 @@ export async function prepareMessage(env:Bindings,input:Input,now:number,id:stri
   db.prepare(`INSERT OR IGNORE INTO pane_place_mail(id,message,place,status) SELECT ?1||'-'||j.key,?1,j.value,'prepared' FROM json_each(?2) j`).bind(id,places),
   // The same words once more are often a repeat by mistake. The writer decides, so it is said and not refused.
   db.prepare(`SELECT m.id,m.started_at,SUM(x.status='accepted') AS accepted,SUM(x.status IN ('sending','unknown')) AS unknown FROM pane_place_messages m JOIN pane_place_mail x ON x.message=m.id
-   WHERE m.event=? AND m.id!=? AND m.started_at IS NOT NULL AND m.subject=? AND m.body=? AND x.place IN (SELECT value FROM json_each(?)) GROUP BY m.id HAVING accepted+unknown>0 ORDER BY m.started_at DESC LIMIT 1`)
+   WHERE m.event=? AND m.id!=? AND m.started_at IS NOT NULL AND m.subject=? AND m.body=? AND x.earlier_address=0 AND x.place IN (SELECT value FROM json_each(?)) GROUP BY m.id HAVING accepted+unknown>0 ORDER BY m.started_at DESC LIMIT 1`)
    .bind(event.id,id,subject,body,places)])
  const same=results.at(-1)!.results[0] as {id:string;started_at:number;accepted:number;unknown:number}|undefined
- const [first]=people,sample=letter({subject,body,who},facts,event,first.place,first.payments,new URL(env.AUTH_ORIGIN).origin,now),left=new Set(people.map(({place})=>place.id)),others:Partial<Record<PlaceState,number>>={}
+ // An offer that nobody was told of gets its whole time with the mail, so the sample says that time.
+ const show=({place,payments}:Listed)=>{const {to,subject:line,text}=letter({subject,body,who},facts,event,who==='offered'?{...place,offer_until:promised(place,event,now)}:place,payments,new URL(env.AUTH_ORIGIN).origin,now);return {to,subject:line,text}}
+ const waits=linkFor(facts,who)?people.flatMap(item=>{const wait=linkWait(event,item.payments);return wait?[{item,wait}]:[]}):[],other=waits.length&&waits.length<people.length?people.find(item=>waits.some(wait=>wait.item===item)!==waits.some(wait=>wait.item===people[0])):undefined
+ const left=new Set(people.map(({place})=>place.id)),others:Partial<Record<PlaceState,number>>={}
  for(const {place} of all)if(!left.has(place.id))others[place.state]=(others[place.state]??0)+1
  return {id,state:'prepared',event:{id:event.id,title:event.title},who,total:people.length,recipients:people.map(named),notIncluded:others,
-  sample:{to:sample.to,subject:sample.subject,text:sample.text},added:added(body,facts,who),...(who==='place'&&!linkFor(facts,who)?{joiningLink:'Not in this mail: '+(event.joining_link?'the event is over or cancelled.':'none is set.')}:{}),mail:mail.state==='on'?{state:mail.state,from:mail.from}:mail,
+  sample:show(people[0]),...(waits.length?{withoutJoiningLink:waits.map(({item,wait})=>({id:item.place.id,name:item.place.name,why:linkWaitWords[wait]})),...(other?{otherSample:show(other)}:{})}:{}),added:added(body,facts,who),...(who==='place'&&!linkFor(facts,who)?{joiningLink:'Not in this mail: '+(event.joining_link?'the event is over or cancelled.':'none is set.')}:{}),mail:mail.state==='on'?{state:mail.state,from:mail.from}:mail,
   ...(same?{alreadySent:{message:same.id,startedAt:new Date(same.started_at).toISOString(),accepted:same.accepted,unknown:same.unknown,note:'The same words went to people in this group before. Send this one only if they should get it again.'}}:{}),
   next:'Nothing is sent yet. Read recipients and sample. If both are right, call pane.places.send_message with this id. To change anything, prepare it again: this one then stays unsent.'}
 }
@@ -90,14 +100,17 @@ function pick(ids:unknown,all:Listed[],group:Listed[],who:Who){
  return group.filter(({place})=>ids.includes(place.id))
 }
 
+const askFirst='Ask this person, or look at the mail service, before you write the same to them again, from Pane or by hand. They may have it already.'
 const results:Record<MailStatus,string>={prepared:'not tried',skipped:'not tried',sending:'unknown',unknown:'unknown',accepted:'accepted',refused:'refused'}
-function outcome(message:Message,mail:Mail){
+function outcome(message:Message,mail:Mail):Outcome{
  // Whether a message from a backup went out after that backup was made cannot be known here.
  const lost=mail.status==='prepared'&&!message.own
  const why=lost?'This message came back from a backup. It may have been sent after the backup was made.':mail.status==='sending'?'No answer is recorded. It is being sent right now, or the sending was cut off. Pane never sends it again.':mail.why??(mail.status==='prepared'&&!message.started_at?'The message has not been sent.':null)
- return {id:mail.place,name:mail.name,email:mail.email,result:lost?'unknown':results[mail.status],...(why?{why}:{}),...(mail.at?{at:new Date(mail.at).toISOString()}:{}),...(mail.receipt?{receipt:mail.receipt}:{})}
+ const result=lost?'unknown':results[mail.status]
+ if(mail.earlier_address)return {id:mail.place,name:mail.name,email:null,result,why:'This was for an earlier email address of this person, which has been corrected since.'+(why?' '+why:''),...(mail.at?{at:new Date(mail.at).toISOString()}:{})}
+ return {id:mail.place,name:mail.name,email:mail.email,result,...(why?{why}:{}),...(result==='unknown'?{next:askFirst}:{}),...(mail.at?{at:new Date(mail.at).toISOString()}:{}),...(mail.receipt?{receipt:mail.receipt}:{})}
 }
-export type Outcome=ReturnType<typeof outcome>
+export type Outcome={id:string;name:string;email:string|null;result:string;why?:string;next?:string;at?:string;receipt?:string}
 export const tally=(people:Outcome[])=>{const count=(result:string)=>people.filter(person=>person.result===result).length;return {accepted:count('accepted'),refused:count('refused'),unknown:count('unknown'),notTried:count('not tried')}}
 
 /** Every message about an event with what became of it, the latest first. One message by id names everybody on it. */
@@ -112,11 +125,12 @@ export async function readMessages(db:D1Database,event:string,id?:string,everybo
  const by=new Map<string,Mail[]>()
  for(const mail of mails.results as Mail[]){const list=by.get(mail.message);if(list)list.push(mail);else by.set(mail.message,[mail])}
  return {messages:(found.results.slice(0,50) as Record<string,unknown>[]).map(row=>{
-  const message=stored(row),people=(by.get(message.id)??[]).map(mail=>outcome(message,mail)),rest=people.filter(person=>person.result!=='accepted')
+  const message=stored(row),mails=by.get(message.id)??[],people=mails.map(mail=>outcome(message,mail)),pick=(test:(mail:Mail)=>unknown)=>mails.filter(test).map(({place,name})=>({id:place,name})),bare=pick(mail=>!mail.earlier_address&&mail.why?.includes(withoutLink)),old=pick(mail=>mail.earlier_address),rest=people.filter(person=>person.result!=='accepted')
   return {id:message.id,state:message.started_at?'sent or tried':!message.own&&people.some(person=>person.result==='unknown')?'from a backup':'prepared, not sent',who:message.who,chosen:!!message.chosen,subject:message.subject,text:message.body,joiningLink:linkFor(message.facts,message.who),preparedAt:new Date(message.written_at).toISOString(),
    ...(message.started_at?{startedAt:new Date(message.started_at).toISOString(),by:row.sender??'Former person'}:{}),total:people.length,...tally(people),
+   ...(bare.length?{withoutJoiningLink:bare}:{}),...(old.length?{forEarlierAddress:old}:{}),
    // An unsent message has no result to look into, so only its size is said.
    ...((everybody?{people}:message.started_at||!message.own?{notAccepted:rest}:{}) as {people?:Outcome[];notAccepted?:Outcome[]})}
  }),...(found.results.length>50?{more:'Only the latest 50 messages are here. Read an earlier one by its id.'}:{}),
- meaning:'accepted: the mail service took it, which does not prove that it was read. refused: it did not take it. unknown: nobody knows whether it went out, and Pane never sends it again by itself. not tried: nothing left for this person.'}
+ meaning:'accepted: the mail service took it, which does not prove that it was read. refused: it did not take it. unknown: nobody knows whether it went out, and Pane never sends it again by itself: ask before you write the same to that person again. not tried: nothing left for this person.'}
 }

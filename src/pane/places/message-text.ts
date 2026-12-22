@@ -1,7 +1,7 @@
 import {localAt} from '../schedule-time'
 import {escape} from '../ui/kit'
 import type {PaneEvent,Payment,Place} from './model'
-import {amount,late,open,paymentAddress} from './money'
+import {amount,late,linkWait,open,payAddress,type LinkWait} from './money'
 
 /** Whom a message can be for. People without a place, a wait or an offer have nothing here to be told about. */
 export const audiences=['place','owing','late','waiting','offered'] as const
@@ -11,14 +11,21 @@ export const groupWords:Record<Who,string>={place:'has a place',owing:'has a pla
 export const toWhom=(who:Who,chosen:number|null)=>chosen===null?`To everybody who ${groupWords[who]}`:`To ${chosen} chosen ${chosen===1?'person':'people'}, each one who ${groupWords[who]}`
 
 /** What the text rests on. When one of these changes, the message is out of date. */
-export type EventFacts={title:string;state:string;zone:string;dates:string;link:string|null;over:boolean}
-export const factsOf=(event:PaneEvent,now:number):EventFacts=>({title:event.title,state:event.state==='cancelled'?'cancelled':'on',zone:event.zone,dates:JSON.stringify(event.dates),link:event.joining_link,over:event.ends_at<=now})
+export type EventFacts={title:string;state:string;zone:string;dates:string;link:string|null;over:boolean
+ /** The link goes only to people whose first payment is settled. Left out where everybody with a place gets it. */
+ paid?:true}
+export const factsOf=(event:PaneEvent,now:number):EventFacts=>({title:event.title,state:event.state==='cancelled'?'cancelled':'on',zone:event.zone,dates:JSON.stringify(event.dates),link:event.joining_link,over:event.ends_at<=now,...(event.link_when==='first_payment'?{paid:true as const}:{})})
 export function changedFacts(before:EventFacts,after:EventFacts){
- const words:Record<keyof EventFacts,string>={title:'the title',state:'whether it is cancelled',zone:'the time zone',dates:'the dates',link:'the joining link',over:'it is over now'}
+ const words:Record<keyof EventFacts,string>={title:'the title',state:'whether it is cancelled',zone:'the time zone',dates:'the dates',link:'the joining link',over:'it is over now',paid:'who gets the joining link'}
  return (Object.keys(words) as (keyof EventFacts)[]).filter(key=>before[key]!==after[key]).map(key=>words[key])
 }
-/** Only people with a place on an event that still takes place get the link. */
+/** Only people with a place on an event that still takes place get the link. Each letter looks at the payment too. */
 export const linkFor=(facts:EventFacts,who:Who)=>who==='place'&&facts.state!=='cancelled'&&!facts.over?facts.link:null
+/** What somebody reads instead of the link, on their page and in a mail. */
+export const linkLater=(wait:LinkWait,first:Payment)=>wait==='refunded'?`Your first payment (${first.label}) was refunded, so the joining link is not shown to you.`
+ :`The joining link shows on your own page as soon as ${wait==='part received'?'all of ':''}your first payment (${first.label}) is confirmed.`
+/** Kept with a mail that left without the link, and read back from there. */
+export const withoutLink='Without the joining link: the first payment was not settled.'
 
 const marks:Record<string,Who[]>={name:[...audiences],page:[...audiences],joiningLink:['place'],payments:['owing','late'],offerUntil:['offered']}
 export const marksFor=(who:Who)=>Object.keys(marks).filter(mark=>marks[mark].includes(who)).map(mark=>`{${mark}}`)
@@ -39,12 +46,15 @@ export function checkedText(subject:string,text:string,who:Who,event:PaneEvent,f
   if(!link)throw Error('This event has no joining link yet. Set it with pane.places.set_link first.')
   if(!linkFor(facts,who))throw Error(`This event is ${facts.over?'over':'cancelled'}, so its joining link is not sent any more.`)
  }
- return link?text.replaceAll(link,'{joiningLink}'):text
+ const kept=link?text.replaceAll(link,'{joiningLink}'):text
+ // Pane can hold back only the link that it fills in itself.
+ if(facts.paid&&holds(kept))throw Error('On this event the joining link goes only to people whose first payment is settled. Write {joiningLink} where it belongs: Pane fills it in for them, and tells the others when their page shows it.')
+ return kept
 }
 /** In plain words, what Pane puts below the text because the text does not place it itself. */
 export function added(text:string,facts:EventFacts,who:Who){
  const missing=(mark:string)=>!text.includes(`{${mark}}`)
- return [...(linkFor(facts,who)&&missing('joiningLink')?['The joining link']:[]),
+ return [...(linkFor(facts,who)&&missing('joiningLink')?[facts.paid?'The joining link, or for somebody whose first payment is not settled when their page shows it':'The joining link']:[]),
   ...(['owing','late'].includes(who)&&missing('payments')?['What this person still has to pay, by when and where']:[]),
   ...(who==='offered'&&missing('offerUntil')?['Until when the offered place can be accepted']:[]),
   ...(missing('page')?['The person’s own private page']:[])]
@@ -55,16 +65,16 @@ const greeting=(name:string)=>/:\/\/|@|www\.|\.\p{L}{2,}(?![\p{L}\p{N}])/iu.test
 
 /** Exactly the mail one person gets. */
 export function letter(message:{subject:string;body:string;who:Who},facts:EventFacts,event:PaneEvent,place:Place,payments:Payment[],origin:string,now:number){
- const local=(at:number)=>localAt(at,event.zone).replace('T',' ')+' '+event.zone,link=linkFor(facts,message.who),page=origin+'/place/'+place.token
+ const local=(at:number)=>localAt(at,event.zone).replace('T',' ')+' '+event.zone,link=linkFor(facts,message.who),wait=link?linkWait(event,payments):null,page=origin+'/place/'+place.token
  const owing=payments.filter(payment=>open(payment)>0&&(message.who!=='late'||late(payment,now)))
- const values:Record<string,string>={name:greeting(place.name),page,joiningLink:link??'',offerUntil:place.offer_until?local(place.offer_until):'',
-  payments:owing.map(payment=>{const address=paymentAddress(payment);return `${payment.label}: ${amount(open(payment),payment.currency)}, due ${local(payment.due_at)}${address?`\nPay here: ${address}`:''}`}).join('\n')}
+ const values:Record<string,string>={name:greeting(place.name),page,joiningLink:wait?linkLater(wait,payments[0]):link??'',offerUntil:place.offer_until?local(place.offer_until):'',
+  payments:owing.map(payment=>{const address=payAddress(payment);return `${payment.label}: ${amount(open(payment),payment.currency)}, due ${local(payment.due_at)}${address?`\nPay here: ${address}`:''}`}).join('\n')}
  const fill=(text:string)=>text.replace(/\{(\w+)\}/g,(whole,mark)=>Object.hasOwn(values,mark)?values[mark]:whole)
  const missing=(mark:string)=>!message.body.includes(`{${mark}}`)
  const text=[fill(message.body),
-  ...(link&&missing('joiningLink')?['Joining link: '+link]:[]),
+  ...(link&&missing('joiningLink')?[wait?values.joiningLink:'Joining link: '+link]:[]),
   ...(owing.length&&missing('payments')?['Not confirmed yet:\n'+values.payments+'\nIf you have paid already, do not pay again.']:[]),
   ...(message.who==='offered'&&missing('offerUntil')?['You can accept the place until '+values.offerUntil+'.']:[]),
   ...(missing('page')?['Your own page for this place: '+page]:[])].join('\n\n')
- return {to:place.email,subject:fill(message.subject),text,html:'<p>'+escape(text).replaceAll('\n','<br>')+'</p>'}
+ return {to:place.email,subject:fill(message.subject),text,wait,html:'<p>'+escape(text).replaceAll('\n','<br>')+'</p>'}
 }

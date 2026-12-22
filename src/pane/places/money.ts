@@ -15,6 +15,16 @@ export const open=(payment:Payment)=>payment.waived_at||payment.refunded?0:Math.
 export const owes=(event:Pick<PaneEvent,'state'>,place:Pick<Place,'state'>)=>place.state==='place'&&event.state!=='cancelled'
 export const owed=(event:Pick<PaneEvent,'state'>,place:Pick<Place,'state'>,payments:Payment[])=>owes(event,place)?payments.reduce((sum,payment)=>sum+open(payment),0):0
 export const late=(payment:Payment,now:number)=>open(payment)>0&&payment.due_at<=now
+/** Why somebody with a place does not get the joining link yet, or null when they do. Where the company
+ * chose the first payment, all of it must be confirmed. A waived one counts as settled, and somebody who
+ * agreed to no payment has nothing to wait for. A refund in full takes the link back, a refund in part does not. */
+export type LinkWait='not confirmed'|'part received'|'refunded'
+export function linkWait(event:Pick<PaneEvent,'link_when'>,[first]:Payment[]):LinkWait|null{
+ if(event.link_when!=='first_payment'||!first||first.waived_at)return null
+ if(first.refunded&&first.refunded>=first.received)return 'refunded'
+ return first.received>=first.cents?null:first.received?'part received':'not confirmed'
+}
+export const linkWaitWords:Record<LinkWait,string>={'not confirmed':'The first payment is not confirmed.','part received':'Only a part of the first payment is confirmed.',refunded:'The first payment was refunded.'}
 /** What was agreed moves with a person, so only an event in the same currency can take them. */
 export function currencyClash(payments:Payment[],target:Pick<PaneEvent,'currency'>){
  const other=payments.find(payment=>payment.currency!==target.currency)
@@ -34,6 +44,9 @@ export function paymentAddress(payment:Pick<Payment,'link'|'reference'>){
  if(url.hostname==='stripe.com'||url.hostname.endsWith('.stripe.com'))url.searchParams.set('client_reference_id',payment.reference)
  return url.href
 }
+
+/** That address asks for the whole amount, so it is no way to pay what is left of a part. */
+export const payAddress=(payment:Payment)=>payment.received?null:paymentAddress(payment)
 
 type Input=Record<string,unknown>
 /** What a person or permitted agent saw at the provider or the bank. The same reference counts once. */

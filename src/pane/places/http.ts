@@ -11,7 +11,7 @@ import {document} from '../views'
 import {addPerson,changePlace,PlaceChanged,recordAttendance,saveEvent,setJoiningLink,sites} from './change'
 import {recordPayment} from './money'
 import {ResultUnread,sendMessage} from './message-send'
-import {MailOff,placeMail,prepareMessage,readMessages} from './messages'
+import {MailOff,mailTo,placeMail,prepareMessage,readMessages} from './messages'
 import {eventPages} from './queue'
 import {reads,writes} from './routes'
 import {fromScreen} from './screen-input'
@@ -38,12 +38,12 @@ export async function placesPrivateResponse(request:Request,env:Bindings,session
    if(session.tokenId)await db.batch(checks)
    if(!api&&route==='')return await screen(env,session,caps,url,now)
    if(!api&&route!=='/export')return json({error:'Not found.'},404)
-   const {live}=await sites(db),event=query.get('event')??''
-   if(route==='/events')return json({mail:placeMail(env),...await listEvents(db,live,{id:query.get('id')??undefined,past:query.get('past')==='true'},now)})
+   const {live}=await sites(db),event=query.get('event')??'',mail=placeMail(env,!session.tokenId||!!session.scopes?.includes(writes['/messages/send']))
+   if(route==='/events')return json({mail,...await listEvents(db,live,{id:query.get('id')??undefined,past:query.get('past')==='true'},now)})
    if(route==='/export'){const file=await placesCsv(db,event,now);return file===null?json({error:'No event has this id.'},404):api?json({file:'places.csv',csv:file}):csvResponse(file,'pane-places.csv')}
-   if(route==='/messages'){const found=await readMessages(db,event,query.get('id')??undefined);return found?json({mail:placeMail(env),...found}):json({error:'No event or message has this id.'},404)}
+   if(route==='/messages'){const found=await readMessages(db,event,query.get('id')??undefined);return found?json({mail,...found}):json({error:'No event or message has this id.'},404)}
    const found=route==='/recipients'?await recipients(db,new URL(env.AUTH_ORIGIN).origin,event,query.get('who')??'',now):await listPlaces(db,live,event,{state:query.get('state')??undefined,place:query.get('id')??undefined},now)
-   return found?json(route===''?{mail:placeMail(env),...found}:found):json({error:'No event or person has this id.'},404)
+   return found?json({mail,...found}):json({error:'No event or person has this id.'},404)
   }
   if(Number(request.headers.get('content-length')??0)>262144)return json({error:'Input too large.'},413)
   const sent=api?await request.json() as Record<string,unknown>:Object.fromEntries(await request.formData())
@@ -66,14 +66,22 @@ export async function placesPrivateResponse(request:Request,env:Bindings,session
    if(env.PANE_LIVE)await liveCall(env,'/event-pages',{pages:await eventPages(db,now)})
    result=(await listEvents(db,(await sites(db)).live,{id:event},now)).events[0];notice='Event saved.'
   }
-  else if(route==='/joining-link'){event=await setJoiningLink(db,input,now,checks);result=(await listEvents(db,(await sites(db)).live,{id:event},now)).events[0];notice='Joining link saved. People with a place see it on their private page now. Nobody was written to.'}
+  else if(route==='/joining-link'){event=await setJoiningLink(db,input,now,checks);const saved=(await listEvents(db,(await sites(db)).live,{id:event},now)).events[0];result=saved;notice=`Joining link saved. People with a place see it on their private page ${saved.joiningLinkWhen==='first_payment'?'once their first payment is settled':'now'}. Nobody was written to.`}
   else if(route==='/attendance')result=await recordAttendance(db,input,now,checks)
   else{
    const recorded=route==='/payment'?await recordPayment(db,input,now,checks):null
+   const old=route==='/change'&&input.action==='correct_email'&&typeof input.id==='string'?await db.prepare('SELECT email FROM pane_places WHERE id=?').bind(input.id).first<{email:string}>():null
+   const mails=old?await mailTo(db,String(input.id)):[]
    const id=recorded?recorded.place:route==='/add'?await addPerson(db,input,now,create,checks):await changePlace(db,input,now,checks)
    event=(await db.prepare('SELECT event FROM pane_places WHERE id=?').bind(id).first<{event:string}>())!.event
    const {people,attention}=(await listPlaces(db,(await sites(db)).live,event,{place:id},now))!
    result={...people[0],...(recorded?{receipt:recorded.receipt,alreadyRecorded:recorded.alreadyRecorded}:{}),attention}
+   if(old){
+    // The old address is said once and kept nowhere. It may belong to somebody else.
+    result.oldAddress={email:old.email,mails,note:(mails.length?'These mails from Pane went to the old address, or may have. ':'Pane sent no mail to the old address. ')+'Mail sent by hand is not known here. The private page address that was in them opens nothing any more, and this person has a new one.'+(mails.some(mail=>mail.result!=='refused')?' A joining link or payment address in them still works.':''),
+     next:'This person has not heard of the correction. Write to them again with pane.places.prepare_message and this id in people, or send the new privatePage from pane.places.recipients.'}
+    notice=`Address corrected. ${mails.length?`${mails.length} ${mails.length===1?'mail':'mails'} from Pane went to the old address, or may have.`:'Pane had sent no mail to the old address.'} The private page has a new address. Nobody was written to.`
+   }
   }
   if(api&&['/events/save','/add','/change'].includes(route))result={...result,...await justOffered(db,now)}
   return api?json(result):new Response(null,{status:303,headers:{location:'/app/places?'+new URLSearchParams({...(event?{event}:{}),notice})}})

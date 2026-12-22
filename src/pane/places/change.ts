@@ -6,7 +6,8 @@ import {activePages} from '../pages'
 import {localInstant} from '../schedule-time'
 import {emailOf,eventFrom,hour,httpsLink,line,only,reasonOf,type PaneEvent,type Payment,type Place} from './model'
 import {currencyClash,late,paymentsOf} from './money'
-import {advance,agreePayments,held,onList,readEvent,received,takePlace} from './queue'
+import {leaveBehind} from './messages'
+import {advance,agreePayments,held,newToken,onList,readEvent,received,takePlace} from './queue'
 
 type Input=Record<string,unknown>
 /** Someone else changed it first, or it is gone. The caller reads again. */
@@ -37,13 +38,15 @@ export async function saveEvent(env:Bindings,input:Input,now:number,create:strin
  if(input.id===undefined&&stored)return stored.id
  const next=await nextEvent(db,input,stored,now),id=stored?.id??create
  if(stored&&!Number.isSafeInteger(input.version))throw Error('Send the version of this event from the latest list.')
- const values=[next.page,next.title,next.zone,JSON.stringify(next.dates),next.starts,next.ends,next.closes,next.places,next.currency,JSON.stringify(next.payments),JSON.stringify(next.questions),next.offerHours,next.state,now]
+ const values=[next.page,next.title,next.zone,JSON.stringify(next.dates),next.starts,next.ends,next.closes,next.places,next.currency,JSON.stringify(next.payments),JSON.stringify(next.questions),next.offerHours,next.state,now,next.linkWhen]
  const results=await db.batch([...checks,
-  stored?db.prepare(`UPDATE pane_events AS e SET page=?1,title=?2,zone=?3,dates=?4,starts_at=?5,ends_at=?6,closes_at=?7,places=?8,currency=?9,payments=?10,questions=?11,offer_hours=?12,state=?13,updated_at=?14,version=version+1
-    WHERE id=?15 AND version=?16 AND ${held}<=?8`).bind(...values,id,input.version)
-   :db.prepare(`INSERT INTO pane_events(page,title,zone,dates,starts_at,ends_at,closes_at,places,currency,payments,questions,offer_hours,state,created_at,updated_at,id)
-    VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?14,?15)`).bind(...values,id),
+  stored?db.prepare(`UPDATE pane_events AS e SET page=?1,title=?2,zone=?3,dates=?4,starts_at=?5,ends_at=?6,closes_at=?7,places=?8,currency=?9,payments=?10,questions=?11,offer_hours=?12,state=?13,updated_at=?14,link_when=?15,version=version+1
+    WHERE id=?16 AND version=?17 AND ${held}<=?8`).bind(...values,id,input.version)
+   :db.prepare(`INSERT INTO pane_events(page,title,zone,dates,starts_at,ends_at,closes_at,places,currency,payments,questions,offer_hours,state,created_at,updated_at,link_when,id)
+    VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?14,?15,?16)`).bind(...values,id),
   eventNote(db,id,stored?'event changed':'event created',null,Object.keys(input).filter(key=>!['id','version'].includes(key)),now),
+  // No offer outlives an event that was moved to an earlier start.
+  ...(stored&&next.starts<stored.starts_at?[db.prepare("UPDATE pane_places SET offer_until=?1 WHERE event=?2 AND state='offered' AND offer_until>?1 AND EXISTS(SELECT 1 FROM pane_events WHERE id=?2 AND version=?3+1 AND updated_at=?4)").bind(next.starts,id,input.version,now)]:[]),
   // Nobody was asked to pay while the event was cancelled, so what fell due then gets time again.
   ...(stored?.state==='cancelled'&&next.state!=='cancelled'?[db.prepare(`UPDATE pane_place_payments AS x SET due_at=?1+${hour}*MAX(24,COALESCE((SELECT json_extract(payments,'$['||(x.part-1)||'].dueHours') FROM pane_events WHERE id=?2),24))
    WHERE x.due_at<=?1 AND x.if_late='release' AND x.waived_at IS NULL AND ${received}<x.cents AND x.place IN (SELECT id FROM pane_places WHERE event=?2 AND state='place')
@@ -59,7 +62,7 @@ export async function saveEvent(env:Bindings,input:Input,now:number,create:strin
 const eventNote=(db:D1Database,event:string,what:string,reason:string|null,fields:string[],now:number)=>db.prepare(`INSERT INTO pane_place_history(event,at,what,reason,detail,actor,agent)
  SELECT ?,?,?,?,?,actor,agent FROM pane_audit_context WHERE id=1 AND changes()=1`).bind(event,now,what,reason,JSON.stringify({fields}))
 
-/** Only people with a place see it, on their private page and from this moment. */
+/** Only people with a place see it, on their private page: from this moment, or after their first payment where the event says so. */
 export async function setJoiningLink(db:D1Database,input:Input,now:number,checks:D1PreparedStatement[]){
  only(input,['event','version','link','reason'])
  const link=input.link===null||input.link===''?null:httpsLink(input.link,'link'),reason=reasonOf(input.reason)
@@ -70,14 +73,15 @@ export async function setJoiningLink(db:D1Database,input:Input,now:number,checks
  return String(input.event)
 }
 
-const from:Record<string,string[]>={cancel:['place','waiting','offered'],release:['place','offered'],restore:['cancelled','released','lapsed'],accept_offer:['offered'],move:['place','waiting'],set_due:['place'],waive:['place']}
+const from:Record<string,string[]>={cancel:['place','waiting','offered'],release:['place','waiting','offered'],restore:['cancelled','released','lapsed'],accept_offer:['offered'],move:['place','waiting'],set_due:['place'],waive:['place'],
+ correct_email:['place','waiting','offered','cancelled','released','lapsed']}
 export const actions=Object.keys(from)
 /** One decision about one person, with its reason. Everything it leads to for
  * others, such as the offer to the next in line, happens in the same transaction. */
 export async function changePlace(db:D1Database,input:Input,now:number,checks:D1PreparedStatement[]){
  const action=String(input.action??''),states=Object.hasOwn(from,action)?from[action]:null
  if(!states)throw Error('action is one of '+actions.join(', ')+'.')
- only(input,['id','version','action','reason',...(action==='move'?['event','due']:action==='restore'?['due']:action==='set_due'?['payment','due']:action==='waive'?['payment']:[])])
+ only(input,['id','version','action','reason',...(action==='move'?['event','due']:action==='restore'?['due']:action==='set_due'?['payment','due']:action==='waive'?['payment']:action==='correct_email'?['email']:[])])
  const reason=reasonOf(input.reason),id=String(input.id??''),version=Number(input.version)
  const place=await db.prepare('SELECT * FROM pane_places WHERE id=?').bind(id).first<Place>()
  if(!place)throw new PlaceChanged('No person on a list has this id.')
@@ -104,6 +108,16 @@ export async function changePlace(db:D1Database,input:Input,now:number,checks:D1
   if(clash)throw Error(clash)
   statements.push(set("event=?6,position=(SELECT COALESCE(MAX(position),0)+1 FROM pane_places WHERE event=?6)",
    place.state==='place'?room('?6'):"EXISTS(SELECT 1 FROM pane_events e WHERE e.id=?6 AND e.state!='cancelled' AND e.starts_at>?3)",target.id),...moreTime)
+ }else if(action==='correct_email'){
+  const email=emailOf(input.email),token=newToken()
+  if(!place.email)throw Error('This person was erased.')
+  if(email===place.email)throw Error('This person has this email address already.')
+  if(await onList(db,event.id,email,id))throw Error('This email address is already on the list of this event, for another entry. Nothing was changed.')
+  // Whoever has the old address may hold the private page, so its address changes too, and an offer is told again.
+  statements.push(set("email=?6,token=?7,offer_told=CASE state WHEN 'offered' THEN NULL ELSE offer_told END",
+    "NOT EXISTS(SELECT 1 FROM pane_places o WHERE o.event=pane_places.event AND o.id!=pane_places.id AND lower(o.email)=lower(?6) AND o.state IN ('place','waiting','offered'))",email,token),
+   db.prepare('INSERT INTO pane_place_history(event,place,at,what,reason,actor,agent) SELECT ?,?,?,?,?,actor,agent FROM pane_audit_context WHERE id=1 AND changes()=1').bind(event.id,id,now,'email address corrected',reason),
+   leaveBehind(db,id,token))
  }else{
   const payment=await paymentsOf(db,'x.id=? AND x.place=?',String(input.payment??''),id).first<Payment>()
   if(!payment)throw Error('payment needs the id of one of this person’s payments.')
@@ -119,7 +133,7 @@ export async function changePlace(db:D1Database,input:Input,now:number,checks:D1
  if(!results[checks.length+first.length].meta.changes){
   const current=await db.prepare('SELECT version FROM pane_places WHERE id=?').bind(id).first<{version:number}>()
   if(current?.version!==version)throw new PlaceChanged('This person’s place changed since it was read.')
-  throw Error(action==='accept_offer'?'The offer has run out.':'No place is free there. A freed place is offered to the waiting list first. The company can raise the number of places.')
+  throw Error(action==='accept_offer'?'The offer has run out.':action==='correct_email'?'This email address is already on the list of this event, for another entry. Nothing was changed.':'No place is free there. A freed place is offered to the waiting list first. The company can raise the number of places.')
  }
  return id
 }

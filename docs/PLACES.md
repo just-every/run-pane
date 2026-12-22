@@ -23,6 +23,8 @@ Open **Places** and choose **New event**, or let your agent call
 - **What happens when a payment is late**, for each payment. **keep** keeps the place.
   **release** gives it to somebody else. **ask** keeps it and tells you.
 - **How long an offer stands** for people on the waiting list, 48 hours unless you change it.
+- **Who sees the joining link**: everybody with a place, or each person
+  [after their first payment](#the-joining-link).
 
 The event shows at once when its page is live, and takes nobody while its page is not
 on the website. A new price or time to pay counts for people who take a place from
@@ -33,7 +35,8 @@ somebody has a payment, and a person moves only to an event in the same currency
 
 The page shows the dates, the price and whether places are free. The visitor gives a
 name and email address, answers your own questions, and gets a private page with
-their place, their payments and a button for each payment. They can cancel there too.
+their place, their payments and a button for each payment that has a payment link. Without one,
+the page says to ask you how to pay. They can cancel there too.
 
 When every place is taken, the page offers a waiting list. If two people press the
 button for the last place, one gets it. The other keeps their answers and can join the list.
@@ -42,6 +45,13 @@ A place that comes free is offered to the next person in line. They accept it on
 private page. If they do not in time, it goes to the next. **Pane does not tell them by itself**:
 the event shows “Is offered a place” until your agent has written to that person, or you
 send them their page.
+
+The hours of an offer start when that person hears of it: when Pane's mail about it goes out,
+or when they first open their private page. An offer never gets shorter by this, and never lasts
+past the start of the event. While nobody has told them, it runs out after the same hours counted from
+when the place came free, so no place is held for good unheard. The event then keeps showing that person, because nobody told
+them. Pane cannot see mail you send by hand, so there the hours start when they open the page.
+A program that opens links in their mail counts as opening it.
 
 ## When a payment counts
 
@@ -76,12 +86,42 @@ Set it on the event, not on the page. Only people with a place see it, each on t
 private page. When you change it, their pages show the new one at once. Then
 tell them: nobody hears of it by itself.
 
+The event decides who sees it: **everybody with a place**, which is the default, or each person
+**after their first payment**. The choice holds on the private page, in messages from Pane and in the list for another
+mail tool. Somebody who does not have the link yet reads when it will show, and you
+and your agent read who that is and why.
+
+| First payment | Joining link, when it waits for the first payment |
+| --- | --- |
+| Confirmed in full | Shown |
+| Only a part is confirmed | Not yet |
+| Waived | Shown: you asked for no more |
+| Refunded in full | Hidden again |
+| Refunded in part | Shown |
+| None: the person agreed to no payment | Shown |
+
+Whoever has seen the link still has it. After a refund or a mistake, set a new one.
+Everybody on the event uses the same link, and their page asks them not to pass it on.
+
+## Correct an email address
+
+Use **Correct the address** beside the person, or `pane.places.change` with `correct_email`. The
+place, the payments and the history stay. Pane refuses an address that is on the list of this event already.
+The private page gets a new address, because the old one may be in a stranger's mail, and the old one opens
+nothing any more. The answer names the mails that Pane sent to the wrong address. It cannot know about mail
+you sent by hand. A joining link that went there still works, so set a new one if that matters.
+Then write to the person again: nobody hears of the correction by itself. Pane does not
+keep the wrong address on the list.
+
 ## Write to the people on a list
 
 An agent with the permission `pane:places.message` writes one message to everybody on one
 event who **has a place**, still **owes**, is **late** with a payment, **waits**, or was **offered** a place.
 This is for messages about that place: the joining link, a new time, a class called off,
 a payment still open. It is not for newsletters. Nobody on this list asked for those.
+
+An agent without that permission reads under `mail` that it can ask for it. Only the owner gives it, in your
+Business where the agent was connected. No update gives it to an agent that is connected already.
 
 1. `pane.places.prepare_message` takes the event, the group, a subject and a text. It sends
    nothing. It returns exactly who would get the mail and what the first of them would see.
@@ -107,7 +147,7 @@ the cancellation changed, nobody is written to and the message is prepared again
 | --- | --- |
 | `accepted` | The mail service took it. That does not prove that anybody read it. |
 | `refused` | The mail service did not take it. |
-| `unknown` | The answer got lost. Nobody knows whether it went out. Pane never sends it again by itself. |
+| `unknown` | The answer got lost. Nobody knows whether it went out. Pane never sends it again by itself. Ask this person before you write the same to them again. |
 | `not tried` | Nothing left for this person, with the reason. |
 
 One lost answer does not stop the others. When two rounds in a row, up to ten mails, bring no
@@ -129,7 +169,7 @@ Answers go to the address your installation sends from.
 | Send it, once to each person | `pane.places.send_message` |
 | Read what became of each mail | `pane.places.messages` |
 | Get the people for one message as CSV, for another mail tool | `pane.places.recipients` |
-| Cancel, release, restore, move, give time or waive | `pane.places.change` |
+| Cancel, release, restore, move, give time, waive or correct an email address | `pane.places.change` |
 | Add somebody who asked by phone | `pane.places.add` |
 | Record a payment, a refund or a wrong record | `pane.places.record_payment` |
 | Change the joining link | `pane.places.set_link` |
@@ -165,6 +205,9 @@ A request that waits is carried out only if what it showed still holds at the ye
   remain right. Refund first: the references go too, and Stripe's later refund then finds no payment.
   Results of messages stay without the person. A text that held their full name or address, or went
   only to them, is erased. A text that uses just a first name stays, so write `{name}` instead.
+- Other services keep their copies, such as your mail service. The answer lists them, and Pane has asked none of
+  them to erase anything. That is still for you to do.
+- Erasing needs a sign-in from the last ten minutes. Pane says so, and you sign in again and repeat it.
 - A mail that left cannot be taken back. A message that was only prepared stays unsent.
 - A backup keeps messages and results. A restored message is never sent again, because it may
   have gone out after the backup was made: its open mails show as `unknown`.

@@ -340,8 +340,18 @@ test('a company sells places on a class and its agent always knows who has one, 
  assert.deepEqual(told.recipients.map(item=>item.name).sort(),['Ada',loser].sort())
  for(const path of ['/site',event.address,own[winner],own.Dov])assert.doesNotMatch(await page(path),/meet\.example/)
  assert.match(await page(own.Ada),/meet\.example\.test\/room/)
+ // Where the company wants the first payment first, it holds on the page, in the export for another mail tool and in a message.
+ ok(await a.act('pane.places.save_event',{id:event.id,version:current+1,joiningLinkWhen:'first_payment'}))
+ const paidOnly=ok(await a.agent('pane.places.recipients',{event:event.id,who:'place'})),row=name=>paidOnly.recipients.find(item=>item.name===name)
+ assert.deepEqual([paidOnly.joiningLink,row('Ada').joiningLink,row(loser).joiningLink],[undefined,'https://meet.example.test/room',undefined])
+ assert.match(row(loser).withoutJoiningLink,/refunded/);assert.equal(paidOnly.csv.match(/meet\.example/g).length,1)
+ assert.match(await page(own.Ada),/meet\.example\.test\/room/);assert.doesNotMatch(await page(own[loser]),/meet\.example/)
+ const written=ok(await a.act('pane.places.prepare_message',{event:event.id,who:'place',people:[(await person(loser)).id],subject:'Room',text:'Join here: {joiningLink}'}))
+ assert.doesNotMatch(written.sample.text,/meet\.example/);assert.deepEqual(written.withoutJoiningLink.map(item=>item.name),[loser])
+ assert.match(JSON.stringify((await a.act('pane.places.prepare_message',{event:event.id,who:'place',subject:'Room',text:'Join at MEET.example.test/room'})).result),/Write \{joiningLink\}/)
 
  // Erasing somebody frees the place for the next person and leaves the amounts right.
+ assert.match((await (await a.post('/api/pane/privacy/erase',{email:'ada@example.test',confirm:'erase-person-data'},{Cookie:a.cookie})).json()).error,/Sign in again at \S+\/signin, then repeat this/)
  let link
  const auth=createOperatorAuth({db:a.db,config:{...settings,origin,local:false},clientIp:()=>'127.0.0.1',mailSender:{send:async message=>{link=message.text.match(/https:\/\/\S+/)[0];return {status:'accepted',provider:'test-network-edge',providerMessageId:'synthetic-pane-1'}}}})
  await auth.requestMagicLink(new Request(origin+'/auth/invite',{method:'POST',headers:{Host:new URL(origin).host,Origin:origin}}),{email:settings.OWNER_EMAIL})
@@ -581,8 +591,28 @@ test('an agent writes once to the people of a class, and only to those who still
  const offered=async()=>ok(await agent('pane.places.list',{event})).attention.filter(item=>item.name==='Hal').length
  await agent.policy(autonomousPolicy());answer=()=>undefined
  assert.equal(await offered(),1)
+ // Nobody told Hal for 47 hours. The mail gives the whole 48, and says the time that then counts.
+ const hal=()=>a.db.prepare("SELECT id,token,offer_until,offer_told FROM pane_places WHERE name='Hal'").first(),soon=Date.now()+3600000
+ await a.db.prepare("UPDATE pane_places SET offer_until=? WHERE name='Hal'").bind(soon).run()
  const offer=ok(await write('offered','A place is yours.'));assert.doesNotMatch(offer.sample.text,/meet\.example/)
  ok(await act('pane.places.send_message',{id:offer.id}));assert.equal(await offered(),0)
+ const known=await hal();assert.ok(known.offer_told&&known.offer_until>soon+46*3600000)
+ assert.match(a.letters.at(-1),new RegExp(new Date(known.offer_until).toISOString().slice(0,16).replace('T',' ')))
+ // Opening the page is hearing of it as well, and an offer that was heard of keeps its time.
+ await a.request('/place/'+known.token);assert.equal((await hal()).offer_until,known.offer_until)
+ await a.db.prepare("UPDATE pane_places SET offer_until=?,offer_told=NULL WHERE name='Hal'").bind(soon).run()
+ await a.request('/place/'+known.token);assert.ok((await hal()).offer_until>soon+46*3600000)
+
+ // Ben's address was wrong. The place stays, a stranger's copy of the private page opens nothing, and the agent reads what went there.
+ const ben=async()=>ok(await agent('pane.places.list',{event,id:people.Ben.id})).people[0],pageOf=async()=>(await a.db.prepare('SELECT token FROM pane_places WHERE id=?').bind(people.Ben.id).first()).token,old=await pageOf()
+ const correct=async email=>act('pane.places.change',{id:people.Ben.id,version:(await ben()).version,action:'correct_email',email,reason:'Ben phoned'})
+ assert.match(said(await correct('ADA@example.test')),/already on the list/)
+ const right=ok(await correct('ben.hill@example.test'))
+ assert.deepEqual([right.state,right.email,right.payments[0].owed,right.oldAddress.email,right.oldAddress.mails.map(mail=>mail.result)],['place','ben.hill@example.test',5000,'ben@example.test',['unknown']])
+ assert.equal((await a.request('/place/'+old)).status,404);assert.equal((await a.request('/place/'+await pageOf())).status,200)
+ assert.deepEqual(ok(await agent('pane.places.messages',{event,id:first.id})).messages[0].forEarlierAddress.map(person=>person.name),['Ben'])
+ // An agent without the permission reads that it can ask for it, and how.
+ assert.match(ok(await (await agent.issue({scope:'pane:places.read'}))('pane.places.events',{})).mail.note,/pane:places\.message[^]*Tell the owner/)
 
  // A text about the old link is not sent. A Stop ends a message on its way, and the mails that had left are told.
  const stale=ok(await write('place','Hi.')),before=a.mail.length;await link('https://meet.example.test/two')

@@ -4,7 +4,7 @@ import {localAt} from '../schedule-time'
 import {pagePath} from '../pages'
 import {pageExists} from './change'
 import {storedEvent,type PaneEvent,type Payment,type Place} from './model'
-import {amount,late,open,owed,owes,paymentAddress,paymentState,paymentsOf} from './money'
+import {amount,late,linkWait,linkWaitWords,open,owed,owes,payAddress,paymentState,paymentsOf} from './money'
 import {readEvent} from './queue'
 
 const iso=(at:number|null)=>at===null?null:new Date(at).toISOString()
@@ -24,7 +24,7 @@ async function people(db:D1Database,event:string):Promise<Person[]>{
  const [places,payments,hints,told]=await db.batch([db.prepare('SELECT * FROM pane_places WHERE event=? ORDER BY position,id').bind(event),paymentsOf(db,'x.place IN (SELECT id FROM pane_places WHERE event=?)',event),
   db.prepare("SELECT h.place,h.what,h.detail FROM pane_place_history h JOIN pane_places p ON p.id=h.place WHERE p.event=? AND h.what IN ('payment without reference','payment in another currency') ORDER BY h.sequence").bind(event),
   db.prepare(`SELECT x.place,MIN(x.status) AS status FROM pane_place_mail x JOIN pane_place_messages m ON m.id=x.message JOIN pane_places p ON p.id=x.place
-   WHERE p.event=? AND p.state='offered' AND m.who='offered' AND x.status IN ('accepted','sending','unknown') AND x.at>=p.changed_at GROUP BY x.place`).bind(event)])
+   WHERE p.event=? AND p.state='offered' AND m.who='offered' AND x.earlier_address=0 AND x.status IN ('accepted','sending','unknown') AND x.at>=p.changed_at GROUP BY x.place`).bind(event)])
  const by=new Map((places.results as Place[]).map(place=>[place.id,{place,payments:[],hints:[]} as Person]))
  for(const payment of payments.results as Payment[])by.get(payment.place)!.payments.push(payment)
  for(const hint of hints.results as Hint[])by.get(hint.place)!.hints.push(hint)
@@ -35,12 +35,19 @@ const sum=(list:Payment[],field:'received'|'refunded')=>list.reduce((total,payme
 
 export const paymentView=(event:PaneEvent,place:Place,payment:Payment,now:number)=>({id:payment.id,label:payment.label,cents:payment.cents,currency:payment.currency,state:paymentState(payment),
  received:payment.received,...(payment.refunded?{refunded:payment.refunded}:{}),owed:owes(event,place)?open(payment):0,due:local(payment.due_at,event),late:owes(event,place)&&late(payment,now),ifLate:payment.if_late})
-function personView(event:PaneEvent,{place,payments}:Person,now:number,line?:number){
- return {id:place.id,version:place.version,name:place.name,email:place.email,state:place.state,...(line?{line}:{}),...(place.state==='offered'?{offerUntil:local(place.offer_until!,event)}:{}),
+/** Said only where the company chose the first payment. Everywhere else everybody with a place has the link. */
+const linkView=(event:PaneEvent,place:Place,payments:Payment[])=>{
+ if(event.link_when!=='first_payment'||place.state!=='place')return {}
+ const wait=linkWait(event,payments)
+ return {joiningLink:wait?'not shown: '+linkWaitWords[wait]:event.joining_link?'shown':'shows once it is set'}
+}
+function personView(event:PaneEvent,{place,payments,told}:Person,now:number,line?:number){
+ return {id:place.id,version:place.version,name:place.name,email:place.email,state:place.state,...(line?{line}:{}),...linkView(event,place,payments),...(place.state==='offered'?{offerUntil:local(place.offer_until!,event),offerTold:place.offer_told?iso(place.offer_told)!:told==='accepted'?'yes':'not known'}:{}),
   ...(place.reason?{reason:place.reason}:{}),since:iso(place.changed_at),askedAt:iso(place.created_at),attended:place.attended===null?'unknown':place.attended?'yes':'no',
   answers:JSON.parse(place.answers),owed:owed(event,place,payments),payments:payments.map(payment=>paymentView(event,place,payment,now))}
 }
 
+const wholeTime=(event:Pick<PaneEvent,'offer_hours'>)=>`Their whole ${event.offer_hours} hours start when Pane’s mail goes out or they first open their page, and end at the start of the event at the latest. If neither happens, the offer runs out at the time above.`
 /** What needs somebody, in plain words with what can be done. Only what the records show. */
 function attention(event:PaneEvent,list:Person[],site:Site|undefined,now:number){
  const items:{place?:string;name?:string;what:string;next:string}[]=[],over=event.ends_at<=now
@@ -52,8 +59,11 @@ function attention(event:PaneEvent,list:Person[],site:Site|undefined,now:number)
    if(kept>0&&place.state==='place')say(`${money(kept)} was received for a cancelled event.`,'Refund it at the payment provider and record the refund, or move the person to another date.')
   }
   if(!owes(event,place)&&place.state!=='place'&&kept>0)say(`${money(kept)} was received, but this person has no place (${place.state}).`,place.email?'Refund it at the payment provider and record the refund, or restore the place if one is free.':'This person was erased, so find the payment at the payment provider by amount and date. Refund it there and record the refund.')
-  if(place.state==='offered'&&told!=='accepted')say(`Is offered a place until ${local(place.offer_until!,event)}.`,told?'Pane wrote to this person, and nobody knows whether the mail went out. Ask them, or look at the mail service.'
-   :'Pane has told this person nothing. Write to them with pane.places.prepare_message and who offered, or send them the private page address from pane.places.recipients, unless you already did.')
+  if(place.state==='offered'&&!place.offer_told&&told!=='accepted')say(`Is offered a place until ${local(place.offer_until!,event)}.`,told?'Pane wrote to this person, and nobody knows whether the mail went out. Ask them, or look at the mail service.'
+   :`Pane has told this person nothing. Write to them with pane.places.prepare_message and who offered, or send them the private page address from pane.places.recipients, unless you already did. ${wholeTime(event)}`)
+  // 0 is written when an offer runs out unheard. Offers from before Pane kept this say nothing.
+  if(place.state==='lapsed'&&place.offer_told===0&&place.email&&event.state!=='cancelled'&&event.starts_at>now&&!list.some(other=>other.place.email.toLowerCase()===place.email.toLowerCase()&&['place','waiting','offered'].includes(other.place.state)))
+   say('Was offered a place, and the offer ran out before Pane knew that anybody told this person.','Ask them. Then give a free place with restore, or put them on the waiting list again with pane.places.add.')
   if(payments.some(payment=>open(payment)>0))for(const {what,detail} of hints){
    const seen=JSON.parse(detail) as {cents:number;currency:string;reference:string}
    // Erasure removes the reference and leaves the amount.
@@ -72,7 +82,7 @@ function attention(event:PaneEvent,list:Person[],site:Site|undefined,now:number)
 const eventView=(event:PaneEvent,site:Site|undefined,now:number)=>({id:event.id,version:event.version,title:event.title,page:event.page,address:site?pagePath(site,event.page)+'?place='+event.id:null,pageLive:pageExists(site,event.page),
  // state is how the event stands now. stateSet is what the company chose, which a passed closing time does not change.
  state:event.ends_at<=now?'over':event.state==='open'&&event.closes_at<=now?'closed':event.state,stateSet:event.state,zone:event.zone,dates:event.dates,closes:local(event.closes_at,event),currency:event.currency,
- payments:event.payments.map(({dueAt:_,...payment})=>payment),questions:event.questions.map(({label,type,required,options,help})=>({label,type,required,...(options?{options}:{}),...(help?{help}:{})})),offerHours:event.offer_hours})
+ payments:event.payments.map(({dueAt:_,...payment})=>payment),questions:event.questions.map(({label,type,required,options,help})=>({label,type,required,...(options?{options}:{}),...(help?{help}:{})})),offerHours:event.offer_hours,joiningLinkWhen:event.link_when})
 function counts(event:PaneEvent,list:Person[],now:number){
  const count=(state:string)=>list.filter(({place})=>place.state===state).length,taken=count('place'),offered=count('offered')
  const all=list.flatMap(({payments})=>payments)
@@ -92,7 +102,7 @@ export async function listEvents(db:D1Database,site:Site|undefined,query:{id?:st
 export async function justOffered(db:D1Database,now:number){
  const rows=(await db.prepare("SELECT p.id,p.event,p.offer_until,e.zone FROM pane_places p JOIN pane_events e ON e.id=p.event WHERE p.state='offered' AND p.changed_at=? ORDER BY p.event,p.position,p.id").bind(now).all<{id:string;event:string;offer_until:number;zone:string}>()).results
  return rows.length?{justOffered:rows.map(row=>({place:row.id,event:row.event,offerUntil:localAt(row.offer_until,row.zone)+' '+row.zone})),
-  justOfferedNext:'Pane has told these people nothing. Write to them with pane.places.prepare_message and who offered. Where mail is off, read pane.places.recipients with who offered and send each person their own private page. An offer that nobody hears of runs out.'}:{}
+  justOfferedNext:'Pane has told these people nothing. Write to them with pane.places.prepare_message and who offered. Where mail is off, read pane.places.recipients with who offered and send each person their own private page. The whole time of the offer starts when Pane’s mail goes out or the person first opens that page. An offer that nobody hears of runs out at offerUntil.'}:{}
 }
 export async function listPlaces(db:D1Database,site:Site|undefined,id:string,filter:{state?:string;place?:string},now:number){
  const event=await readEvent(db,id)
@@ -131,13 +141,17 @@ export async function recipients(db:D1Database,origin:string,id:string,who:strin
  const event=await readEvent(db,id)
  if(!event)return null
  const list=(await people(db,id)).filter(({place,payments})=>place.email&&(who==='owing'?owed(event,place,payments)>0:who==='late'?owes(event,place)&&payments.some(payment=>late(payment,now)):place.state===who))
+ // Where the link waits for the first payment, each row says for itself whether it goes with the mail.
+ const paid=who==='place'&&event.link_when==='first_payment'&&!!event.joining_link
  const rows=list.map(({place,payments})=>{
+  const wait=paid?linkWait(event,payments):null
   const next=owes(event,place)?payments.filter(payment=>open(payment)>0&&(who!=='late'||late(payment,now))).sort((a,b)=>a.due_at-b.due_at)[0]:undefined
   return {name:place.name,email:place.email,privatePage:origin+'/place/'+place.token,...(place.state==='offered'?{offerUntil:local(place.offer_until!,event)}:{}),
-   ...(next?{owed:amount(open(next),next.currency),for:next.label,due:local(next.due_at,event),payAt:paymentAddress(next)}:{})}
+   ...(next?{owed:amount(open(next),next.currency),for:next.label,due:local(next.due_at,event),payAt:payAddress(next)}:{}),...(wait?{withoutJoiningLink:linkWaitWords[wait]}:paid||who==='place'&&event.joining_link?{joiningLink:event.joining_link!}:{})}
  })
- const columns=['name','email','privatePage','offerUntil','owed','for','due','payAt'] as const
+ const columns=['name','email','privatePage','offerUntil','owed','for','due','payAt','joiningLink','withoutJoiningLink'] as const
  const used=columns.filter(column=>rows.some(row=>row[column as keyof typeof row]))
- return {event:event.title,who,total:rows.length,...(who==='place'?{joiningLink:event.joining_link}:{}),recipients:rows,
-  csv:csv([[...used,...(who==='place'&&event.joining_link?['joiningLink']:[])],...rows.map(row=>[...used.map(column=>String(row[column as keyof typeof row]??'')),...(who==='place'&&event.joining_link?[event.joining_link]:[])])])}
+ return {event:event.title,who,total:rows.length,...(paid?{joiningLinkNote:'Only for the rows that carry it: the first payment of these people is settled. Do not send it to the others. Their own page shows it as soon as their first payment is confirmed.'}:who==='place'?{joiningLink:event.joining_link}:{}),
+  ...(who==='offered'?{offerNote:`offerUntil is when an unheard offer runs out. ${wholeTime(event)} Opening privatePage counts as the person having read it, so leave that to them.`}:{}),recipients:rows,
+  csv:csv([[...used],...rows.map(row=>used.map(column=>String(row[column as keyof typeof row]??'')))])}
 }

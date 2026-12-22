@@ -4,8 +4,8 @@ import {recording} from '../audit'
 import {PlaceChanged} from './change'
 import type {PaneEvent,Payment,Place} from './model'
 import {paymentsOf} from './money'
-import {readEvent,received,refunded} from './queue'
-import {changedFacts,factsOf,letter,type Who} from './message-text'
+import {readEvent,received,refunded,wholeOffers} from './queue'
+import {changedFacts,factsOf,letter,withoutLink,type Who} from './message-text'
 import {MailOff,newSince,placeMail,readMessage,readMessages,tally,type MailStatus,type Message} from './messages'
 
 const together=5,longest=40000,pause=[1000,2000,4000]
@@ -33,19 +33,19 @@ const current=(who:Who)=>`(SELECT p.event=e.id AND p.email!='' AND ${still[who]}
 type Claimed=Place&{mail:string}
 type Answer={status:MailStatus;why:string|null;provider:string|null;receipt:string|null}
 async function deliver(env:Bindings,sender:NonNullable<ReturnType<typeof operatorMail>>,message:Message,event:PaneEvent,person:Claimed,payments:Payment[]):Promise<Answer>{
- const {to,...content}=letter(message,message.facts,event,person,payments,new URL(env.AUTH_ORIGIN).origin,Date.now())
+ const {to,wait,...content}=letter(message,message.facts,event,person,payments,new URL(env.AUTH_ORIGIN).origin,Date.now()),bare=wait?withoutLink:null,lost=['The mail service gave no clear answer.',bare].filter(Boolean).join(' ')
  try{
   const sent=await sender.send({deliveryId:'pane-place-mail:'+person.mail,from:env.MAIL_FROM??'',to:[to],...content,headers:{},kind:'transactional'}),known={provider:sent.provider,receipt:sent.providerMessageId}
-  if(sent.status==='accepted')return {status:'accepted',why:null,...known}
+  if(sent.status==='accepted')return {status:'accepted',why:bare,...known}
   if(sent.status==='development')return {status:'skipped',why:'No mail leaves a demo or local installation.',provider:null,receipt:null}
   // The service took nothing, so this person can still be written to.
   if(sent.status==='rate_limited')return {status:'prepared',why:'The mail service was too busy to take it.',provider:null,receipt:null}
-  return sent.status==='rejected'?{status:'refused',why:`The mail service refused it${sent.code?` (${sent.code})`:''}.`,...known}:{status:'unknown',why:'The mail service gave no clear answer.',...known}
+  return sent.status==='rejected'?{status:'refused',why:`The mail service refused it${sent.code?` (${sent.code})`:''}.`,...known}:{status:'unknown',why:lost,...known}
  }catch(error){
   // Only a refusal of what Pane itself was about to send proves that nothing left.
   const code=error instanceof Error&&error.name==='MailValidationError'&&'code' in error?String(error.code):''
   return code&&!['invalid_send_result','invalid_provider_message_id','invalid_result_code','invalid_recipient_results','invalid_recipient_status'].includes(code)
-   ?{status:'refused',why:`Pane could not send this mail (${code}).`,provider:null,receipt:null}:{status:'unknown',why:'The mail service gave no clear answer.',provider:null,receipt:null}
+   ?{status:'refused',why:`Pane could not send this mail (${code}).`,provider:null,receipt:null}:{status:'unknown',why:lost,provider:null,receipt:null}
  }
 }
 
@@ -67,10 +67,12 @@ export async function sendMessage(env:Bindings,id:unknown,now:number,actor:strin
     db.prepare('UPDATE pane_place_messages SET started_at=COALESCE(started_at,?),actor=?,agent=? WHERE id=?').bind(at,actor,agent,message.id),
     db.prepare(`UPDATE pane_place_mail SET status='skipped',at=?1,why=(SELECT CASE WHEN p.email='' THEN 'This person was erased.' WHEN p.event!=?2 THEN 'Moved to another event since.' WHEN p.state!='${needs[message.who]}' THEN 'Not in this group any more: the state is '||p.state||'.' WHEN p.state='offered' THEN 'The offer has run out.' ELSE 'Has nothing ${message.who==='late'?'overdue':'left'} to pay any more.' END FROM pane_places p WHERE p.id=pane_place_mail.place)
      WHERE ${mine} AND ${current(message.who)}=0 RETURNING place`).bind(at,event.id,message.id,ids,event.version),
-    db.prepare(`UPDATE pane_place_mail SET status='sending',at=?1,why=NULL WHERE ${mine} AND ${current(message.who)}=1 RETURNING id,place`).bind(at,event.id,message.id,ids,event.version),
+    db.prepare(`UPDATE pane_place_mail SET status='sending',at=?1,why=NULL,earlier_address=0 WHERE ${mine} AND ${current(message.who)}=1 RETURNING id,place`).bind(at,event.id,message.id,ids,event.version),
+    // Nothing is marked for any other group.
+    wholeOffers(db,message.id,message.who==='offered'?ids:'[]',at),
     db.prepare('SELECT * FROM pane_places WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
     paymentsOf(db,'x.place IN (SELECT value FROM json_each(?))',ids)])
-  const [,skipped,taken,people,owed]=answers.slice(checks.length),mails=new Map((taken.results as {id:string;place:string}[]).map(mail=>[mail.place,mail.id])),payments=owed.results as Payment[]
+  const [,skipped,taken,,people,owed]=answers.slice(checks.length),mails=new Map((taken.results as {id:string;place:string}[]).map(mail=>[mail.place,mail.id])),payments=owed.results as Payment[]
   const claimed:Claimed[]=(people.results as Place[]).filter(place=>mails.has(place.id)).map(place=>({...place,mail:mails.get(place.id)!}))
   if(!skipped.results.length&&!claimed.length){
    const again=await sendable(db,message.id,Date.now())
@@ -83,8 +85,10 @@ export async function sendMessage(env:Bindings,id:unknown,now:number,actor:strin
   if(claimed.length)left=true
   const sent=await Promise.all(claimed.map(async person=>({person,answer:await deliver(env,sender,message,event,person,payments.filter(payment=>payment.place===person.id))})))
   // These mails have left or failed by now, whatever happened to the access meanwhile.
-  if(sent.length)await book.batch(sent.map(({person,answer})=>book.prepare("UPDATE pane_place_mail SET status=?1,why=?2,provider=?3,receipt=(SELECT CASE WHEN email!='' THEN ?4 END FROM pane_places WHERE id=place),at=?5 WHERE id=?6 AND status='sending'")
-   .bind(answer.status,answer.why,answer.provider,answer.receipt,answer.status==='prepared'?null:Date.now(),person.mail)))
+  if(sent.length)await book.batch(sent.flatMap(({person,answer})=>[book.prepare("UPDATE pane_place_mail SET status=?1,why=?2,provider=?3,receipt=(SELECT CASE WHEN email!='' THEN ?4 END FROM pane_places WHERE id=place),at=?5 WHERE id=?6 AND status='sending'")
+   .bind(answer.status,answer.why,answer.provider,answer.receipt,answer.status==='prepared'?null:Date.now(),person.mail),
+   // The token changes with a corrected address: then this mail told somebody else.
+   ...(message.who==='offered'&&answer.status==='accepted'?[book.prepare("UPDATE pane_places SET offer_told=COALESCE(offer_told,?) WHERE id=? AND token=? AND state='offered'").bind(Date.now(),person.id,person.token)]:[])]))
   const busy=sent.filter(({answer})=>answer.status==='prepared').map(({person})=>person.id)
   queue=[...busy,...queue.slice(together)]
   if(busy.length){

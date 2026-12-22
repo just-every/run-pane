@@ -358,7 +358,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    result=env.PANE_LIVE?await liveCall(env,action==='privacy/erase'?'/privacy/erase':'/privacy/find',{email,confirm:input.confirm,actor:privacyActor}):action==='privacy/erase'?await erasePersonData(env.DB,email,input.confirm,privacyActor,[],env.SESSION_SECRET):await findPersonData(env.DB,email)
    if(action==='privacy/export')return new Response(JSON.stringify(result,null,2),{headers:{'content-type':'application/json','content-disposition':'attachment; filename="pane-person.json"','cache-control':'no-store'}})
    if(action==='privacy/find'&&!api){const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id),caps,actor);data.privacyRequest=result as import('./privacy').PersonPrivacy;return document('Person privacy request',workspace(data,'/app/inquiries',''))}
-   notice='Person data erased. Backup and replay fences are retained; follow up with the listed downstream services.'+(action==='privacy/erase'?copiesNotice((result as Awaited<ReturnType<typeof erasePersonData>>).crmDeliveries):'');back='/app/inquiries'
+   notice='Person data erased. Backup and replay fences are retained; Pane has asked no other service to erase its copies: that is still for you to do.'+(action==='privacy/erase'?copiesNotice((result as Awaited<ReturnType<typeof erasePersonData>>).crmDeliveries):'');back='/app/inquiries'
   }else if(action==='ownership/transfer'){
    result=await transferOwnership(env,request,input);notice='Ownership transferred. Sign in again as an editor.';back='/signin?returnTo=%2Fapp'
   }else if(action==='team/revoke'){
@@ -503,6 +503,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
   if(error instanceof PostDenied)return json({error:error.message},403)
   if(error instanceof DraftConflict)return json({error:error.message,latest:!editor?postView(error.latest,actor.id,false):visibleRevision(error.latest,caps,actor)},409)
   const message=error instanceof Error?error.message:'Request failed.'
+  if(message==='step_up_required')return json({error:'This needs a sign-in from the last ten minutes. Nothing was done. Sign in again at '+new URL('/signin',env.AUTH_ORIGIN).href+', then repeat this.',code:message},400)
   return json({error:message},400)
  }
 }

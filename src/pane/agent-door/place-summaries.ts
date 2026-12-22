@@ -55,7 +55,7 @@ export const personSummary=(verb:(args:Args)=>string):Summary=>async(args,ctx)=>
   if(moving&&target)state.push('Move to:',...eventLines(target,ctx.now()))
  }
  return {target:{id:String(args.id??args.payment??args.receipt),...(place?{name:place.name,email:place.email}:{})},
-  items:[verb(args),...state,...(args.due?['Due: '+args.due]:[]),...(args.reference?['Reference: '+args.reference]:[]),...(args.reason?['Reason: '+args.reason]:[])]}
+  items:[verb(args),...state,...(args.action==='correct_email'?['New email address: '+args.email,'The private page gets a new address, and the old one stops working.']:[]),...(args.due?['Due: '+args.due]:[]),...(args.reference?['Reference: '+args.reference]:[]),...(args.reason?['Reason: '+args.reason]:[])]}
 }
 
 const came=(attended:unknown)=>attended===null?'unknown':attended?'came':'did not come'

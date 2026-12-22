@@ -13,8 +13,9 @@ import {escape,hidden,key} from '../ui/kit'
 import {document} from '../views'
 import {changePlace,pageExists,PlaceChanged} from './change'
 import {placeForm,storedEvent,type PaneEvent,type Payment,type Place} from './model'
-import {amount,open,owes,paymentAddress,paymentsOf,paymentState} from './money'
-import {readEvent,takePlace} from './queue'
+import {linkLater} from './message-text'
+import {amount,linkWait,open,owes,payAddress,paymentsOf,paymentState} from './money'
+import {readEvent,sawOffer,takePlace} from './queue'
 
 const language=(site:Site)=>site.locale?.locale??'en-US'
 const cost=(event:PaneEvent)=>event.payments.reduce((sum,payment)=>sum+payment.cents,0)
@@ -108,16 +109,18 @@ const button=(action:string,label:string,version:number,extra='')=>`<form method
 function personal(event:PaneEvent,place:Place,payments:Payment[],locale:string,company:string,now:number,line:number){
  const over=event.ends_at<=now,off=event.state==='cancelled'
  const state=off?'This event is cancelled.':{place:over?'This event is over.':'You have a place.',waiting:`You are number ${line} on the waiting list. This page tells you when a place is offered to you.`,
-  offered:`A place is yours if you accept it by ${moment(place.offer_until??now,event,locale)}.`,cancelled:'Your place is cancelled.',released:'Your place was given up.',lapsed:'The offer ran out, and the place went to the next person.'}[place.state]
+  offered:`A place is yours if you accept it by ${moment(place.offer_until??now,event,locale)}.`,cancelled:'Your place is cancelled.',released:'You are not on the list for this event any more.',lapsed:'The offer ran out, and the place went to the next person.'}[place.state]
  const pay=owes(event,place)&&payments.length?`<h2>Payments</h2><ul>${payments.map(payment=>{
-  const known=paymentState(payment),left=open(payment),address=paymentAddress(payment)
+  const known=paymentState(payment),left=open(payment),address=left?payAddress(payment):null
   const said=known==='received'?'received':known==='waived'?'nothing more to pay':known==='refunded'||known==='part refunded'?`${amount(payment.refunded,payment.currency,locale)} refunded`:`${known==='part received'?amount(payment.received,payment.currency,locale)+' received, '+amount(left,payment.currency,locale)+' to come':'not confirmed yet'}, due ${moment(payment.due_at,event,locale)}`
-  return `<li><p>${escape(payment.label)}: ${escape(amount(payment.cents,payment.currency,locale))}, ${escape(said)}.</p>${left&&known==='not confirmed'&&address?`<p><a class="button" href="${escape(address)}" rel="noopener">Pay ${escape(payment.label)}</a></p>`:''}</li>`
- }).join('')}</ul>${payments.some(payment=>open(payment)>0)?`<p>You pay on ${escape(company)}’s own payment page. A payment shows here once it is confirmed, which can take a while. If you have paid already, do not pay again.</p>`:''}`:''
+  return `<li><p>${escape(payment.label)}: ${escape(amount(payment.cents,payment.currency,locale))}, ${escape(said)}.</p>${address?`<p><a class="button" href="${escape(address)}" rel="noopener">Pay ${escape(payment.label)}</a></p><p>You pay this on ${escape(company)}’s own payment page.</p>`
+   :left?`<p>There is no payment link here for ${known==='part received'?'the rest':'this payment'}. If ${escape(company)} has not told you how to pay it, please ask them.</p>`:''}</li>`
+ }).join('')}</ul>${payments.some(payment=>open(payment)>0)?`<p>A payment shows here once it is confirmed, which can take a while. If you have paid already, do not pay again.</p>`:''}`:''
  // Money for a place somebody does not have must never go unsaid on their page.
  const past=owes(event,place)?[]:payments.filter(payment=>payment.received>0)
  const settled=past.length?`<h2>Payments</h2><ul>${past.map(payment=>`<li>${escape(payment.label)}: ${escape(amount(payment.received,payment.currency,locale))} received${payment.refunded?`, ${escape(amount(payment.refunded,payment.currency,locale))} refunded`:''}.</li>`).join('')}</ul>${past.some(payment=>payment.received>payment.refunded)?`<p>Please write to ${escape(company)} about a refund.</p>`:''}`:''
- const join=place.state==='place'&&!off&&!over&&event.joining_link?`<h2>Joining</h2><p><a class="button" href="${escape(event.joining_link)}" rel="noopener noreferrer">Open the joining link</a></p><p>This link is only for you. It can change, so come back to this page on the day.</p>`:''
+ const wait=linkWait(event,payments)
+ const join=place.state==='place'&&!off&&!over&&event.joining_link?`<h2>Joining</h2>${wait?`<p>${escape(linkLater(wait,payments[0]))}</p>`:`<p><a class="button" href="${escape(event.joining_link)}" rel="noopener noreferrer">Open the joining link</a></p><p>Everybody who takes part uses this link, so please do not pass it on. It can change, so come back to this page on the day.</p>`}`:''
  const active=!off&&event.starts_at>now
  return `<section class="contact-section place-event" aria-label="Your place"><p>${escape(place.name)}</p>${dates(event,locale)}<p class="notice" role="status">${escape(state)}</p>${place.state==='offered'&&active?terms(event,locale)+button('accept_offer','Accept the place',place.version,hidden('terms',shown(event))):''}${pay}${settled}${join}${active&&['place','waiting','offered'].includes(place.state)?`<details><summary>${place.state==='place'?'Cancel my place':place.state==='offered'?'Decline the place':'Leave the waiting list'}</summary><p>${payments.some(payment=>payment.received>payment.refunded)?`This page moves no money. ${escape(company)} decides about a refund.`:'The place goes to the next person.'}</p>${button('cancel',place.state==='place'?'Cancel my place now':place.state==='offered'?'Decline now':'Leave now',place.version)}</details>`:''}<p class="help">Keep the address of this page private. It opens your place without a sign-in.</p></section>`
 }
@@ -146,7 +149,10 @@ export async function placeResponse(request:Request,original:Bindings,now=Date.n
   }catch(error){note=error instanceof PlaceChanged?'Your place changed in the meantime. This is how it stands now.':'That is not possible any more. This is how your place stands now.'}
   place=(await read())!
  }
- const event=(await readEvent(env.DB,place.event))!,payments=(await paymentsOf(env.DB,'x.place=?',place.id).all<Payment>()).results
+ const event=(await readEvent(env.DB,place.event))!
+ // A mail scanner that only asks whether the address answers has not read it.
+ if(request.method==='GET'&&place.state==='offered'&&place.offer_told===null&&event.state!=='cancelled')place=await sawOffer(env.DB,place,now)
+ const payments=(await paymentsOf(env.DB,'x.place=?',place.id).all<Payment>()).results
  const line=place.state==='waiting'?(await env.DB.prepare("SELECT COUNT(*) AS ahead FROM pane_places WHERE event=? AND state='waiting' AND (position,id)<=(?,?)").bind(event.id,place.position,place.id).first<{ahead:number}>())!.ahead:0
  const response=await page(env,live.site,styles,event.title,(note?`<section class="contact-section"><p class="notice" role="alert">${escape(note)}</p></section>`:'')+personal(event,place,payments,locale,live.site.name,now,line),note?409:200)
  return request.method==='HEAD'?new Response(null,{status:response.status,headers:response.headers}):response

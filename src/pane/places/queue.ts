@@ -30,7 +30,8 @@ export const held="(SELECT COUNT(*) FROM pane_places h WHERE h.event=e.id AND h.
 export function advance(db:D1Database,now:number,events?:string[]):D1PreparedStatement[]{
  const scope=JSON.stringify(events??[]),within=(column:string)=>`(?2='[]' OR ${column} IN (SELECT value FROM json_each(?2)))`
  return [
-  db.prepare(`UPDATE pane_places SET state='lapsed',offer_until=NULL,reason='The offer was not taken in time.',version=version+1,changed_at=?1
+  db.prepare(`UPDATE pane_places SET state='lapsed',offer_until=NULL,offer_told=COALESCE(offer_told,0),
+    reason=CASE WHEN offer_told IS NULL THEN 'The offer ran out, and Pane does not know that anybody told this person.' ELSE 'The offer was not taken in time.' END,version=version+1,changed_at=?1
    WHERE state='offered' AND offer_until<=?1 AND ${within('event')}`).bind(now,scope),
   db.prepare(`UPDATE pane_places SET state='released',reason='Not paid for in time.',version=version+1,changed_at=?1
    WHERE state='place' AND ${within('event')} AND event IN (SELECT id FROM pane_events WHERE state!='cancelled' AND starts_at>?1)
@@ -41,6 +42,21 @@ export function advance(db:D1Database,now:number,events?:string[]):D1PreparedSta
     offer_until=(SELECT MIN(?1+e.offer_hours*${hour},e.starts_at) FROM pane_events e WHERE e.id=pane_places.event)
    WHERE id IN (SELECT line.id FROM line JOIN free ON free.id=line.event WHERE line.turn<=free.places)`).bind(now,scope),
  ]
+}
+
+/** An offer stands for the promised hours from when the person hears of it. It never gets shorter by
+ * that and never goes past the start. Until then it runs out as before, so no place is held for good unheard. */
+export const promised=(place:Pick<Place,'offer_until'|'offer_told'>,event:Pick<PaneEvent,'offer_hours'|'starts_at'>,now:number)=>place.offer_told?place.offer_until!:Math.max(place.offer_until!,Math.min(now+event.offer_hours*hour,event.starts_at))
+const wholeOffer=`offer_until=MAX(offer_until,(SELECT MIN(?1+e.offer_hours*${hour},e.starts_at) FROM pane_events e WHERE e.id=pane_places.event))`
+/** Right before a mail about the offer leaves, so that the mail says the time that counts. */
+export const wholeOffers=(db:D1Database,message:string,places:string,now:number)=>db.prepare(`UPDATE pane_places SET ${wholeOffer} WHERE state='offered' AND offer_told IS NULL
+ AND id IN (SELECT place FROM pane_place_mail WHERE message=?2 AND status='sending' AND place IN (SELECT value FROM json_each(?3)))`).bind(now,message,places)
+/** The person opened their own page while the offer stands, so now they know. */
+export async function sawOffer(db:D1Database,place:Place,now:number):Promise<Place>{
+ const [seen]=await db.batch([
+  db.prepare(`UPDATE pane_places SET ${wholeOffer},offer_told=?1 WHERE id=?2 AND token=?3 AND state='offered' AND offer_told IS NULL AND offer_until>?1 RETURNING *`).bind(now,place.id,place.token),
+  db.prepare("INSERT INTO pane_place_history(event,place,at,what,detail) SELECT event,id,?1,'offer opened',json_object('until',offer_until) FROM pane_places WHERE id=?2 AND changes()=1").bind(now,place.id)])
+ return seen.results[0] as Place|undefined??place
 }
 
 /** What a person owes is fixed when the place becomes theirs. A later part is
@@ -76,7 +92,7 @@ export async function readEvent(db:D1Database,id:unknown):Promise<PaneEvent|null
  const row=typeof id==='string'&&id?await db.prepare('SELECT * FROM pane_events WHERE id=?').bind(id).first():null
  return row?storedEvent(row):null
 }
-export const onList=(db:D1Database,event:string,email:string)=>db.prepare("SELECT state FROM pane_places WHERE event=? AND lower(email)=lower(?) AND state IN ('place','waiting','offered')").bind(event,email).first<{state:string}>()
+export const onList=(db:D1Database,event:string,email:string,except='')=>db.prepare("SELECT state FROM pane_places WHERE event=? AND lower(email)=lower(?) AND id!=? AND state IN ('place','waiting','offered')").bind(event,email,except).first<{state:string}>()
 
 /** Every minute. Reads first, so a company without events never writes. */
 export async function runPlaces(db:D1Database,now:number){
