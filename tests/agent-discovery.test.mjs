@@ -60,7 +60,7 @@ assert.ok(!/Bearer [\w-]{43}|\b[A-Za-z0-9_-]{43}\b|set-cookie:|RER_OPEN /i.test(
 // Compare the complete existing grants with the repaired bundle, including effects and limits.
 // Preview, reply and send-again are new. Inquiries and triage say more, and a publisher can read earlier copy
 // and be granted new pages. Inquiries can be searched, and a WordPress move takes more files and brings
-// past inquiries. Nothing else moved since 0.1.19.
+// past inquiries. Both status reads also say whether the forms take messages. Nothing else moved since 0.1.19.
 const knownTools = tools.filter(t => !['preview','reply','send-again'].includes(t.command))
 function withChanges(previousTools) {
   const current = name => tools.find(t => t.name === name)
@@ -74,6 +74,8 @@ function withChanges(previousTools) {
     'pane.integration.triage':{effect:current('pane.integration.triage').effect},
     'pane.publisher.pages':{usage,effect,optionalScopes},
     'pane.publisher.prepare':{optionalScopes:['site:upkeep','site:media','site:forms','site:pages']},
+    'pane.publisher.status':{effect:current('pane.publisher.status').effect},
+    'pane.integration.status':{effect:current('pane.integration.status').effect},
   }
   return previousTools.map(t => ({...t,...changed[t.name]}))
 }
@@ -85,7 +87,7 @@ export async function checkPrevious(cwd) {
   assert.deepEqual(knownTools.filter(t => t.grant !== 'post'),withChanges(previous.tools))
   assert.deepEqual(previous.nativeOnly,['posts','post-save','post-submit',...surface.nativeOnly])
 }
-/** 0.1.24 and 0.1.25 already had every tool of this version. */
+/** 0.1.24, 0.1.25 and 0.1.26 already had every helper tool of this version. */
 export async function checkReleased(cwd) {
   const previous = JSON.parse((await exec(transport.argv[0],[...transport.argv.slice(1),'--surface'],{cwd})).stdout)
   assert.deepEqual(tools,withChanges(previous.tools))

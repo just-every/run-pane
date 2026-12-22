@@ -51,7 +51,9 @@ owner, the owner approves each publication, restore, schedule, date and event of
 - **Approve** at `/agents`. A publication shows a private preview, its changed pages and
   new prices, and what a preview cannot show: site name, form texts, link addresses and
   search results. A date shows the copy itself. Approving carries the call out at once,
-  and the agent repeats the same call to read the result. There are 30 days to answer,
+  and the agent repeats the same call to read the result: with the same
+  `idempotency_key` for a change, or for a read, which takes none, with the
+  `requestState` from that answer beside the arguments. There are 30 days to answer,
   or as long as the company's policy says, also after the agent's access token has
   ended. Where Pane's own owner rule holds the call, there are at most 30 days. **No**,
   **Stop**, unpairing, and a revoked token, agent or consent end a waiting request at
@@ -169,7 +171,7 @@ publishers, 13 for integrations and nine for post grants. Seven other commands s
 Build repaired 0.1.19 (`5470cad8c21b99bf3922996e80c3ec86c37ed267`) and
 0.1.20 separately with the pinned frozen install and `pnpm build`. From
 0.1.20 run `node tests/agent-surface.mjs /path/to/built-0.1.19`. From this version
-pass a built 0.1.25, 0.1.24 or 0.1.19. This checks
+pass a built 0.1.26, 0.1.25, 0.1.24 or 0.1.19. This checks
 the pinned static validator, help and actual CLI requests against a local Worker.
 It compares both inventories and checks that existing grants cannot write posts.
 It uses synthetic data and one disposable installation through both switches.
@@ -526,7 +528,7 @@ revive one.
 
 Build 0.1.21 (`9e508b1fada04ec4855f42a87278da9c6bff04d7`) and this version
 separately with the pinned frozen install and `pnpm build`. From this version run
-`node tests/post-transfer.mjs /path/to/built-0.1.21`, or pass a built 0.1.25 or 0.1.24. This exercises the
+`node tests/post-transfer.mjs /path/to/built-0.1.21`, or pass a built 0.1.26, 0.1.25 or 0.1.24. This exercises the
 native form, owner HTTP decisions, helper, lost responses, competing edits,
 review, retirement and both switches on one synthetic installation.
 

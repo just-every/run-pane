@@ -358,6 +358,34 @@ test('a place survives a cancelled date, a double payment is refunded in full an
  const {received,refunded}=(await read(again.id,cy.id)).money
  assert.deepEqual([received,refunded],[20000,20000])
 
+ // A record made by hand is found by Stripe’s later refund, whether it was made before or after Stripe’s own word.
+ const byHand=await offer('By hand',25,{places:2,payments:[{label:'Fee',cents:5000,dueHours:48,ifLate:'ask',link:'https://buy.stripe.com/test_1'}]})
+ const fay=await add(byHand.id,'Fay'),gil=await add(byHand.id,'Gil')
+ const paidAs=(id,extra)=>({id:'cs_'+id,payment_intent:'pi_'+id,payment_status:'paid',amount_total:5000,currency:'usd',...extra}),owing=async id=>(await read(byHand.id,id)).people[0].payments[0]
+ const record=async(id,reference)=>ok(await a.act('pane.places.record_payment',{kind:'received',payment:(await owing(id)).id,cents:5000,reference}))
+ assert.equal(await stripe('checkout.session.completed',paidAs('bare',{customer_details:{email:'fay@example.test'}})),'noted for a person')
+ const [note]=(await read(byHand.id,fay.id)).attention.filter(item=>/without reference/.test(item.what))
+ await record(fay.id,note.what.match(/pi_\w+/)[0])
+ await record(gil.id,'cs_early')
+ const {reference:gils}=await a.db.prepare('SELECT reference FROM pane_place_payments WHERE place=?').bind(gil.id).first()
+ assert.equal(await stripe('checkout.session.completed',paidAs('early',{client_reference_id:gils})),'already received')
+ assert.deepEqual([await back('bare',5000),await back('early',5000)],['refunded','refunded'])
+ assert.deepEqual([(await owing(fay.id)).state,(await owing(gil.id)).state],['refunded','refunded'])
+ // What people owe stays in one currency, also across a move.
+ assert.match(JSON.stringify((await a.act('pane.places.save_event',{id:byHand.id,version:(await event(byHand.id)).version,currency:'GBP'})).result),/its currency stays/)
+ const abroad=await offer('Abroad',26,{currency:'GBP'}),[hal]=(await read(byHand.id,fay.id)).people
+ assert.match(JSON.stringify((await a.act('pane.places.change',{id:fay.id,version:hal.version,action:'move',event:abroad.id,reason:'Asked'})).result),/payments are in USD/)
+ // A page that is taken off the website sells nothing.
+ const gone=await offer('Gone',27),address=(await event(gone.id)).address
+ assert.equal((await a.request(address)).status,200)
+ const {id:without}=await a.owner('/api/pane/prepare',{site:{name:'Harrow Lane',description:'Classes.',pages:[{slug:'home',title:'Classes',body:'Small classes.'},{slug:'contact',title:'Contact us',body:'Write to us.'},{slug:'pottery',title:'Pottery',body:'Clay.'}]}})
+ await a.owner('/api/pane/publish',{revision:without})
+ const clay=await offer('Clay',28,{page:'pottery'}),clayAddress=(await event(clay.id)).address
+ assert.equal((await a.request(clayAddress)).status,200)
+ const {id:removed}=await a.owner('/api/pane/prepare',{site:{name:'Harrow Lane',description:'Classes.',pages:[{slug:'home',title:'Classes',body:'Small classes.'},{slug:'contact',title:'Contact us',body:'Write to us.'},{slug:'pottery',title:'Pottery',body:'Clay.',deleted:true}]}})
+ await a.owner('/api/pane/publish',{revision:removed})
+ assert.equal((await a.request(clayAddress)).status,404)
+
  // The price goes up between the offer that somebody reads and the button they press.
  const small=await offer('Small class',30),first=await add(small.id,'Dee'),eli=await add(small.id,'Eli',{waiting:true})
  ok(await a.act('pane.places.change',{id:first.id,version:first.version,action:'cancel',reason:'Dee wrote'}))
@@ -392,6 +420,9 @@ test('an agent of an editor brings publication to the owner, erasure reaches the
  await a.approve(pending)
  assert.equal(ok(await theo('pane.site.publish',publish)).state,'live')
  assert.equal((await theo('pane.inquiries.list')).error,'not_permitted')
+ // Publishing waits for the owner. A call that no yes could carry out does not.
+ const day=new Date(Date.now()+30*86400000).toISOString().slice(0,10)
+ assert.equal((await theo('pane.places.save_event',{page:'home',title:'Class',zone:'Etc/UTC',dates:[{start:day+'T10:00',end:day+'T11:00'}],places:4,payments:[],idempotency_key:'class'})).error,'role_required')
  // Taking the role away ends the agent's access for good, as for every grant.
  await a.owner('/api/pane/roles/set',{operatorId:id,roles:[]})
  assert.equal((await theo('pane.site.pages')).error,'role_required')
@@ -440,16 +471,18 @@ test('a yes about a place or a payment is judged on the places as they are then'
  const accept=await held('pane.places.change',{id:cal.id,version:offered.version,action:'accept_offer',reason:'Cal phoned'})
  const release=await held('pane.places.change',{id:dee.id,version:dee.version,action:'release',reason:'No fee seen'})
  const record=await held('pane.places.record_payment',{kind:'received',payment,cents:5000,reference:'bank slip 12'})
+ const came=await held('pane.places.attendance',{event:paid,people:[{id:fay.id,attended:true}]})
 
  // Meanwhile the price goes up and two fees arrive.
  const version=(await a.owner('/api/pane/places/events?id='+dearer)).events[0].version
  await byOwner('/events/save',{id:dearer,version,payments:fee(9000)})
  await byOwner('/payment',{kind:'received',payment:(await list(kept)).people[0].payments[0].id,cents:5000,reference:'bank 1'})
  await byOwner('/payment',{kind:'received',payment,cents:5000,reference:'bank 2'})
+ await byOwner('/attendance',{event:paid,people:[{id:fay.id,attended:false}]})
  clock.now=start+8*day
  await agent.renew()
  await a.signIn()
- for(const [id,why] of [[gone,'the event is over'],[price,'the price changed'],[release,'the fee arrived'],[record,'the fee is recorded already']])
+ for(const [id,why] of [[gone,'the event is over'],[price,'the price changed'],[release,'the fee arrived'],[record,'the fee is recorded already'],[came,'somebody else recorded who came']])
   assert.deepEqual([(await a.answer(id)).code,why],['approval_evidence_changed',why])
  assert.equal((await a.answer(accept)).state,'refused','An offer that ran out is not confirmed')
  assert.deepEqual([(await list(over)).taken,(await list(dearer)).taken],[0,0])

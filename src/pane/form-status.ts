@@ -17,8 +17,10 @@ const formPages = (site: Site) => site.pages.filter(page => editable(site, page)
 /** The last message a visitor really sent here. Imported ones and rescued
  * refusals never passed the spam check of this website. */
 async function lastMessage(db: D1Database, since: string) {
- const row = await db.prepare(`SELECT MAX(created_at) AS at FROM pane_messages m WHERE created_at>=? AND json_extract(submission,'$.imported') IS NULL
-  AND NOT EXISTS(SELECT 1 FROM pane_activity WHERE action='spam.rescue' AND subject='rejection:'||m.id)`).bind(since).first<{ at: string | null }>()
+ // The activity log is long and has no index on these, so the rescued ones are read once, not per message.
+ const row = await db.prepare(`SELECT created_at AS at FROM pane_messages m WHERE created_at>=? AND json_extract(submission,'$.imported') IS NULL
+  AND 'rejection:'||m.id NOT IN (SELECT subject FROM pane_activity WHERE action='spam.rescue' AND subject IS NOT NULL)
+  ORDER BY created_at DESC LIMIT 1`).bind(since).first<{ at: string }>()
  return row?.at ?? null
 }
 

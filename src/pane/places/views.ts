@@ -50,7 +50,8 @@ function attention(event:PaneEvent,list:Person[],site:Site|undefined,now:number)
   if(place.state==='offered')say(`Is offered a place until ${local(place.offer_until!,event)}.`,'Pane has told this person nothing. Send them the private page address from pane.places.recipients, unless you already did.')
   if(payments.some(payment=>open(payment)>0))for(const {what,detail} of hints){
    const seen=JSON.parse(detail) as {cents:number;currency:string;reference:string}
-   say(`Stripe reported a ${what}: ${amount(seen.cents,seen.currency)}, ${seen.reference}.`,'Look at it in Stripe. If it is this person’s, record it with that reference.')
+   // Erasure removes the reference and leaves the amount.
+   say(`Stripe reported a ${what}: ${amount(seen.cents,seen.currency)}${seen.reference?', '+seen.reference:''}.`,seen.reference?'Look at it in Stripe. If it is this person’s, record it with that reference.':'Find it in Stripe by amount and date.')
   }
   for(const payment of payments){
    if(payment.received-payment.refunded>payment.cents)say(`${payment.label}: ${money(payment.received)} was received and ${money(payment.cents)} was asked.`,'Check for a double payment at the provider.')
@@ -63,7 +64,8 @@ function attention(event:PaneEvent,list:Person[],site:Site|undefined,now:number)
 }
 
 const eventView=(event:PaneEvent,site:Site|undefined,now:number)=>({id:event.id,version:event.version,title:event.title,page:event.page,address:site?pagePath(site,event.page)+'?place='+event.id:null,pageLive:pageExists(site,event.page),
- state:event.ends_at<=now?'over':event.state==='open'&&event.closes_at<=now?'closed':event.state,zone:event.zone,dates:event.dates,closes:local(event.closes_at,event),currency:event.currency,
+ // state is how the event stands now. stateSet is what the company chose, which a passed closing time does not change.
+ state:event.ends_at<=now?'over':event.state==='open'&&event.closes_at<=now?'closed':event.state,stateSet:event.state,zone:event.zone,dates:event.dates,closes:local(event.closes_at,event),currency:event.currency,
  payments:event.payments.map(({dueAt:_,...payment})=>payment),questions:event.questions.map(({label,type,required,options,help})=>({label,type,required,...(options?{options}:{}),...(help?{help}:{})})),offerHours:event.offer_hours})
 function counts(event:PaneEvent,list:Person[],now:number){
  const count=(state:string)=>list.filter(({place})=>place.state===state).length,taken=count('place'),offered=count('offered')

@@ -1,7 +1,6 @@
 import type {Bindings} from '../../auth.server'
 import type {ApiIdentity} from '../api-tokens'
 import {inboxCheck} from '../agent-inquiries'
-import {revision} from '../content'
 import {dashboardData} from '../data'
 import {liveCall} from '../outage'
 import {ownerCheck} from '../publisher-control'
@@ -9,7 +8,7 @@ import {permittedDashboard,type Capability} from '../roles'
 import {csvResponse} from '../submission-export'
 import {shell} from '../ui/shell'
 import {document} from '../views'
-import {addPerson,changePlace,PlaceChanged,recordAttendance,saveEvent,setJoiningLink} from './change'
+import {addPerson,changePlace,PlaceChanged,recordAttendance,saveEvent,setJoiningLink,sites} from './change'
 import {recordPayment} from './money'
 import {eventPages} from './queue'
 import {reads,writes} from './routes'
@@ -19,11 +18,6 @@ import {justOffered,listEvents,listPlaces,placesCsv,recipients} from './views'
 import {placesScreen} from './screen'
 
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'cache-control':'no-store'}})
-
-async function sites(db:D1Database){
- const [live,draft]=await db.batch([db.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1'),db.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1')])
- return {live:live.results[0]?revision(live.results[0] as Record<string,unknown>).site:undefined,draft:draft.results[0]?revision(draft.results[0] as Record<string,unknown>).site:undefined}
-}
 
 export async function placesPrivateResponse(request:Request,env:Bindings,session:ApiIdentity,caps:Capability[]):Promise<Response|null>{
  const url=new URL(request.url),api=url.pathname.startsWith('/api/pane/places'),prefix=api?'/api/pane/places':'/app/places'
@@ -61,7 +55,7 @@ export async function placesPrivateResponse(request:Request,env:Bindings,session
   let event=String(body.event??body.id??''),result:Record<string,unknown>,notice='Saved.'
   if(route==='/stripe'){result=await connectStripe(env,input,now,checks[0]);notice='Stripe connected. A payment counts when Stripe’s signed event arrives.';event=''}
   else if(route==='/stripe/disconnect'){result=await disconnectStripe(db,input,checks[0]);notice='Stripe disconnected. From now on somebody records each payment.';event=''}
-  else if(route==='/events/save'){event=await saveEvent(env,input,await sites(db),now,create,checks)
+  else if(route==='/events/save'){event=await saveEvent(env,input,now,create,checks)
    if(env.PANE_LIVE)await liveCall(env,'/event-pages',{pages:await eventPages(db,now)})
    result=(await listEvents(db,(await sites(db)).live,{id:event},now)).events[0];notice='Event saved.'
   }

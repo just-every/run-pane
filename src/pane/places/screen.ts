@@ -21,7 +21,7 @@ function eventForm(event?:Listed['event'],places?:number){
   `<label>Payments, one per line. Leave empty when it is free<textarea name="payments" rows="3">${escape((event?.payments??[]).map(priceLine).join('\n'))}</textarea></label><p class="help">Label | amount | due | keep, release or ask | your payment link. Due is a local time such as 2027-02-20T17:00, hours after taking the place such as 72h, or both: then the later one counts. The fourth part says what happens to a place that is not paid for in time.</p>`+
   input('An offer to the waiting list stands for (hours)','offerHours',event?.offerHours??48,'type="number" min="1" max="720" required')+
   input('Closes for new places (local time, empty for the start)','closes',event&&event.closes.split(' ')[0]!==event.dates[0].start?event.closes.split(' ')[0]:'','')+
-  choose('State','state',[['open','Open'],['closed','Closed for new places'],['cancelled','Cancelled']],event&&['closed','cancelled'].includes(event.state)?event.state:'open'),event?'Save event':'Create event','')
+  choose('State','state',[['open','Open'],['closed','Closed for new places'],['cancelled','Cancelled']],event?.stateSet??'open'),event?'Save event':'Create event','')
 }
 function person(view:View,event:Listed['event'],item:Person){
  const money=(cents:number)=>amount(cents,event.currency),others=view.events.events.filter(other=>other.id!==event.id&&!['over','cancelled'].includes(other.state))

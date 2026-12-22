@@ -1,12 +1,19 @@
 // What a person is asked to approve about places. A yes can come weeks later, and the door
 // runs a held call only while this reads as it did: so everything the decision rests on is
 // written here. What another booking changes without touching the decision is left out.
-import type {ToolContext} from '../../modules/agent-door/index.ts'
+import {ToolRefusal,type ToolContext} from '../../modules/agent-door/index.ts'
 import type {PaneEvent,Payment,Place} from '../places/model'
-import {amount,paymentsOf,paymentState} from '../places/money'
+import {amount,currencyClash,paymentsOf,paymentState} from '../places/money'
 import {readEvent} from '../places/queue'
+import {capabilities} from '../roles'
 import {localAt} from '../schedule-time'
 import type {Args,Summary} from './summaries'
+
+/** Refuse before anybody is asked: a yes cannot give the person the agent acts for a role they lack. */
+export async function forInbox(ctx:ToolContext){
+ if(!(await capabilities(ctx.db,ctx.person as {id:string;role:string})).includes('inbox:write'))
+  throw new ToolRefusal('role_required','The person this agent acts for cannot change events or their lists: that needs the inbox role in Pane.',{next:'Ask the owner to assign that role under Team, or to connect the agent for someone who has it.'})
+}
 
 const time=(at:number,zone:string)=>`${localAt(at,zone)} ${zone}`
 /** The terms somebody gets who takes a place now. */
@@ -33,10 +40,13 @@ const about=(args:Args,ctx:ToolContext)=>ctx.db.prepare('SELECT * FROM pane_plac
  .bind(String(args.id??''),String(args.payment??''),String(args.receipt??'')).first<Place>()
 
 export const personSummary=(verb:(args:Args)=>string):Summary=>async(args,ctx)=>{
+ await forInbox(ctx)
  const place=await about(args,ctx),event=place&&await readEvent(ctx.db,place.event),state:string[]=[]
  if(place&&event){
   const moving=args.action==='move',target=moving?await readEvent(ctx.db,args.event):event
   const all=(await paymentsOf(ctx.db,'x.place=?',place.id).all<Payment>()).results
+  const clash=moving&&target&&currencyClash(all,target)
+  if(clash)throw new ToolRefusal('request_invalid',clash,{next:'Nothing was changed.'})
   // A recorded payment concerns one part. The other decisions concern what the whole place still owes.
   const payments=args.action===undefined&&args.payment?all.filter(payment=>payment.id===args.payment):all
   state.push(`Event: ${event.title}`,placeLine(place,event.zone),...payments.map(payment=>paymentLine(payment,event.zone)))
@@ -48,7 +58,23 @@ export const personSummary=(verb:(args:Args)=>string):Summary=>async(args,ctx)=>
   items:[verb(args),...state,...(args.due?['Due: '+args.due]:[]),...(args.reference?['Reference: '+args.reference]:[]),...(args.reason?['Reason: '+args.reason]:[])]}
 }
 
+const came=(attended:unknown)=>attended===null?'unknown':attended?'came':'did not come'
+/** Every entry, with what is recorded now: a yes must not write over a newer record.
+ * The address in each line makes the record of a finished call drop it. */
+export const attendanceSummary:Summary=async(args,ctx)=>{
+ await forInbox(ctx)
+ const event=await readEvent(ctx.db,args.event),people=(args.people??[]) as Args[]
+ const rows=(await ctx.db.prepare("SELECT id,name,email,attended FROM pane_places WHERE event=? AND id IN (SELECT json_extract(value,'$.id') FROM json_each(?))")
+  .bind(String(args.event??''),JSON.stringify(people)).all<Pick<Place,'id'|'name'|'email'|'attended'>>()).results
+ const known=new Map(rows.map(row=>[row.id,row]))
+ return {target:{id:args.event,name:event?.title??args.event},items:[...(event?eventLines(event,ctx.now()):[]),...people.map(item=>{
+  const place=known.get(item.id)
+  return place?`${place.name}, ${place.email}: now ${came(place.attended)}, record ${came(item.attended)}`:`${item.id}: not on this event`
+ })]}
+}
+
 export const addSummary:Summary=async(args,ctx)=>{
+ await forInbox(ctx)
  const event=await readEvent(ctx.db,args.event)
  return {target:{id:args.event,name:event?.title??args.event},
   items:[`Add ${args.name}, ${args.email}`,...(args.waiting?['To the waiting list when it is full']:[]),...(event?[...eventLines(event,ctx.now()),...priceLines(event)]:[]),'Reason: '+args.reason]}

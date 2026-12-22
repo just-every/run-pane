@@ -16,7 +16,7 @@ export async function postClient(previous,version='0.1.19'){
  assert.ok(previous,'Supply the built '+version+' checkout root')
  assert.equal(JSON.parse(await read(join(previous,'package.json'))).version,version)
  if(version==='0.1.19')await checkPrevious(previous)
- else if(['0.1.24','0.1.25'].includes(version))await checkReleased(previous)
+ else if(['0.1.24','0.1.25','0.1.26'].includes(version))await checkReleased(previous)
  else{
   assert.equal(version,'0.1.21')
   const prior=JSON.parse((await exec('node',['scripts/pane.mjs','--surface'],{cwd:previous})).stdout)

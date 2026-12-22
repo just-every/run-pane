@@ -59,7 +59,8 @@ async function paid(db:D1Database,session:Record<string,any>,live:boolean,at:num
  // Completed is not paid: a bank debit completes first and is confirmed days later by its own event.
  if(session.payment_status!=='paid'||!Number.isSafeInteger(cents)||cents<=0||!reference)return 'not paid yet'
  const known=typeof session.client_reference_id==='string'?await db.prepare('SELECT id,currency FROM pane_place_payments WHERE reference=?').bind(session.client_reference_id).first<{id:string;currency:string}>():null
- const detail={cents,currency,reference}
+ // A person who records this by hand takes the intent id, which is the one Stripe's refunds name.
+ const detail={cents,currency,reference:intent??reference}
  if(!known){
   // Somebody opened the bare link. An equal amount and address is a hint for a person, never evidence.
   const email=String(session.customer_details?.email??'').trim()
@@ -76,6 +77,8 @@ async function paid(db:D1Database,session:Record<string,any>,live:boolean,at:num
  const same="r.payment=?2 AND r.kind='received' AND r.withdrawn_at IS NULL AND (r.reference IN (?4,?5) OR r.other_reference=?5)"
  const [result]=await db.batch([db.prepare(`INSERT INTO pane_place_receipts(id,payment,kind,cents,reference,other_reference,source,at,recorded_at)
   SELECT ?1,?2,'received',?3,?4,?5,'stripe',?6,?7 WHERE NOT EXISTS(SELECT 1 FROM pane_place_receipts r WHERE ${same})`).bind(crypto.randomUUID(),known.id,cents,reference,intent,at,now),
+  // A record made by hand with the session id learns the intent id, so a refund finds it.
+  db.prepare(`UPDATE pane_place_receipts SET other_reference=?3 WHERE payment=?1 AND kind='received' AND withdrawn_at IS NULL AND source='recorded' AND reference=?2 AND other_reference IS NULL`).bind(known.id,reference,intent),
   // A refund that Stripe reported first counts from here on. Its reports carry totals, so the largest one says it all.
   ...(intent?[db.prepare(`INSERT INTO pane_place_receipts(id,payment,kind,cents,reference,other_reference,source,at,recorded_at)
    SELECT ?1,x.id,'refunded',h.cents-${refundedOf('x.id','?5')},h.reference,?5,'stripe',h.at,?3

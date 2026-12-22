@@ -23,8 +23,10 @@ Open **Places** and choose **New event**, or let your agent call
   **release** gives it to somebody else. **ask** keeps it and tells you.
 - **How long an offer stands** for people on the waiting list, 48 hours unless you change it.
 
-The event shows at once when its page is live. A new price counts for people who take
-a place from then on. Everybody else keeps the price they agreed to.
+The event shows at once when its page is live, and takes nobody while its page is not
+on the website. A new price or time to pay counts for people who take a place from
+then on. Everybody else keeps what they agreed to. The currency cannot change once
+somebody has a payment, and a person moves only to an event in the same currency.
 
 ## What a visitor sees
 
@@ -54,7 +56,8 @@ The same event or reference counts once. Test payments never count.
 
 Pane adds a random reference to Stripe payment links, so an event finds its person.
 For another provider, put `{reference}` in the address where it takes one. Otherwise record the
-payment by hand.
+payment by hand. For a Stripe payment made without that reference, record the
+payment intent id, `pi_…`, which is the one Stripe's refunds name.
 
 Nobody agrees to a price they were not shown: when it changes while somebody has the page
 open, they see the new one before they take or accept the place. While an event is cancelled,
@@ -99,6 +102,8 @@ Read `pane.places.recipients` right before you send, because the list changes. E
 
 Saving an event counts as sending to the public and changing a live service. With a price it is also a
 commitment. When the agent acts for anyone but the owner, the owner approves it.
+Whoever the agent acts for needs the inbox role to change events or their lists.
+A request that waits is carried out only if what it showed still holds at the yes.
 
 ## Undo, export and erasure
 

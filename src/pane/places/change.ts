@@ -1,10 +1,11 @@
 import type {Bindings} from '../../auth.server'
 import type {Site} from '../model'
 import {collectionPages} from '../collection-page'
+import {revision} from '../content'
 import {activePages} from '../pages'
 import {localInstant} from '../schedule-time'
 import {emailOf,eventFrom,hour,httpsLink,line,only,reasonOf,type PaneEvent,type Payment,type Place} from './model'
-import {late,paymentsOf} from './money'
+import {currencyClash,late,paymentsOf} from './money'
 import {advance,agreePayments,held,onList,readEvent,received,takePlace} from './queue'
 
 type Input=Record<string,unknown>
@@ -12,14 +13,30 @@ type Input=Record<string,unknown>
 export class PlaceChanged extends Error{}
 export const pageExists=(site:Site|undefined,page:string)=>!!site&&(activePages(site).some(item=>item.slug===page)||collectionPages(site).some(item=>item.slug===page))
 
+/** The live website and the newest draft. */
+export async function sites(db:D1Database){
+ const [live,draft]=await db.batch([db.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1'),db.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1')])
+ return {live:live.results[0]?revision(live.results[0] as Record<string,unknown>).site:undefined,draft:draft.results[0]?revision(draft.results[0] as Record<string,unknown>).site:undefined}
+}
+
+/** The event as it would be saved. A person is asked to approve exactly this, so
+ * every check that the save makes before it writes is made here. */
+export async function nextEvent(db:D1Database,input:Input,stored:PaneEvent|null,now:number){
+ const {live,draft}=await sites(db),next=eventFrom(input,stored,live??draft,now)
+ if(next.page!==stored?.page&&!pageExists(live,next.page)&&!pageExists(draft,next.page))throw Error(`The website has no page "${next.page}". Use the slug of a page, or COLLECTION/ITEM for a collection item.`)
+ // Amounts in two currencies cannot be added up, so an event keeps the one people owe in.
+ if(stored&&next.currency!==stored.currency&&await db.prepare('SELECT 1 FROM pane_place_payments x JOIN pane_places p ON p.id=x.place WHERE p.event=? LIMIT 1').bind(stored.id).first())
+  throw Error(`People already owe or paid in ${stored.currency} for this event, so its currency stays. Create a new event for ${next.currency}.`)
+ return next
+}
+
 /** Create an event, or change one. The joining link has its own door, because this one is about public facts. */
-export async function saveEvent(env:Bindings,input:Input,sites:{live?:Site;draft?:Site},now:number,create:string,checks:D1PreparedStatement[]){
+export async function saveEvent(env:Bindings,input:Input,now:number,create:string,checks:D1PreparedStatement[]){
  const db=env.DB,stored=input.id===undefined?await readEvent(db,create):await readEvent(db,input.id)
  if(input.id!==undefined&&!stored)throw new PlaceChanged('No event has this id.')
  if(input.id===undefined&&stored)return stored.id
- const next=eventFrom(input,stored,sites.live??sites.draft,now),id=stored?.id??create
+ const next=await nextEvent(db,input,stored,now),id=stored?.id??create
  if(stored&&!Number.isSafeInteger(input.version))throw Error('Send the version of this event from the latest list.')
- if(next.page!==stored?.page&&!pageExists(sites.live,next.page)&&!pageExists(sites.draft,next.page))throw Error(`The website has no page "${next.page}". Use the slug of a page, or COLLECTION/ITEM for a collection item.`)
  const values=[next.page,next.title,next.zone,JSON.stringify(next.dates),next.starts,next.ends,next.closes,next.places,next.currency,JSON.stringify(next.payments),JSON.stringify(next.questions),next.offerHours,next.state,now]
  const results=await db.batch([...checks,
   stored?db.prepare(`UPDATE pane_events AS e SET page=?1,title=?2,zone=?3,dates=?4,starts_at=?5,ends_at=?6,closes_at=?7,places=?8,currency=?9,payments=?10,questions=?11,offer_hours=?12,state=?13,updated_at=?14,version=version+1
@@ -83,6 +100,8 @@ export async function changePlace(db:D1Database,input:Input,now:number,checks:D1
  }else if(action==='move'){
   if(target.id===event.id)throw Error('This person is already on that event.')
   if(await onList(db,target.id,place.email))throw Error('This email address is already on the list of the event to move to.')
+  const clash=currencyClash((await paymentsOf(db,'x.place=?',id).all<Payment>()).results,target)
+  if(clash)throw Error(clash)
   statements.push(set("event=?6,position=(SELECT COALESCE(MAX(position),0)+1 FROM pane_places WHERE event=?6)",
    place.state==='place'?room('?6'):"EXISTS(SELECT 1 FROM pane_events e WHERE e.id=?6 AND e.state!='cancelled' AND e.starts_at>?3)",target.id),...moreTime)
  }else{

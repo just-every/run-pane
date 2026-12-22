@@ -11,7 +11,7 @@ import {localInstant} from '../schedule-time'
 import {styleResponse} from '../style-response'
 import {escape,hidden,key} from '../ui/kit'
 import {document} from '../views'
-import {changePlace,PlaceChanged} from './change'
+import {changePlace,pageExists,PlaceChanged} from './change'
 import {placeForm,storedEvent,type PaneEvent,type Payment,type Place} from './model'
 import {amount,open,owes,paymentAddress,paymentsOf,paymentState} from './money'
 import {readEvent,takePlace} from './queue'
@@ -67,7 +67,8 @@ export async function eventResponse(request:Request,env:Bindings,site:Site,slug:
  // An address may carry a `place` of its own, from an advert or an older page.
  if(id===null||!/^[\w-]{16,80}$/.test(id)||!['GET','HEAD','POST'].includes(request.method))return null
  const event=await readEvent(env.DB,id),locale=language(site)
- if(!event)return null
+ // A page that is no longer on the website sells nothing: the address then answers like any missing page.
+ if(!event||!pageExists(site,slug))return null
  if(event.page!==slug||event.ends_at<=now)return page(env,site,styles,'Not on offer','<section class="contact-section"><p>This event is not on offer any more.</p></section>',404)
  const show=async(state?:FormState,note='',status=200)=>{
   const taken=await held(env.DB,event.id),current=standing(event,taken,now),form=placeForm(event,current==='waiting')

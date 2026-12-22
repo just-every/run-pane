@@ -15,6 +15,11 @@ export const open=(payment:Payment)=>payment.waived_at||payment.refunded?0:Math.
 export const owes=(event:Pick<PaneEvent,'state'>,place:Pick<Place,'state'>)=>place.state==='place'&&event.state!=='cancelled'
 export const owed=(event:Pick<PaneEvent,'state'>,place:Pick<Place,'state'>,payments:Payment[])=>owes(event,place)?payments.reduce((sum,payment)=>sum+open(payment),0):0
 export const late=(payment:Payment,now:number)=>open(payment)>0&&payment.due_at<=now
+/** What was agreed moves with a person, so only an event in the same currency can take them. */
+export function currencyClash(payments:Payment[],target:Pick<PaneEvent,'currency'>){
+ const other=payments.find(payment=>payment.currency!==target.currency)
+ return other?`This person’s payments are in ${other.currency} and that event sells in ${target.currency}. Cancel this place and add them to that event instead.`:null
+}
 export const amount=(cents:number,currency:string,locale='en-US')=>new Intl.NumberFormat(locale,{style:'currency',currency}).format(cents/100)
 
 export const paymentsOf=(db:D1Database,where:string,...values:unknown[])=>
@@ -53,9 +58,9 @@ export async function recordPayment(db:D1Database,input:Input,now:number,checks:
  const [same]=(await db.batch([...checks,
   db.prepare(`INSERT INTO pane_place_receipts(id,payment,kind,cents,reference,source,at,recorded_at,reason)
    SELECT ?1,x.id,?3,?4,?5,'recorded',?6,?7,?8 FROM pane_place_payments x WHERE x.id=?2 AND (?3='received' OR ${received}-${refunded}>=?4)
-   AND NOT EXISTS(SELECT 1 FROM pane_place_receipts r WHERE r.kind=?3 AND r.withdrawn_at IS NULL AND (r.payment=x.id AND r.reference=?5 OR r.other_reference=?5 AND r.source='stripe'))`)
+   AND NOT EXISTS(SELECT 1 FROM pane_place_receipts r WHERE r.kind=?3 AND r.withdrawn_at IS NULL AND (r.payment=x.id AND r.reference=?5 OR r.other_reference=?5))`)
    .bind(id,payment,kind,cents,reference,at,now,reason),
-  db.prepare(`SELECT r.id,r.payment,r.cents,r.source FROM pane_place_receipts r WHERE r.kind=? AND r.withdrawn_at IS NULL AND (r.payment=? AND r.reference=? OR r.other_reference=? AND r.source='stripe')`)
+  db.prepare(`SELECT r.id,r.payment,r.cents,r.source FROM pane_place_receipts r WHERE r.kind=? AND r.withdrawn_at IS NULL AND (r.payment=? AND r.reference=? OR r.other_reference=?)`)
    .bind(kind,payment,reference,reference)])).at(-1)!.results as {id:string;payment:string;cents:number;source:string}[]
  if(!same)throw Error(`Only ${amount(known.received-known.refunded,known.currency)} is recorded as received for this payment, so ${amount(cents,known.currency)} cannot be refunded from it. Record what was received first.`)
  if(same.payment!==payment||same.cents!==cents)throw Error(`This reference is already recorded with ${amount(same.cents,known.currency)}${same.payment===payment?'':' for another payment'}. Nothing was added.`)
