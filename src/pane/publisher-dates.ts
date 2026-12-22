@@ -7,7 +7,7 @@ import {approvalStatements,contentHash,normalizeSite,revisionStatement} from './
 import {concreteTarget,permits,selectedCopy} from './date-targets'
 import {postPreview} from './posts'
 import {checkSubmission,lastPostHash} from './publisher-posts'
-import {onlyFields,PublishingError} from './publisher-content'
+import {explained,onlyFields,PublishingError} from './publisher-content'
 import {ownerCheck,type OwnerProof,type Policy} from './publisher-control'
 import {future,futureInstant,windowMs} from './publisher-schedules'
 import {publisherCheck,publisherState,snapshot,type Publisher} from './publishing'
@@ -174,7 +174,7 @@ export async function proposeDate(db:D1Database,publisher:Publisher,input:Record
   .bind(replace,publisher.agent).first<Plan>():null
  if(replace&&(!previous||previous.target!==target||previous.revision!==revision||previous.hash!==hash||
   previous.version!==version||previous.due===due||!['pending','scheduled'].includes(previous.state)))throw conflict()
- const validated=await validate(db,publisher,plan)
+ const validated=await validate(db,publisher,plan).catch(error=>{throw explained(error,409)})
  if(!replace&&validated.current.version!==version)throw conflict()
  const {checks}=validated
  if(previous)checks.push(unchanged(db,previous),db.prepare(future).bind(previous.due),
@@ -210,7 +210,7 @@ export async function changeDate(db:D1Database,principal:OwnerProof|Publisher,ve
   if(plan.target!==input.target||plan.revision!==input.revision||plan.hash!==input.hash||new Date(plan.due).toISOString()!==input.at)throw conflict()
   checks.push(ownerCheck(db,principal))
   if(verb!=='cancel'&&(plan.state!=='pending'||plan.policy!=='review'))throw conflict()
-  if(verb==='approve')checks.push(...(await checked(db,plan)).checks,db.prepare(future).bind(plan.due))
+  if(verb==='approve')checks.push(...(await checked(db,plan).catch(error=>{throw explained(error,409)})).checks,db.prepare(future).bind(plan.due))
  }
  const state=verb==='approve'?'scheduled':verb==='deny'?'denied':'cancelled'
  await db.batch([...checks,db.prepare(`UPDATE pane_publisher_dates SET state=?,reviewer=?,reviewer_version=(SELECT version FROM oa_operators WHERE id=?) WHERE id=?`)

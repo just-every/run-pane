@@ -2,8 +2,8 @@ import {createHash} from 'node:crypto'
 import {isProtected} from './access'
 import {contentHash,revisionStatement} from './content'
 import type {Revision,Site} from './model'
-import {postChange,type Post} from './posts'
-import {onlyFields,PublishingError} from './publisher-content'
+import {postChange,PostDenied,type Post} from './posts'
+import {explained,onlyFields,PublishingError,written} from './publisher-content'
 import {publisherCheck,publisherState,snapshot,type Publisher} from './publishing'
 
 const denied=()=>new PublishingError('Choose a post and blog within this writing grant.',403)
@@ -85,7 +85,7 @@ export async function writePost(db:D1Database,publisher:Publisher,input:Record<s
     typeof idempotency!=='string'||!/^[\w-]{1,100}$/.test(idempotency))
   throw new PublishingError('Supply base, version, blog, a unique idempotency key and the post id for edits or submission.',400)
  if(!submit){
-  onlyFields(input.content,['slug','title','body'])
+  onlyFields(input.content,['slug','title','body'],'content')
   if(['slug','title','body'].some(key=>typeof input.content[key]!=='string'||!input.content[key].trim()))
    throw new PublishingError('Save a complete text post with a URL slug, title and body.',400)
  }
@@ -103,7 +103,7 @@ export async function writePost(db:D1Database,publisher:Publisher,input:Record<s
   if(!existing||!owned(existing,blog,await lastPostHash(db,publisher.agent,id)))throw denied()
  }
  const writer=existing?.author??newPostWriter()
- const {site,saved,unchanged}=await postChange(draft,writer,input,false,submit)
+ const {site,saved,unchanged}=await postChange(draft,writer,input,false,submit).catch(error=>{throw explained(error,error instanceof PostDenied?403:400)})
  if(unchanged)throw new PublishingError('Already submitted. Check posts and dates.')
  if(submit&&!saved.byline)throw new PublishingError('Save an explicit public byline before submitting.',400)
  if(outsidePost(site,saved.id)!==outsidePost(draft.site,saved.id))throw stale()
@@ -114,9 +114,10 @@ export async function writePost(db:D1Database,publisher:Publisher,input:Record<s
  // discard it as a disposable page preparation or redeem it for publication.
  const row:Revision={site,id:crypto.randomUUID(),actor:writer,created_at,hash:await contentHash(site)}
  const receipt={post_id:saved.id,copy_hash:digest(saved),fingerprint,revision:row.id,version:version+1,state:saved.state}
+ const revision=written(()=>revisionStatement(db,row))
  await db.batch([
   publisherCheck(db,publisher,current,{classes:['standard'],decision:submit?'post.submit':'post.save',post:saved.id},undefined,base),
-  revisionStatement(db,row),
+  revision,
   db.prepare(`INSERT INTO pane_post_writes(agent,request,fingerprint,post_id,copy_hash,revision,version,state)
    VALUES(?,?,?,?,?,?,?,?)`).bind(publisher.agent,request,fingerprint,saved.id,receipt.copy_hash,row.id,receipt.version,saved.state),
  ])

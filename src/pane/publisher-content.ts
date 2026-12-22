@@ -4,7 +4,9 @@ import { importedText } from './import-body'
 import { homeSlug, pageId, pagePath } from './pages'
 import { standardReplySentence } from './reply-sentence'
 import type { SiteForm } from './forms'
-import { formLabel, normalizeForms, ownerOnly } from './form-rules'
+import { normalizeSite } from './content'
+import { formLabel, label, normalizeForms, ownerOnly } from './form-rules'
+import { normalizeSections } from './sections'
 import type { Page, Site } from './model'
 
 export class PublishingError extends Error {
@@ -12,12 +14,14 @@ export class PublishingError extends Error {
 }
 
 /** Pane's own checks throw a plain Error written for the person who sent the
- * input. Pass those words on. Any other error stays behind a general refusal. */
-export function written<T>(check:()=>T):T{
- try{return check()}catch(error){
-  if(error instanceof Error&&error.name==='Error'&&!(error instanceof PublishingError))throw new PublishingError(error.message,400)
-  throw error
- }
+ * input. Pass those words on, with the place they are about. A database or
+ * runtime error is not about the input and stays as it is, for the last catch. */
+export function explained(error:unknown,status=400,place=''):unknown{
+ return error instanceof Error&&error.name==='Error'&&!(error instanceof PublishingError)&&!error.message.includes('D1_')
+  ?new PublishingError(place+error.message,status):error
+}
+export function written<T>(check:()=>T,place=''):T{
+ try{return check()}catch(error){throw explained(error,400,place)}
 }
 
 export const editable=(site:Site,page:Page)=>!page.deleted&&!page.hidden&&!isProtected(site,page)
@@ -89,27 +93,34 @@ export function onlyPostWork(draft:Site,snapshot:Site){
  return pages(draft)===pages(snapshot)
 }
 
-export function onlyFields(value:unknown,allowed:string[]){
- if(!value||typeof value!=='object'||Array.isArray(value))throw new PublishingError('Unsupported fields for this action.',400)
+export function onlyFields(value:unknown,allowed:string[],place='The input'){
+ if(!value||typeof value!=='object'||Array.isArray(value))throw new PublishingError(`${place} ${value===undefined?'is missing. Send':'must be'} an object with ${allowed.join(', ')}.`,400)
  const other=Object.keys(value).filter(field=>!allowed.includes(field))
- if(other.length)throw new PublishingError('Unsupported fields for this action: '+other.join(', ').slice(0,200)+'. Allowed here: '+allowed.join(', ')+'.',400)
+ if(other.length)throw new PublishingError((place==='The input'?'':place+': ')+'Unsupported fields for this action: '+other.join(', ').slice(0,200)+'. Allowed here: '+allowed.join(', ')+'.',400)
 }
 
 /** Overlay only named public pages and forms. All other data stays server-side. */
 export function applyCopy(base:Site|null, input:Site, scopes:string[]){
  const forms=scopes.includes('site:forms')
- onlyFields(input,['schemaVersion','name','description','pages',...(forms?['forms']:[])])
- if(!Array.isArray(input.pages)||!input.pages.length)throw new PublishingError('Supply page copy.',400)
+ onlyFields(input,['schemaVersion','name','description','pages',...(forms?['forms']:[])],'site')
+ if(!Array.isArray(input.pages)||!input.pages.length)throw new PublishingError('site.pages must be a list with at least one page, such as [{slug, title, body}].',400)
  const gallery=base?publicGallery(base):new Map()
  const adding=scopes.includes('site:pages')
  const edits=new Map<string,Page>()
- for(const page of input.pages){
+ for(const [index,page] of input.pages.entries()){
+  const place=pageLabel(page,index)
   const added=adding&&!!base&&!base.pages.some(old=>old.slug===page?.slug&&editable(base,old))
   onlyFields(page,['slug','title','body','business',...(added?['kind']:[]),...(forms?['formId']:[]),
    ...(scopes.includes('site:upkeep')?['search','searchBox','links']:[]),
-   ...(scopes.includes('site:media')?['sections']:[])])
-  if(page.sections&&!inline(page,gallery))throw new PublishingError('Supply text, inline images or current public gallery images only.',403)
-  if(typeof page.slug!=='string'||edits.has(page.slug))throw new PublishingError('Choose each page once.',400)
+   ...(scopes.includes('site:media')?['sections']:[])],place)
+  if(typeof page.slug!=='string')throw new PublishingError(place+` needs a slug, the page's address, such as about.`,400)
+  if(edits.has(page.slug))throw new PublishingError(place+' is in the list twice. Send each page once.',400)
+  if(page.sections!==undefined){
+   written(()=>normalizeSections(page.sections),place+': ')
+   if(!inline(page,gallery))throw new PublishingError(place+': Supply text, inline images or current public gallery images only.',403)
+   const old=base?.pages.find(old=>old.slug===page.slug)
+   if(old&&editable(base!,old)&&!inline(old,gallery))throw new PublishingError(place+': the owner manages the layout here. Leave sections out.',403)
+  }
   edits.set(page.slug,page)
  }
  const given=forms?written(()=>normalizeForms(input.forms)):undefined
@@ -119,14 +130,14 @@ export function applyCopy(base:Site|null, input:Site, scopes:string[]){
   if(!edit||!editable(base,page))return page
   edits.delete(page.slug)
   if(page.importedHtml===undefined||typeof edit.body!=='string')return {...page,...edit}
-  const importedHtml=rewriteImported(page.importedHtml,edit.body)
+  const importedHtml=written(()=>rewriteImported(page.importedHtml!,edit.body),`Page "${page.slug}": `)
   return {...page,...edit,importedHtml,body:importedText(importedHtml)}
  })
  // A new address only. A hidden, deleted or restricted page is still taken.
  for(const page of edits.values()){
-  if(!adding)throw new PublishingError('Choose existing public pages. A new page needs a grant that can add pages.',403)
+  if(!adding)throw new PublishingError(label('Page','under pages',page.slug)+' is not one you can change. Choose existing public pages. A new page needs a grant that can add pages.',403)
   if(base.pages.some(old=>old.slug===page.slug||pageId(old)===page.slug))throw new PublishingError('This page address is not available: '+page.slug.slice(0,100)+'.',403)
-  if(page.kind!==undefined&&page.kind!=='service')throw new PublishingError('A new page can only have the kind service.',400)
+  if(page.kind!==undefined&&page.kind!=='service')throw new PublishingError(label('Page','under pages',page.slug)+': a new page can only have the kind service. Leave kind out for an ordinary page.',400)
   if(page.slug==='contact'&&!forms)throw new PublishingError('A page at contact opens a public form. That needs a grant that can also manage forms.',403)
   pages.push(page)
  }
@@ -135,6 +146,28 @@ export function applyCopy(base:Site|null, input:Site, scopes:string[]){
  if(given)result.forms=mergeForms(base,result,given)
  if(forms)checkPlacements(base,result)
  return result
+}
+
+const pageLabel=(page:Page,index:number)=>label('Page',`pages[${index}]`,page?.slug)
+
+/** Validate the merged copy. When it is refused, say which supplied page is the
+ * cause, and which part of it when that part does not even have its shape. */
+export function checkedCopy(site:Site,input:Site){
+ try{return normalizeSite(site)}catch(error){
+  const {components,media,forms}=site
+  const check=(page:Page)=>normalizeSite({name:'Site',description:'',components,media,forms,pages:[page]})
+  const passes=(page:Page)=>{try{check(page);return true}catch{return false}}
+  for(const [index,{slug}] of input.pages.entries()){
+   const page=site.pages.find(page=>page.slug===slug)
+   if(page)try{check(page)}catch(cause){
+    const place=pageLabel(page,index)+': ',told=explained(cause,400,place)
+    if(told instanceof PublishingError)throw new PublishingError(told.message.replace(`Page "${slug}": `,''),told.status)
+    const part=(['business','search','links'] as const).find(key=>passes({...page,[key]:undefined}))
+    throw part?new PublishingError(place+part+' does not have the right shape. Read a page that has it, or see docs/AGENT.md.',400):cause
+   }
+  }
+  throw explained(error)
+ }
 }
 
 /** Put each supplied form over the one it replaces, or say why it cannot. */

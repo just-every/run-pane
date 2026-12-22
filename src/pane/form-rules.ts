@@ -10,8 +10,8 @@ const shownProblems=10
 
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value)
 const matches=(rule:RegExp,value:unknown):value is string=>typeof value==='string'&&rule.test(value)
-/** A form or field by its own short name, when it has a usable one, and by its place in the list. */
-const label=(kind:string,place:string,...names:unknown[])=>{
+/** A page, form or field by its own short name, when it has a usable one, and by its place in the list. */
+export const label=(kind:string,place:string,...names:unknown[])=>{
  const name=names.find(value=>typeof value==='string'&&value.trim()&&value.length<=120&&!/[\u0000-\u001f\u007f]/.test(value)) as string|undefined
  return kind+(name?` "${name.trim()}" (${place})`:' '+place)
 }

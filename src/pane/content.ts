@@ -55,7 +55,7 @@ export function normalizeSite(value: unknown): Site {
   if (page.layout !== undefined) starterPage(page.layout)
   const importedHtml=page.importedHtml===undefined?undefined:importedBody(page.importedHtml,{retainMedia:true})
   if(importedHtml!==undefined&&importedText(importedHtml).normalize('NFC')!==page.body.normalize('NFC').replace(/\s+/g,' ').trim())throw Error('Imported structured text must match its body; update and re-import the source to change it.')
-  for (const name of ['hidden','deleted','searchBox'] as const) if (page[name] !== undefined && typeof page[name] !== 'boolean') throw Error(`Invalid page ${name}.`)
+  for (const name of ['hidden','deleted','searchBox'] as const) if (page[name] !== undefined && typeof page[name] !== 'boolean') throw Error(`Page ${name} must be true or false.`)
   if (page.id !== undefined && (typeof page.id !== 'string' || !page.id || page.id.length > 240)) throw Error('Invalid page identity.')
   if (page.kind !== undefined && page.kind !== 'contact' && page.kind !== 'service') throw Error('Invalid page kind.')
   if(page.formId!==undefined&&(typeof page.formId!=='string'||!forms?.some(form=>form.id===page.formId)))throw Error(`Page "${slug}": formId names no form. Use the id of a form under forms, or leave formId out.`)

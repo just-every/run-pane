@@ -21,10 +21,14 @@ const refused=()=>json({error:'This action requires a native owner sign-in.'},40
 async function body(request:Request,api:boolean){
  if(Number(request.headers.get('content-length')??0)>1800000)throw new PublishingError('Input exceeds 1.8 MB.',413)
  if(api){
-  if(!request.headers.get('content-type')?.includes('application/json'))throw new PublishingError('Send JSON.',400)
-  return await request.json() as Record<string,any>
+  if(!request.headers.get('content-type')?.includes('application/json'))throw new PublishingError('Send JSON with the header Content-Type: application/json.',400)
+  const text=await request.text()
+  let value:unknown
+  try{value=JSON.parse(text)}catch{throw new PublishingError(text.trim()?'The request body is not valid JSON. Check its quotes, commas and brackets.':'The request body is empty. Send a JSON object.',400)}
+  if(!value||typeof value!=='object'||Array.isArray(value))throw new PublishingError('The request body must be a JSON object, such as {"version":1}.',400)
+  return value as Record<string,any>
  }
- const fields:Record<string,any>=Object.fromEntries(await request.formData())
+ const fields:Record<string,any>=Object.fromEntries(await request.formData().catch(()=>{throw new PublishingError('This form could not be read. Reload the page and send it again.',400)}))
  if(new URL(request.url).pathname==='/app/publishers/transfer'){
   fields.version=Number(fields.version)
  }else delete fields.idempotency
@@ -146,6 +150,8 @@ export async function publishingResponse(request:Request,env:Bindings,session:Ap
  }catch(error){
   if(error instanceof PublishingError)return json({error:error.message},error.status)
   if(error instanceof Error&&error.message.includes('D1_'))return json({error:'Could not commit this change. Check access and read current status.'},409)
-  return json({error:'Check the selected revision, page copy and publication requirements.'},400)
+  // The checks above put every refusal of the caller's input in words. What is left is a fault here, so its details go to the log only.
+  console.error('Publishing request failed.',error)
+  return json({error:'Something went wrong inside Pane. Read the current status before you try again.'},500)
  }
 }
