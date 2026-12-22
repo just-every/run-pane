@@ -5,6 +5,7 @@
 import type { Bindings } from './auth.server'
 import type { Page } from './pane/model'
 import { approvalStatements, draftRevision, revisionStatement } from './pane/content'
+import { withReplySentences } from './pane/reply-sentence'
 import { decisions, owner, site, team, versions } from './pane/demo/bakery'
 import { demoClock } from './pane/demo/clock'
 import { messages, visits } from './pane/demo/inbox'
@@ -19,7 +20,7 @@ export async function seedDemo(env: Bindings, { ownerEmail, now }: { ownerEmail:
     const live = decisions.filter(d => at(d.at) < at(version.at)).at(-1), from = live ? pages.get(versions[live.version].id)! : []
     const next = ['home', 'about', 'services', 'hours', 'contact'].map(slug => ({ slug, ...(version.changes[slug] ?? from.find(page => page.slug === slug)!) }))
     pages.set(version.id, next)
-    revisions.push(await draftRevision(version.id, version.actor ?? ownerRow.id, { ...site, pages: next }, at(version.at)))
+    revisions.push(await draftRevision(version.id, version.actor ?? ownerRow.id, withReplySentences({ ...site, pages: next }), at(version.at)))
   }
   const created = now.getTime() - 130 * 86400000
   await db.batch([

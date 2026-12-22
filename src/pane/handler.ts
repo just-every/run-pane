@@ -47,6 +47,7 @@ import { wireDatabase } from '@runeditrun/rer/internal/modules/d1-transport/inde
 import { erasureStatements, invalidateTransfersStatements } from '@runeditrun/rer/internal/modules/portability/journal.mjs'
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
 import { dashboardData } from './data'
+import { withReplySentences } from './reply-sentence'
 import { prepare, DraftConflict, revokePublication, publish, revision, normalizeSite, siteFromForm } from './content'
 import { document, screens, workspace } from './views'
 import { openPreview, previewPage } from './preview'
@@ -314,7 +315,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
     return new Response(page.body,{status:400,headers:page.headers})
    }
    // Empty-base compare is atomic: two template choices cannot overwrite one another.
-   result=await prepare(env.DB,actor.id,site,'')
+   result=await prepare(env.DB,actor.id,withReplySentences(site),'')
    notice=guided?'Your private draft is ready to edit and preview.':'Template saved as an unpublished draft. Edit every page before publishing.'
   }else if(action==='component-create'){
    const row=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
@@ -326,7 +327,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    if(!row)throw Error('Prepare a site first.')
    const site=revision(row).site,id=String(input.formId||crypto.randomUUID())
    const form=normalizeForms([{id,name:input.formName,submit:input.submitLabel,confirmation:input.confirmation,redirect:input.redirect||undefined,fields:JSON.parse(String(input.fields))}])![0]
-   result=await prepare(env.DB,actor.id,{...site,forms:[...(site.forms??[]).filter(form=>form.id!==id),form]},String(input.base??''));notice='Form draft saved. Choose its page placements, then publish.';back='/app/sites'
+   result=await prepare(env.DB,actor.id,withReplySentences({...site,forms:[...(site.forms??[]).filter(form=>form.id!==id),form]}),String(input.base??''));notice='Form draft saved. Choose its page placements, then publish.';back='/app/sites'
   }else if(action==='access'){
    if(!owner||scopes)return json({error:'Native owner only.'},403)
    const row=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
@@ -395,7 +396,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
     if(latest&&input.base!==latest.id)throw new DraftConflict(latest?revision(latest):null)
     for(const key of ['posts','blogs','libraryFiles','brand','promotion','locale','automations','goals','analyticsCampaigns','analytics','responseDays','robots'] as const)if(JSON.stringify(proposed[key]??null)!==JSON.stringify(current?.[key]??null))return json({error:'Only owners and admins can change business settings.'},403)
    }
-   result=await prepare(env.DB,actor.id,proposed, action==='autosave' ? String(input.base??'') : typeof input.base==='string' ? input.base : undefined)
+   result=await prepare(env.DB,actor.id,withReplySentences(proposed), action==='autosave' ? String(input.base??'') : typeof input.base==='string' ? input.base : undefined)
    if(action==='autosave')return json(visibleRevision(result as import('./model').Revision,caps,actor))
    notice='Draft prepared. Preview it before publishing.'
    if(typeof input.slug==='string')back='/app?page='+encodeURIComponent(input.slug)

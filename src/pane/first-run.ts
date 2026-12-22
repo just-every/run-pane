@@ -10,6 +10,7 @@
 import type { Bindings } from '../auth.server'
 import { approvalStatements, draftRevision, revisionStatement } from './content'
 import { buildFirstSite, type FirstRunContent } from './first-run-site.mjs'
+import { withReplySentences } from './reply-sentence'
 import { supportedCurrencies, supportedLocales, usDefaults } from './locale'
 
 export function firstSite(content: FirstRunContent) {
@@ -25,6 +26,6 @@ export async function applyFirstRun(env: Bindings, given: Record<string, unknown
   const db = env.DB
   // Publish only while nothing was ever published or prepared: the owner's work always wins.
   if (await db.prepare('SELECT 1 FROM pane_revisions LIMIT 1').first()) return
-  const at = new Date().toISOString(), revision = await draftRevision(crypto.randomUUID(), 'installer', firstSite(given as FirstRunContent), at)
+  const at = new Date().toISOString(), revision = await draftRevision(crypto.randomUUID(), 'installer', withReplySentences(firstSite(given as FirstRunContent)), at)
   await db.batch([revisionStatement(db, revision), ...approvalStatements(db, { id: crypto.randomUUID(), action: 'publish', revision: revision.id, actor: 'installer', created_at: at })])
 }

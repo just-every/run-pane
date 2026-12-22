@@ -2,6 +2,9 @@ import { recording } from './audit'
 import { escape } from './ui/kit'
 import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
+/** Set with a status that records an answer. Unlike a status someone chooses, it
+ * never outranks what the sales tool reports about the time before it. */
+export const answered='decided_at=COALESCE(decided_at,-1)+1'
 type Delegated={agent:string;checks:D1PreparedStatement[];condition:string;values:unknown[];after:D1PreparedStatement[]}
 /** Explicit, idempotent user send. A crash after provider acceptance remains
  * sending/uncertain and is never automatically replayed. */
@@ -44,7 +47,7 @@ export async function replyToInquiry(env:Bindings,actor:string,input:Record<stri
  const db=recording(env.DB)
  await db.batch([
   db.prepare('UPDATE pane_inquiry_replies SET status=? WHERE id=?').bind(status,replyId),
-  db.prepare("UPDATE pane_messages SET status='replied' WHERE id=? AND status NOT IN ('booked','replied') AND ?='accepted'").bind(id,status),
+  db.prepare(`UPDATE pane_messages SET status='replied',${answered} WHERE id=? AND status NOT IN ('booked','replied') AND ?='accepted'`).bind(id,status),
   ...(delegated?[db.prepare(`UPDATE pane_activity SET agent=? WHERE changes()=1 AND agent IS NULL
    AND sequence=(SELECT MAX(sequence) FROM pane_activity) AND subject='enquiry:'||?`).bind(delegated.agent,id)]:[]),
  ])

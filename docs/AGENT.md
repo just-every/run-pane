@@ -131,6 +131,8 @@ same function with the inbox file.
    for name, email and message without the forms permission. Give other pages a
    way there, for example
    `"links":[{"label":"Ask about a repair","url":"/site/contact"}]`.
+   Pane adds a [sentence beside its send button](#maintain-a-live-site) that
+   asks for an answer by email.
 3. Run `prepare` with the version from `pages`, then look at the draft as below.
 4. Run `publish`, wait for the owner if the policy is `review`, then run
    `verify` and open `/site` signed out. Follow [the exact steps](#publish-and-check-the-exact-version).
@@ -745,6 +747,13 @@ confirmation. Unplaced definitions and forms used on restricted, hidden or
 deleted pages stay with the owner. A new consent prompt or private upload
 control requires the native owner. Never take an inquiry as marketing permission.
 
+Each form that asks for an email address shows one sentence beside its send
+button, such as “Please reply to me by email about this enquiry.” Pane adds the
+standard one in the page's language when you prepare a page with such a form, so
+look for it in `preview`. You cannot send your own wording. If the company
+wants other words, ask a person to change **Sentence beside the send button**
+in the page editor.
+
 For an image, supply a section with a text block and an image block, as in
 `tests/delegation-upgrade.mjs`. Set the image block's `text` to its alt text,
 and its `image` to a PNG data URL in `src`, numeric `width` and `height`,
@@ -906,6 +915,10 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   `next` is null. Restart at the top for new arrivals. Durable intake appears
   after the scheduled drain. If delayed, check storage and the drain before
   asking anyone to resubmit.
+- `agreed` on each item holds the exact sentence (`text`) that stood beside the
+  send button when this person sent the form, and the time (`at`). It agrees to an
+  answer by email, never to marketing. It is null when their page showed none,
+  which is so for every inquiry from before Pane 0.1.24. Never fill it in.
 - `cameFrom` on each item says what brought the inquiry. `page` and `revision`
   are the page the visitor arrived on, `formPage` the page they sent the form
   from, and `campaign`, `source`, `campaignSource` and `medium` match the
@@ -935,8 +948,8 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   reply `id` and its mail result as `delivery`, or `elsewhere` with `delivery`
   `reported` and the `reference`. `sending` and `uncertain` may have reached the
   customer. An empty list means none is recorded, never proof that nobody
-  answered. If the status is `replied`, a person marked it by hand. Reply text
-  stays with native people.
+  answered. If the status is `replied`, a person marked it by hand or the sales
+  tool reported it in `salesTool.outcome`. Reply text stays with native people.
 - `GET /api/pane/analytics` returns lifetime traffic and aggregate results
   for currently published goals. See [paged campaign reads](#compare-campaigns-for-one-published-goal) for one goal over UTC dates. Use `outcomes` for dated revision comparisons.
   Match the live ID from `verify` to `rows[].revisionId`. Compare like periods,
@@ -995,15 +1008,17 @@ example, and any CRM with a delivery key works alike.
 3. Expect `duplicate` or `existing` when a receipt is sent twice or a known
    person writes again. Continue that person's record. Phone numbers and
    consent stay in the inquiry text, so copy a phone number separately and
-   never infer marketing consent.
+   never infer marketing consent. If the CRM asks for the words the person
+   agreed to, copy `agreed` unchanged. When it is null, say that none were shown.
 4. Choose one tool to answer. Read the inquiry again immediately before
    sending. Send only when its status is `new` and `answers` holds nothing
    `accepted`, `reported`, `sending` or `uncertain`, and `salesTool.outcome` does
-   not say `answered` or `booked`. Two people sending at the same moment can still both succeed, so agree who answers.
+   not say `answered` or `booked`. Two people sending at the same moment can
+   still both succeed, so agree who answers.
 5. If you answered with Pane's `reply`, or `salesTool.outcome` already reports
-   `answered`, the inquiry is already `replied`. Set nothing. Otherwise, after the CRM reports the message accepted, set `replied` with its
-   message ID. Leave the inquiry `new` when the result is a draft, failed or
-   unknown.
+   `answered`, the inquiry is already `replied`. Set nothing. Otherwise, after
+   the CRM reports the message accepted, set `replied` with its message ID.
+   Leave the inquiry `new` when the result is a draft, failed or unknown.
 6. When the deal is won, set `booked` on the one inquiry that led to it, not on
    every message from that person. Then `outcomes --bookings current` names the
    page and campaign that brought the customer. For customers with a null
@@ -1032,9 +1047,15 @@ Each item has its own `salesTool`, null when there is nothing to report:
   `answered`, `booked`, `won`, `lost` or `unknown`. Null means nothing reported yet.
   `answered` sets the inquiry `replied`, `booked` sets `booked`, `won` and `lost`
   set `closed`, and Pane stops its reminders. A choice made in Pane after the
-  reported time stays. `won` is not counted as a booking.
+  reported time stays. A `reply` or a recorded answer is no such choice, so a
+  booking reported from before it still counts. `won` is not counted as a booking.
 - Top-level `outcomes` says whether the tool answers this question at all. When
   it is not available, check **replied** or **booked** with a person.
+- The tool receives the words the person agreed to as `data.consent`, with the
+  time. `Reply to this enquiry, not marketing:` comes before the item's `agreed.text`,
+  and `Email marketing:` or `SMS marketing:` before the wording of a box they ticked.
+  It is left out when they agreed to neither. Some tools, Orbit among them, let
+  nobody answer an inquiry without it. Then `reply` from Pane, or ask a person.
 - `copies` names every tool that holds (`held`) or may hold (`possible`) the inquiry.
 
 Once the cause is repaired, send one again (`inquiries:send`, which existing
@@ -1442,13 +1463,13 @@ Every token call also needs its bound person's current server permissions:
 | `status:read` | `status`: role and draft/live IDs only |
 | `reports:read` | `outcomes` returns aggregate visits and accepted inquiries by published revision with optional current bookings and device breakdown |
 | `analytics:read` | `analytics` reads aggregate traffic and current goal results |
-| `inquiries:read` | `inquiries` reads private receipt text, sender details, the page and campaign that led to each, recorded answers, delivery to the sales tool, status and version |
+| `inquiries:read` | `inquiries` reads private receipt text, sender details, the page and campaign that led to each, the reply sentence agreed to, recorded answers, delivery to the sales tool, status and version |
 | `inquiries:triage` | `triage` marks a current receipt answered elsewhere, booked, closed or spam |
 | `inquiries:reply` | `reply` emails the person who inquired |
 | `inquiries:send` | `send-again` sends an undelivered inquiry to the connected sales tool |
 | `pages:read` | `pages`: current draft page inventory |
 | `collections:read` | `collections` reads the collection draft for authorized writers |
-| `draft:write` | `prepare` / autosave |
+| `draft:write` | `prepare` / autosave. A page's `replySentence` is the sentence beside its form's send button, up to 300 characters |
 | `imports:write` | `import-plan`, `import-apply`, `import-undo` |
 
 An absent scope is refused. These integration scopes cannot publish, roll back, erase people or

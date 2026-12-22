@@ -19,3 +19,9 @@ Both browser and server validate answers. Errors appear beside fields and are li
 Accepted files are stored privately in bounded chunks in the existing D1 database and durable intake, never in public assets. Permitted inbox readers download them from the enquiry. Files join person export, explicit erasure, replay fencing and native installation archives. The existing archive limitation for pending durable intake still applies: drain pending enquiries before taking an installation archive. Keep the current erasure journal when restoring an older archive into a fresh destination.
 
 All placements retain the existing honeypot, quota and Turnstile checks. Rejected upload bytes are discarded; owner-opted-in rejected-answer review and rescue retain textual answers and file metadata. Rescue never restores discarded file bytes or sends an automatic reply. This conservative rejected-file policy remains partial pending ct approval. Consent fields record the submitted wording and choice in the enquiry; they do not create a newsletter or SMS connection.
+
+## The sentence beside the send button
+
+Every form that asks for an email address shows one plain sentence right above its send button. A visitor agrees to it by sending the form. The standard one is “Please reply to me by email about this enquiry.”, in Spanish or French on a page in that language. Pane adds it the next time a draft is saved, and your live pages keep their forms as they are until you publish. Change the words under **Sentence beside the send button** in the page editor, up to 300 characters. Each page has its own.
+
+Ask for an answer there, never for marketing. A marketing box stays separate, optional and unticked. Pane keeps the exact words this person saw and the time with the enquiry, and sends both to a connected [sales tool](INBOX-AND-VISITS.md#send-inquiries-to-your-sales-tool). An enquiry from a page that showed no sentence has none.

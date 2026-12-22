@@ -1030,7 +1030,7 @@ Core · target · **partial**
 **Acceptance.**
 1. Route a form to Orbit and to HubSpot test accounts and to a webhook that fails twice then succeeds; see the contact created in each CRM, the webhook signature verify, and the delivery state per submission.
 
-**Evidence.** `tests/pane.test.mjs` — “an accepted inquiry reaches the sales tool signed and once, and its outcome never overwrites a person” (signed events to one owner-entered HTTPS address, outage and lost answer, refused secret, repeat with the same bytes, outcomes, refused junk, sealed secret, erasure notice)
+**Evidence.** `tests/pane.test.mjs` — “an accepted inquiry reaches the sales tool signed and once, and its outcome never overwrites a person” (signed events to one owner-entered HTTPS address, outage and lost answer, refused secret, repeat with the same bytes, outcomes, refused junk, sealed secret, erasure notice, the reply sentence each visitor saw sent as consent and told apart from marketing)
 **Gap.** One connection takes every accepted inquiry, with retries and a delivery state for each. HubSpot, a destination per form, field mapping and proof against a hosted Orbit remain unimplemented. Uploaded files are not sent.
 
 #### FORM-006 — Enquiry ownership, status and follow-up

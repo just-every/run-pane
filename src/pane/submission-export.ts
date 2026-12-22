@@ -3,12 +3,14 @@ import { uploadStatements, type SiteForm, type Upload } from './forms'
 import type { MarketingConsent } from './marketing-consent'
 import type { VisitDimensions } from './visit-dimensions'
 import { isUtcDay, outcomeStatements, type Outcome } from './outcomes'
+import type { Agreed } from './reply-sentence'
 import { goalStatement, revisionGoals } from './goal-data'
 
-export type Submission = {formId:string;formName:string;page:string;fields:{key:string;label:string;type:string;value:string}[]}
+/** `agreed` is absent when the visitor saw no reply sentence. */
+export type Submission = {agreed?:Agreed;formId:string;formName:string;page:string;fields:{key:string;label:string;type:string;value:string}[]}
 /** Capture the published schema and validated values before inbox text is flattened. */
-export function submissionRecord(form:SiteForm|undefined,page:string,values:Record<string,string>,uploads:Upload[]=[]):Submission {
- return {formId:form?.id??'native:contact',formName:form?.name??'Contact',page,
+export function submissionRecord(form:SiteForm|undefined,page:string,values:Record<string,string>,uploads:Upload[]=[],agreed?:Agreed):Submission {
+ return {...(agreed?{agreed}:{}),formId:form?.id??'native:contact',formName:form?.name??'Contact',page,
   fields:form?form.fields.map(field=>({key:field.key,label:field.label,type:field.type,value:field.type==='file'?uploads.find(file=>file.id.endsWith('-'+field.key))?.name??'':values[field.key]??''})):
    ['name','email','message'].map(key=>({key,label:key,type:key==='email'?'email':'text',value:values[key]??''}))}
 }

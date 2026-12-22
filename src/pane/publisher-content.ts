@@ -1,5 +1,6 @@
 import { isProtected } from './access'
 import { homeSlug, pageId, pagePath } from './pages'
+import { standardReplySentence } from './reply-sentence'
 import type { SiteForm } from './forms'
 import type { Page, Site } from './model'
 
@@ -149,6 +150,8 @@ function outsideCopy(site:Site,scopes:string[],gallery:ReadonlyMap<string,unknow
   }
   if(scopes.includes('site:media')&&inline(page,gallery))delete fixed.sections
   if(forms&&page.formId&&publicForm(site,page.formId)&&site.forms?.some(form=>form.id===page.formId&&ordinary(form)))delete fixed.formId
+  // Pane adds its own standard sentence. The company's words stay protected.
+  if(forms&&fixed.replySentence===standardReplySentence(site,page))delete fixed.replySentence
   return fixed
  })})
 }
@@ -156,7 +159,7 @@ function outsideCopy(site:Site,scopes:string[],gallery:ReadonlyMap<string,unknow
 // Never the front page, and never a form without the forms permission.
 function withoutAdded(target:Site,live:Site,forms:boolean){
  const used=new Set(live.pages.flatMap(page=>[pageId(page),page.slug])),front=homeSlug(target)
- const plain=['slug','title','body','business','kind','search','searchBox','links']
+ const plain=['slug','title','body','business','kind','search','searchBox','links',...(forms?['replySentence']:[])]
  return {...target,pages:target.pages.filter(page=>used.has(pageId(page))||used.has(page.slug)||page.slug===front||page.kind==='contact'||page.slug==='contact'&&!forms||
   Object.keys(page).some(key=>!plain.includes(key)))}
 }

@@ -1,6 +1,7 @@
 import { blogPostPath } from './post-links'
 import { approvalStatements, contentHash, normalizeSite, publicationTarget, revision, revisionForDraft, revisionStatement } from './content'
-import type { Revision, Site } from './model'
+import type { Page, Revision, Site } from './model'
+import { withReplySentences } from './reply-sentence'
 import { applyCopy, earlierCopy, onlyPostWork, publicGallery, checkPublicationScope, publicationClasses, publisherCopy, PublishingError } from './publisher-content'
 import { ownerCheck, type Action, type OwnerProof, type Policy } from './publisher-control'
 
@@ -162,7 +163,10 @@ export async function preparePublication(db:D1Database,publisher:Publisher,versi
  const current=await publisherState(db,publisher)
  if(version!==current.version)throw stale()
  const {base,live}=await copyBase(db,current)
- const site=checkedCopy(applyCopy(base?.site??null,input,JSON.parse(current.scopes)))
+ const scopes:string[]=JSON.parse(current.scopes),copy=checkedCopy(applyCopy(base?.site??null,input,scopes))
+ // The first site, or forms this grant manages and this copy names.
+ const named=(page:Page)=>!base||scopes.includes('site:forms')&&(input.pages.some(edit=>edit.slug===page.slug)||!!input.forms?.some(form=>form.id===page.formId))
+ const site=withReplySentences(copy,named)
  const head=await db.prepare('SELECT MAX(created_at) AS at FROM pane_revisions').first<{at:string|null}>()
  const at=new Date(Math.max(Date.now(),head?.at?Date.parse(head.at)+1:0)).toISOString()
  const draft=await revisionForDraft(db,publisher.actor,site,at)

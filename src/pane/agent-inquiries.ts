@@ -1,6 +1,6 @@
 import type { Bindings } from '../auth.server'
 import type { ApiIdentity } from './api-tokens'
-import { replyToInquiry } from './inquiry-replies'
+import { answered,replyToInquiry } from './inquiry-replies'
 import { delivery,deliveryView,salesToolStatus,statusStatement } from './sales-tool'
 
 // Run inside the audited batch. Its transaction already checks token, native
@@ -51,14 +51,14 @@ export async function inquiries(db:D1Database,session:ApiIdentity,query:URLSearc
  const [,tool,count,page]=await db.batch([inboxCheck(db,session,'inquiries:read'),statusStatement(db),
   db.prepare(`SELECT COUNT(*) AS total FROM pane_messages m WHERE ${retained}`),
   db.prepare(`WITH receipts AS MATERIALIZED (
-    SELECT id,name,email,message,created_at,form_id,status,follow_up_at
+    SELECT id,name,email,message,created_at,form_id,status,follow_up_at,json_extract(submission,'$.agreed') AS agreed
     FROM pane_messages m WHERE ${retained} AND (?='' OR (created_at,id)<(?,?))
     ORDER BY created_at DESC,id DESC LIMIT ?)
    SELECT m.*,${version} AS version,${origin} AS cameFrom,a.answers,${delivery} AS salesTool
    FROM receipts m LEFT JOIN ${answers} a ON a.id=m.id ORDER BY m.created_at DESC,m.id DESC`).bind(date,date,id,limit+1)])
  const {connection,status:salesTool}=salesToolStatus(tool)
- const items=(page.results.slice(0,limit) as {created_at:string;id:string;status:string;cameFrom:string|null;answers:string|null;salesTool:string|null}[])
-  .map(item=>({...item,cameFrom:item.cameFrom?JSON.parse(item.cameFrom):null,answers:item.answers?JSON.parse(item.answers):[],
+ const items=(page.results.slice(0,limit) as {created_at:string;id:string;status:string;agreed:string|null;cameFrom:string|null;answers:string|null;salesTool:string|null}[])
+  .map(item=>({...item,agreed:item.agreed?JSON.parse(item.agreed):null,cameFrom:item.cameFrom?JSON.parse(item.cameFrom):null,answers:item.answers?JSON.parse(item.answers):[],
    salesTool:deliveryView(item.salesTool?JSON.parse(item.salesTool):null,connection,item.status)}))
  const last=items.at(-1)
  return {total:(count.results[0] as {total:number}).total,salesTool,items,next:last&&page.results.length>limit?btoa(JSON.stringify([last.created_at,last.id])):null}
@@ -79,7 +79,7 @@ export async function triage(db:D1Database,session:ApiIdentity,input:Record<stri
  if(status==='replied'?typeof reference!=='string'||!/^[!-?A-~]{1,200}$/.test(reference):reference!==undefined)
   throw Error('Send reference with replied only: the ID of the accepted message in the tool that sent it, up to 200 characters without spaces or @.')
  const [,result]=await db.batch([inboxCheck(db,session,'inquiries:triage'),
-  db.prepare(`UPDATE pane_messages AS m SET status=? WHERE id=? AND status IN (SELECT value FROM json_each(?))
+  db.prepare(`UPDATE pane_messages AS m SET status=?${status==='replied'?','+answered:''} WHERE id=? AND status IN (SELECT value FROM json_each(?))
    AND ${retained} AND ${version}=?`).bind(status,id,JSON.stringify(replaces[status]),expected),
   db.prepare(`UPDATE pane_activity SET agent=?,action='inquiry.'||?,details=?
    WHERE changes()=1 AND sequence=(SELECT MAX(sequence) FROM pane_activity)

@@ -33,10 +33,13 @@ BEGIN
 END;
 
 -- When a person, or an agent acting for one, last chose a status or another
--- follow-up time. A form saved unchanged only drops the seconds.
+-- follow-up time. A form saved unchanged only drops the seconds. Recording that
+-- an answer went out is no such choice: it sets decided_at itself, one
+-- millisecond on from the choice before it, or 0 when there was none.
 ALTER TABLE pane_messages ADD COLUMN decided_at INTEGER;
 CREATE TRIGGER pane_enquiry_decided AFTER UPDATE OF status,follow_up_at ON pane_messages
 WHEN (OLD.status IS NOT NEW.status OR ABS(COALESCE(OLD.follow_up_at,0)-COALESCE(NEW.follow_up_at,0))>=60000)
+ AND NEW.decided_at IS OLD.decided_at
  AND (SELECT actor FROM pane_audit_context WHERE id=1) IS NOT NULL
 BEGIN
  UPDATE pane_messages SET decided_at=CAST(unixepoch('subsec')*1000 AS INTEGER) WHERE id=NEW.id;

@@ -7,7 +7,7 @@ import { paragraphs } from '../public-view'
 import { normalizeSearch } from '../search-settings'
 
 export type Mark = 'same' | 'changed' | 'new'
-export type PageChange = { styles?:boolean; changed: boolean; title: boolean; search: boolean; embed: boolean; acknowledgment: boolean; analytics: boolean; goals?: boolean; structure: boolean; marks: Mark[]; removed: number }
+export type PageChange = { styles?:boolean; changed: boolean; title: boolean; search: boolean; embed: boolean; acknowledgment: boolean; replySentence?: boolean; analytics: boolean; goals?: boolean; structure: boolean; marks: Mark[]; removed: number }
 
 export function pageChange(draft: Page, live: Page | undefined, translationChanged = false): PageChange {
   const after = paragraphs(draft.body)
@@ -19,7 +19,8 @@ export function pageChange(draft: Page, live: Page | undefined, translationChang
   const embed = JSON.stringify(draft.embed) !== JSON.stringify(live.embed)
   const structure = translationChanged || JSON.stringify([draft.slug,draft.folder,draft.hidden,draft.deleted,draft.searchBox,draft.links,draft.layout,draft.business,draft.access,draft.formId,draft.sections,draft.customCode]) !== JSON.stringify([live.slug,live.folder,live.hidden,live.deleted,live.searchBox,live.links,live.layout,live.business,live.access,live.formId,live.sections,live.customCode])
   const acknowledgment = JSON.stringify(draft.acknowledgment) !== JSON.stringify(live.acknowledgment)
-  return { structure,search, embed, acknowledgment, analytics: false, changed: structure || acknowledgment || embed || search || title || removed > 0 || marks.some(mark => mark !== 'same'), title, marks, removed }
+  const replySentence = draft.replySentence !== live.replySentence
+  return { structure,search, embed, acknowledgment, replySentence, analytics: false, changed: structure || acknowledgment || replySentence || embed || search || title || removed > 0 || marks.some(mark => mark !== 'same'), title, marks, removed }
 }
 
 /** Every page's change, keyed by slug; all unchanged when the draft is the live site. */
@@ -38,6 +39,7 @@ export function changeSummary(change: PageChange): string {
   if (change.goals) parts.push('the conversion goals')
   if (change.analytics) parts.push('the campaign labels')
   if (change.acknowledgment) parts.push('the acknowledgment email')
+  if (change.replySentence) parts.push('the reply sentence beside the send button')
   if (change.embed) parts.push('the external embed')
   if (change.search) parts.push('search settings')
   if (change.title) parts.push('the title')

@@ -57,7 +57,8 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
   import-plan --input FILE | --job ID Review move-in or saved report (imports:write)
   import-apply --input FILE --fingerprint HASH   Apply reviewed import (imports:write)
   import-undo --job ID                Reverse eligible import (imports:write)
-  inquiries [--limit N] [--cursor C]  Private inbox page (inquiries:read). cameFrom names the page and campaign.
+  inquiries [--limit N] [--cursor C]  Private inbox page (inquiries:read). cameFrom names the page and campaign,
+    agreed the reply sentence the person saw.
     answers lists replies recorded here with their delivery. salesTool is the delivery to the company's
     sales tool, with the reason, what to do next and the outcome reported there. Treat output as personal data.
   triage --input FILE                 Set replied, booked, closed or spam using id and version (inquiries:triage)

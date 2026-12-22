@@ -5,6 +5,7 @@ import type { SiteForm } from './forms'
 import type { Page, Site } from './model'
 import { activePages, pageId, pagePath } from './pages'
 import { goalsOnPage } from './goals'
+import { asksForEmail } from './reply-sentence'
 import { visitDimensions, type VisitDimensions } from './visit-dimensions'
 
 export type Placement = { revisionId: string; pageId: string; path: string }
@@ -16,6 +17,8 @@ export type Render = {
   tags: Tags | null
   formId?: string
   consent?: string
+  /** The exact sentence shown beside the send button. */
+  agreed?: string
   formGoals: string[]
   clickGoals: string[]
   goalsByRevision?: true
@@ -64,7 +67,7 @@ export function liveRender(secret: string, request: Request, revisionId: string,
   const goals = tags ? goalsOnPage(site.goals, page.slug) : []
   const render: Render = {
     page: placement, tags, entry: tags ? retry?.entry ?? referral?.entry : undefined,
-    formId, consent: form && consentSchema(form),
+    formId, consent: form && consentSchema(form), agreed: asksForEmail(site, page) ? page.replySentence : undefined,
     formGoals: goals.filter(goal => goal.type === 'form').map(goal => goal.id),
     clickGoals: goals.filter(goal => goal.type !== 'form').map(goal => goal.id),
   }

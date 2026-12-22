@@ -30,7 +30,9 @@ export async function updateInquiry(db: D1Database, input: Record<string, unknow
  if (!row) throw Error('Enquiry not found.')
  const sets: string[] = [], values: unknown[] = []
  let status = row.status
- if (input.status !== undefined && input.status !== '') {
+ // The inbox sends back the status it showed. Unchanged there, it is no choice,
+ // even when the sales tool or an answer moved the inquiry on meanwhile.
+ if (input.status !== undefined && input.status !== '' && input.status !== input.shown) {
   if (!inquiryStatuses.includes(input.status as InquiryStatus)) throw Error('Choose new, replied, booked, closed or spam.')
   status = input.status as InquiryStatus
  }

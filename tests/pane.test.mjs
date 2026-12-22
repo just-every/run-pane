@@ -93,7 +93,7 @@ test('private selected previews refuse visitors and members and keep ordinary an
     const response=await request(path,{headers:{Cookie:cookie}}),html=await response.text()
     assert.equal(response.status,200);assert.match(response.headers.get('cache-control'),/private|no-store/);assert.match(response.headers.get('x-robots-tag'),/noindex/)
     assert.ok(html.includes(source.pages.find(page=>page.slug===slug).body));assert.match(html,/class="preview-banner"/)
-    assert.match(html,/<fieldset disabled>[\s\S]*<button type="submit">/)
+    assert.match(html,/<fieldset disabled>[\s\S]*<button type="submit"/)
     assert.equal(html.includes('data-typed-form'),slug==='about')
     assert.doesNotMatch(html,/data-turnstile-key|pane-turnstile\.js|pane-forms\.js|pane-tracker\.js/)
    }
@@ -3528,7 +3528,7 @@ test('an accepted inquiry reaches the sales tool signed and once, and its outcom
   if(mode==='lost')throw Error('Connection closed')
   return Response.json({linked:false},{status:201})
  }
- const {app,cookie,call,submit}=await formFixture({marketing:true,outboundService})
+ const {app,cookie,call,submit,site,draft}=await formFixture({marketing:true,outboundService})
  t.after(()=>app.mf.dispose())
  const owner=async(path,input,status=200)=>{const response=await call('/api/pane/'+path,input,cookie);assert.equal(response.status,status,path);return response.json()}
  const bearer=async scopes=>{
@@ -3550,7 +3550,12 @@ test('an accepted inquiry reaches the sales tool signed and once, and its outcom
  assert.deepEqual(hits,[],'Nothing received before the connection is sent unasked')
  assert.equal((await read(earlier)).salesTool.state,'not sent')
 
- const first=await visitor({email_marketing:'yes'}),{salesTool:queued,created_at}=await read(first)
+ // The person agrees to the words beside the button they pressed. A box they ticked is told apart.
+ const form=async(slug='contact')=>{const html=await (await app.request('/site/'+slug)).text();return {html,proof:html.match(/name="pane-render" value="([^"]+)"/)[1]}}
+ const opened=await form(),sentence='Please reply to me by email about this enquiry.'
+ assert.match(opened.html,/<p id="reply-sentence">Please reply to me by email about this enquiry\.<\/p><button type="submit" aria-describedby="reply-sentence">/)
+ const first=await visitor({email_marketing:'yes','pane-render':opened.proof}),{salesTool:queued,created_at,agreed}=await read(first)
+ assert.deepEqual(agreed,{text:sentence,at:created_at})
  assert.equal(queued.state,'waiting')
  await tick()
  const sent=await read(first)
@@ -3558,10 +3563,27 @@ test('an accepted inquiry reaches the sales tool signed and once, and its outcom
  const {data,...event}=JSON.parse(taken.get(first))
  assert.deepEqual(event,{eventId:first,type:'form.submitted',subject:'Website inquiry from Synthetic visitor',occurredAt:created_at,email:'synthetic-pane-61@example.test'})
  assert.equal(data.name,'Synthetic visitor');assert.equal(data.phone,'312 555 0123');assert.equal(data.page,'contact')
- assert.match(data.consent.text,/^Send me studio news by email\./);assert.doesNotMatch(data.consent.text,/by text/)
+ assert.deepEqual(data.consent,{text:`Reply to this enquiry, not marketing: ${sentence}\nEmail marketing: Send me studio news by email.\nYou can withdraw your choice.`,at:created_at})
  assert.ok(Object.values(data).every(Boolean),'Unknown values are left out')
  await tick()
  assert.equal((await read(first)).tool.outcomes,'not available from this sales tool')
+
+ // The editor's own words, another language, and a form opened before they were published.
+ const pages=[...site.pages,{slug:'es/contacto',kind:'contact',title:'Contacto',body:'Escríbanos.'},{slug:'write',kind:'contact',title:'Write to us',body:'Say hello.',replySentence:'  Email me  back,\nplease. '}]
+ const changed=await owner('prepare',{base:draft.id,site:{...site,pages}})
+ await owner('publish',{revision:changed.id})
+ const edited=await app.request('/app/autosave',{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({base:changed.id,slug:'contact','page.contact.replySentence':'Yes, write back to me about this.'})})
+ await owner('publish',{revision:(await edited.json()).id})
+ const words=[]
+ for(const [slug,proof] of [['es/contacto'],['write'],['contact'],['contact',opened.proof]]){
+  const id=crypto.randomUUID(),shown=proof??(await form(slug)).proof
+  assert.equal((await submit(slug,{'pane-render':shown,consent_schema:opened.html.match(/name="consent_schema" value="([^"]+)"/)[1]},undefined,id)).status,303)
+  await tick()
+  const {text,at}=JSON.parse(taken.get(id)).data.consent,item=await read(id)
+  assert.equal(at,item.created_at);assert.equal(text,'Reply to this enquiry, not marketing: '+item.agreed.text)
+  words.push(item.agreed.text)
+ }
+ assert.deepEqual(words,['Por favor, respóndanme por correo electrónico sobre esta consulta.','Email me back, please.','Yes, write back to me about this.',sentence])
 
  // Down, then back.
  mode='down'
@@ -3572,7 +3594,8 @@ test('an accepted inquiry reaches the sales tool signed and once, and its outcom
  assert.equal((await reader('inquiries/send',{id:second})).status,403)
  mode='up';await tick()
  assert.equal((await read(second)).salesTool.state,'delivered')
- assert.equal('consent' in JSON.parse(taken.get(second)).data,false)
+ assert.equal('consent' in JSON.parse(taken.get(second)).data,false,'Without proof of words shown, none are claimed')
+ assert.equal((await read(second)).agreed,null)
 
  // Taken there without an answer. Sending again repeats the same bytes, checked at the edge.
  mode='lost'
@@ -3611,12 +3634,23 @@ test('an accepted inquiry reaches the sales tool signed and once, and its outcom
  outcomes=[{eventId:first,state:'unknown',at}]
  await tick(6)
  assert.equal((await read(first)).salesTool.outcome.state,'answered')
+ // An answer recorded here is no choice against an earlier booking. A stale inbox form is none either.
+ const recorder=await bearer(['inquiries:read','inquiries:triage'])
+ const sixth=await visitor()
+ await tick()
+ assert.equal((await recorder('inquiries/triage',{id:sixth,version:(await read(sixth)).version,status:'replied',reference:'sent-1'})).status,200)
+ await owner('messages/update',{id:first,status:'new',shown:'new',assignee:''})
+ assert.equal((await read(first)).status,'replied')
+ outcomes=[{eventId:sixth,state:'booked',at:(await read(sixth)).created_at}]
+ await tick(6)
+ assert.equal((await read(sixth)).status,'booked')
  await tick(5*1440)
  const reminded=new Map((await app.db.prepare('SELECT id,reminded_at FROM pane_messages').all()).results.map(row=>[row.id,!!row.reminded_at]))
  assert.deepEqual([first,second,third,fourth].map(id=>reminded.get(id)),[false,true,false,true])
 
  // Custody: the secret is sealed and shown nowhere, and archives leave the connection out.
  const screen=await (await app.request('/app/inquiries',{headers:{Cookie:cookie}})).text(),archive=await exportData(app.db)
+ assert.ok(screen.includes(`Agreed by sending the form: <q>${sentence}</q>`))
  const stored=JSON.stringify((await app.db.prepare('SELECT * FROM pane_sales_tool').all()).results)
  for(const text of [screen,stored,JSON.stringify(archive),await (await app.request('/api/pane',{headers:{Cookie:cookie}})).text()])assert.ok(!text.includes(expected))
  assert.doesNotMatch(JSON.stringify(await (await agent('inquiries')).json()),/crm\.example\.com\/in/);assert.doesNotMatch(JSON.stringify(archive),/crm\.example\.com\/in/)

@@ -43,7 +43,7 @@ export async function modelSuggestions(env:AiBindings,site:Site,page:Page,mode:A
   if(raw.suggestions.length!==targets.length||targets.some(target=>raw.suggestions.filter((s:any)=>s.kind==='translation'&&s.target===target.target).length!==1))throw Error('OpenAI omitted translated page text. No draft changed.')
   const translated=structuredClone(page);detachPage(translated)
   // A separate page keeps layout and assets, but has its own identity and no approval.
-  translated.id=crypto.randomUUID();delete translated.kind;delete translated.policyStarter
+  translated.id=crypto.randomUUID();delete translated.kind;delete translated.policyStarter;delete translated.replySentence
   const prefix=language.toLowerCase()==='spanish'?'es':language.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'translated'
   const original=prefix+'/'+page.slug;let slug=original,index=2
   while(site.pages.some(page=>page.slug===slug))slug=original+'-'+index++

@@ -20,8 +20,12 @@ permission can do this with the other tool's message ID, which then appears
 under **Replies**.
 
 The live Contact form asks for a name, email address and message. A message
-may contain up to 5,000 characters. The draft preview disables this form, so
-send a message from the live Contact page when checking your inbox.
+may contain up to 5,000 characters. Beside the send button stands one sentence,
+“Please reply to me by email about this enquiry.”, unless you
+[change it](FORMS-AND-ACCESS.md#the-sentence-beside-the-send-button). Each
+inquiry shows the exact sentence its sender saw, with the time. The draft
+preview disables this form, so send a message from the live Contact page when
+checking your inbox.
 
 ## Send inquiries to your sales tool
 
@@ -41,6 +45,12 @@ If the tool refuses the signature, copy its current secret and save the
 connection again. That also sends the refused inquiries again. Inquiries from
 before the connection stay in Pane until you choose **Send earlier inquiries**
 and a start date.
+
+With each inquiry goes the sentence the person saw beside the send button and
+the wording of any marketing box they ticked, each named for what it is. Orbit
+lets nobody answer an inquiry without such words. Publish your contact page once
+from Pane 0.1.24 to show the sentence. Inquiries from a page that never showed one
+are sent without it.
 
 When the tool reports that an inquiry was answered, booked, won or lost, Pane
 shows it, updates the status and stops reminding you. A status or follow-up time

@@ -60,7 +60,9 @@ export function eventBody(row:Received){
  const consent=row.marketing_consent?JSON.parse(row.marketing_consent) as MarketingConsent:null
  // A form without a name field is filed in the inbox as Website visitor.
  const name=submission?submission.fields.find(field=>field.key==='name')?.value:row.name==='Website visitor'?'':row.name
- const agreed=consent?.choices.filter(choice=>choice.granted).map(choice=>choice.wording)??[]
+ // One text carries both kinds of agreement, so each line names its own.
+ const agreed=[...(submission?.agreed?['Reply to this enquiry, not marketing: '+submission.agreed.text]:[]),
+  ...(consent?.choices.filter(choice=>choice.granted).map(choice=>(choice.channel==='sms'?'SMS':'Email')+' marketing: '+choice.wording)??[])]
  const known=<T extends Record<string,unknown>>(values:T)=>Object.fromEntries(Object.entries(values).filter(([,value])=>value))
  return JSON.stringify({eventId:row.id,type:'form.submitted',
   subject:('Website inquiry'+(name?' from '+name:'')).replace(/\s+/g,' ').slice(0,200),
@@ -70,7 +72,7 @@ export function eventBody(row:Received){
    page:from?.page??submission?.page,revision:from?.revision,
    source:from?.campaignSource??(from?.source==='Unknown'?null:from?.source),medium:from?.medium,
    campaign:from?.campaign==='Unapproved campaign tag'?null:from?.campaign,
-   consent:agreed.length?{text:agreed.join('\n'),at:consent!.receivedAt}:null})})
+   consent:agreed.length?{text:agreed.join('\n'),at:submission?.agreed?.at??consent!.receivedAt}:null})})
 }
 
 type Answer={status:number;response:Response}|{cause:'timeout'|'unreachable'|'unresolved'|'private'|'secret'}
@@ -194,7 +196,7 @@ export async function collectOutcomes(env:Bindings,now:number){
    .bind(state,known===null?null:new Date(known).toISOString(),eventId,tool.connection))
   const change=decides[state]
   // A choice made in Pane after the reported time stands. So does any choice when the time is not known.
-  if(change)statements.push(db.prepare(`UPDATE pane_messages SET status=? WHERE id=? AND status IN (SELECT value FROM json_each(?)) AND (decided_at IS NULL OR decided_at<=?)
+  if(change)statements.push(db.prepare(`UPDATE pane_messages SET status=? WHERE id=? AND status IN (SELECT value FROM json_each(?)) AND (COALESCE(decided_at,0)=0 OR decided_at<=?)
    AND EXISTS(SELECT 1 FROM pane_enquiry_deliveries d WHERE d.message_id=pane_messages.id AND d.connection=?)`)
    .bind(change.status,eventId,JSON.stringify(change.from),known,tool.connection))
  }

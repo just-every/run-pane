@@ -17,7 +17,7 @@ import { rejectForm, verifyForm,limited,contactLimited,visitor } from './form-pr
 import { activeBanners } from './schedules'
 import { escape } from './ui/kit'
 import { activePages, homeSlug, pageId } from './pages'
-import { isSpanishPage } from './page-translations'
+import { pageLocale } from './reply-sentence'
 import { visitDimensions } from './visit-dimensions'
 import { goalStatement, revisionGoals } from './goal-data'
 import { liveRender, readRender } from './render-attribution'
@@ -59,9 +59,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  if(approvedPost&&request.method==='POST'&&url.searchParams.has('like'))return likePost(request,env,site,approvedPost.id)
  if(approvedPost&&request.method==='POST')return submitComment(request,env,site,approvedPost.id)
  const page=selectedPage??approvedPost?.content
- let locale=site.locale?.locale
- if(selectedPage&&isSpanishPage(selectedPage))locale='es'
- else if(selectedPage&&locale&&!locale.startsWith('en-')&&site.pageTranslations?.some(pair=>pair.english===pageId(selectedPage)))locale='en'
+ const locale=pageLocale(site,selectedPage)
  if(url.searchParams.has('pane-font'))return fontResponse(url.searchParams.get('pane-revision')===String(row.id)?site.styles?.fonts:undefined,url.searchParams.get('pane-font'),request.method)
  if(url.searchParams.has('pane-brand')){
   const key=url.searchParams.get('pane-brand'),image=key&&['logo','favicon','social'].includes(key)?site.brand?.[key as keyof NonNullable<typeof site.brand>]:undefined
@@ -114,6 +112,10 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   const id=String(f.get('idempotency')??'')
   const signed=readRender(env.SESSION_SECRET,f.get('pane-render'),slug)
   const render=signed && signed.page.pageId===pageId(page) && signed.formId===(form?.id??'native:contact') ? signed : undefined
+  const received=Date.now(),receivedAt=new Date(received).toISOString()
+  // Only the signed render says which words this visitor saw. Without one, or
+  // from a page published before it had any, the inquiry carries none.
+  const agreed=(email:string)=>render?.agreed&&email?{text:render.agreed,at:receivedAt}:undefined
   const quiet=optedOut(request)||signed?.tags===null||f.get('attribution')==='opt-out'
   let name=String(f.get('name')??'').trim(),email=String(f.get('email')??'').trim(),message=String(f.get('message')??'').trim(),uploads:Upload[]=[],submission:Submission|undefined,values:Record<string,string>={}
   if(form){
@@ -128,9 +130,9 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
     const headers=new Headers(response.headers);headers.set('content-security-policy',headers.get('content-security-policy')!.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com").replace("connect-src 'self'","connect-src 'self' https://challenges.cloudflare.com")+'; frame-src https://challenges.cloudflare.com');headers.set('x-robots-tag','noindex, nofollow');headers.set('cache-control','private, no-store')
     return new Response(response.body,{status:400,headers})
    }
-   ({name,email,message,uploads}=checked);values=checked.state.values;submission=submissionRecord(form,slug,values,uploads);f.set('name',name);f.set('email',email);f.set('message',message)
+   ({name,email,message,uploads}=checked);values=checked.state.values;submission=submissionRecord(form,slug,values,uploads,agreed(email));f.set('name',name);f.set('email',email);f.set('message',message)
   }
-  submission??=submissionRecord(undefined,slug,{name,email,message})
+  submission??=submissionRecord(undefined,slug,{name,email,message},[],agreed(email))
   if(String(f.get('website')??''))return rejectForm(env,slug,'honeypot',f,submission)
   if(!form&&(!/^[a-f0-9-]{36}$/.test(id)||!name||name.length>120||!/^\S+@\S+\.\S+$/.test(email)||email.length>254||!message||message.length>5000))return json({error:'Enter a name, valid email and message up to 5,000 characters.'},400)
   // Pencil's immutable original receipt: retries cannot replace an earlier answer, and spend no quota.
@@ -138,7 +140,6 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   if(env.PANE_LIVE?(await liveCall(env,'/rate',{form:slug,visitor:sender,id})).limited:await contactLimited(env.DB,slug,sender,id))return rejectForm(env,slug,'rate',f,submission)
   const verification=await verifyForm(env,String(f.get('cf-turnstile-response')??''),id,slug)
   if(verification!=='verified')return rejectForm(env,slug,verification,f,submission)
-  const received=Date.now(),receivedAt=new Date(received).toISOString()
   const consent=marketingConsent(form,values,{inquiryId:id,receivedAt,page:slug,pageId:pageId(page),revisionId:render?.page.revisionId??String(row.id)})
   const receipt:Enquiry={id,name,email,message,submission,consent,received:receivedAt,acknowledgment:page.acknowledgment??null,followUp:followUpDue(site,received),goals:[]}
   if(!quiet){
