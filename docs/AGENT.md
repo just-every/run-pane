@@ -843,6 +843,12 @@ version from `pages`. The same edit can go through either publication policy.
 }
 ```
 
+Run `node scripts/pane.mjs --forms` for every part of a form, its limits and a
+complete example. Through the company agent door the input schema of
+`pane.site.prepare_forms` says the same. `help`, `placeholder`, `required` and
+`error` can be left out. When a form is refused, the answer lists each problem
+with its form, field and rule, so one correction can put all of them right.
+
 Place new forms on an existing public page. Include a required email field.
 Other ordinary fields can be text, phone, address, date or choice. Preserve
 unrelated forms. On forms with consent, uploads or redirects, keep their

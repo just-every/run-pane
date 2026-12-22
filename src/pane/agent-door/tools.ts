@@ -1,6 +1,7 @@
 import {ToolRefusal,type ToolContext,type ToolDefinition} from '../../modules/agent-door/index.ts'
 import type {Bindings} from '../../auth.server'
 import {usDefaults} from '../locale'
+import {fieldTypes,openFieldTypes} from '../form-rules'
 import {publicationClasses} from '../publisher-content'
 import {importKinds} from '../import-report'
 import {callPane,type Route} from './call'
@@ -33,7 +34,36 @@ const site={type:'object',description:'Page copy: {name, description, pages:[{sl
  'For the first website send every page it needs: slug home is the front page, contact carries a working inquiry form. '+
  'business holds hours, prices, phone and address: read a page that has it for the shape. Links, search, forms, images and new pages each need their own permission.',
  required:['pages'],properties:{schemaVersion:{type:'integer'},name:{type:'string'},description:{type:'string'},
-  pages:{type:'array',minItems:1,items:{type:'object',required:['slug'],properties:{slug:{type:'string'},title:{type:'string'},body:{type:'string'}}}},forms:{type:'array',items:{type:'object'}}}}
+  pages:{type:'array',minItems:1,items:{type:'object',required:['slug'],properties:{slug:{type:'string'},title:{type:'string'},body:{type:'string'}}}},forms:{type:'array',description:'pane.site.prepare_forms describes a form.',items:{type:'object'}}}}
+
+// Say the rules in words and leave the checking to Pane, whose refusals name the form, the field and the rule.
+const formsShape={type:'array',description:'Forms to add or change, each complete. A form you leave out stays as it is. Each form needs one field with type email and required true, and a public page that names its id in formId.',
+ items:{type:'object',properties:{
+  id:{type:'string',description:'1 to 80 letters, digits and hyphens. Keep the id of a form you change.'},
+  name:{type:'string',description:'Required. The heading above the form, up to 120 characters.'},
+  submit:{type:'string',description:'Required. The text on the button, up to 80 characters.'},
+  confirmation:{type:'string',description:'Required. The thank-you message shown after sending, up to 1000 characters.'},
+  redirect:{type:'string',description:'Set by the owner only. Send it back unchanged on a form that has it, and leave it out otherwise.'},
+  fields:{type:'array',description:'Required. 1 to 40 questions, in order.',items:{type:'object',properties:{
+   key:{type:'string',description:'Required and different for each field. A small letter, then small letters, digits and _, up to 40 characters. Use name for the person’s name.'},
+   type:{type:'string',description:'Required. '+openFieldTypes.slice(0,-1).join(', ')+' or '+openFieldTypes.at(-1)+'. phone takes a number as people write it in any country. '+
+    'Only the owner adds '+fieldTypes.filter(type=>!(openFieldTypes as readonly string[]).includes(type)).join(', ')+'. Send those fields back unchanged.'},
+   label:{type:'string',description:'Required. The question people read, up to 120 characters.'},
+   help:{type:'string',description:'A hint under the question, up to 500 characters.'},
+   placeholder:{type:'string',description:'An example inside the box, up to 120 characters.'},
+   required:{type:'boolean',description:'Whether an answer is needed. Left out means false.'},
+   options:{type:'array',items:{type:'string'},description:'Required for choice only: 1 to 30 answers of up to 120 characters.'},
+   error:{type:'string',description:'Your own message for a refused answer, up to 300 characters.'},
+   business:{type:'string',description:'Part of an existing sms-consent field. Send it back unchanged.'},
+   frequency:{type:'string',description:'Part of an existing sms-consent field. Send it back unchanged.'}}}}}},
+ examples:[[{id:'quote-request',name:'Request a quote',submit:'Send request',confirmation:'Thank you. We answer within one working day.',fields:[
+  {key:'name',type:'text',label:'Your name',required:true},
+  {key:'email',type:'email',label:'Email address',required:true},
+  {key:'phone',type:'phone',label:'Phone number',help:'We call only about this request.'},
+  {key:'service',type:'choice',label:'What do you need?',options:['Repair','New work'],required:true},
+  {key:'message',type:'text',label:'Tell us more'}]}]]}
+const siteWithForms={...site,properties:{...site.properties,forms:formsShape,
+ pages:{...site.properties.pages,items:{...site.properties.pages.items,properties:{...site.properties.pages.items.properties,formId:{type:'string',description:'The id of the form this page shows. Leave it out to keep what is there.'}}}}}}
 
 /** The same classes the native publication records, with the highest price anyone can then hold the company to. */
 async function publicationFacts(args:Args,ctx:ToolContext):Promise<Facts>{
@@ -53,9 +83,9 @@ const dateable=(result:Args)=>({...result,target:'post:'+result.id})
 
 const get=(grant:Route['grant'],path:string):Route=>({grant,method:'GET',path}),post=(grant:Route['grant'],path:string):Route=>({grant,method:'POST',path})
 const page={limit:{type:'integer',minimum:1,maximum:100},cursor:text('The value next returned. Keep the same filters.')}
-const prepare=(name:string,title:string,scope:string,description:string):Tool=>({name,title,scope,clauses:['API-001'],route:post('site','/prepare'),
+const prepare=(name:string,title:string,scope:string,description:string,copy:Schemas[string]=site):Tool=>({name,title,scope,clauses:['API-001'],route:post('site','/prepare'),
  description:description+' Saves a private draft and returns its id and the new version. Nothing becomes public. Look at it with pane.site.preview before publishing.',
- properties:{version,site},required:['version','site'],summary:copySummary('Save a private draft'),kind:'site'})
+ properties:{version,site:copy},required:['version','site'],summary:copySummary('Save a private draft'),kind:'site'})
 
 const dateTools=(prefix:string,grant:'site'|'post',scope:string,clauses:string[]):Tool[]=>{
  const own:Schemas=grant==='post'?{blog}:{},common={scope,clauses,...(grant==='post'?{blog:true as const}:{})}
@@ -81,7 +111,7 @@ const list:Tool[]=[
   description:'List images already shown in public galleries, to reuse in sections. With this permission pane.site.prepare also accepts inline images, galleries and text sections.'},
  prepare('pane.site.prepare','Draft page copy','pane:site.draft','Write the first website or change titles, text, hours, prices and contact facts on public pages. Use only facts the company gave you.'),
  prepare('pane.site.prepare_links','Draft links and search settings','pane:site.links','Change page links, search titles, search descriptions and the search box, with links:[{label, url}], search:{title, description} and searchBox:true on each page.'),
- prepare('pane.site.prepare_forms','Draft inquiry forms','pane:site.forms','Change ordinary public inquiry forms with forms:[{id, name, submit, confirmation, fields:[{key, type, label, help, placeholder, required}]}] and place one with formId on a page. submit is the button, confirmation the thank-you text, type text, email, phone, address, choice (with options) or date. Consent wording, private forms and file uploads stay with the owner.'),
+ prepare('pane.site.prepare_forms','Draft inquiry forms','pane:site.forms','Change ordinary public inquiry forms with forms and place one with formId on a page. The input schema describes every part of a form and holds a complete example. Consent wording, private forms and file uploads stay with the owner.',siteWithForms),
  prepare('pane.site.prepare_pages','Draft a new page','pane:site.pages','Add public text pages at new addresses. Nobody but a person can remove or rename a page.'),
  {name:'pane.site.preview',title:'Preview the draft',scope:'pane:site.read',route:get('site','/preview'),readOnly:true,clauses:['API-001'],properties:{revision},required:['revision'],
   description:'Get private browser addresses for each page of your latest draft. They work for 15 minutes. Look at every page you changed.'},

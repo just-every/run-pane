@@ -4,10 +4,20 @@ import { importedText } from './import-body'
 import { homeSlug, pageId, pagePath } from './pages'
 import { standardReplySentence } from './reply-sentence'
 import type { SiteForm } from './forms'
+import { formLabel, normalizeForms, ownerOnly } from './form-rules'
 import type { Page, Site } from './model'
 
 export class PublishingError extends Error {
  constructor(message:string, public status=409){super(message)}
+}
+
+/** Pane's own checks throw a plain Error written for the person who sent the
+ * input. Pass those words on. Any other error stays behind a general refusal. */
+export function written<T>(check:()=>T):T{
+ try{return check()}catch(error){
+  if(error instanceof Error&&error.name==='Error'&&!(error instanceof PublishingError))throw new PublishingError(error.message,400)
+  throw error
+ }
 }
 
 export const editable=(site:Site,page:Page)=>!page.deleted&&!page.hidden&&!isProtected(site,page)
@@ -17,8 +27,10 @@ function publicForm(site:Site,id:string){
  const placements=site.pages.filter(page=>page.formId===id)
  return placements.length>0&&placements.every(page=>editable(site,page))
 }
-const ordinary=(form:SiteForm)=>!form.redirect&&form.fields.some(field=>field.type==='email'&&field.required)
- &&form.fields.every(field=>['text','choice','date','email','phone','address'].includes(field.type))
+const ordinary=(form:SiteForm)=>!ownerOnly(form)
+// What stays fixed on a public form that holds consent, a file or a redirect.
+const fixedParts=(form:SiteForm)=>({...form,name:'',submit:'',confirmation:'',
+ fields:form.fields.filter(field=>!['text','choice','date'].includes(field.type)||field.key==='name')})
 
 // Only reference images that visitors can already fetch from a public gallery.
 // Never return the library's private filenames, folders or original bytes.
@@ -99,7 +111,8 @@ export function applyCopy(base:Site|null, input:Site, scopes:string[]){
   if(typeof page.slug!=='string'||edits.has(page.slug))throw new PublishingError('Choose each page once.',400)
   edits.set(page.slug,page)
  }
- if(!base)return input
+ const given=forms?written(()=>normalizeForms(input.forms)):undefined
+ if(!base)return given?{...input,forms:mergeForms(null,input,given)}:input
  const pages=base.pages.map(page=>{
   const edit=edits.get(page.slug)
   if(!edit||!editable(base,page))return page
@@ -118,18 +131,40 @@ export function applyCopy(base:Site|null, input:Site, scopes:string[]){
  }
  if(homeSlug({...base,pages})!==homeSlug(base))throw new PublishingError('A page at home would replace the front page. Choose another address.',403)
  const result={...base,...input,pages}
- if(input.forms!==undefined){
-  const merged=new Map(base.forms?.map(form=>[form.id,form]))
-  const seen=new Set<string>()
-  for(const form of input.forms){
-   if(seen.has(form.id)||merged.has(form.id)&&!publicForm(base,form.id)||!publicForm(result,form.id))
-    throw new PublishingError('Choose each public form once and place new forms on a public page.',403)
-   seen.add(form.id)
-   merged.set(form.id,form)
-  }
-  result.forms=[...merged.values()]
- }
+ if(given)result.forms=mergeForms(base,result,given)
+ if(forms)checkPlacements(base,result)
  return result
+}
+
+/** Put each supplied form over the one it replaces, or say why it cannot. */
+function mergeForms(base:Site|null,result:Site,given:SiteForm[]){
+ const merged=new Map(base?.forms?.map(form=>[form.id,form]))
+ for(const [index,form] of given.entries()){
+  const refuse=(reason:string)=>{throw new PublishingError(formLabel(form,index)+': '+reason,403)}
+  const prior=merged.get(form.id)
+  if(prior&&!publicForm(base!,form.id))refuse('this id belongs to a form the owner manages. Choose another id.')
+  if(!publicForm(result,form.id))refuse(`it is on no public page. Send a public page under pages with formId "${form.id}".`)
+  const reason=ownerOnly(form)
+  if(!prior||ordinary(prior)){
+   if(reason)refuse(reason)
+  }else if(!reason||JSON.stringify(fixedParts(form))!==JSON.stringify(fixedParts(prior)))
+   refuse('the owner manages part of this form. Change only its name, submit, confirmation and its text, choice and date questions. Send its redirect, its field "name" and every other field exactly as pages returns them, in the same order.')
+  merged.set(form.id,form)
+ }
+ return [...merged.values()]
+}
+
+// A form keeps a public page, and a form the owner manages keeps the pages it has.
+function checkPlacements(base:Site,result:Site){
+ for(const [index,page] of base.pages.entries()){
+  const next=result.pages[index].formId
+  if(page.formId===next)continue
+  const from=base.forms?.find(form=>form.id===page.formId),to=base.forms?.find(form=>form.id===next)
+  const refuse=(reason:string)=>{throw new PublishingError(`Page "${page.slug}": ${reason}`,403)}
+  if(from&&(!publicForm(base,from.id)||!ordinary(from)))refuse('the owner manages the form here. Leave formId out.')
+  if(to&&(!publicForm(base,to.id)||!ordinary(to)))refuse('the owner decides where this form goes. Choose another formId or leave it out.')
+  if(from&&!publicForm(result,from.id))refuse(`its form "${from.id}" would be on no page. Keep it here or place it on another public page.`)
+ }
 }
 
 // Compare both snapshots at prepare, approval, autonomous publication and
@@ -141,8 +176,7 @@ function outsideCopy(site:Site,scopes:string[],gallery:ReadonlyMap<string,unknow
  const fixedForms=forms?(definitions??[]).flatMap(form=>{
   if(!publicForm(site,form.id))return [form]
   if(ordinary(form))return []
-  return [{...form,name:'',submit:'',confirmation:'',
-   fields:form.fields.filter(field=>!['text','choice','date'].includes(field.type)||field.key==='name')}]
+  return [fixedParts(form)]
  }):definitions
  return JSON.stringify({...rest,forms:fixedForms,pages:pages.map(page=>{
   if(!editable(site,page))return page
@@ -171,6 +205,8 @@ function withoutAdded(target:Site,live:Site,forms:boolean){
 export function checkPublicationScope(target:Site,live:Site|null,scopes:string[],action?:'publish'|'rollback'){
  const gallery=live?publicGallery(live):new Map()
  const compared=live&&scopes.includes('site:pages')?withoutAdded(target,live,scopes.includes('site:forms')):target
+ const early=live&&compared.pages.find(page=>page.formId&&!live.pages.some(old=>pageId(old)===pageId(page)||old.slug===page.slug))
+ if(early)throw new PublishingError(`Page "${early.slug}": a new page cannot carry a form yet. Leave formId out, publish the page, then place the form.`,403)
  if(isProtected(target)||live&&outsideCopy(compared,scopes,gallery)!==outsideCopy(live,scopes,gallery)
     ||!live&&target.forms?.some(form=>!ordinary(form)||!publicForm(target,form.id)))
   throw new PublishingError('This revision changes protected content or settings outside the publishing grant.'+
