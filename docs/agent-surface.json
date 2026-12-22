@@ -493,7 +493,7 @@
       "classes": ["standard", "sensitive"],
       "clauses": ["INBOX-001", "API-001"],
       "review": "none",
-      "effect": "Read private sender details, messages, status, version and the page and campaign that led to each. Protect personal data.",
+      "effect": "Read private sender details, messages, status, version and the page and campaign that led to each. Protect personal data. answers lists replies recorded in Pane or reported from another tool.",
       "nativeCapability": "inbox:write"
     },
     {
@@ -508,7 +508,7 @@
       "classes": ["standard"],
       "clauses": ["INBOX-001", "API-001"],
       "review": "none",
-      "effect": "Set booked or closed by id and version. Changes current reports. No reply.",
+      "effect": "Set replied (another tool answered, with its message ID as reference), booked, closed or spam by id and version. Ends reply reminders. Changes current reports. Sends nothing.",
       "nativeCapability": "inbox:write"
     },
     {

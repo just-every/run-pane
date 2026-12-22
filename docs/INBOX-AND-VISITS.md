@@ -11,9 +11,11 @@ Use **Older inquiries** and **Newer inquiries** to move through them. The
 summary counts the full inbox. The owner can [delegate private reading,
 triage and aggregate reporting separately](AGENT.md). **Visits by page** is on **Sites**.
 
-Messages are stored in your installation's database. Pane does not forward
-them by email, send new-message notifications or provide a reply button. If you
-want to respond, use the sender's email address in your usual mail application.
+Messages are stored in your installation's database. Answer with **Reply to
+enquiry** on the message, or from your usual mail application or CRM. After
+answering elsewhere, set the status to **Replied** so reminders stop. An agent
+with triage permission can do this with the other tool's message ID, which then
+appears under **Replies**.
 
 The live Contact form asks for a name, email address and message. A message
 may contain up to 5,000 characters. The draft preview disables this form, so

@@ -60,10 +60,11 @@ export async function checkPrevious(cwd) {
   const previous = JSON.parse(await read(cwd + '/docs/agent-surface.json'))
   const offline = await exec(transport.argv[0],[...transport.argv.slice(1),'--surface'],{cwd})
   assert.deepEqual(JSON.parse(offline.stdout),previous)
-  // Draft preview is new and inquiries now also name their source. Nothing else moved.
-  const inquiries = tools.find(t => t.command === 'inquiries')
+  // Draft preview is new, inquiries also name their source and answers, and
+  // triage accepts answers from other tools. Nothing else moved.
+  const effect = command => tools.find(t => t.command === command).effect
   assert.deepEqual(tools.filter(t => t.grant !== 'post' && t.command !== 'preview'),
-    previous.tools.map(t => t.command === 'inquiries' ? {...t,effect:inquiries.effect} : t))
+    previous.tools.map(t => ['inquiries','triage'].includes(t.command) ? {...t,effect:effect(t.command)} : t))
   assert.deepEqual(previous.nativeOnly,['posts','post-save','post-submit',...surface.nativeOnly])
 }
 export {surface,help,discovery,postTools}

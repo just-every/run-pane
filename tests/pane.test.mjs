@@ -3653,6 +3653,27 @@ test('delegated inbox separates reading and triage, fences duplicates and keeps 
  assert.ok(changes[0].agent)
  assert.equal((await owner('messages/update',{id,status:'new'})).status,200)
  assert.equal((await writer('inquiries/triage',update)).status,409)
+ const current=async()=>(await (await reader('inquiries')).json()).items[0]
+ const decide=async(status,reference)=>(await writer('inquiries/triage',{id,version:(await current()).version,status,reference})).status
+ assert.deepEqual((await current()).answers,[])
+ // Another tool answered: only its message ID ends the owed reply, once.
+ for(const reference of [undefined,'','two words','sam@example.test','x'.repeat(201)])assert.equal(await decide('replied',reference),400)
+ assert.equal(await decide('booked','msg_1'),400)
+ assert.equal(await decide('replied','msg_1'),200)
+ assert.equal(await decide('replied','msg_2'),409)
+ assert.equal(await decide('spam'),409)
+ const answered=await current()
+ assert.equal(answered.status,'replied')
+ assert.deepEqual(answered.answers.map(({at,...answer})=>answer),[{from:'elsewhere',state:'reported',reference:'msg_1'}])
+ assert.match(await (await app.request('/app/inquiries',{headers:{Cookie:cookie}})).text(),/Answered in another tool.*msg_1/)
+ // Pane's own reply is visible even when mail never confirmed it.
+ assert.equal((await owner('messages/update',{id,status:'new'})).status,200)
+ const reply=await owner('messages/reply',{id,idempotency:crypto.randomUUID(),subject:'Your enquiry',body:'Synthetic response',confirm:'send-reply'})
+ const {status:mail}=await reply.json(),seen=await current()
+ assert.deepEqual(seen.answers.map(answer=>[answer.from,answer.state]),[['elsewhere','reported'],['Pane',mail]])
+ assert.doesNotMatch(JSON.stringify(seen.answers),/Synthetic response/)
+ assert.equal((await owner('messages/update',{id,status:'new'})).status,200)
+ assert.equal(await decide('spam'),200)
  assert.equal((await owner('messages/erase',{id})).status,200)
  assert.equal((await reader('inquiries')).status,200)
  assert.equal((await (await reader('inquiries')).json()).total,0)

@@ -21,7 +21,9 @@ export async function dashboardData(db:D1Database,name:string,role:string,operat
   db.prepare('SELECT id,state,created_at FROM ik_jobs ORDER BY created_at DESC LIMIT 30').all(),
   db.prepare('SELECT o.id,o.email,o.display_name,o.role,o.status,r.roles FROM oa_operators o LEFT JOIN pane_roles r ON r.operator_id=o.id ORDER BY o.created_at,o.id').all<{id:string;email:string;display_name:string;role:string;status:string;roles:string|null}>(),
   trafficBreakdowns(db),
-  db.prepare('SELECT id,message_id,subject,body,status,created_at FROM pane_inquiry_replies ORDER BY created_at,id').all<import('./model').Dashboard['replies'][number]>(),
+  db.prepare(`SELECT id,message_id,subject,body,status,created_at FROM pane_inquiry_replies
+   UNION ALL SELECT 'activity-'||sequence,substr(subject,9),'Answered in another tool','Message ID: '||json_extract(details,'$.reference'),'reported by agent',created_at
+    FROM pane_activity WHERE action='inquiry.replied' ORDER BY created_at,id`).all<import('./model').Dashboard['replies'][number]>(),
  ])
  const inbox={...messages[1].results[0],offset} as Dashboard['inbox']
  const files=await db.prepare('SELECT id,name,size,message_id FROM pane_files WHERE message_id IN (SELECT value FROM json_each(?)) ORDER BY id')

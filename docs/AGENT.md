@@ -33,6 +33,7 @@ on the command line. Keep `nativeOnly` commands with the signed-in person.
 | Compare accepted inquiries and bookings | Reporting access and `reports:read` | `outcomes --bookings current` |
 | Inspect private receipts | Inbox assignment and `inquiries:read` | `inquiries --limit 10` |
 | Change receipt status | Inbox assignment and separate `inquiries:triage` permission | Review a current ID and version before `triage` |
+| [Carry inquiries into a CRM](#carry-inquiries-into-a-crm) | Inbox assignment, `inquiries:read` and `inquiries:triage`, plus the CRM's own access | `inquiries --limit 50` |
 | Save a whole site without publication rights | Page writer and `draft:write` integration | Obtain the current full site and base from its editor before `prepare` |
 | [Continue a predecessor’s draft](#transfer-one-private-draft) | Explicit owner transfer to an active grant for the same blog | `status`, then `posts` with the successor file |
 | [Write and schedule a post](#write-and-schedule-a-post) | One live blog, `posts:write` and optional `posts:schedule` | `status`, then `posts` |
@@ -881,14 +882,57 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   guess it. This ties a campaign to a person, so protect it like the message.
 - `POST /api/pane/inquiries/triage` takes the same JSON as the input file,
   for example `{"id":"RECEIPT_ID","version":0,"status":"booked"}`. Use the
-  actual item version. Choose booked or closed only when established. A 409
+  actual item version. Choose a status only when established. A 409
   requires a fresh read. Duplicates, stale changes and erased rows have no
   effect. A person can correct a status in **Inquiries**.
+- `replied` means another tool answered the customer. Send that tool's ID for
+  the accepted message as `reference`, for example
+  `{"id":"RECEIPT_ID","version":0,"status":"replied","reference":"MESSAGE_ID"}`.
+  It works only on a `new` inquiry, ends Pane's reply reminders and shows the
+  reference under **Replies**. The reference allows 200 characters without
+  spaces or `@`. Pane records your report and cannot check the other tool.
+- `spam` works on a `new` or `closed` inquiry. The stored submission still
+  counts as an inquiry in `outcomes`.
+- `answers` on each item lists replies oldest first. `from` is `Pane` with the
+  mail result as `state`, or `elsewhere` with `state` `reported` and the
+  `reference`. `sending` and `uncertain` may have reached the customer. An
+  empty list means none is recorded, never proof that nobody answered.
 - `GET /api/pane/analytics` returns lifetime traffic and aggregate results
   for currently published goals. See [paged campaign reads](#compare-campaigns-for-one-published-goal) for one goal over UTC dates. Use `outcomes` for dated revision comparisons.
   Match the live ID from `verify` to `rows[].revisionId`. Compare like periods,
   then read `pages` again before preparing the next revision. A status change
   never creates a second conversion.
+
+## Carry inquiries into a CRM
+
+Pane keeps the receipt and its source. The CRM keeps the person, the
+conversation and the deal. No connection between them is needed. The commands
+below use Orbit as the example, and any CRM with a delivery key works alike.
+
+1. Read every `inquiries` page. Skip `spam`, `closed` and anything already
+   carried over. Mark junk `spam` so that a later agent skips it too.
+2. Add each real inquiry once. Use its `id` as the delivery key, `created_at`
+   as the source date, and a source name built from `cameFrom`, such as
+   `Website sail-repair / winter-refit`. Name it `Website, page unknown` when
+   `cameFrom` is null. In Orbit this is `orbit.prospects.add` with `source` and
+   `deliveryKey`. Repeat a lost call with identical input and the same
+   idempotency key.
+   Check first that the CRM lists public mail domains such as
+   `gmail.com`. Otherwise strangers can be filed under one company.
+3. Expect `duplicate` or `existing` when a receipt is sent twice or a known
+   person writes again. Continue that person's record. Phone numbers and
+   consent stay in the inquiry text, so copy a phone number separately and
+   never infer marketing consent.
+4. Choose one tool to answer. Read the inquiry again immediately before
+   sending. Send only when its status is `new` and `answers` holds nothing
+   `accepted`, `sending` or `uncertain`. Two people sending at the same moment
+   can still both succeed, so agree who answers.
+5. After the CRM reports the message accepted, set `replied` with its message
+   ID. Leave the inquiry `new` when the result is a draft, failed or unknown.
+6. When the deal is won, set `booked` on the one inquiry that led to it, not on
+   every message from that person. Then `outcomes --bookings current` names the
+   page and campaign that brought the customer. For customers with a null
+   `cameFrom`, report the page as unknown. They are absent from that report.
 
 ## HTTP calls
 
@@ -1279,8 +1323,8 @@ Every token call also needs its bound person's current server permissions:
 | `status:read` | `status`: role and draft/live IDs only |
 | `reports:read` | `outcomes` returns aggregate visits and accepted inquiries by published revision with optional current bookings and device breakdown |
 | `analytics:read` | `analytics` reads aggregate traffic and current goal results |
-| `inquiries:read` | `inquiries` reads private receipt text, sender details, the page and campaign that led to each, status and version |
-| `inquiries:triage` | `triage` marks a current receipt booked or closed |
+| `inquiries:read` | `inquiries` reads private receipt text, sender details, the page and campaign that led to each, recorded answers, status and version |
+| `inquiries:triage` | `triage` marks a current receipt answered elsewhere, booked, closed or spam |
 | `pages:read` | `pages`: current draft page inventory |
 | `collections:read` | `collections` reads the collection draft for authorized writers |
 | `draft:write` | `prepare` / autosave |

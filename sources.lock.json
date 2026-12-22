@@ -176,11 +176,11 @@
       "executable": false
     },
     "docs/agent-surface.json": {
-      "sha256": "962234436fb94e26614b920223636a1318632c53ae70a5c945de5ef864b5182e",
+      "sha256": "410e10b7548e46449701a82249276dcd049816945686a80443e943664fc5431e",
       "executable": false
     },
     "docs/AGENT.md": {
-      "sha256": "df5231dbcc2742b5b61f4db7d4f19c73cfb7480a3f5238786d0175c54ef5ec7d",
+      "sha256": "6f4f18c28353af40285115e82f698071cb5d8316af115820db83b0d1b2427f61",
       "executable": false
     },
     "docs/AI.md": {
@@ -232,7 +232,7 @@
       "executable": false
     },
     "docs/INBOX-AND-VISITS.md": {
-      "sha256": "d932619c71b2f53ac96d55d49702e47e7870fe5eef684e2a76ba4d8fddacb414",
+      "sha256": "443811ecc43dc32bc0d2b6bb5b33989b76490c4e7625acbf46e086478cb61c08",
       "executable": false
     },
     "docs/MOVE-IN.md": {
@@ -1476,7 +1476,7 @@
       "executable": false
     },
     "scripts/pane.mjs": {
-      "sha256": "fef82fb5c7c0bd48f8c20d608f296eb2adbdada47367d04f74766005ba9cfcab",
+      "sha256": "8f0aeb2630e398dfd384f7bcabd2e409c9a5e4afbb0014dfd58e372f4bfd1f9f",
       "executable": false
     },
     "scripts/post-schedules-journey.mjs": {
@@ -3508,7 +3508,7 @@
       "executable": false
     },
     "src/pane/agent-inquiries.ts": {
-      "sha256": "2d96723082487a5d531b753ac0a9e279696f4a34eadf922a3db90ddc6c9b60e0",
+      "sha256": "0d4d74454d06770c33c058406f5e12f9619df4fd7ca751416af7083765dc78a0",
       "executable": false
     },
     "src/pane/ai-history.ts": {
@@ -3628,7 +3628,7 @@
       "executable": false
     },
     "src/pane/data.ts": {
-      "sha256": "57ec94ddf65a2bdcc055c4abb7148ae26689b1dae2981f68b6a0c8e4d3cfe2a2",
+      "sha256": "a4ff2842be4ce0195c4f42fb46d083d1ca836a67e7591a773e390876d76b3841",
       "executable": false
     },
     "src/pane/date-targets.ts": {
@@ -4128,7 +4128,7 @@
       "executable": false
     },
     "src/pane/ui/publishers.ts": {
-      "sha256": "d89e686cb284b47f915b6d9e95e1197c8743274da2ff017c7736e1c21f7dbd4d",
+      "sha256": "66e5bf0ca4212d0a6b9ffeb753dfa1e0066d3ae7dbf3c49f6993efb8b9026789",
       "executable": false
     },
     "src/pane/ui/redirect-settings.ts": {
@@ -4312,7 +4312,7 @@
       "executable": false
     },
     "tests/agent-discovery.test.mjs": {
-      "sha256": "7ecd6556a5d5192dc2ea7f676523b21b8b8334c385725c5f52a68b5162a861ca",
+      "sha256": "1aabd971ecfcd93f72cb36a0b5a293f595623b7d9ae11a68cdf6369775fec8c9",
       "executable": false
     },
     "tests/agent-surface.mjs": {
@@ -4404,7 +4404,7 @@
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "f14a35d27e65d7926587214c639295fca193b130108259ac80f793d122f9b5c7",
+      "sha256": "043634c04f0b3a868b355ec20bfac9cafdaad5d933bba0a79d100ba36df4b075",
       "executable": false
     },
     "tests/post-client.mjs": {

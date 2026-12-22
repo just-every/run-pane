@@ -54,8 +54,9 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
   import-apply --input FILE --fingerprint HASH   Apply reviewed import (imports:write)
   import-undo --job ID                Reverse eligible import (imports:write)
   inquiries [--limit N] [--cursor C]  Private inbox page (inquiries:read). cameFrom names the page and campaign.
-    Treat output as personal data.
-  triage --input FILE                 Set booked or closed using id and version (inquiries:triage)
+    answers lists replies recorded here. Treat output as personal data.
+  triage --input FILE                 Set replied, booked, closed or spam using id and version (inquiries:triage)
+    replied means another tool answered. It needs that tool's message ID as reference.
   analytics                           Lifetime traffic and published goals (analytics:read)
   analytics --view goals             Find published goal IDs and revision (analytics:read)
   analytics --view campaigns --revision ID --goal ID --from DAY --to DAY
@@ -101,7 +102,7 @@ if(command==='preview'&&!options['token-file'])throw Error('Use a publisher toke
 if(command==='library'&&!options['token-file'])throw Error('Use a publisher token with media permission.')
 if(['inquiries','triage'].includes(command)&&!options['token-file'])throw Error('Use a private inbox token file.')
 if(['post-save','post-submit'].includes(command)&&!options.input)throw Error('Supply --input FILE. See docs/AGENT.md.')
-if(command==='triage'&&!options.input)throw Error('Supply --input FILE with id, version and status.')
+if(command==='triage'&&!options.input)throw Error('Supply --input FILE with id, version and status, plus reference for replied.')
 if(['publish','rollback','verify','preview'].includes(command)&&!options.revision)throw Error('Supply --revision ID.')
 if(options.version!==undefined&&(!/^[1-9]\d*$/.test(options.version)||!Number.isSafeInteger(Number(options.version))||!options['token-file']))throw Error('Supply the version from publisher status with --token-file.')
 const origin=new URL(options.origin)
