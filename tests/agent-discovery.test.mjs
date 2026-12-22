@@ -60,12 +60,13 @@ export async function checkPrevious(cwd) {
   const previous = JSON.parse(await read(cwd + '/docs/agent-surface.json'))
   const offline = await exec(transport.argv[0],[...transport.argv.slice(1),'--surface'],{cwd})
   assert.deepEqual(JSON.parse(offline.stdout),previous)
-  // Preview and reply are new. Inquiries say more, and a publisher can read earlier copy
+  // Preview and reply are new. Inquiries and triage say more, and a publisher can read earlier copy
   // and be granted new pages. Nothing else moved.
   const current = name => tools.find(t => t.name === name)
   const {usage,effect,optionalScopes} = current('pane.publisher.pages')
   const changed = {
     'pane.integration.inquiries':{effect:current('pane.integration.inquiries').effect},
+    'pane.integration.triage':{effect:current('pane.integration.triage').effect},
     'pane.publisher.pages':{usage,effect,optionalScopes},
     'pane.publisher.prepare':{optionalScopes:['site:upkeep','site:media','site:forms','site:pages']},
   }

@@ -23,9 +23,16 @@ const version="COALESCE((SELECT MAX(sequence) FROM pane_activity WHERE subject='
 const origin=`(SELECT json_object('page',b.path,'revision',NULLIF(b.revision_id,''),'campaign',NULLIF(b.campaign,''),
   'source',NULLIF(b.source,''),'campaignSource',NULLIF(b.campaign_source,''),'medium',NULLIF(b.medium,''),'formPage',b.form_path)
  FROM pane_booking_links l JOIN pane_device_inquiries b ON b.booking_bucket=l.booking_bucket WHERE l.message_id=m.id)`
-// Delivery of the latest saved reply. Its text stays with native people.
-const lastReply=`(SELECT json_object('id',r.id,'delivery',r.status,'at',r.created_at)
- FROM pane_inquiry_replies r WHERE r.message_id=m.id ORDER BY r.created_at DESC,r.id DESC LIMIT 1)`
+// What is recorded as sent back: Pane's own replies with their mail result, and
+// answers an agent reported from another tool. An empty list is not proof that
+// nobody answered.
+const answers=`(SELECT id,json_group_array(json(answer)) AS answers FROM (
+  SELECT message_id AS id,json_object('from','Pane','id',id,'delivery',status,'at',created_at) AS answer,created_at AS at
+  FROM pane_inquiry_replies WHERE message_id IN (SELECT id FROM receipts)
+  UNION ALL
+  SELECT substr(subject,9),json_object('from','elsewhere','delivery','reported','reference',json_extract(details,'$.reference'),'at',created_at),created_at
+  FROM pane_activity WHERE action='inquiry.replied' AND substr(subject,9) IN (SELECT id FROM receipts)
+  ORDER BY at) GROUP BY id)`
 const retained="NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=m.id)"
 
 export async function inquiries(db:D1Database,session:ApiIdentity,query:URLSearchParams){
@@ -46,24 +53,34 @@ export async function inquiries(db:D1Database,session:ApiIdentity,query:URLSearc
     SELECT id,name,email,message,created_at,form_id,status,follow_up_at
     FROM pane_messages m WHERE ${retained} AND (?='' OR (created_at,id)<(?,?))
     ORDER BY created_at DESC,id DESC LIMIT ?)
-   SELECT m.*,${version} AS version,${origin} AS cameFrom,${lastReply} AS lastReply FROM receipts m ORDER BY created_at DESC,id DESC`).bind(date,date,id,limit+1)])
- const items=(page.results.slice(0,limit) as {created_at:string;id:string;cameFrom:string|null;lastReply:string|null}[])
-  .map(item=>({...item,cameFrom:item.cameFrom?JSON.parse(item.cameFrom):null,lastReply:item.lastReply?JSON.parse(item.lastReply):null}))
+   SELECT m.*,${version} AS version,${origin} AS cameFrom,a.answers
+   FROM receipts m LEFT JOIN ${answers} a ON a.id=m.id ORDER BY m.created_at DESC,m.id DESC`).bind(date,date,id,limit+1)])
+ const items=(page.results.slice(0,limit) as {created_at:string;id:string;cameFrom:string|null;answers:string|null}[])
+  .map(item=>({...item,cameFrom:item.cameFrom?JSON.parse(item.cameFrom):null,answers:item.answers?JSON.parse(item.answers):[]}))
  const last=items.at(-1)
  return {total:(count.results[0] as {total:number}).total,items,next:last&&page.results.length>limit?btoa(JSON.stringify([last.created_at,last.id])):null}
 }
 
+// Statuses each decision may replace. An agent never turns a booked or answered
+// inquiry into spam, and reports an answer only while one is still owed.
+const replaces:Record<string,string[]>={booked:['new','replied','closed'],closed:['new','replied','booked'],
+ replied:['new'],spam:['new','closed']}
+
 export async function triage(db:D1Database,session:ApiIdentity,input:Record<string,unknown>){
- const {id,status,version:expected}=input
- if(Object.keys(input).some(key=>!['id','version','status'].includes(key))||typeof id!=='string'||!id||
-    !Number.isSafeInteger(expected)||(status!=='booked'&&status!=='closed'))
-  throw Error('Send the inquiry id, version and booked or closed status.')
+ const {id,status,version:expected,reference}=input
+ if(Object.keys(input).some(key=>!['id','version','status','reference'].includes(key))||typeof id!=='string'||!id||
+    !Number.isSafeInteger(expected)||typeof status!=='string'||!Object.hasOwn(replaces,status))
+  throw Error('Send the inquiry id, version and a status of replied, booked, closed or spam.')
+ // The other tool's own ID for the accepted message. No spaces or @, so it
+ // cannot carry an address or message text into the activity record.
+ if(status==='replied'?typeof reference!=='string'||!/^[!-?A-~]{1,200}$/.test(reference):reference!==undefined)
+  throw Error('Send reference with replied only: the ID of the accepted message in the tool that sent it, up to 200 characters without spaces or @.')
  const [,result]=await db.batch([inboxCheck(db,session,'inquiries:triage'),
-  db.prepare(`UPDATE pane_messages AS m SET status=? WHERE id=? AND status!=? AND status!='spam'
-   AND ${retained} AND ${version}=?`).bind(status,id,status,expected),
+  db.prepare(`UPDATE pane_messages AS m SET status=? WHERE id=? AND status IN (SELECT value FROM json_each(?))
+   AND ${retained} AND ${version}=?`).bind(status,id,JSON.stringify(replaces[status]),expected),
   db.prepare(`UPDATE pane_activity SET agent=?,action='inquiry.'||?,details=?
    WHERE changes()=1 AND sequence=(SELECT MAX(sequence) FROM pane_activity)
-   AND subject='enquiry:'||?`).bind(session.tokenId,status,JSON.stringify({classes:['standard'],decision:'authorized',items:1}),id)])
+   AND subject='enquiry:'||?`).bind(session.tokenId,status,JSON.stringify({classes:['standard'],decision:'authorized',items:1,...(reference?{reference}:{})}),id)])
  return result.meta.changes?{id,status}:null
 }
 

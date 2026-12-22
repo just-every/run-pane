@@ -57,8 +57,9 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
   import-apply --input FILE --fingerprint HASH   Apply reviewed import (imports:write)
   import-undo --job ID                Reverse eligible import (imports:write)
   inquiries [--limit N] [--cursor C]  Private inbox page (inquiries:read). cameFrom names the page and campaign.
-    lastReply is the delivery of the latest reply. Treat output as personal data.
-  triage --input FILE                 Set booked or closed using id and version (inquiries:triage)
+    answers lists replies recorded here with their delivery. Treat output as personal data.
+  triage --input FILE                 Set replied, booked, closed or spam using id and version (inquiries:triage)
+    replied means another tool answered. It needs that tool's message ID as reference.
   reply --input FILE                  Email the person using id, version, idempotency (UUID), subject and body
     (inquiries:reply). Sends at once. Only delivery accepted marks the inquiry replied. Other deliveries exit 1.
   analytics                           Lifetime traffic and published goals (analytics:read)
@@ -106,7 +107,7 @@ if(command==='preview'&&!options['token-file'])throw Error('Use a publisher toke
 if(command==='library'&&!options['token-file'])throw Error('Use a publisher token with media permission.')
 if(['inquiries','triage','reply'].includes(command)&&!options['token-file'])throw Error('Use a private inbox token file.')
 if(['post-save','post-submit'].includes(command)&&!options.input)throw Error('Supply --input FILE. See docs/AGENT.md.')
-if(command==='triage'&&!options.input)throw Error('Supply --input FILE with id, version and status.')
+if(command==='triage'&&!options.input)throw Error('Supply --input FILE with id, version and status, plus reference for replied.')
 if(command==='reply'&&!options.input)throw Error('Supply --input FILE with id, version, idempotency, subject and body.')
 if(command==='pages'&&options.revision&&!options['token-file'])throw Error('Use a publisher token with rollback permission.')
 if(['publish','rollback','verify','preview'].includes(command)&&!options.revision)throw Error('Supply --revision ID.')

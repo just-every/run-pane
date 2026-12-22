@@ -14,8 +14,10 @@ triage, replies and aggregate reporting separately](AGENT.md). **Visits by page*
 Messages are stored in your installation's database. Pane does not forward
 them by email or send new-message notifications. **Reply to enquiry** sends an
 email from your configured sender and marks the message **Replied** once the
-provider accepts it. You can also use your usual mail application, then set
-the status yourself.
+provider accepts it. You can also answer from your usual mail application or
+CRM, then set the status to **Replied** so reminders stop. An agent with triage
+permission can do this with the other tool's message ID, which then appears
+under **Replies**.
 
 The live Contact form asks for a name, email address and message. A message
 may contain up to 5,000 characters. The draft preview disables this form, so
