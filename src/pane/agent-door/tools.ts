@@ -81,8 +81,10 @@ async function publicationFacts(args:Args,ctx:ToolContext):Promise<Facts>{
 }
 
 // Company policy and tools/list say what this agent may do, never the grant's own command names.
-const access=(grant:Route['grant'])=>async({publishing:{publishable,rollback},...result}:Args,_:Args,ctx:ToolContext)=>
- ({...result,...(publishable===undefined?{}:{publishable,rollback}),...await waiting(list.filter(tool=>tool.route.grant===grant),result.version,ctx)})
+const access=(grant:Route['grant'])=>async({publishing:{publishable,rollback},...result}:Args,{offset}:Args,ctx:ToolContext)=>
+ ({...result,...(publishable===undefined?{}:{publishable,rollback}),
+  // A page of older history carries the site's own state only.
+  ...(offset?{}:await waiting(list.filter(tool=>tool.route.grant===grant),result.version,ctx))})
 
 const dateable=(result:Args)=>({...result,target:'post:'+result.id})
 
@@ -109,7 +111,7 @@ const dateTools=(prefix:string,grant:'site'|'post',scope:string,clauses:string[]
 
 const list:Tool[]=[
  {name:'pane.site.status',title:'Read website status',scope:'pane:site.read',route:get('site',''),readOnly:true,output:access('site'),clauses:['API-001'],properties:{offset:{type:'integer',minimum:0}},
-  description:'Start here. Read the current version, draft, live revision and earlier live revisions. A null live means the website is not published yet. publishable is your draft that can go live now. waiting lists what you already asked for and a person has not answered, such as a publication: tool, arguments, askedAt and approval with its url and expires_at. Never ask for it a second time. Give the person the url, and repeat the call with exactly those arguments to read its result. Where current is false, the draft or live site changed since, so a yes will not carry it out: prepare and ask again. formStatus says whether visitors can send a message: when state is closed no form works, and reason, next and who say what to do. unknown is not open.'},
+  description:'Start here. Read the current version, draft, live revision and earlier live revisions. A null live means the website is not published yet. publishable is your draft that can go live now. waiting lists what you already asked for and a person has not answered, such as a publication: tool, arguments, askedAt and approval with its url and expires_at. It comes without offset, which only pages through older history. Never ask for it a second time. Give the person the url, and repeat the call with exactly those arguments to read its result. Where current is false, the draft or live site changed since, so a yes will not carry it out: prepare and ask again. formStatus says whether visitors can send a message: when state is closed no form works, and reason, next and who say what to do. unknown is not open.'},
  {name:'pane.site.pages',title:'Read page copy',scope:'pane:site.read',route:get('site','/pages'),readOnly:true,clauses:['API-001'],properties:{revision:text('An earlier live revision from history, to read its copy. Needs the rollback permission.')},
   description:'Read the public pages you can change, with the version to send to pane.site.prepare and the currency prices are shown in. A null site means nothing has been written yet.'},
  {name:'pane.site.library',title:'List public images',scope:'pane:site.media',route:get('site','/library'),readOnly:true,clauses:['API-001'],

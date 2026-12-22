@@ -140,7 +140,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "3de4e552c471084cea22d74dc9c135ff91fe993009d10460d829cf1b0fa627d1",
+      "sha256": "8d238119804e07d31d84293216b63a6ba32d28900100ddc5d07b65cfd098f5a8",
       "executable": false
     },
     "AGENTS.md": {
@@ -4136,7 +4136,7 @@
       "executable": false
     },
     "src/pane/agent-door/tools.ts": {
-      "sha256": "04c134b8cbe4ca99709ffb941708483dd4de52e40cecfafbca8b709aa43c74fc",
+      "sha256": "5d9f67a0d38f07c6dd2ab1c35120371d49cd095217880ae2ca3b908b6ab84f94",
       "executable": false
     },
     "src/pane/agent-door/waiting.ts": {

@@ -111,7 +111,7 @@
     {"id":"import","tool":"pane.imports.apply","args":{"source":{"$fixture":"site","pointer":"/source"},"fingerprint":{"$from":"import_plan","pointer":"/fingerprint"}},"expect":[{"class":"standard"},{"class":"sensitive"}]},
     {"id":"import_undo","tool":"pane.imports.undo","args":{"job":{"$from":"import","pointer":"/id"}},"expect":[{"class":"standard"}]}
   ],
-  "witness": {"tool": "pane.site.status", "args": {}},
+  "witness": {"tool": "pane.site.status", "args": {"offset": 1}},
   "spend": {"none": true},
   "verification": {"owner":{"initializer":"tests/agent-door/owner.mjs","bindings":{"AUTH_ORIGIN":"appOrigin","SESSION_SECRET":"sessionSecret","INSTALLATION_KEY":{"module":"tests/agent-door/installation-key.mjs"}}},"fixtures":{"module":"tests/agent-door/fixtures.mjs"},"network":{"module":"tests/agent-door/network.mjs","origins":["https://crm.example.com","https://cloudflare-dns.com"]}}
 }
