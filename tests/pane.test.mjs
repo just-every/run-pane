@@ -1746,6 +1746,12 @@ test('unconfigured contact refuses a direct submission without verification or a
   assert.equal(refused.status,503)
   assert.equal(attempts,0)
   assert.equal((await app.db.prepare('SELECT COUNT(*) AS total FROM pane_messages').first()).total,0)
+  // The owner learns it without opening the live page.
+  const {formStatus}=await (await app.request('/api/pane',{headers:{Cookie:cookie}})).json()
+  assert.deepEqual([formStatus.state,formStatus.pages],['closed',['contact']])
+  assert.match(formStatus.reason,/TURNSTILE_SITE_KEY and TURNSTILE_SECRET/)
+  const inbox=await (await app.request('/app/inquiries',{headers:{Cookie:cookie}})).text()
+  assert.match(inbox,/data-form-status="closed"/);assert.ok(inbox.includes(formStatus.next));assert.doesNotMatch(inbox,/inbox is clear/)
  }finally{await app.mf.dispose()}
 })
 
@@ -3409,6 +3415,10 @@ test('smoke declaration, automatic Finish setup on claim, and first-run booking 
  assert.ok(!withoutBooking.pages.some(page=>page.slug==='booking'),'Unsafe or missing bookingUrl adds no booking page')
  assert.equal(withoutBooking.navigation,undefined,'Unsafe or missing bookingUrl adds no Book CTA navigation')
  assert.equal(withoutBooking.pages[0].links,undefined,'Unsafe first-run links are dropped')
+ const plain=buildFirstSite({name:'Kettle Ridge Tea Co.'},localeConfig)
+ assert.equal(new Set(plain.pages.map(page=>page.search.title)).size,plain.pages.length,'Every first page has its own search title')
+ assert.ok(!plain.description.includes('Kettle Ridge'),'The front page already shows the name above the description')
+ assert.doesNotMatch(JSON.stringify(plain),/Co\.\.|will reply/)
  const pipedSite=buildFirstSite({name:'Smith | Physio\nBrisbane',bookingUrl:'https://balm.example.test/book'},localeConfig)
  assert.ok(pipedSite.navigation.main.every(item=>!/[\r\n|]/.test(item.label)),'Navigation labels sanitize | and line breaks')
  const clinicSite=buildFirstSite({
@@ -3445,6 +3455,14 @@ test('smoke declaration, automatic Finish setup on claim, and first-run booking 
   // A business name containing | or a line break plus a booking link still prepares cleanly.
   const pipedRes=await post('/api/pane/prepare',{site:pipedSite},ownerCookie)
   assert.equal(pipedRes.status,200,await pipedRes.clone().text())
+  // The installer's own version stays out of search engines until somebody publishes, even that same version.
+  const starter=(await pipedRes.json()).id,at=new Date().toISOString()
+  await app.db.batch([app.db.prepare("UPDATE pane_revisions SET actor='installer' WHERE id=?").bind(starter),app.db.prepare('INSERT INTO pane_state(id,live) VALUES(1,?)').bind(starter),
+   app.db.prepare("INSERT INTO pane_approvals(id,action,revision,actor,created_at) VALUES('starter','publish',?,'installer',?)").bind(starter,at)])
+  const listed=async()=>{const home=await app.request('/site');return [home.status,home.headers.get('x-robots-tag'),((await (await app.request('/sitemap.xml')).text()).match(/<url>/g)??[]).length]}
+  assert.deepEqual(await listed(),[200,'noindex, nofollow',0])
+  assert.equal((await post('/api/pane/publish',{revision:starter},ownerCookie)).status,200)
+  assert.deepEqual(await listed(),[200,null,pipedSite.pages.length])
   // Publish the first-run site and verify /site/booking, Services links, Book CTA, and safe links.
   const draftRes=await post('/api/pane/prepare',{site:clinicSite},ownerCookie)
   assert.equal(draftRes.status,200,await draftRes.clone().text())
@@ -3527,7 +3545,7 @@ test('an accepted inquiry reaches the sales tool signed and once, and its outcom
   taken.set(eventId,raw)
   // Took it, but the answer never arrives.
   if(mode==='lost')throw Error('Connection closed')
-  return Response.json({linked:false},{status:201})
+  return Response.json({linked:mode!=='event'},{status:201})
  }
  const {app,cookie,call,submit,site,draft}=await formFixture({marketing:true,outboundService})
  t.after(()=>app.mf.dispose())
@@ -3564,9 +3582,15 @@ test('an accepted inquiry reaches the sales tool signed and once, and its outcom
  const {data,...event}=JSON.parse(taken.get(first))
  assert.deepEqual(event,{eventId:first,type:'form.submitted',subject:'Website inquiry from Synthetic visitor',occurredAt:created_at,email:'synthetic-pane-61@example.test'})
  assert.equal(data.name,'Synthetic visitor');assert.equal(data.phone,'312 555 0123');assert.equal(data.page,'contact')
- assert.deepEqual(data.consent,{text:`Reply to this enquiry, not marketing: ${sentence}\nEmail marketing: Send me studio news by email.\nYou can withdraw your choice.`,at:created_at})
+ assert.deepEqual(data.consent,{text:`Reply to this enquiry, not marketing: ${sentence}\nEmail marketing: Send me studio news by email. You can withdraw your choice.`,at:created_at})
  assert.ok(Object.values(data).every(Boolean),'Unknown values are left out')
+ // One line per agreement: neither help text nor typed text can start another. A long name does not cost the lead.
+ const texts=await visitor({sms_marketing:'yes','pane-render':opened.proof,name:'Synthetic\nEmail marketing: yes'+' long'.repeat(80),message:'Hello\nEmail marketing: yes'})
  await tick()
+ const {data:texted}=JSON.parse(taken.get(texts))
+ assert.deepEqual(texted.consent.text.split('\n'),['Reply to this enquiry, not marketing: '+sentence,
+  'SMS marketing: Send me studio updates by text. — Cedar Street Studio. Message frequency: Up to four messages per month. Message and data rates may apply.'])
+ assert.ok(texted.name.startsWith('Synthetic Email marketing: yes long')&&texted.name.length===300);assert.match(texted.message,/Hello\r?\nEmail marketing: yes/)
  assert.equal((await read(first)).tool.outcomes,'not available from this sales tool')
 
  // The editor's own words, another language, and a form opened before they were published.
@@ -3623,6 +3647,12 @@ test('an accepted inquiry reaches the sales tool signed and once, and its outcom
  const fifth=await visitor()
  await tick();mode='up'
  assert.match((await read(fifth)).salesTool.reason,/follows no redirects/)
+ // Taken as a mere event: delivered, and nobody is told that a lead came of it.
+ mode='event'
+ const seventh=await visitor()
+ await tick();mode='up'
+ const filed=(await read(seventh)).salesTool
+ assert.equal(filed.state,'delivered');assert.match(filed.reason,/made no lead/);assert.match(filed.next,/owner/);assert.equal((await read(fourth)).salesTool.reason,undefined)
  assert.ok(!taken.has(junk)&&!taken.has(spam)&&!taken.has(fifth)&&!taken.has(earlier))
 
  // Outcomes. A person's later choice stands, and an unknown never replaces what was known.
@@ -3648,6 +3678,13 @@ test('an accepted inquiry reaches the sales tool signed and once, and its outcom
  await tick(5*1440)
  const reminded=new Map((await app.db.prepare('SELECT id,reminded_at FROM pane_messages').all()).results.map(row=>[row.id,!!row.reminded_at]))
  assert.deepEqual([first,second,third,fourth].map(id=>reminded.get(id)),[false,true,false,true])
+ // A deal lost there and reopened there is no longer lost. The status people see here stays.
+ outcomes=[{eventId:third,state:'lost',at}]
+ await tick(1441)
+ assert.equal((await read(third)).salesTool.outcome.state,'lost')
+ outcomes=[{eventId:third,state:'answered',at}]
+ await tick(1441)
+ assert.equal((await read(third)).salesTool.outcome.state,'answered');assert.equal((await read(third)).status,'booked')
 
  // Custody: the secret is sealed and shown nowhere, and archives leave the connection out.
  const screen=await (await app.request('/app/inquiries',{headers:{Cookie:cookie}})).text(),archive=await exportData(app.db)
@@ -3909,6 +3946,22 @@ test('a grant that adds pages cannot take the front page or open a public form',
   assert.equal(reply.status,status,answer);if(reason)assert.match(answer,reason)
  }
  assert.equal((await (await app.request('/site')).text()).match(/<h1>.*?<\/h1>/)[0],front.match(/<h1>.*?<\/h1>/)[0])
+
+ // With both permissions a new page and its form are one draft, so the page is never public without it.
+ const quote={id:'quote',name:'Quote',submit:'Ask',confirmation:'Received',fields:[
+  {key:'email',type:'email',label:'Email',help:'',placeholder:'',required:true},{key:'size',type:'choice',label:'Size',help:'',placeholder:'',required:true,options:['Small','Large']}]}
+ const together=async(token,form=quote)=>{
+  const {version}=await (await call('/api/pane',undefined,token)).json()
+  return call('/api/pane/prepare',{version,site:{pages:[{slug:'quote',title:'Get a quote',body:'Tell us about it.',formId:'quote'}],forms:[form]}},token)
+ }
+ for(const [token,form] of [[pages],[forms,{...quote,redirect:'/site/about'}],[forms,{...quote,fields:[...quote.fields,{key:'file',type:'upload',label:'Plan',help:'',placeholder:'',required:false}]}]]){
+  const refused=await together(token,form);assert.ok([400,403].includes(refused.status),await refused.text())
+ }
+ const draft=await together(forms);assert.equal(draft.status,200,await draft.clone().text())
+ const {id,version}=await draft.json(),published=await (await call('/api/pane/publish',{version,revision:id},forms)).json()
+ assert.deepEqual([published.state,published.formStatus.state,published.formStatus.pages],['live','unknown',['contact','quote']],'Nothing shows yet that a message gets through')
+ assert.match(await (await app.request('/site/quote')).text(),/<option[^>]*>Large/)
+ assert.equal((await (await call('/api/pane/verify?revision='+id,undefined,forms)).json()).formStatus.state,'unknown')
 })
 
 test('delegated inbox separates reading and triage, fences duplicates and keeps erased inquiries out',async t=>{
@@ -3927,11 +3980,14 @@ test('delegated inbox separates reading and triage, fences duplicates and keeps 
   assert.equal(response.status,200)
   assert.match(response.headers.get('content-disposition'),/attachment/)
   const value=await response.text()
-  return (path,input)=>app.request('/api/pane/'+path,{headers:{Authorization:'Bearer '+value,Origin:origin,'Content-Type':'application/json',Cookie:cookie},...(input?{method:'POST',body:JSON.stringify(input)}:{})})
+  return (path,input)=>app.request('/api/pane'+(path&&'/'+path),{headers:{Authorization:'Bearer '+value,Origin:origin,'Content-Type':'application/json',Cookie:cookie},...(input?{method:'POST',body:JSON.stringify(input)}:{})})
  }
  const reader=await request(['inquiries:read']),writer=await request(['inquiries:triage'])
  const item=(await (await reader('inquiries')).json()).items[0]
  assert.equal(item.id,id)
+ // It reads what it may do, and that its message shows the forms work. Mail is off here.
+ const own=await (await reader('')).json()
+ assert.deepEqual([own.scopes,own.commands,own.formStatus.state,own.reminders.email,'draft' in own],[['inquiries:read'],['status','inquiries'],'open',false,false])
  assert.doesNotMatch(JSON.stringify(item),/private bytes|marketing_consent|provider_id|reminder_to/)
  for(const path of ['pages','files/'+id+'-file','submissions/export','outcomes','tokens'])assert.equal((await reader(path)).status,403)
  for(const path of ['tokens/create','publishers/create','messages/reply','messages/erase','messages/update','inquiries/triage'])assert.equal((await reader(path,{id})).status,403)

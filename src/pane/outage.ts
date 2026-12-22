@@ -18,7 +18,7 @@ import { deliverAcknowledgment } from './acknowledgment'
 import type { FormRejection } from './form-protection'
 export type QueuedEnquiry=Enquiry & {uploads?:Omit<Upload,'chunks'>[]}
 export function liveStore(env:Bindings){if(!env.PANE_LIVE)throw Error('Live storage is not configured.');return env.PANE_LIVE.get(env.PANE_LIVE.idFromName('published-site'))}
-export async function liveSnapshot(env:Bindings):Promise<(Revision&{banners?:{text:string}[]})|null>{
+export async function liveSnapshot(env:Bindings):Promise<(Revision&{banners?:{text:string}[];eventPages?:string[]})|null>{
  const response=await liveStore(env).fetch('https://pane.internal/live')
  if(response.status===404){const seeded=await liveStore(env).fetch('https://pane.internal/seed',{method:'POST',body:'{}'});if(seeded.status===404)return null;if(!seeded.ok)throw Error('Published snapshot unavailable.');return seeded.json()}
  if(!response.ok)throw Error('Published snapshot unavailable.')
@@ -39,7 +39,7 @@ export class PaneLive extends DurableObject<Bindings>{
   const path=new URL(request.url).pathname,storage=this.ctx.storage
   if(path==='/live'&&request.method==='GET'){
    const live=await storage.get<Revision>('live')
-   return live?Response.json({...live,banners:await storage.get('banners')??[]}):new Response(null,{status:404})
+   return live?Response.json({...live,banners:await storage.get('banners')??[],eventPages:await storage.get('event-pages')??[]}):new Response(null,{status:404})
   }
   if(path==='/review'&&request.method==='GET')return Response.json({formRejections:[...(await storage.list<FormRejection>({prefix:'rejection:',reverse:true,limit:100})).values()],formRejectionCount:await storage.get<number>('rejection-count')??0})
   if(request.method!=='POST')return new Response(null,{status:405})
@@ -147,6 +147,7 @@ export class PaneLive extends DurableObject<Bindings>{
    return Response.json(live)
   })
   if(path==='/banners'){await storage.put('banners',input.banners);return Response.json({saved:true})}
+  if(path==='/event-pages'){await storage.put('event-pages',input.pages);return Response.json({saved:true})}
   if(path==='/rate'){
    const limited=await storage.transaction(async tx=>{
     // Retrying an accepted enquiry spends no quota; each visitor has its own count under the form-wide emergency ceiling.

@@ -24,6 +24,9 @@ function safeLabel(value, fallback = '') {
   return (typeof value === 'string' ? clean(value) : '') || clean(fallback)
 }
 
+// A name such as "Tea Co." already ends its sentence.
+const sentence = text => /[.!?]$/.test(text) ? text : text + '.'
+
 function pushLink(list, label, url) {
   if (!label || !url || list.length >= 50) return
   if (list.some(item => item.url === url && item.label === label)) return
@@ -31,7 +34,8 @@ function pushLink(list, label, url) {
 }
 
 export function buildFirstSite(content, { supportedLocales, supportedCurrencies, defaultLocale, defaultCurrency }) {
-  const name = content.name ?? 'Our business', about = content.about ?? `${name}${content.address ? `, ${content.address}` : ''}.`
+  // The front page shows the description right below the name, so it never repeats it.
+  const name = content.name ?? 'Our business', about = content.about ?? (content.address ? sentence(`Find us at ${content.address}`) : 'Welcome to our website.')
   const locale = content.locale && supportedLocales.includes(content.locale) ? content.locale : defaultLocale
   const currency = content.currency && supportedCurrencies.includes(content.currency) ? content.currency : defaultCurrency
   const offers = content.offers ?? [], hours = days.map(day => span(content.hours?.[day]))
@@ -59,12 +63,13 @@ export function buildFirstSite(content, { supportedLocales, supportedCurrencies,
   }
   const basePages = [
     // The site's description already introduces the business above Home's body.
-    { slug: 'home', title: name, body: [offers.length ? `What we offer: ${offers.map(offer => offer.name).join(', ')}.` : '', bookingUrl ? 'Book online using the link below, or send us a message from the Contact page.' : 'Send us a message from the Contact page and we will reply by email.'].filter(Boolean).join('\n\n') },
+    { slug: 'home', title: name, body: [offers.length ? sentence(`What we offer: ${offers.map(offer => offer.name).join(', ')}`) : '', bookingUrl ? 'Book online using the link below, or get in touch from the Contact page.' : 'Get in touch from the Contact page.'].filter(Boolean).join('\n\n') },
     { slug: 'about', title: `About ${name}`, body: [about, websiteUrl ? `Website: ${websiteUrl}` : ''].filter(Boolean).join('\n\n') },
     { slug: 'services', title: 'Services', body: offers.length ? offers.map(offerLine).join('\n\n') : `Ask ${name} about what we offer from the Contact page.` },
     // The page's business details list the hours by day and the address below the body.
     { slug: 'hours', title: 'Hours and location', body: hours.some(Boolean) ? `When ${name} is open, and where to find us.` : 'Ask us for our opening hours from the Contact page.', business },
-    { slug: 'contact', kind: 'contact', title: 'Contact us', body: [`Send ${name} a message and we will reply by email.`, reach].filter(Boolean).join('\n\n') },
+    // Nothing here knows whether the form or mail works, so no answer is promised.
+    { slug: 'contact', kind: 'contact', title: 'Contact us', body: [sentence(`Get in touch with ${name}`), reach].filter(Boolean).join('\n\n') },
   ]
   if (bookingUrl) {
     const offerSummary = offers.map(offer => offer.minutes ? `${offer.name} (${offer.minutes} minutes)` : offer.name).join(', ')
@@ -72,7 +77,7 @@ export function buildFirstSite(content, { supportedLocales, supportedCurrencies,
       slug: 'booking',
       title: 'Book an appointment',
       body: [
-        offerSummary ? `Book online with ${name}: ${offerSummary}.` : `Book online with ${name}.`,
+        sentence(offerSummary ? `Book online with ${name}: ${offerSummary}` : `Book online with ${name}`),
         content.phone ? `Prefer to call? Reach us on ${content.phone}.` : '',
       ].filter(Boolean).join('\n\n'),
     })
@@ -90,7 +95,8 @@ export function buildFirstSite(content, { supportedLocales, supportedCurrencies,
   }
   const pages = basePages.map(page => {
     const links = pageLinks.get(page.slug)
-    return links?.length ? { ...page, links } : page
+    const search = { title: (page.title.includes(name) ? page.title : `${page.title} · ${name}`).slice(0, 120) }
+    return { ...page, search, ...(links?.length ? { links } : {}) }
   })
   const navigation = bookingUrl ? {
     main: [...pages.map(page => ({ label: safeLabel(page.title, page.slug), page: page.slug })), { label: 'Book', url: bookingUrl, cta: true }],

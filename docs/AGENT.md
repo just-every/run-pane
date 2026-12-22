@@ -28,6 +28,7 @@ themselves and `tools/list` shows only what this agent was granted.
 | Date one post or collection item | `pane:dates.write` | `pane.dates.date_copy` |
 | Write and date its own posts | `pane:posts.write`, `pane:posts.schedule` | `pane.posts.list` |
 | Read, answer and sort inquiries, or send one to the sales tool | `pane:inquiries.read`, `pane:inquiries.reply`, `pane:inquiries.triage`, `pane:inquiries.send` | `pane.inquiries.list` |
+| Offer [places on a class or event](PLACES.md), and keep its list and payments | `pane:places.read`, `pane:places.write`. Separately `pane:places.offer` for the event and its price | `pane.places.events` |
 | Read what each page and version brought | `pane:results.read`, `pane:analytics.read` | `pane.results.outcomes` |
 | Read or save a whole-site draft | `pane:workspace.read`, `pane:workspace.draft` | `pane.workspace.status` |
 | Import a site as a draft, [WordPress included](#move-a-wordpress-site-through-the-business) | `pane:imports.write` | `pane.imports.plan` |
@@ -39,9 +40,11 @@ While public pages carry prices, changing the whole site also counts as a commit
 with the highest price as its value.
 Answering an inquiry counts as sending outside the company and reading personal data,
 and an import that brings past inquiries counts as reading personal data.
+Offering an event counts as sending to the public, changing a live service and, with a price, a commitment.
+Reading or changing its list counts as reading personal data.
 
 On top of that, Pane keeps one rule of its own. If the agent acts for anyone but the
-owner, the owner approves each publication, restore, schedule and date.
+owner, the owner approves each publication, restore, schedule, date and event offered.
 
 ### What people do
 
@@ -50,10 +53,12 @@ owner, the owner approves each publication, restore, schedule and date.
   search results. A date shows the copy itself. Approving carries the call out at once,
   and the agent repeats the same call to read the result. There are 30 days to answer,
   or as long as the company's policy says, also after the agent's access token has
-  ended. Where Pane's own owner rule holds the call, there are at most 7 days. **No**,
+  ended. Where Pane's own owner rule holds the call, there are at most 30 days. **No**,
   **Stop**, unpairing, and a revoked token, agent or consent end a waiting request at
   once. After a request has expired, the agent checks that nothing happened and asks
-  again with a new `idempotency_key`.
+  again with a new `idempotency_key`. The yes is judged on the state at that moment.
+  Where the site, a place, an offer or a payment has changed since the agent asked,
+  nothing happens: the agent reads again and asks again.
 - **Pause or Stop** in the Business, or pause at `/agents`. Pause refuses every call
   until it is lifted. A schedule whose time comes during a pause does not publish
   and must be set again. **Stop agents** under
@@ -76,8 +81,8 @@ Ask the owner for [the files](MOVE-IN.md#what-to-ask-the-owner-for), then:
 
 1. Call `pane.imports.plan` with `source`
    `{"format":"wordpress-export-v1","xml":"…","redirects":"…","filesAt":"https://old.example.com"}`.
-   For an export above 1.8 MB and up to 8 MB send `packed` instead: base64 of the
-   gzip of the same JSON text. `summary` counts what comes and what stays behind.
+   An export can have 8 MB. Above about 7 MB, or above 1.8 MB when a person must approve
+   the import, send `packed` instead: base64 of the gzip of the same JSON text. `summary` counts what comes and what stays behind.
    `kind`, such as `redirect` or `page`, also lists each item of that kind.
 2. Compare the counts with WordPress, and tell the owner what stays behind and why.
 3. Call `pane.imports.apply` with the same source and the `fingerprint`. This makes a
@@ -164,7 +169,7 @@ publishers, 13 for integrations and nine for post grants. Seven other commands s
 Build repaired 0.1.19 (`5470cad8c21b99bf3922996e80c3ec86c37ed267`) and
 0.1.20 separately with the pinned frozen install and `pnpm build`. From
 0.1.20 run `node tests/agent-surface.mjs /path/to/built-0.1.19`. From this version
-pass a built 0.1.24 or 0.1.19. This checks
+pass a built 0.1.25, 0.1.24 or 0.1.19. This checks
 the pinned static validator, help and actual CLI requests against a local Worker.
 It compares both inventories and checks that existing grants cannot write posts.
 It uses synthetic data and one disposable installation through both switches.
@@ -223,6 +228,7 @@ same function with the inbox file.
 3. Run `prepare` with the version from `pages`, then look at the draft as below.
 4. Run `publish`, wait for the owner if the policy is `review`, then run
    `verify` and open `/site` signed out. Follow [the exact steps](#publish-and-check-the-exact-version).
+   `formStatus` in the same answers says whether visitors can send a message. If it is `closed`, tell the owner its `reason`, `next` and `who`.
 5. Read the first inquiry with `pane_inbox inquiries`. It appears after the
    next minute tick. [`cameFrom`](#handle-inquiries-and-measure-the-next-change)
    names the page and campaign. A campaign has a name there only after the
@@ -296,6 +302,12 @@ pane_agent verify --revision DRAFT_ID
   exact revision with the live selection and, where configured, the durable
   snapshot used by `/site`. Also open `/site` signed out and check the
   changed pages. Verification returns no draft, visitor data or proof secrets.
+- `formStatus` in `status`, `publish`, `verify`, `rollback` and `inquiries` gives a
+  `state`, the slugs of live `pages` with a form, a `reason`, the `next` step and `who`
+  can take it. `closed` means the spam check is not set up and every form refuses
+  every message. `open` means a visitor's message came in during the last 30
+  days. `unknown` means nothing shows that yet, so ask a person to send one message
+  from the live page. The spam check may ask them to tick a box. `none` means no public page has a form.
 - **Exit 1** means an error. A refused `prepare` names the rule or the fields
   this grant cannot change. For 409, read status again, compare the latest
   pages, then prepare afresh. Never substitute a newer version into an old
@@ -471,25 +483,29 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.26 use the [switch checklist](../CHANGELOG.md). Pause and drain
-before each switch. No new migration is needed. Keep both stores, the full
-ledger through 0058, audit, receipts and access controls. Before an undo, decide
-what waits at `/agents` and say No to what is no longer wanted. Then restore the
-complete 0.1.25 bundle and use its helper. After an undo, do not answer a request
-made on 0.1.26: a yes given after the asking token has ended closes it, and the
-agent must ask again. On return to 0.1.26 refresh discovery.
+For 0.1.27 use the [switch checklist](../CHANGELOG.md). Pause and drain
+before each switch. Apply `0060_places.sql` once, before the new Worker serves. The
+number 0059 is not used. Keep both stores, the full ledger through 0060, audit,
+receipts and access controls. Before an undo, close every event, export each list,
+give people with an unconfirmed payment more time, send the people with a place
+their joining link, change a text-message help line that begins with "Email
+marketing:", and decide what waits at `/agents`. Then restore the complete 0.1.26
+bundle, bring its Worker version back in Cloudflare and use its helper. Leave 0060
+recorded. That Worker shows no places and no private pages, and answers Stripe with
+404. The lists stay stored. On return to 0.1.27 repeat the erasures made meanwhile,
+compare each list with Stripe and refresh discovery.
 
-**Earlier 0.1.25 switch.** Apply `0052_business_settings.sql` to
-`0058_pane_agent_door.sql` once, in order, before the new Worker serves. Keep both
-stores, the full ledger through 0058, audit, receipts and access controls. Before
-an undo, pause, withdraw or stop connected agents in the Business and decide what
-waits at `/agents`. Then restore the complete 0.1.24 bundle, bring its Worker
-version back in Cloudflare and use its helper. Leave 0052 to 0058 recorded. That
-Worker has no `/mcp` and hears nothing from the Business. A schedule or date that a
-connected agent set still runs there, unless it was withdrawn before or the owner
-uses **Stop agents** or revokes the grant. Do not undo while a domain moved from
-WordPress points here: that Worker answers no old address and refuses drafts that
-hold them. On return to 0.1.25 refresh discovery.
+**Earlier 0.1.26 switch.** Restore the complete 0.1.25 bundle to undo it. It needs
+no migration. A request made on 0.1.26 that still waits there closes when a yes
+comes after the asking token has ended, so do not answer old requests on 0.1.25.
+
+**Earlier 0.1.25 switch.** Restore the complete 0.1.24 bundle to undo it. Leave 0052
+to 0058 recorded. Before that undo, pause, withdraw or stop connected agents in the
+Business and decide what waits at `/agents`. That Worker has no `/mcp` and hears
+nothing from the Business. A schedule or date that a connected agent set still runs
+there, unless it was withdrawn before or the owner uses **Stop agents** or revokes
+the grant. Do not undo while a domain moved from WordPress points here: that Worker
+answers no old address and refuses drafts that hold them.
 
 **Earlier 0.1.24 switch.** Restore the complete 0.1.23 bundle to undo it. Leave
 0049 recorded. That Worker sends nothing to the sales tool and refuses
@@ -510,7 +526,7 @@ revive one.
 
 Build 0.1.21 (`9e508b1fada04ec4855f42a87278da9c6bff04d7`) and this version
 separately with the pinned frozen install and `pnpm build`. From this version run
-`node tests/post-transfer.mjs /path/to/built-0.1.21`, or pass a built 0.1.24. This exercises the
+`node tests/post-transfer.mjs /path/to/built-0.1.21`, or pass a built 0.1.25 or 0.1.24. This exercises the
 native form, owner HTTP decisions, helper, lost responses, competing edits,
 review, retirement and both switches on one synthetic installation.
 
@@ -821,7 +837,7 @@ A publisher can never add a permission or read an inquiry.
 | `site:upkeep` | Page `links`, `searchBox` and `search` (title, description, canonical, noindex). Supply complete replacements for changed lists or settings. |
 | `site:forms` | Site `forms` merged by ID and public page `formId`. Supply the whole definition of each changed form. |
 | `site:media` | Simple text, inline PNG and public gallery `sections` with matching page `body`. Run `library` for reusable IDs. |
-| `site:pages` | A page with a new `slug`, title, body, and optional prices, links and search under `site:upkeep`. `"kind":"service"` makes a service page, which passes its campaign and source on to the contact form. |
+| `site:pages` | A page with a new `slug`, title, body, and optional prices, links and search under `site:upkeep`, and `formId` under `site:forms`. `"kind":"service"` makes a service page, which passes its campaign and source on to the contact form. |
 
 On an imported page, send back the whole `body` from `pages` with your words
 changed. Keep the blank lines between its paragraphs. Changed words go where the
@@ -835,27 +851,33 @@ deleted, renamed or restricted page, and it cannot become the front page. A page
 at `contact` opens a public form, so it also needs `site:forms`. Only a person
 can remove or rename a page.
 
-For example, use this input with the forms and upkeep permissions and the
-version from `pages`. The same edit can go through either publication policy.
+For example, use this input with the forms, upkeep and pages permissions and the
+version from `pages`. It adds the page `quote` together with its form, so the
+page is never public without it. The same edit can go through either publication policy.
 
 ```json
 {
   "pages": [
-    {"slug":"home","search":{"title":"Winter repairs"},"links":[{"label":"Ask","url":"/site/contact"}]},
-    {"slug":"contact","formId":"quote"}
+    {"slug":"home","search":{"title":"Winter repairs"},"links":[{"label":"Get a quote","url":"/site/quote"}]},
+    {"slug":"quote","title":"Get a quote","body":"Tell us what needs repair.","formId":"quote"}
   ],
   "forms": [{
     "id":"quote","name":"Quote","submit":"Request estimate","confirmation":"Received",
     "fields":[
+      {"key":"name","type":"text","label":"Your name","help":"","placeholder":"","required":true},
       {"key":"email","type":"email","label":"Email","help":"","placeholder":"","required":true},
+      {"key":"when","type":"choice","label":"How soon?","help":"","placeholder":"","required":true,"options":["This week","This month"]},
       {"key":"message","type":"text","label":"Repairs","help":"","placeholder":"","required":true}
     ]
   }]
 }
 ```
 
-Place new forms on an existing public page. Include a required email field.
-Other ordinary fields can be text, phone, address, date or choice. Preserve
+Place each new form on a public page, or on a page added in the same draft.
+Include a required email field. Other ordinary fields can be text, phone,
+address, date or choice. A choice lists its answers in `options`. The inbox shows
+the answer to the field with the key `name` as the sender, or “Website visitor”
+without one, and the first answered email field as their address. Preserve
 unrelated forms. On forms with consent, uploads or redirects, keep their
 placements, redirect, identity and contact fields and every consent and file
 field intact. You can still edit ordinary questions, submit text and
@@ -1031,6 +1053,10 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   `next` is null. Restart at the top for new arrivals. Durable intake appears
   after the scheduled drain. If delayed, check storage and the drain before
   asking anyone to resubmit.
+- `formStatus` says whether [visitors can send a message](#publish-and-check-the-exact-version).
+  While it is `closed`, an empty list does not mean that nobody wanted to write.
+- `reminders.email` is false where mail is off. Pane then reminds nobody about an
+  unanswered inquiry, so read the inbox regularly.
 - `agreed` on each item holds the exact sentence (`text`) that stood beside the
   send button when this person sent the form, and the time (`at`). It agrees to an
   answer by email, never to marketing. It is null when their page showed none,
@@ -1159,7 +1185,7 @@ Each item has its own `salesTool`, null when there is nothing to report:
 | `state` | Meaning |
 | --- | --- |
 | `waiting` | Goes out within a minute |
-| `delivered` | The tool accepted it at `at` |
+| `delivered` | The tool accepted it at `at`. A `reason` here says that it made no lead of it, and `next` what the owner changes there |
 | `retrying` | `reason` says what went wrong. Pane tries again at `nextAttempt`, 12 times over three days |
 | `failed` | Pane stopped. `reason` says why and `next` who can repair it |
 | `not sent` | Spam, or received before the tool was connected |
@@ -1170,11 +1196,16 @@ Each item has its own `salesTool`, null when there is nothing to report:
   set `closed`, and Pane stops its reminders. A choice made in Pane after the
   reported time stays. A `reply` or a recorded answer is no such choice, so a
   booking reported from before it still counts. `won` is not counted as a booking.
+  Say that nobody knows yet when it is null or `unknown`. After `won` or `lost`
+  Pane asks once a day, so a deal reopened there shows its new outcome while the
+  status here stays `closed`.
 - Top-level `outcomes` says whether the tool answers this question at all. When
-  it is not available, check **replied** or **booked** with a person.
+  it is not available, check **replied** or **booked** with a person. When it is
+  refused, the outcomes shown are the last ones heard.
 - The tool receives the words the person agreed to as `data.consent`, with the
   time. `Reply to this enquiry, not marketing:` comes before the item's `agreed.text`,
   and `Email marketing:` or `SMS marketing:` before the wording of a box they ticked.
+  Each agreement is one line, and nothing the person typed is ever among them.
   It is left out when they agreed to neither. Some tools, Orbit among them, let
   nobody answer an inquiry without it. Then `reply` from Pane, or ask a person.
 - `copies` names every tool that holds (`held`) or may hold (`possible`) the inquiry.
@@ -1581,7 +1612,7 @@ Every token call also needs its bound person's current server permissions:
 
 | Scope | Door |
 | --- | --- |
-| `status:read` | `status`: role and draft/live IDs only |
+| `status:read` | `status`: role, draft/live IDs and `formStatus` only. A token with an `inquiries:*` scope but not this one gets its own `scopes`, `commands`, `formStatus` and `reminders` instead |
 | `reports:read` | `outcomes` returns aggregate visits and accepted inquiries by published revision with optional current bookings and device breakdown |
 | `analytics:read` | `analytics` reads aggregate traffic and current goal results |
 | `inquiries:read` | `inquiries` reads private receipt text, sender details, the page and campaign that led to each, the reply sentence agreed to, recorded answers, delivery to the sales tool, status and version |

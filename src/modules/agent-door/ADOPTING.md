@@ -723,10 +723,23 @@ archive carrying door tables as private and preserve later denials on restore. T
 removes the binding except for successful reads, which still need it for a
 fresh authorized read. During scheduled maintenance expire overdue pending
 rows and remove completed read bindings after their deadline. Retain executing
-rows until reconciled. Preserve replay claims and the existing 30-day window
-for completed calls. Keep denials through token expiry, including across
+rows until reconciled. The door drops a held call's arguments and personal
+summary fields itself once the call can no longer run. Call `expireReplayCalls`
+from scheduled maintenance so an undecided call on an idle installation lets go
+of them too; it also clears rows an older door left. No migration is needed.
+Preserve replay claims and the existing 30-day window for completed calls. Keep denials through token expiry, including across
 restore. Include the subject ID and saved JSON in the native erasure map.
 The existing approval tombstone replaces that JSON, marks and result together.
+
+A seed whose own erase does not use `agentErasureStatements` adds
+`heldCallErasure(db, values)` to the same D1 batch. `values` are the person's
+ids, email addresses and phone numbers as stored, each at least five characters.
+A waiting call that names one is closed and never runs; a finished one keeps its
+tool, people, times and outcome only. Repeats answer `subject_erased`. Matching
+is by text: it cannot see inside an encoded file, and a waiting call that also
+carries other people is closed for all of them. A call running at that moment is
+skipped, so run the erase again if one was.
+
 Apply the native erasure fence inside the primary write as well.
 
 For rollback, close admission and drain again. Keep the migration, denial
@@ -2716,6 +2729,27 @@ linked decision, approval, review and event rows. Do not select by a common
 name alone. Resolve native target IDs before admitting pending execution,
 including tools that return only a child row ID.
 
+**A long agent history.** No index can find a person inside `agent_door_audit`, and an
+installation keeps every row of it. A map whose matches each repeat that search reads
+the whole audit a dozen times in one erasure: with 51,000 rows the reference took 50
+seconds on a local database, 24 of them in one batch, close to the 30 seconds hosted D1
+allows. So put the search in the map's `decisions: {sql, params}`. It runs once before
+the batch and once inside it, and every match takes the ids as the parameter `decisions`:
+
+```ts
+const map: AgentArtifactMap = {
+  decisions: { sql: "SELECT id FROM agent_door_audit WHERE ... ?1 ...", params: ['values'] },
+  artifacts: [
+    { table: 'agent_door_usage', columns: [...],
+      match: { sql: 'decision_id IN (SELECT value FROM json_each(?2))', params: ['values', 'decisions'] } },
+  ] }
+```
+
+Code that uses a match outside `agentErasureStatements` gets the same list from
+`relatedDecisions(db, map, subject)`. Inside the search, look for the person's values as
+plain text first and parse only the rows that have one; the reference's `mentions` does
+this. The same database then takes 3 seconds, 1.4 in the longest batch.
+
 **Operator subjects.** Select the operator's own rows by native id and exact
 contacts. Also match the operator’s mapped subject specifically at
 `saved.businessAuthority.subject`. Avoid matching a policy reference or
@@ -2799,7 +2833,8 @@ checkpoint refuses older archives that could resurrect original keys or payload.
 
 `erasure.fenced(name,args,ctx)` reads the existing native subject/installation
 fence and refuses concurrent capture with HTTP 409
-`subject_erasure_in_progress`. Enforce that fence in every native effect
+`subject_erasure_in_progress`. A fence that throws its own `ToolRefusal` with that
+code sends its details (value-free, such as the erasure's reason) with the refusal. Enforce that fence in every native effect
 transaction too. Cancel/hold pending work and approvals there. The reference uses
 its pending request/operation and numbered native note/file write triggers.
 Late audit, approval/review and event completion cannot overwrite a tombstone.

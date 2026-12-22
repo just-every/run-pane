@@ -4,7 +4,7 @@ import {auditedDatabase} from '../audit'
 
 /** Which of Pane's own grants a tool works with. A site or post grant carries
  * publication rights, inbox access stays apart from site changes. */
-export type Grant='site'|'post'|'inbox'|'workspace'
+export type Grant='site'|'post'|'inbox'|'places'|'workspace'
 const native:Record<Grant,Record<string,string[]>>={
  site:{'pane:site.rollback':['site:rollback'],'pane:site.media':['site:media'],'pane:site.forms':['site:forms'],
   'pane:site.links':['site:upkeep'],'pane:site.pages':['site:pages'],'pane:site.schedule':['site:schedule'],
@@ -12,6 +12,7 @@ const native:Record<Grant,Record<string,string[]>>={
  post:{'pane:posts.schedule':['posts:schedule']},
  inbox:{'pane:inquiries.read':['inquiries:read'],'pane:inquiries.triage':['inquiries:triage'],
   'pane:inquiries.reply':['inquiries:reply'],'pane:inquiries.send':['inquiries:send']},
+ places:{'pane:places.read':['places:read'],'pane:places.write':['places:write'],'pane:places.offer':['places:offer']},
  workspace:{'pane:workspace.read':['status:read','pages:read','collections:read'],'pane:workspace.draft':['draft:write'],
   'pane:imports.write':['imports:write'],'pane:results.read':['reports:read'],'pane:analytics.read':['analytics:read']},
 }

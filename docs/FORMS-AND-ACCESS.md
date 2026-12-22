@@ -18,7 +18,7 @@ Both browser and server validate answers. Errors appear beside fields and are li
 
 Accepted files are stored privately in bounded chunks in the existing D1 database and durable intake, never in public assets. Permitted inbox readers download them from the enquiry. Files join person export, explicit erasure, replay fencing and native installation archives. The existing archive limitation for pending durable intake still applies: drain pending enquiries before taking an installation archive. Keep the current erasure journal when restoring an older archive into a fresh destination.
 
-All placements retain the existing honeypot, quota and Turnstile checks. Rejected upload bytes are discarded; owner-opted-in rejected-answer review and rescue retain textual answers and file metadata. Rescue never restores discarded file bytes or sends an automatic reply. This conservative rejected-file policy remains partial pending ct approval. Consent fields record the submitted wording and choice in the enquiry; they do not create a newsletter or SMS connection.
+All placements retain the existing honeypot, quota and Turnstile checks. Turnstile asks some visitors to tick a box after they press send. The page then says that the message is not sent until they do. Pane does not count visitors who leave at that point. Rejected upload bytes are discarded; owner-opted-in rejected-answer review and rescue retain textual answers and file metadata. Rescue never restores discarded file bytes or sends an automatic reply. This conservative rejected-file policy remains partial pending ct approval. Consent fields record the submitted wording and choice in the enquiry; they do not create a newsletter or SMS connection.
 
 ## The sentence beside the send button
 

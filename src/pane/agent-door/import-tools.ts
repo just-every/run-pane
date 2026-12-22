@@ -10,7 +10,7 @@ type Args=Record<string,any>
 export const importSource={
  source:{type:['string','object'],description:'The export itself: the text of the file, or for WordPress {"format":"wordpress-export-v1","xml":"…","redirects":"…","filesAt":"https://old.example.com"}. '+
   'xml is Tools → Export → All content. redirects is the Redirection plug-in’s CSV and filesAt the address where the old pictures and files stay reachable. Leave out what the company does not have.'},
- packed:{type:'string',minLength:1,description:'Instead of source, for an export above 1.8 MB and up to 8 MB: base64 of the gzip of the same source text.'},
+ packed:{type:'string',minLength:1,description:'Instead of source: base64 of the gzip of the same source text. Use it for an export above about 7 MB, or above 1.8 MB when a person must approve the import. An export can have 8 MB.'},
 }
 /** The native source. A whole WordPress export packs to about a tenth. */
 export async function importInput({packed,kind:_,...args}:Args):Promise<Args>{

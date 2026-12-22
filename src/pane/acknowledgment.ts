@@ -54,6 +54,8 @@ export async function deliverAcknowledgment(env: Bindings, id: string): Promise<
    to: [row.email],
    subject: acknowledgment.subject,
    text, html, headers: {},
+   // A receipt for the inquiry this person just sent.
+   kind: 'transactional',
   })
  } catch (error) {
   // The shared sender redacts validation errors; never expose exception text or provider payloads.

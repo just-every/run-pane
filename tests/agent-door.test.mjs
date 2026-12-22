@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {randomUUID} from 'node:crypto'
+import {createHash,createHmac,randomBytes,randomUUID} from 'node:crypto'
 import {autonomousPolicy} from '../src/modules/agent-door/conformance/crypto.mjs'
 import {gzipSync} from 'node:zlib'
 import {businessRing,companyAgent} from './agent-door/business.mjs'
@@ -108,6 +108,7 @@ test('a company connects Pane to its Business and its agent runs the website und
  await a.inquire()
  const inbox=ok(await agent('pane.inquiries.list',{limit:5})),[asked]=inbox.items
  assert.equal(asked.message,question)
+ assert.deepEqual([inbox.formStatus.state,inbox.reminders.email],['open',true],'A visitor’s message is what shows that the form works')
  await agent.policy(autonomousPolicy())
  const answer={id:asked.id,version:asked.version,subject:'Your 18 windows',body:'Inside and outside is $240.',idempotency_key:'answer'}
  const replied=ok(await agent('pane.inquiries.reply',answer))
@@ -166,7 +167,13 @@ test('an agent moves a WordPress site through the door, the owner publishes it, 
  assert.equal(plan.enquiries.new,enquiries.length)
  assert.match(plan.items.find(item=>item.title==='/reviews').reason,/another website/)
  assert.ok(JSON.stringify(plan).length<60000,'An agent can read the whole answer')
- await agent.policy({...autonomousPolicy(),rules:[{id:'drafts',class:'standard',do:'approval',approver:['role:owner'],wait:'P1D'},...autonomousPolicy().rules]})
+ // A large export also comes as it is. A page of that size is refused with its size and the limit.
+ const large='x'.repeat(2000000),{summary}=ok(await agent('pane.imports.plan',{source:{...source,xml:xml.replace('</item>','<wp:postmeta><wp:meta_key>_camera</wp:meta_key><wp:meta_value><![CDATA['+large+']]></wp:meta_value></wp:postmeta></item>')}}))
+ assert.deepEqual(summary.brought,plan.summary.brought)
+ const tooLarge=await agent('pane.site.preview',{revision:large})
+ assert.match(JSON.stringify(tooLarge),/too_large.*carries 20\d+ bytes\. This tool takes 1900000/)
+ const asks={...autonomousPolicy(),rules:[{id:'drafts',class:'standard',do:'approval',approver:['role:owner'],wait:'P1D'},...autonomousPolicy().rules]}
+ await agent.policy(asks)
  const apply={packed,fingerprint:plan.fingerprint,idempotency_key:'move'},{pending}=await agent('pane.imports.apply',apply)
  const {approval}=await a.owner('/agents/api/approvals/'+pending)
  const comes=plan.summary.brought.filter(row=>row.kind==='post').reduce((sum,row)=>sum+row.count,0)
@@ -180,8 +187,10 @@ test('an agent moves a WordPress site through the door, the owner publishes it, 
  for(const [from,to] of [['/contact-us/',origin+'/site/contact-us'],['/reviews',null]])assert.equal((await a.request(from)).headers.get('location'),to)
  const asked=enquiries.find(old=>old.email&&!old.spam),found=ok(await agent('pane.inquiries.list',{find:asked.email}))
  assert.ok(found.items.length&&found.items.every(item=>item.email===asked.email&&item.imported))
- // Its approval kept the export. Erasing one person there takes that copy too.
+ // The approval let go of the export when the import had run. One that still waits keeps it, and erasing a person there takes that copy too.
  const held=async()=>(await a.db.prepare("SELECT COUNT(*) AS n FROM agent_door_approvals WHERE json_extract(saved,'$.args.packed') IS NOT NULL").first()).n
+ assert.equal(await held(),0)
+ await agent.policy(asks);assert.ok((await agent('pane.imports.apply',{...apply,idempotency_key:'move-again'})).pending);await agent.policy(autonomousPolicy())
  assert.equal(await held(),1)
  await a.owner('/api/pane/messages/erase',{id:found.items[0].id,confirm:'erase'})
  assert.equal(await held(),0)
@@ -224,6 +233,147 @@ test('an agent moves a WordPress site through the door, the owner publishes it, 
  assert.equal(ok(await agent('pane.posts.list')).base,before.base)
 })
 
+test('a company sells places on a class and its agent always knows who has one, what is owed and who waits',async t=>{
+ const a=await company(t),secret='whsec_'+randomBytes(16).toString('hex')
+ const {id:revision}=await a.owner('/api/pane/prepare',{site:{name:'Harrow Lane',description:'Classes.',pages:[{slug:'home',title:'Classes',body:'Small classes.'},{slug:'contact',title:'Contact us',body:'Write to us.'}]}})
+ await a.owner('/api/pane/publish',{revision})
+ const connect=await a.request('/app/places/stripe',{method:'POST',headers:{Cookie:a.cookie,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({secret,idempotency:crypto.randomUUID()}).toString()})
+ assert.match(connect.headers.get('location')??'',/^\/app\/places\?/)
+ const local=days=>new Date(Date.now()+days*86400000).toISOString().slice(0,16)
+ const offer={page:'home',title:'Window class',zone:'Etc/UTC',dates:[{start:local(20),end:local(21)}],places:2,payments:[{label:'First half',cents:5000,link:'https://buy.stripe.com/test_1',dueHours:24,ifLate:'release'},{label:'Second half',cents:5000,due:local(10),ifLate:'ask'}]}
+ const event=ok(await a.act('pane.places.save_event',offer)),list=async(extra={})=>ok(await a.agent('pane.places.list',{event:event.id,...extra}))
+ const person=async name=>(await list()).people.find(item=>item.name===name),page=async path=>(await a.request(path)).text()
+ const ask=async(name,path=event.address)=>{
+  const html=await page(path),fields=Object.fromEntries([...html.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(m=>[m[1],m[2]])),action=html.match(/enctype="multipart\/form-data" action="([^"]+)"/)[1].replaceAll('&amp;','&')
+  return ()=>a.request(action,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({...fields,name,email:name.toLowerCase()+'@example.test','cf-turnstile-response':'synthetic-pane-3:'+createHash('sha256').update('place:'+event.id).digest('hex')}).toString()})
+ }
+ const own={},take=async name=>{const r=await (await ask(name))();assert.equal(r.status,303,await r.text());own[name]=r.headers.get('location')}
+ const stripe=async(type,object,key=secret)=>{const body=JSON.stringify({type,livemode:true,created:Math.floor(Date.now()/1000),data:{object}}),at=Math.floor(Date.now()/1000);const r=await a.request('/api/places/stripe',{method:'POST',headers:{'Stripe-Signature':`t=${at},v1=${createHmac('sha256',key).update(at+'.'+body).digest('hex')}`},body});return r.ok?(await r.json()).result:r.status}
+ const checkout=async name=>({id:'cs_'+name,payment_intent:'pi_'+name,payment_status:'paid',amount_total:5000,currency:'usd',client_reference_id:(await page(own[name])).match(/client_reference_id=([a-f0-9]{32})/)[1]})
+
+ // Two people press the button for the last place. One gets it, the other waits.
+ await take('Ada')
+ const pair=['Ben','Cleo'],answers=await Promise.all((await Promise.all(pair.map(name=>ask(name)))).map(send=>send()))
+ assert.deepEqual(answers.map(r=>r.status).sort(),[303,409])
+ const won=answers.findIndex(r=>r.status===303),winner=pair[won],loser=pair[1-won]
+ own[winner]=answers[won].headers.get('location')
+ assert.match(await answers[1-won].text(),new RegExp(loser.toLowerCase()+'@example\\.test'),'The answers are kept')
+ for(const name of [loser,'Dov'])await take(name)
+ const full=await list()
+ assert.deepEqual([full.taken,full.free,full.waiting,full.money.received,full.money.owed],[2,0,2,0,20000])
+ // Whoever types somebody else's address is not told that this person takes part.
+ const again=await (await ask('Ada'))(),refusal=await again.text()
+ assert.equal(again.status,409)
+ assert.match(refusal,/could not record this with these details/)
+ assert.doesNotMatch(refusal,/already on the list/)
+
+ // Only a signed event or a recorded reference is a payment, and each counts once.
+ const late=await checkout(winner),paid=await checkout('Ada')
+ assert.equal(await stripe('checkout.session.completed',paid,'whsec_somebody-else'),400)
+ assert.equal((await person('Ada')).payments[0].state,'not confirmed')
+ assert.deepEqual([await stripe('checkout.session.completed',paid),await stripe('checkout.session.completed',paid)],['received','already received'])
+ const second={kind:'received',payment:(await person('Ada')).payments[1].id,cents:5000,reference:'bank 441'}
+ ok(await a.act('pane.places.record_payment',second));ok(await a.act('pane.places.record_payment',second))
+ assert.deepEqual([(await list()).money.received,(await person('Ada')).owed],[10000,0])
+
+ // A place not paid for in time goes to the first in line. Money that comes later changes no place.
+ await a.db.prepare('UPDATE pane_place_payments SET due_at=? WHERE id=?').bind(Date.now()-1000,(await person(winner)).payments[0].id).run()
+ const tick=async()=>assert.equal((await (await a.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'* * * * *'})).outcome,'ok')
+ await tick()
+ assert.deepEqual([(await person(winner)).state,(await person(loser)).state,(await person('Dov')).state],['released','offered','waiting'])
+ assert.equal(await stripe('checkout.session.completed',late),'received')
+ const after=await list()
+ assert.deepEqual([after.taken,after.offered,after.money.received],[1,1,15000])
+ assert.match(after.attention.find(item=>item.name===winner).what,/\$50\.00 was received, but this person has no place/)
+ assert.equal(await stripe('charge.refunded',{id:'ch_1',payment_intent:'pi_'+winner,amount_refunded:5000}),'refunded')
+ const accept=await page(own[loser]),version=accept.match(/value="accept_offer"><input type="hidden" name="version" value="(\d+)"/)[1]
+ assert.equal((await a.request(own[loser],{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action:'accept_offer',version}).toString()})).status,303)
+ // Stripe may report a refund before its payment. Its totals count once, in whatever order they come.
+ const back=cents=>stripe('charge.refunded',{id:'ch_2',payment_intent:'pi_'+loser,amount_refunded:cents})
+ assert.deepEqual([await back(5000),await back(2000)],['kept until its payment arrives','kept until its payment arrives'])
+ assert.equal((await list()).money.refunded,5000,'A refund without its payment is no refund of anybody yet')
+ const turned=await checkout(loser)
+ assert.deepEqual([await stripe('checkout.session.completed',turned),await stripe('checkout.session.completed',turned),await back(5000)],['received','already received','nothing to add'])
+ assert.deepEqual((({received,refunded,state})=>({received,refunded,state}))((await person(loser)).payments[0]),{received:5000,refunded:5000,state:'refunded'})
+
+ // The joining link reaches the people with a place and nobody else.
+ const {events:[{version:current}]}=ok(await a.agent('pane.places.events'))
+ ok(await a.act('pane.places.set_link',{event:event.id,version:current,link:'https://meet.example.test/room',reason:'New room'}))
+ const told=ok(await a.agent('pane.places.recipients',{event:event.id,who:'place'}))
+ assert.deepEqual(told.recipients.map(item=>item.name).sort(),['Ada',loser].sort())
+ for(const path of ['/site',event.address,own[winner],own.Dov])assert.doesNotMatch(await page(path),/meet\.example/)
+ assert.match(await page(own.Ada),/meet\.example\.test\/room/)
+
+ // Erasing somebody frees the place for the next person and leaves the amounts right.
+ let link
+ const auth=createOperatorAuth({db:a.db,config:{...settings,origin,local:false},clientIp:()=>'127.0.0.1',mailSender:{send:async message=>{link=message.text.match(/https:\/\/\S+/)[0];return {status:'accepted',provider:'test-network-edge',providerMessageId:'synthetic-pane-1'}}}})
+ await auth.requestMagicLink(new Request(origin+'/auth/invite',{method:'POST',headers:{Host:new URL(origin).host,Origin:origin}}),{email:settings.OWNER_EMAIL})
+ const fresh=(await a.post('/auth/confirm',{token:new URL(link).searchParams.get('token')})).headers.get('set-cookie').split(';')[0]
+ const erased=await a.post('/api/pane/privacy/erase',{email:'ada@example.test',confirm:'erase-person-data'},{Cookie:fresh})
+ assert.equal(erased.status,200,await erased.text())
+ const last=await list()
+ assert.deepEqual([last.taken,last.offered,last.waiting,last.money.received,last.money.refunded],[1,1,0,20000,10000])
+ assert.equal((await person('Dov')).state,'offered')
+ assert.doesNotMatch(JSON.stringify([last,ok(await a.agent('pane.places.export',{event:event.id}))]),/ada@example|bank 441/i)
+ assert.equal((await a.request(own.Ada)).status,404)
+
+ // The answer that frees a place says who was offered it, and that nobody told them.
+ const eve=ok(await a.act('pane.places.add',{event:event.id,name:'Eve',email:'eve@example.test',waiting:true,reason:'Asked by phone'})),dov=await person('Dov')
+ assert.deepEqual([eve.state,eve.justOffered],['waiting',undefined])
+ const freed=ok(await a.act('pane.places.change',{id:dov.id,version:dov.version,action:'cancel',reason:'Dov wrote'}))
+ assert.deepEqual(freed.justOffered.map(({place,event})=>({place,event})),[{place:eve.id,event:event.id}])
+ assert.match(freed.justOfferedNext,/told these people nothing/)
+})
+
+test('a place survives a cancelled date, a double payment is refunded in full and nobody agrees to a price they were not shown',async t=>{
+ const a=await company(t),secret='whsec_'+randomBytes(16).toString('hex')
+ const {id:revision}=await a.owner('/api/pane/prepare',{site:{name:'Harrow Lane',description:'Classes.',pages:[{slug:'home',title:'Classes',body:'Small classes.'},{slug:'contact',title:'Contact us',body:'Write to us.'}]}})
+ await a.owner('/api/pane/publish',{revision})
+ const form=(path,body,headers={})=>a.request(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',...headers},body:new URLSearchParams(body).toString()})
+ await form('/app/places/stripe',{secret,idempotency:crypto.randomUUID()},{Cookie:a.cookie})
+ const local=days=>new Date(Date.now()+days*86400000).toISOString().slice(0,16),fee=(cents=10000)=>[{label:'Fee',cents,dueHours:48,ifLate:'release'}]
+ const offer=async(title,days,extra={})=>ok(await a.act('pane.places.save_event',{page:'home',title,zone:'Etc/UTC',dates:[{start:local(days),end:local(days+1)}],places:1,payments:fee(),...extra}))
+ const event=async id=>ok(await a.agent('pane.places.events',{id})).events[0],save=async(id,extra)=>ok(await a.act('pane.places.save_event',{id,version:(await event(id)).version,...extra}))
+ const add=async(id,name,extra={})=>ok(await a.act('pane.places.add',{event:id,name,email:name.toLowerCase()+'@example.test',reason:'Asked by phone',...extra}))
+ const read=async(id,person)=>ok(await a.agent('pane.places.list',{event:id,id:person})),overdue=id=>a.db.prepare('UPDATE pane_place_payments SET due_at=? WHERE place=?').bind(Date.now()-1000,id).run()
+
+ // The date is called off, the payment falls due, and the person goes to another date with their place.
+ const old=await offer('Old date',20),next=await offer('New date',40),bob=await add(old.id,'Bob')
+ await save(old.id,{state:'cancelled'});await overdue(bob.id)
+ const move={id:bob.id,version:bob.version,action:'move',event:next.id,reason:'New date'},refused=await a.act('pane.places.change',move)
+ assert.match(JSON.stringify(refused.result),/Send due with the new time to pay/)
+ assert.equal(ok(await a.act('pane.places.change',{...move,due:local(10)})).state,'place')
+ // A cancelled event that goes ahead after all takes nobody's place for that time.
+ const again=await offer('Back on',20),cy=await add(again.id,'Cy')
+ await save(again.id,{state:'cancelled'});await overdue(cy.id);await save(again.id,{state:'open'})
+ const [kept]=(await read(again.id,cy.id)).people
+ assert.deepEqual([kept.state,kept.payments[0].late],['place',false])
+
+ // Two payments for one fee, both given back.
+ const {reference}=await a.db.prepare('SELECT reference FROM pane_place_payments WHERE place=?').bind(cy.id).first()
+ const stripe=async(type,object)=>{const at=Math.floor(Date.now()/1000),body=JSON.stringify({type,livemode:true,created:at,data:{object}});return (await (await a.request('/api/places/stripe',{method:'POST',headers:{'Stripe-Signature':`t=${at},v1=${createHmac('sha256',secret).update(at+'.'+body).digest('hex')}`},body})).json()).result}
+ for(const n of [1,2])assert.equal(await stripe('checkout.session.completed',{id:'cs_'+n,payment_intent:'pi_'+n,payment_status:'paid',amount_total:10000,currency:'usd',client_reference_id:reference}),'received')
+ const back=(n,cents)=>stripe('charge.refunded',{id:'ch_'+n,payment_intent:'pi_'+n,amount_refunded:cents})
+ assert.deepEqual([await back(2,4000),await back(2,10000),await back(1,10000),await back(1,10000)],['refunded','refunded','refunded','nothing to add'])
+ const {received,refunded}=(await read(again.id,cy.id)).money
+ assert.deepEqual([received,refunded],[20000,20000])
+
+ // The price goes up between the offer that somebody reads and the button they press.
+ const small=await offer('Small class',30),first=await add(small.id,'Dee'),eli=await add(small.id,'Eli',{waiting:true})
+ ok(await a.act('pane.places.change',{id:first.id,version:first.version,action:'cancel',reason:'Dee wrote'}))
+ const {token}=await a.db.prepare('SELECT token FROM pane_places WHERE id=?').bind(eli.id).first(),page=async()=>(await a.request('/place/'+token)).text()
+ const accept=html=>form('/place/'+token,Object.fromEntries([...html.match(/<form[^>]*>(?:(?!<\/form>).)*accept_offer.*?<\/form>/s)[0].matchAll(/name="([^"]+)" value="([^"]*)"/g)].map(m=>[m[1],m[2]])))
+ const stale=await page();await save(small.id,{payments:fee(25000)})
+ const asked=await accept(stale),shown=await asked.text()
+ assert.equal(asked.status,409);assert.match(shown,/time to pay has changed/);assert.match(shown,/\$250\.00/)
+ assert.equal((await read(small.id,eli.id)).people[0].state,'offered')
+ assert.equal((await accept(shown)).status,303)
+ assert.equal((await read(small.id,eli.id)).people[0].owed,25000)
+
+ // An address of the website's own that says place still opens its page.
+ assert.equal((await a.request('/site/contact?place=london')).status,200)
+})
+
 test('an agent of an editor brings publication to the owner, erasure reaches the door, and Stop closes it',async t=>{
  const editor='theo@example.test',a=await company(t,{team:[editor]},async({request,cookie,db})=>{
   let link
@@ -238,7 +388,7 @@ test('an agent of an editor brings publication to the owner, erasure reaches the
   {slug:'home',title:'Clear windows',body:'We clean windows.'},{slug:'contact',title:'Contact us',body:'Tell us about your home.'}]}},theo))
  const publish={version:draft.version,revision:draft.id,idempotency_key:'theo-publishes'},{pending}=await theo('pane.site.publish',publish)
  assert.ok(pending,'The company allows it, but only the owner publishes')
- assert.ok(Math.abs(Date.parse((await a.view(pending)).expires_at)-Date.now()-7*86400000)<60000,'Pane’s own owner rule waits 7 days')
+ assert.ok(Math.abs(Date.parse((await a.view(pending)).expires_at)-Date.now()-30*86400000)<60000,'Pane’s own owner rule waits 30 days')
  await a.approve(pending)
  assert.equal(ok(await theo('pane.site.publish',publish)).state,'live')
  assert.equal((await theo('pane.inquiries.list')).error,'not_permitted')
@@ -249,9 +399,12 @@ test('an agent of an editor brings publication to the owner, erasure reaches the
  await a.inquire()
  const [asked]=ok(await a.agent('pane.inquiries.list')).items,reply={id:asked.id,version:asked.version,subject:'Your windows',body:'Marta, it is $240.',idempotency_key:'answer'}
  await a.agent.policy({...autonomousPolicy(),rules:[{id:'outside',class:'external',do:'approval',approver:['role:owner'],wait:'P1D'},...autonomousPolicy().rules]})
- await a.approve((await a.agent('pane.inquiries.reply',reply)).pending)
+ const {pending:waiting}=await a.agent('pane.inquiries.reply',reply)
  const kept=async()=>JSON.stringify(await Promise.all(['audit','calls','approvals','reviews','events'].map(async name=>(await a.db.prepare('SELECT * FROM agent_door_'+name).all()).results)))
  assert.match(await kept(),/marta@example\.test/)
+ await a.approve(waiting)
+ assert.doesNotMatch(await kept(),/marta@example\.test/,'A settled call lets go of the address')
+ assert.match(await kept(),new RegExp(asked.id))
  await a.owner('/api/pane/messages/erase',{id:asked.id,confirm:'erase'})
  assert.doesNotMatch(await kept(),new RegExp('Marta|marta@|'+asked.id))
 

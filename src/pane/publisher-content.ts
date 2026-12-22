@@ -19,6 +19,7 @@ function publicForm(site:Site,id:string){
 }
 const ordinary=(form:SiteForm)=>!form.redirect&&form.fields.some(field=>field.type==='email'&&field.required)
  &&form.fields.every(field=>['text','choice','date','email','phone','address'].includes(field.type))
+const ordinaryForm=(site:Site,page:Page)=>!!page.formId&&publicForm(site,page.formId)&&!!site.forms?.some(form=>form.id===page.formId&&ordinary(form))
 
 // Only reference images that visitors can already fetch from a public gallery.
 // Never return the library's private filenames, folders or original bytes.
@@ -134,12 +135,13 @@ export function applyCopy(base:Site|null, input:Site, scopes:string[]){
 
 // Compare both snapshots at prepare, approval, autonomous publication and
 // rollback. Keep sensitive fields and their placements in the comparison.
-function outsideCopy(site:Site,scopes:string[],gallery:ReadonlyMap<string,unknown>){
+// `whole` also has the pages this grant added, where a new form may stand.
+function outsideCopy(site:Site,scopes:string[],gallery:ReadonlyMap<string,unknown>,whole=site){
  // Private posts never reach the public site. Their own grants protect them.
  const {name,description,pages,posts,forms:definitions,...rest}=site
  const forms=scopes.includes('site:forms')
  const fixedForms=forms?(definitions??[]).flatMap(form=>{
-  if(!publicForm(site,form.id))return [form]
+  if(!publicForm(whole,form.id))return [form]
   if(ordinary(form))return []
   return [{...form,name:'',submit:'',confirmation:'',
    fields:form.fields.filter(field=>!['text','choice','date'].includes(field.type)||field.key==='name')}]
@@ -154,24 +156,24 @@ function outsideCopy(site:Site,scopes:string[],gallery:ReadonlyMap<string,unknow
    delete fixed.links
   }
   if(scopes.includes('site:media')&&inline(page,gallery))delete fixed.sections
-  if(forms&&page.formId&&publicForm(site,page.formId)&&site.forms?.some(form=>form.id===page.formId&&ordinary(form)))delete fixed.formId
+  if(forms&&ordinaryForm(whole,page))delete fixed.formId
   // Pane adds its own standard sentence. The company's words stay protected.
   if(forms&&fixed.replySentence===standardReplySentence(site,page))delete fixed.replySentence
   return fixed
  })})
 }
 // Plain text, facts, links and search only, at an address live does not use.
-// Never the front page, and never a form without the forms permission.
+// Never the front page, and only an ordinary form, with the forms permission.
 function withoutAdded(target:Site,live:Site,forms:boolean){
  const used=new Set(live.pages.flatMap(page=>[pageId(page),page.slug])),front=homeSlug(target)
  const plain=['slug','title','body','business','kind','search','searchBox','links',...(forms?['replySentence']:[])]
  return {...target,pages:target.pages.filter(page=>used.has(pageId(page))||used.has(page.slug)||page.slug===front||page.kind==='contact'||page.slug==='contact'&&!forms||
-  Object.keys(page).some(key=>!plain.includes(key)))}
+  Object.keys(page).some(key=>!plain.includes(key)&&!(key==='formId'&&forms&&ordinaryForm(target,page))))}
 }
 export function checkPublicationScope(target:Site,live:Site|null,scopes:string[],action?:'publish'|'rollback'){
  const gallery=live?publicGallery(live):new Map()
  const compared=live&&scopes.includes('site:pages')?withoutAdded(target,live,scopes.includes('site:forms')):target
- if(isProtected(target)||live&&outsideCopy(compared,scopes,gallery)!==outsideCopy(live,scopes,gallery)
+ if(isProtected(target)||live&&outsideCopy(compared,scopes,gallery,target)!==outsideCopy(live,scopes,gallery)
     ||!live&&target.forms?.some(form=>!ordinary(form)||!publicForm(target,form.id)))
   throw new PublishingError('This revision changes protected content or settings outside the publishing grant.'+
    (action==='rollback'?' To take back page copy only, read pages with this revision and prepare that copy.':''),403)

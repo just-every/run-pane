@@ -4,6 +4,7 @@ import type { MarketingConsent } from './marketing-consent'
 import type { Submission } from './submission-export'
 import { inboxCheck,origin,version } from './agent-inquiries'
 import { dns,limitedText,publicAddress,publicHost } from './import-crawl'
+import { seal,unseal } from './sealed'
 
 const minute=60000,day=86400000,timeLimit=10000
 /** Minutes to wait after each unsuccessful attempt. Twelve attempts span three days. */
@@ -19,37 +20,13 @@ export type DeliveryView={state:'waiting'|'delivered'|'retrying'|'failed'|'not s
 export type SalesToolStatus={receiver:string;address?:string;connectedAt:string;outcomes:string;undelivered:{waiting:number;retrying:number;failed:number;notSent:number}}
 
 const utf8=new TextEncoder()
-const base64=(bytes:ArrayBuffer|Uint8Array)=>btoa(String.fromCharCode(...new Uint8Array(bytes)))
-const unbase64=(value:string)=>Uint8Array.from(atob(value),char=>char.charCodeAt(0))
-const label='rer-at-rest-v1:pane-sales-tool'
-
-// The same custody as the installation's other stored keys: HKDF from
-// INSTALLATION_KEY, then AES-GCM bound to this one purpose.
-async function sealingKey(root:string|undefined){
- if(!root||!/^[a-f0-9]{64}$/.test(root))return null
- const key=await crypto.subtle.importKey('raw',utf8.encode(root),'HKDF',false,['deriveKey'])
- return crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:utf8.encode('rer-at-rest-v1'),info:utf8.encode(label)},key,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
-}
-async function seal(env:Bindings,secret:string){
- const key=await sealingKey(env.INSTALLATION_KEY)
- if(!key)throw Error('This installation has no usable installation key, so Pane cannot store the secret. Nothing was saved.')
- const iv=crypto.getRandomValues(new Uint8Array(12))
- return JSON.stringify({version:1,iv:base64(iv),ciphertext:base64(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:utf8.encode(label)},key,utf8.encode(secret)))})
-}
 /** Null when no tool is connected. A null secret means neither installation key opens it. */
 async function openTool(env:Bindings):Promise<Tool|null>{
  const tool=await env.DB.prepare('SELECT * FROM pane_sales_tool WHERE id=1').first<Tool>()
  if(!tool)return null
- const stored=tool.secret!,{iv,ciphertext}=JSON.parse(stored) as {iv:string;ciphertext:string}
- tool.secret=null
- for(const root of [env.INSTALLATION_KEY,env.INSTALLATION_KEY_PREVIOUS]){
-  const key=await sealingKey(root)
-  if(!key)continue
-  try{tool.secret=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unbase64(iv),additionalData:utf8.encode(label)},key,unbase64(ciphertext)))}catch{continue}
-  if(root!==env.INSTALLATION_KEY)await env.DB.prepare('UPDATE pane_sales_tool SET secret=? WHERE id=1 AND secret=?').bind(await seal(env,tool.secret),stored).run()
-  break
- }
- return tool
+ const stored=tool.secret!,opened=await unseal(env,'pane-sales-tool',stored)
+ if(opened?.stale)await env.DB.prepare('UPDATE pane_sales_tool SET secret=? WHERE id=1 AND secret=?').bind(await seal(env,'pane-sales-tool',opened.secret),stored).run()
+ return {...tool,secret:opened?.secret??null}
 }
 
 type Received={id:string;name:string;email:string;message:string;created_at:string;submission:string|null;marketing_consent:string|null;came_from:string|null}
@@ -60,15 +37,18 @@ export function eventBody(row:Received){
  const consent=row.marketing_consent?JSON.parse(row.marketing_consent) as MarketingConsent:null
  // A form without a name field is filed in the inbox as Website visitor.
  const name=submission?submission.fields.find(field=>field.key==='name')?.value:row.name==='Website visitor'?'':row.name
- // One text carries both kinds of agreement, so each line names its own.
+ // One text carries every kind of agreement and receivers read it line by line, so each has exactly one line.
+ // The help below a box is part of its wording. On a line of its own it could pass for another agreement.
+ const oneLine=(text:string)=>text.replace(/\s+/g,' ').trim()
  const agreed=[...(submission?.agreed?['Reply to this enquiry, not marketing: '+submission.agreed.text]:[]),
-  ...(consent?.choices.filter(choice=>choice.granted).map(choice=>(choice.channel==='sms'?'SMS':'Email')+' marketing: '+choice.wording)??[])]
+  ...(consent?.choices.filter(choice=>choice.granted).map(choice=>(choice.channel==='sms'?'SMS':'Email')+' marketing: '+choice.wording)??[])].map(oneLine)
  const known=<T extends Record<string,unknown>>(values:T)=>Object.fromEntries(Object.entries(values).filter(([,value])=>value))
  return JSON.stringify({eventId:row.id,type:'form.submitted',
-  subject:('Website inquiry'+(name?' from '+name:'')).replace(/\s+/g,' ').slice(0,200),
+  subject:oneLine('Website inquiry'+(name?' from '+name:'')).slice(0,200),
   occurredAt:row.created_at,
   ...known({email:row.email}),
-  data:known({name,phone:submission?.fields.find(field=>field.type==='phone'&&field.value)?.value,message:row.message,
+  // A name field takes 2,000 characters here and 300 there. The message repeats the whole answer.
+  data:known({name:name&&oneLine(name).slice(0,300),phone:submission?.fields.find(field=>field.type==='phone'&&field.value)?.value,message:row.message,
    page:from?.page??submission?.page,revision:from?.revision,
    source:from?.campaignSource??(from?.source==='Unknown'?null:from?.source),medium:from?.medium,
    campaign:from?.campaign==='Unapproved campaign tag'?null:from?.campaign,
@@ -127,13 +107,18 @@ async function attempt(env:Bindings,tool:Tool,id:string,now:number,manual?:{chec
   const asked='response' in answer?Number(answer.response.headers.get('retry-after')):0
   next=now+Math.max((wait??0)*minute,asked>0?Math.min(asked*1000,day):0)
  }
- if('response' in answer)await answer.response.body?.cancel()
+ // Accepted is accepted, whatever the answer says. It can still say that no lead came of it.
+ let unlinked=false
+ if('response' in answer){
+  if(cause)await answer.response.body?.cancel()
+  else try{const said=JSON.parse(await limitedText(answer.response,65536));unlinked=said?.linked===false&&!said.held}catch{ /* Not this format. */ }
+ }
  // A clear refusal leaves only what earlier attempts may have left there.
  const refused=cause==='private'||cause==='secret'||cause==='unresolved'||cause==='http'&&!passing(status!)&&status!==409
  const kept=refused?row.copies:JSON.stringify({...before,[host]:state==='delivered'||before[host]==='held'?'held':'possible'})
  await db.prepare(`UPDATE pane_enquiry_deliveries SET state=?,cause=?,http_status=?,next_at=?,copies=?,sending_until=NULL,
   delivered_at=CASE WHEN ?1='delivered' THEN ? END,body=CASE WHEN ?1='delivered' THEN NULL ELSE body END
-  WHERE message_id=? AND sending_until=? AND attempts=?`).bind(state,cause,status,next,kept,now,id,until,claim.attempts).run()
+  WHERE message_id=? AND sending_until=? AND attempts=?`).bind(state,cause??(unlinked?'unlinked':null),status,next,kept,now,id,until,claim.attempts).run()
  return state
 }
 
@@ -155,15 +140,16 @@ const outcomeStates=['received','held','answered','booked','won','lost','unknown
 // What an outcome may change. It never reopens, and never touches booked, closed or spam.
 const decides:Record<string,{status:string;from:string[]}>={answered:{status:'replied',from:['new']},booked:{status:'booked',from:['new','replied']},
  won:{status:'closed',from:['new','replied']},lost:{status:'closed',from:['new','replied']}}
-/** Ask what became of delivered inquiries: every five minutes for two weeks, then
- * daily until won or lost, and always just before Pane would send a reminder. */
+/** Ask what became of delivered inquiries: every five minutes for two weeks or until
+ * won or lost, then daily, since a person can reopen a deal there. Always ask just
+ * before Pane would send a reminder. */
 export async function collectOutcomes(env:Bindings,now:number){
  const tool=await openTool(env)
  if(!tool||tool.outcomes_next>now)return
  const db=env.DB
  const ids=(await db.prepare(`SELECT d.message_id FROM pane_enquiry_deliveries d JOIN pane_messages m ON m.id=d.message_id
-  WHERE d.connection=?1 AND d.state='delivered' AND COALESCE(d.outcome,'') NOT IN ('won','lost')
-  AND (d.outcome_checked IS NULL OR d.outcome_checked<=?2-CASE WHEN d.delivered_at>?2-?3 THEN ?4 ELSE ?5 END
+  WHERE d.connection=?1 AND d.state='delivered'
+  AND (d.outcome_checked IS NULL OR d.outcome_checked<=?2-CASE WHEN d.delivered_at>?2-?3 AND COALESCE(d.outcome,'') NOT IN ('won','lost') THEN ?4 ELSE ?5 END
    OR m.status='new' AND m.follow_up_at<=?2 AND m.reminded_at IS NULL)
   ORDER BY m.status='new' AND m.follow_up_at<=?2 AND m.reminded_at IS NULL DESC,d.outcome_checked LIMIT 50`)
   .bind(tool.connection,now,14*day,5*minute,day).all<{message_id:string}>()).results.map(row=>row.message_id)
@@ -221,7 +207,7 @@ export async function connectSalesTool(env:Bindings,input:Record<string,unknown>
    connection=CASE WHEN address=excluded.address THEN connection ELSE excluded.connection END,
    connected_at=CASE WHEN address=excluded.address THEN connected_at ELSE excluded.connected_at END,
    address=excluded.address,secret=excluded.secret,outcomes=NULL,outcomes_next=0`)
-   .bind(crypto.randomUUID(),address,await seal(env,secret),new Date().toISOString()),
+   .bind(crypto.randomUUID(),address,await seal(env,'pane-sales-tool',secret),new Date().toISOString()),
   // A corrected secret also releases what this same address had refused.
   db.prepare(`UPDATE pane_enquiry_deliveries SET state='waiting',attempts=0,next_at=0,cause=NULL,http_status=NULL
    WHERE state IN ('failed','retrying') AND connection=(SELECT connection FROM pane_sales_tool WHERE id=1)
@@ -288,7 +274,9 @@ export function deliveryView(row:DeliveryRow|null|undefined,connection:string|nu
  if(!row&&!connection)return null
  const attempts=row?.attempts??0,copies=row?JSON.parse(row.copies) as Copies:{}
  const common={attempts,...(Object.keys(copies).length?{copies}:{}),outcome:row?.outcome?{state:row.outcome,at:row.outcome_at}:null}
- if(row?.state==='delivered')return {state:'delivered',at:new Date(row.delivered_at!).toISOString(),...common}
+ if(row?.state==='delivered')return {state:'delivered',at:new Date(row.delivered_at!).toISOString(),...(row.cause==='unlinked'?{
+  reason:'The sales tool kept it as an event and made no lead of it.',
+  next:'The owner sets the source there to send website enquiries. That covers later inquiries. Look this one up there and add the person by hand.'}:{}),...common}
  if(status==='spam')return {state:'not sent',reason:'Marked as spam in Pane.',...common}
  if(imported)return {state:'not sent',reason:'It came with the import from the old website. Pane sends no imported inquiry.',...common}
  if(!row)return {state:'not sent',reason:'Received before the sales tool was connected.',next:ownerSends,...common}
@@ -297,7 +285,7 @@ export function deliveryView(row:DeliveryRow|null|undefined,connection:string|nu
  if(row.state==='waiting'||!row.cause)return {state:row.state,...at,...(row.state==='waiting'?{next:'Nothing. Pane sends it within a minute.'}:{}),...common}
  return {state:row.state,...at,...(row.state==='retrying'?{nextAttempt:new Date(row.next_at).toISOString()}:{}),...explain(row),...common}
 }
-const outcomeWords:Record<string,string>={available:'available','not available':'not available from this sales tool','not answering':'not answering at the last check',refused:'refused at the last check. The owner checks the signing secret'}
+const outcomeWords:Record<string,string>={available:'available','not available':'not available from this sales tool','not answering':'not answering at the last check',refused:'refused at the last check. The owner checks there that the source is on and set to send website enquiries, and that its current signing secret is saved here'}
 /** Statements and reader for the connection's own state. Never selects the secret. */
 export const statusStatement=(db:D1Database)=>db.prepare(`SELECT t.connection,t.address,t.connected_at,t.outcomes,
  COUNT(*) FILTER(WHERE d.connection=t.connection AND d.state='waiting') AS waiting,

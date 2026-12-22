@@ -54,6 +54,14 @@ export async function updateInquiry(db: D1Database, input: Record<string, unknow
  return {id, status}
 }
 
+export type ReminderStatus = { email: boolean; note: string }
+/** Whether an unanswered enquiry makes Pane email anyone here. */
+export function reminderStatus(env: Bindings): ReminderStatus {
+ const email = env.RER_DEMO !== '1' && env.AUTH_LOCAL !== 'true' && !!env.MAIL_FROM?.trim() && !!env.MAIL_PROVIDER && !['none', 'development'].includes(env.MAIL_PROVIDER)
+ return email ? {email, note: 'Pane emails the person responsible about an inquiry nobody answered in time. The Inquiries screen shows whether the mail service accepted each reminder.'}
+  : {email, note: 'Mail is off here, so Pane reminds nobody about an unanswered inquiry. Look at the inbox regularly.'}
+}
+
 async function notify(env: Bindings, to: Operator, id: string, kind: 'reminder' | 'escalation', name: string, receivedAt: string): Promise<Delivery> {
  let sender: ReturnType<typeof operatorMail>
  try { sender = operatorMail(env) } catch { return 'failed' }

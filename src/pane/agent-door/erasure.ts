@@ -27,11 +27,11 @@ export const agentArtifacts:AgentArtifactMap={artifacts:[
 ]}
 
 /** For the caller's own erasure batch, which already carries the archive checkpoint. */
-export async function agentErasure(db:D1Database,secret:string,messages:string[],operators:string[]=[]){
+export async function agentErasure(db:D1Database,secret:string,messages:string[],operators:string[]=[],person=messages.length>0){
  const policyRefs=(await Promise.all(operators.map(id=>operatorPolicyRefs(db,id)))).flat()
- // Two kinds of call that waited for approval can name a person without Pane's ids: an import,
- // in the words of its export, and a search. The agent can prepare either one again.
- const unnamed=messages.length?(await db.prepare(`SELECT ${decision} AS id FROM agent_door_approvals WHERE json_extract(saved,'$.tool')='pane.imports.apply'
+ // Three kinds of call that waited for approval can name a person without Pane's ids: an import,
+ // in the words of its export, a search, and a person to add to an event. The agent can prepare each again.
+ const unnamed=person?(await db.prepare(`SELECT ${decision} AS id FROM agent_door_approvals WHERE json_extract(saved,'$.tool') IN ('pane.imports.apply','pane.places.add')
   OR json_extract(saved,'$.tool')='pane.inquiries.list' AND json_extract(saved,'$.args.find') IS NOT NULL`).all<{id:string}>()).results.map(row=>row.id):[]
  return agentErasureStatements({db,secret,map:agentArtifacts,subject:{ids:JSON.stringify([...messages,...operators,...unnamed]),policyRefs:JSON.stringify([...new Set(policyRefs)])},
   tombstone:{erasure_id:crypto.randomUUID(),at:new Date().toISOString()},checkpoint:async()=>[]})

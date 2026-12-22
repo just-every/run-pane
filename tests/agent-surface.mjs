@@ -1,4 +1,4 @@
-// From a built bundle, pass the root of the built 0.1.24 or 0.1.19 archive (or 0.1.18 before discovery).
+// From a built bundle, pass the root of the built 0.1.25, 0.1.24 or 0.1.19 archive (or 0.1.18 before discovery).
 import assert from 'node:assert/strict'
 import {execFile} from 'node:child_process'
 import {copyFile, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
@@ -10,12 +10,12 @@ import {surface,help,discovery,checkPrevious,checkReleased} from './agent-discov
 import {migrate, runtime, settings} from './runtime.mjs'
 
 const previous = process.argv[2]
-assert.ok(previous, 'Supply the built 0.1.24, repaired 0.1.19 or 0.1.18 archive root')
+assert.ok(previous, 'Supply the built 0.1.25 or 0.1.24, repaired 0.1.19 or 0.1.18 archive root')
 const read = path => readFile(path, 'utf8')
 const version = JSON.parse(await read(join(previous, 'package.json'))).version
 // The first migration that release did not have.
-const switched = version === '0.1.24' ? '0052' : '0048'
-if (version === '0.1.24') {
+const switched = {'0.1.25':'0060','0.1.24':'0052'}[version] ?? '0048'
+if (['0.1.24','0.1.25'].includes(version)) {
   await checkReleased(previous)
 } else if (version === '0.1.19') {
   await checkPrevious(previous)

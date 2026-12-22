@@ -49,12 +49,40 @@ To stop them for one inquiry, answer it from Pane or set any status other than
 set **Reply window (business days)** in the page editor to as many as 10 and publish.
 There is no switch that turns reminders off for the whole site.
 
+While mail is off, nobody gets a reminder, and **Inquiries** says so. Look at the
+inbox regularly until mail is set up.
+
+## Check that your forms take messages
+
+**Inquiries** says at the top whether visitors can send you a message.
+
+- **Your forms are closed**: the spam check is not set up, so every form refuses
+  every message. The card says what is missing and who can add it. It is a step
+  for the person who runs your hosting.
+- **Your forms take messages**: a visitor's message came in during the last 30 days.
+- **Pane does not know whether your forms work**: nothing has come in lately to
+  show it. Send one message from the live page and look for it here.
+
 ## Send inquiries to your sales tool
 
-Only the owner connects a sales tool. In Orbit, or another tool that takes the
-same signed events, create a source for your website. Copy its HTTPS address and
-signing secret into **Inquiries → Sales tool** and choose **Connect sales tool**.
-Pane encrypts the secret and never shows it again.
+Only the owner connects a sales tool. In Orbit:
+
+1. Open **Settings › Capture**. Under **Connect a source**, name your website and
+   set **What it sends** to **Website enquiries from its own form**. Choose who
+   gets new enquiries, then choose **Connect source**.
+2. Copy the signing secret at once. Orbit shows it a single time.
+3. Open **Advanced** on the new source and copy its **Receiving address**. Ignore
+   the recipes Orbit shows. They are for Orbit's own forms.
+
+Paste both into **Inquiries → Sales tool** in Pane and choose **Connect sales
+tool**. Pane encrypts the secret and never shows it again. Another tool that takes
+the same signed events works alike. The address must be public HTTPS, so an Orbit
+that runs only on your computer cannot be connected.
+
+With the other choice, **Customer events for existing records**, Orbit makes no
+leads. Pane then says that the tool made no lead of an inquiry, or that it refuses
+to report outcomes. Under **Advanced**, choose **Mark as sending website enquiries**. That
+covers later inquiries. Add the people from earlier ones in Orbit by hand.
 
 Pane sends each inquiry it accepts from then on within a minute, and keeps its
 own copy whatever happens. Refused junk and spam are not sent. Uploaded files
@@ -69,15 +97,22 @@ before the connection stay in Pane until you choose **Send earlier inquiries**
 and a start date. Inquiries imported from an old website are never sent.
 
 With each inquiry goes the sentence the person saw beside the send button and
-the wording of any marketing box they ticked, each named for what it is. Orbit
-lets nobody answer an inquiry without such words. Publish your contact page once
-from Pane 0.1.24 to show the sentence. Inquiries from a page that never showed one
-are sent without it.
+the wording of any marketing box they ticked, each on one line and named for what
+it is. What a visitor types never counts as agreement. In Orbit the sentence lets
+an agent send one answer, and a ticked email box permits marketing email. Without
+either, Orbit's agent sends nothing. Publish your contact page once from Pane 0.1.24 to
+show the sentence. Inquiries from a page that never showed one are sent without it.
+
+An inquiry without an email address waits in Orbit under **Review** for a person.
+Someone Orbit already knows keeps their contact and open deal. If they write again
+after an answer while that deal is open, a person answers in Orbit, not its agent.
 
 When the tool reports that an inquiry was answered, booked, won or lost, Pane
 shows it, updates the status and stops reminding you. A status or follow-up time
-that someone sets in Pane after that stays as they left it. If the tool cannot
-report outcomes, Pane says so and carries on.
+that someone sets in Pane after that stays as they left it. Two inquiries on one
+deal share its result. If someone reopens a deal there, Pane shows the new outcome
+within a day and leaves the status as it is. If the tool cannot report outcomes, Pane
+says so and carries on.
 
 **Disconnect sales tool** stops sending. The tool keeps what it already has.
 Name the tool in your privacy policy.
@@ -103,7 +138,10 @@ Only the owner can erase contact messages. Open **Erase personal data** on the
 message, read the explanation, then choose **Permanently erase message**.
 This deletes the message and the sender's personal details from the active
 installation. It cannot be undone. If your sales tool holds a copy, Pane says so
-and names the inquiry ID. Erase that copy in the tool. Pane cannot do it there.
+and names the inquiry ID. Erase that copy in the tool. Pane cannot do it there, and
+until you do, the tool can still answer the person and send the marketing they agreed
+to. In Orbit, delete the contact. An agent there finds it by the inquiry ID, which
+`orbit.enquiries.list` calls `enquiry_id`.
 
 Pane retains a replay fence so the erased message cannot be submitted again
 with the same identifier. Old backup files are separate copies: protect or
