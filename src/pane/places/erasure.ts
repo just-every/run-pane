@@ -8,7 +8,7 @@ export async function personPlaces(db:D1Database,email:string){
  const [payments,receipts,history,messages]=await db.batch([db.prepare(`SELECT * FROM pane_place_payments WHERE place IN ${own} ORDER BY id`).bind(ids),
   db.prepare(`SELECT r.* FROM pane_place_receipts r JOIN pane_place_payments x ON x.id=r.payment WHERE x.place IN ${own} ORDER BY r.recorded_at,r.id`).bind(ids),
   db.prepare(`SELECT at,place,what,reason,detail FROM pane_place_history WHERE place IN ${own} ORDER BY sequence`).bind(ids),
-  db.prepare(`SELECT x.message,x.place,x.status,x.why,x.provider,x.receipt,x.at,m.event,m.who,m.subject,m.body FROM pane_place_mail x JOIN pane_place_messages m ON m.id=x.message WHERE x.place IN ${own} ORDER BY m.written_at,x.id`).bind(ids)])
+  db.prepare(`SELECT x.message,x.place,x.status,x.why,x.provider,x.receipt,x.at,m.event,COALESCE(json_extract(m.facts,'$.who'),m.who) AS who,m.subject,m.body FROM pane_place_mail x JOIN pane_place_messages m ON m.id=x.message WHERE x.place IN ${own} ORDER BY m.written_at,x.id`).bind(ids)])
  return {places,payments:payments.results,receipts:receipts.results as {id:string}[],history:history.results,
   messages:messages.results as {message:string;place:string;status:string;provider:string|null;receipt:string|null}[]}
 }

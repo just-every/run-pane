@@ -1,9 +1,9 @@
 import type {Bindings} from '../../auth.server'
 import {mailOn} from '../followups'
-import {line,only,type PaneEvent,type Payment,type Place,type PlaceState} from './model'
+import {hour,httpsLink,line,only,type PaneEvent,type Payment,type Place,type PlaceState} from './model'
 import {late,linkWait,linkWaitWords,owed,owes,paymentsOf} from './money'
-import {promised,readEvent} from './queue'
-import {added,audiences,changedFacts,checkedText,factsOf,groupWords,letter,linkFor,withoutLink,type EventFacts,type Who} from './message-text'
+import {promised,reachable,readEvent} from './queue'
+import {added,audiences,changedFacts,checkedText,endedDays,factsOf,groupWords,hasLeft,letter,linkFor,withoutLink,type EventFacts,type Who} from './message-text'
 
 type Input=Record<string,unknown>
 /** Mail cannot leave this installation. Said before anybody writes a text. */
@@ -18,17 +18,19 @@ export function placeMail(env:Bindings,permitted=true):MailState{
 
 /** At most this many people in one message, so that one call can write to all of them. */
 export const most=500
-type Listed={place:Place;payments:Payment[]}
+type Listed={place:Place&{reachable:number};payments:Payment[]}
 export type Message={id:string;event:string;who:Who;chosen:number;subject:string;body:string;facts:EventFacts;written_at:number;written_with:string;started_at:number|null;actor:string|null;agent:string|null;own:number}
 export type MailStatus='prepared'|'sending'|'accepted'|'refused'|'unknown'|'skipped'
 type Mail={message:string;place:string;name:string;email:string;status:MailStatus;why:string|null;receipt:string|null;at:number|null;earlier_address:number}
 
-export const belongs=(who:Who,event:PaneEvent,{place,payments}:Listed,now:number)=>!!place.email&&(who==='owing'?owed(event,place,payments)>0:who==='late'?owes(event,place)&&payments.some(payment=>late(payment,now)):place.state===who&&(who!=='offered'||place.offer_until!>now))
-async function listed(db:D1Database,event:string):Promise<Listed[]>{
- const [places,payments]=await db.batch([db.prepare('SELECT * FROM pane_places WHERE event=? ORDER BY position,id').bind(event),paymentsOf(db,'x.place IN (SELECT id FROM pane_places WHERE event=?)',event)])
+/** The same rule as `still` in message-send.ts, which decides again with each claim. */
+export const canReach=reachable(endedDays*24*hour)
+export const belongs=(who:Who,event:PaneEvent,{place,payments}:Listed,now:number)=>!!place.email&&(hasLeft(who)?place.state===who&&!!place.reachable:who==='owing'?owed(event,place,payments)>0:who==='late'?owes(event,place)&&payments.some(payment=>late(payment,now)):place.state===who&&(who!=='offered'||place.offer_until!>now))
+async function listed(db:D1Database,event:string,now:number):Promise<Listed[]>{
+ const [places,payments]=await db.batch([db.prepare(`SELECT p.*,${canReach} AS reachable FROM pane_places p WHERE p.event=?2 ORDER BY p.position,p.id`).bind(now,event),paymentsOf(db,'x.place IN (SELECT id FROM pane_places WHERE event=?)',event)])
  const by=new Map<string,Payment[]>()
  for(const payment of payments.results as Payment[])by.set(payment.place,[...by.get(payment.place)??[],payment])
- return (places.results as Place[]).map(place=>({place,payments:by.get(place.id)??[]}))
+ return (places.results as Listed['place'][]).map(place=>({place,payments:by.get(place.id)??[]}))
 }
 const named=({place}:Listed)=>({id:place.id,name:place.name,email:place.email})
 const ours='(EXISTS(SELECT 1 FROM pane_api_tokens WHERE id=m.written_with) OR EXISTS(SELECT 1 FROM oa_sessions WHERE id=m.written_with))',own=ours+' AS own'
@@ -38,21 +40,23 @@ export const mailTo=async(db:D1Database,place:string)=>(await db.prepare(`SELECT
  .results.map(({id,subject,status,at})=>({message:id,subject,result:status==='prepared'?'unknown':results[status],...(at?{at:new Date(at).toISOString()}:{})}))
 /** With a corrected address: what went out before was for the old one. The new token proves that the correction was made. */
 export const leaveBehind=(db:D1Database,place:string,token:string)=>db.prepare(`UPDATE pane_place_mail AS x SET earlier_address=1 WHERE x.place=?1 AND ${wentOut} AND EXISTS(SELECT 1 FROM pane_places WHERE id=?1 AND token=?2)`).bind(place,token)
-const stored=(row:Record<string,unknown>)=>({...row,facts:JSON.parse(String(row.facts))}) as Message
+const stored=(row:Record<string,unknown>)=>{const facts=JSON.parse(String(row.facts)) as EventFacts;return {...row,facts,who:facts.who??row.who} as Message}
 export async function readMessage(db:D1Database,id:unknown):Promise<Message|null>{
  const row=typeof id==='string'&&id?await db.prepare(`SELECT m.*,${own} FROM pane_place_messages m WHERE m.id=?`).bind(id).first():null
  return row?stored(row):null
 }
-/** People who belong to the message's group now and were not on it when it was written. */
+/** People who belong to the message's group now and were not on it when it was written. Where the writer chose
+ * the people, the others were left out on purpose, so only who came to that state since is named. */
 export async function newSince(db:D1Database,message:Message,event:PaneEvent,now:number){
- if(message.chosen)return []
- const known=new Set((await db.prepare('SELECT place FROM pane_place_mail WHERE message=?').bind(message.id).all<{place:string}>()).results.map(row=>row.place))
- return (await listed(db,event.id)).filter(item=>belongs(message.who,event,item,now)&&!known.has(item.place.id)).map(named)
+ const [mails,came]=await db.batch([db.prepare('SELECT place FROM pane_place_mail WHERE message=?').bind(message.id),
+  db.prepare("SELECT DISTINCT place FROM pane_place_history WHERE event=? AND at>? AND what IN (?,'moved')").bind(event.id,message.written_at,['owing','late'].includes(message.who)?'place':message.who)])
+ const ids=(rows:D1Result)=>new Set((rows.results as {place:string}[]).map(row=>row.place)),known=ids(mails),since=ids(came)
+ return (await listed(db,event.id,now)).filter(({place})=>!known.has(place.id)&&(!message.chosen||since.has(place.id))).filter(item=>belongs(message.who,event,item,now)).map(named)
 }
 
 /** Writes the message down for exactly these people and sends nothing. */
 export async function prepareMessage(env:Bindings,input:Input,now:number,id:string,writtenWith:string,checks:D1PreparedStatement[]){
- only(input,['event','who','people','subject','text'])
+ only(input,['event','who','people','subject','text','setJoiningLink'])
  const db=env.DB,mail=placeMail(env),who=input.who as Who
  if(mail.state==='off')throw new MailOff(mail.note)
  if(!audiences.includes(who))throw Error('who is one of '+audiences.join(', ')+'.')
@@ -60,9 +64,16 @@ export async function prepareMessage(env:Bindings,input:Input,now:number,id:stri
  if(!event)return null
  const subject=line(input.subject,'subject'),raw=typeof input.text==='string'?input.text.replace(/\r\n?/g,'\n').trim():''
  if(!raw||raw.length>10000||/[\u0000-\u0008\u000b-\u001f\u007f]/.test(raw))throw Error('text needs plain text, up to 10,000 characters.')
- const facts=factsOf(event,now),body=checkedText(subject,raw,who,event,facts)
- const all=await listed(db,event.id),group=all.filter(item=>belongs(who,event,item,now)),chosen=pick(input.people,all,group,who),people=chosen??group
- if(!people.length)throw Error(`Nobody on this list ${groupWords[who]}, so there is nobody to write to.`)
+ const facts:EventFacts={...factsOf(event,now),...(hasLeft(who)?{who}:{})}
+ if(input.setJoiningLink!==undefined){
+  const link=httpsLink(input.setJoiningLink,'setJoiningLink')
+  if(who!=='place')throw Error('setJoiningLink goes with who place, because only people with a place get the link. For anybody else use pane.places.set_link.')
+  if(facts.over||facts.state==='cancelled')throw Error(`This event is ${facts.over?'over':'cancelled'}, so it takes no new joining link.`)
+  if(link!==facts.link)Object.assign(facts,{link,sets:{from:facts.link}})
+ }
+ const body=checkedText(subject,raw,who,facts)
+ const all=await listed(db,event.id,now),group=all.filter(item=>belongs(who,event,item,now)),chosen=pick(input.people,all,group,who),people=chosen??group
+ if(!people.length)throw Error(`Nobody on this list ${groupWords[who]}${hasLeft(who)?`, with an end in the last ${endedDays} days or money still to settle`:''}, so there is nobody to write to.`)
  if(people.length>most)throw Error(`One message goes to at most ${most} people and this group has ${people.length}. Write to them in parts: name the ids in people.`)
  const places=JSON.stringify(people.map(({place})=>place.id)),before=await readMessage(db,id)
  if(before){
@@ -73,7 +84,8 @@ export async function prepareMessage(env:Bindings,input:Input,now:number,id:stri
  }
  const results=await db.batch([...checks,
   db.prepare(`INSERT OR IGNORE INTO pane_place_messages(id,event,who,chosen,subject,body,facts,written_at,written_with) VALUES(?,?,?,?,?,?,?,?,?)`)
-   .bind(id,event.id,who,chosen?1:0,subject,body,JSON.stringify(facts),now,writtenWith),
+   // The column takes the five groups of 0061. Any other one stands in facts, and every reader takes it from there.
+   .bind(id,event.id,facts.who?'place':who,chosen?1:0,subject,body,JSON.stringify(facts),now,writtenWith),
   db.prepare(`INSERT OR IGNORE INTO pane_place_mail(id,message,place,status) SELECT ?1||'-'||j.key,?1,j.value,'prepared' FROM json_each(?2) j`).bind(id,places),
   // The same words once more are often a repeat by mistake. The writer decides, so it is said and not refused.
   db.prepare(`SELECT m.id,m.started_at,SUM(x.status='accepted') AS accepted,SUM(x.status IN ('sending','unknown')) AS unknown FROM pane_place_messages m JOIN pane_place_mail x ON x.message=m.id
@@ -85,16 +97,21 @@ export async function prepareMessage(env:Bindings,input:Input,now:number,id:stri
  const waits=linkFor(facts,who)?people.flatMap(item=>{const wait=linkWait(event,item.payments);return wait?[{item,wait}]:[]}):[],other=waits.length&&waits.length<people.length?people.find(item=>waits.some(wait=>wait.item===item)!==waits.some(wait=>wait.item===people[0])):undefined
  const left=new Set(people.map(({place})=>place.id)),others:Partial<Record<PlaceState,number>>={}
  for(const {place} of all)if(!left.has(place.id))others[place.state]=(others[place.state]??0)+1
+ const earlier=hasLeft(who)&&!chosen?all.filter(({place})=>place.state===who&&place.email&&!place.reachable):[]
  return {id,state:'prepared',event:{id:event.id,title:event.title},who,total:people.length,recipients:people.map(named),notIncluded:others,
+  ...(earlier.length?{leftOut:{people:earlier.map(({place})=>({id:place.id,name:place.name})),why:endedWhy}}:{}),
+  ...(facts.sets?{setsJoiningLink:{now:facts.sets.from,to:facts.link,note:'Not set yet, and nobody sees it. pane.places.send_message sets it first and then sends this mail, with one approval for both. If it cannot be set, nothing is sent.'+(others.place?` ${others.place} more with a place see it on their own page and get no mail.`:'')}}:{}),
   sample:show(people[0]),...(waits.length?{withoutJoiningLink:waits.map(({item,wait})=>({id:item.place.id,name:item.place.name,why:linkWaitWords[wait]})),...(other?{otherSample:show(other)}:{})}:{}),added:added(body,facts,who),...(who==='place'&&!linkFor(facts,who)?{joiningLink:'Not in this mail: '+(event.joining_link?'the event is over or cancelled.':'none is set.')}:{}),mail:mail.state==='on'?{state:mail.state,from:mail.from}:mail,
   ...(same?{alreadySent:{message:same.id,startedAt:new Date(same.started_at).toISOString(),accepted:same.accepted,unknown:same.unknown,note:'The same words went to people in this group before, or may have where the result is unknown. Send this one only if they should get it again.'}}:{}),
   next:'Nothing is sent yet. Read recipients and sample. If both are right, call pane.places.send_message with this id. To change anything, prepare it again: this one then stays unsent.'}
 }
+const endedWhy=`On the list again under a later entry, or the place ended more than ${endedDays} days ago and no money is left to settle.`
 function pick(ids:unknown,all:Listed[],group:Listed[],who:Who){
  if(ids===undefined)return null
  if(!Array.isArray(ids)||!ids.length||ids.some(id=>typeof id!=='string'))throw Error('people needs a list of person ids from pane.places.list. Leave it out to write to the whole group.')
  for(const id of ids)if(!group.some(({place})=>place.id===id)){
   const known=all.find(({place})=>place.id===id)
+  if(hasLeft(who)&&known?.place.state===who)throw Error(known.place.email?`${known.place.name} is not in the group ${who}. ${endedWhy}`:'This person was erased.')
   throw Error(known?`${known.place.name} is not in the group ${who}: the state is ${known.place.state}.`:`${id} is not on the list of this event.`)
  }
  return group.filter(({place})=>ids.includes(place.id))
@@ -126,7 +143,7 @@ export async function readMessages(db:D1Database,event:string,id?:string,everybo
  for(const mail of mails.results as Mail[]){const list=by.get(mail.message);if(list)list.push(mail);else by.set(mail.message,[mail])}
  return {messages:(found.results.slice(0,50) as Record<string,unknown>[]).map(row=>{
   const message=stored(row),mails=by.get(message.id)??[],people=mails.map(mail=>outcome(message,mail)),pick=(test:(mail:Mail)=>unknown)=>mails.filter(test).map(({place,name})=>({id:place,name})),bare=pick(mail=>!mail.earlier_address&&mail.why?.includes(withoutLink)),old=pick(mail=>mail.earlier_address),rest=people.filter(person=>person.result!=='accepted')
-  return {id:message.id,state:message.started_at?'sent or tried':!message.own&&people.some(person=>person.result==='unknown')?'from a backup':'prepared, not sent',who:message.who,chosen:!!message.chosen,subject:message.subject,text:message.body,joiningLink:linkFor(message.facts,message.who),preparedAt:new Date(message.written_at).toISOString(),
+  return {id:message.id,state:message.started_at?'sent or tried':!message.own&&people.some(person=>person.result==='unknown')?'from a backup':'prepared, not sent',who:message.who,chosen:!!message.chosen,subject:message.subject,text:message.body,joiningLink:linkFor(message.facts,message.who),...(message.facts.sets?{setsJoiningLink:message.started_at?'set with this message':'not set'}:{}),preparedAt:new Date(message.written_at).toISOString(),
    ...(message.started_at?{startedAt:new Date(message.started_at).toISOString(),by:row.sender??'Former person'}:{}),total:people.length,...tally(people),
    ...(bare.length?{withoutJoiningLink:bare}:{}),...(old.length?{forEarlierAddress:old}:{}),
    // An unsent message has no result to look into, so only its size is said.

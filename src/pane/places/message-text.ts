@@ -3,21 +3,31 @@ import {escape} from '../ui/kit'
 import type {PaneEvent,Payment,Place} from './model'
 import {amount,late,linkWait,open,owes,payAddress,type LinkWait} from './money'
 
-/** Whom a message can be for. People without a place, a wait or an offer have nothing here to be told about. */
-export const audiences=['place','owing','late','waiting','offered'] as const
+/** People whose place, wait or offer ended. They are told about that, such as a refund, and never get the joining link. */
+export const ended=['cancelled','released','lapsed'] as const
+/** Whom a message can be for. */
+export const audiences=['place','owing','late','waiting','offered',...ended] as const
 export type Who=typeof audiences[number]
-export const groupWords:Record<Who,string>={place:'has a place',owing:'has a place and an open payment',late:'has a place and an overdue payment',waiting:'is on the waiting list',offered:'is offered a place'}
+export const hasLeft=(who:Who)=>(ended as readonly string[]).includes(who)
+/** How long after the end somebody can still be written to about it. Money that Pane still counts as theirs has no such end. */
+export const endedDays=30
+export const groupWords:Record<Who,string>={place:'has a place',owing:'has a place and an open payment',late:'has a place and an overdue payment',waiting:'is on the waiting list',offered:'is offered a place',
+ cancelled:'cancelled and is not on the list again',released:'was released by the company and is not on the list again',lapsed:'did not take an offered place in time and is not on the list again'}
 /** Who gets it, in words: the whole group, or how many the writer picked out of it. */
 export const toWhom=(who:Who,chosen:number|null)=>chosen===null?`To everybody who ${groupWords[who]}`:`To ${chosen} chosen ${chosen===1?'person':'people'}, each one who ${groupWords[who]}`
 
 /** What the text rests on. When one of these changes, the message is out of date. */
 export type EventFacts={title:string;state:string;zone:string;dates:string;link:string|null;over:boolean
  /** The link goes only to people whose first payment is settled. Left out where everybody with a place gets it. */
- paid?:true}
+ paid?:true
+ /** Sending sets `link` first, in place of this one. Left out where the event has the link already. */
+ sets?:{from:string|null}
+ /** The group, where the column from 0061 has no word for it. */
+ who?:Who}
 export const factsOf=(event:PaneEvent,now:number):EventFacts=>({title:event.title,state:event.state==='cancelled'?'cancelled':'on',zone:event.zone,dates:JSON.stringify(event.dates),link:event.joining_link,over:event.ends_at<=now,...(event.link_when==='first_payment'?{paid:true as const}:{})})
 export function changedFacts(before:EventFacts,after:EventFacts){
- const words:Record<keyof EventFacts,string>={title:'the title',state:'whether it is cancelled',zone:'the time zone',dates:'the dates',link:'the joining link',over:'it is over now',paid:'who gets the joining link'}
- return (Object.keys(words) as (keyof EventFacts)[]).filter(key=>before[key]!==after[key]).map(key=>words[key])
+ const words={title:'the title',state:'whether it is cancelled',zone:'the time zone',dates:'the dates',link:'the joining link',over:'it is over now',paid:'who gets the joining link'}
+ return (Object.keys(words) as (keyof typeof words)[]).filter(key=>before[key]!==after[key]).map(key=>words[key])
 }
 /** Only people with a place on an event that still takes place get the link. Each letter looks at the payment too. */
 export const linkFor=(facts:EventFacts,who:Who)=>who==='place'&&facts.state!=='cancelled'&&!facts.over?facts.link:null
@@ -32,18 +42,20 @@ export const marksFor=(who:Who)=>Object.keys(marks).filter(mark=>marks[mark].inc
 
 /** The text as it is kept. A part that belongs to each person must come from Pane, never from the writer:
  * one private page in the text would open that person's place to everybody. */
-export function checkedText(subject:string,text:string,who:Who,event:PaneEvent,facts:EventFacts){
+export function checkedText(subject:string,text:string,who:Who,facts:EventFacts){
  for(const [whole,mark] of (subject+'\n'+text).matchAll(/\{([^{}\n]{0,60})\}/g))
   if(!marks[mark]?.includes(who))throw Error(`${whole} cannot be filled in for people with who ${who}. Use ${marksFor(who).join(', ')}, or write the words themselves.`)
  for(const mark of ['page','joiningLink','payments'])if(subject.includes(`{${mark}}`))throw Error(`{${mark}} belongs in the text, not in the subject.`)
  if(/\/place\/[a-f0-9]{48}/.test(subject+text))throw Error('The text holds one person’s private page. Write {page}: Pane puts each person’s own page there.')
- const link=event.joining_link
+ const link=facts.link
  // The same address opens the class without its https:// too.
- const bare=link?.replace(/^https?:\/\//i,'')??'',known=(/[/?]/.test(bare)?bare:link??'').toLowerCase(),holds=(words:string)=>!!known&&words.toLowerCase().includes(known)
+ const finds=(link:string|null|undefined,words:string)=>{const bare=link?.replace(/^https?:\/\//i,'')??'',known=(/[/?]/.test(bare)?bare:link??'').toLowerCase();return !!known&&words.toLowerCase().includes(known)}
+ const holds=(words:string)=>finds(link,words)
+ if(facts.sets&&finds(facts.sets.from,link?(subject+'\n'+text).replaceAll(link,''):subject+'\n'+text))throw Error('The text still holds the joining link that this message replaces. Write {joiningLink}: Pane fills in the new one.')
  if(holds(subject))throw Error('The joining link belongs in the text, not in the subject.')
  if(holds(text)||text.includes('{joiningLink}')){
   if(who!=='place')throw Error('The joining link goes only to people with a place, so it cannot be in this text.')
-  if(!link)throw Error('This event has no joining link yet. Set it with pane.places.set_link first.')
+  if(!link)throw Error('This event has no joining link yet. Send the link with this call as setJoiningLink: then one pane.places.send_message, and one yes where a person approves, sets it and sends this message.')
   if(!linkFor(facts,who))throw Error(`This event is ${facts.over?'over':'cancelled'}, so its joining link is not sent any more.`)
  }
  const kept=link?text.replaceAll(link,'{joiningLink}'):text

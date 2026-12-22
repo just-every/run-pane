@@ -84,7 +84,7 @@ Make refunds at your payment provider. Stripe reports them, or you record them.
 
 Set it on the event, not on the page. Only people with a place see it, each on their
 private page. When you change it, their pages show the new one at once. Then
-tell them: nobody hears of it by itself.
+tell them: nobody hears of it by itself. An agent can [do both with one yes](#write-to-the-people-on-a-list).
 
 The event decides who sees it: **everybody with a place**, which is the default, or each person
 **after their first payment**. The choice holds on the private page, in messages from Pane and in the list for another
@@ -117,8 +117,9 @@ keep the wrong address on the list.
 
 An agent with the permission `pane:places.message` writes one message to everybody on one
 event who **has a place**, still **owes**, is **late** with a payment, **waits**, or was **offered** a place.
+It also writes to people who lost theirs: who **cancelled**, was **released**, or let an offer **lapse**.
 This is for messages about that place: the joining link, a new time, a class called off,
-a payment still open. It is not for newsletters. Nobody on this list asked for those.
+a payment still open, a refund on its way. It is not for newsletters. Nobody on this list asked for those.
 
 An agent without that permission reads under `mail` that it can ask for it. Only the owner gives it, in your
 Business where the agent was connected. No update gives it to an agent that is connected already.
@@ -136,9 +137,23 @@ To put these inside the text, write `{joiningLink}`, `{payments}`, `{offerUntil}
 `{name}` is the person's name. Pane refuses the joining link in a text for anybody without a
 place, and refuses a text that holds one person's private page.
 
+**A new joining link goes with its message.** Give it to `pane.places.prepare_message` as
+`setJoiningLink`. Nothing is set yet. `pane.places.send_message` then sets the link first and sends the
+message. Where a person approves, they see the new link, the old one, the text and the people, and one yes
+covers all of it. Without the yes nobody sees the new link and no mail leaves. If the link cannot be set,
+nobody is written to. Everybody with a place sees the new link on their page, also somebody who gets no mail,
+under the rule above. This needs `pane:places.write` beside `pane:places.message`.
+`pane.places.set_link` still changes the link alone and writes to nobody.
+
+**People who lost their place** can be written to for 30 days after it ended, and longer while money that
+Pane counts as theirs is not refunded in full, or for 30 days after a refund. Only their latest entry counts, and
+nobody who is on the list again is in the group. An erased person never is. `leftOut` names the others.
+These people never get the joining link. Pane does not record that somebody asked for no more mail
+about their place. Leave that person out: name the ids of the others in `people`.
+
 **When the list changes** between writing and sending, Pane checks each person again right
 before their mail. Who left the group gets nothing, and the answer names them. Who joined
-is named too, and gets nothing until you write to them. When the title, the dates, the joining link or
+is named too, also when you chose the people one by one, and gets nothing until you write to them. When the title, the dates, the joining link or
 the cancellation changed, nobody is written to and the message is prepared again.
 
 **The result for each person** is one of four:
@@ -172,7 +187,8 @@ Answers go to the address your installation sends from.
 | Cancel, release, restore, move, give time, waive or correct an email address | `pane.places.change` |
 | Add somebody who asked by phone | `pane.places.add` |
 | Record a payment, a refund or a wrong record | `pane.places.record_payment` |
-| Change the joining link | `pane.places.set_link` |
+| Change the joining link and tell everybody, with one approval | `pane.places.prepare_message` with `setJoiningLink`, then `pane.places.send_message` |
+| Change or remove the joining link and write to nobody | `pane.places.set_link` |
 | Record who came | `pane.places.attendance` |
 | Export the whole list as CSV | `pane.places.export` |
 
@@ -189,8 +205,9 @@ With another mail tool, read `pane.places.recipients` right before you send, bec
 
 Saving an event counts as sending to the public and changing a live service. With a price it is also a
 commitment. When the agent acts for anyone but the owner, the owner approves it.
+A request to change an event shows only what differs, old beside new, and what follows for people on the list.
 Sending a message counts as sending outside the company to people you know, and as using
-personal data, for as many people as it goes to.
+personal data, for as many people as it goes to. With a new joining link it also counts as changing a live service.
 Whoever the agent acts for needs the inbox role to change events or their lists.
 A request that waits is carried out only if what it showed still holds at the yes.
 

@@ -22,6 +22,10 @@ export function countEarlyRefund(db:D1Database,payment:string,intent:string,now:
   db.prepare(`DELETE FROM pane_place_history WHERE event='' AND what='${early}' AND json_extract(detail,'$.intent')=?1
    AND EXISTS(SELECT 1 FROM pane_place_receipts r WHERE ${carries})`).bind(intent)]
 }
+/** SQL for whether somebody whose place, wait or offer `p` ended can still be written to about it at ?1: not once they are
+ * on the list again, for their latest entry only, and for as long as it is news or money is theirs. */
+export const reachable=(within:number)=>`(p.email!='' AND NOT EXISTS(SELECT 1 FROM pane_places o WHERE o.event=p.event AND o.id!=p.id AND lower(o.email)=lower(p.email) AND (o.state IN ('place','waiting','offered') OR o.position>p.position))
+ AND (p.changed_at>?1-${within} OR EXISTS(SELECT 1 FROM pane_place_payments x WHERE x.place=p.id AND (${received}>${refunded} OR EXISTS(SELECT 1 FROM pane_place_receipts f WHERE f.payment=x.id AND f.kind='refunded' AND f.withdrawn_at IS NULL AND f.recorded_at>?1-${within})))))`
 export const held="(SELECT COUNT(*) FROM pane_places h WHERE h.event=e.id AND h.state IN ('place','offered'))"
 
 /** Brings the list up to this moment, first in every batch that reads or changes

@@ -1,0 +1,111 @@
+// What differs between two versions, in lines that a person can read on a phone before they say yes.
+// Each line holds the old and the new value. Nothing is cut or left out without saying so.
+import {businessWeekdays,usDefaults,type BusinessContent} from '../locale'
+import type {FormField,SiteForm} from '../forms'
+import type {Page,Site} from '../model'
+
+const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
+const most=200,around=40
+const cut=(text:string)=>text.length>most?`${text.slice(0,most)}… (cut here, ${text.length-most} more characters)`:text
+const quoted=(text:string|undefined)=>text?`“${cut(text)}”`:'nothing'
+/** Old and new in one line. Two long texts start and end near the place where they differ. */
+export function fromTo(old:string,now:string){
+ if(!old||!now||old.length<=most&&now.length<=most)return `${quoted(old)} → ${quoted(now)}`
+ let start=0,end=0
+ while(start<Math.min(old.length,now.length)&&old[start]===now[start])start++
+ while(end<Math.min(old.length,now.length)-start&&old.at(-1-end)===now.at(-1-end))end++
+ const from=start>around?old.lastIndexOf(' ',start-around)+1:0
+ const part=(text:string)=>{const next=text.indexOf(' ',text.length-end+around),to=end>around&&next>0?next:text.length;return quoted((from?'…':'')+text.slice(from,to)+(to<text.length?'…':''))}
+ return `${part(old)} → ${part(now)}`
+}
+/** One line for each value that differs. */
+export const values=(rows:[label:string,old:string,now:string][])=>rows.filter(([,old,now])=>old!==now).map(([label,old,now])=>`${label}: ${old||'none'} → ${now||'none'}`)
+
+/** Pairs what has the same name on both sides, then what is left in its order. */
+export function pairs<T>(old:T[],now:T[],name:(item:T)=>string):[T|undefined,T|undefined][]{
+ const left=[...old],found=now.map(item=>{const at=left.findIndex(other=>name(other)===name(item));return at<0?undefined:left.splice(at,1)[0]})
+ return [...now.map((item,index):[T|undefined,T]=>[found[index]??left.shift(),item]),...left.map((item):[T,undefined]=>[item,undefined])]
+}
+
+const units=(text:string)=>text.split(/\n+|(?<=[.!?])\s+/).map(part=>part.trim()).filter(Boolean)
+/** The sentences and lines that differ, each old one beside what stands there now. */
+function texts(before:string,after:string):string[]{
+ let old=units(before),now=units(after)
+ while(old.length&&now.length&&old[0]===now[0]){old=old.slice(1);now=now.slice(1)}
+ while(old.length&&now.length&&old.at(-1)===now.at(-1)){old=old.slice(0,-1);now=now.slice(0,-1)}
+ // Comparing two whole books sentence by sentence would take too long, so those are shown as one change.
+ if(old.length*now.length>250000)return [fromTo(old.join(' '),now.join(' '))]
+ const common=Array.from({length:old.length+1},()=>new Uint32Array(now.length+1))
+ for(let i=old.length-1;i>=0;i--)for(let j=now.length-1;j>=0;j--)common[i][j]=old[i]===now[j]?common[i+1][j+1]+1:Math.max(common[i+1][j],common[i][j+1])
+ const lines:string[]=[];let gone:string[]=[],came:string[]=[]
+ const close=()=>{
+  if(gone.length===came.length)gone.forEach((text,index)=>lines.push(fromTo(text,came[index])))
+  else if(gone.length||came.length)lines.push(gone.length&&came.length?fromTo(gone.join(' '),came.join(' ')):gone.length?'removed '+quoted(gone.join(' ')):'added '+quoted(came.join(' ')))
+  gone=[];came=[]
+ }
+ for(let i=0,j=0;i<old.length||j<now.length;)
+  if(i<old.length&&j<now.length&&old[i]===now[j]){close();i++;j++}
+  else if(j>=now.length||i<old.length&&common[i+1][j]>=common[i][j+1])gone.push(old[i++])
+  else came.push(now[j++])
+ close()
+ return lines
+}
+
+const noBusiness:BusinessContent={hours:[],prices:[],phone:'',street:'',city:'',region:'',postal:'',country:''}
+const priced=(price:BusinessContent['prices'][number],currency:string)=>`${price.label} ${(price.cents/100).toFixed(2)} ${currency}`
+export const newPrices=(page:Page,currency:string)=>(page.business?.prices??[]).map(price=>`New price on ${page.title}: ${priced(price,currency)}`)
+function business(on:string,old:BusinessContent=noBusiness,now:BusinessContent=noBusiness,currency:string){
+ const address=(facts:BusinessContent)=>[facts.street,facts.city,facts.region,facts.postal,facts.country].filter(Boolean).join(', ')
+ return [
+  ...pairs(old.prices,now.prices,price=>price.label).flatMap(([a,b])=>!a?[`New price on ${on}: ${priced(b!,currency)}`]:!b?[`Price no longer on ${on}: ${priced(a,currency)}`]:same(a,b)?[]:[`Price on ${on}: ${priced(a,currency)} → ${priced(b,currency)}`]),
+  ...values([...businessWeekdays.map((day,index):[string,string,string]=>[`Hours on ${on}, ${day}`,old.hours[index]||'closed or not shown',now.hours[index]||'closed or not shown']),
+   [`Phone on ${on}`,old.phone,now.phone],[`Address on ${on}`,address(old),address(now)],[`Shows hours on ${on} when closed all week`,old.showHours?'yes':'no',now.showHours?'yes':'no']])]
+}
+
+const blocks=(page:Page)=>(page.sections??[]).flatMap(section=>section.blocks)
+const blockText=(page:Page)=>blocks(page).flatMap(block=>[block.text,block.caption,block.attribution,...(block.items??[]).flatMap(item=>[item.question,item.answer])]).filter(Boolean).join('\n')
+/** The blocks without their words, which are compared as text. */
+const looks=(page:Page)=>(page.sections??[]).map(section=>({...section,blocks:section.blocks.map(({text:_,caption:__,attribution:___,items:____,content:_____,...block})=>block)}))
+const aspects:Partial<Record<keyof Page,string>>={importedHtml:'its imported markup',customCode:'custom code',embed:'embedded content',access:'who can see it',layout:'its layout',searchBox:'the search box',replySentence:'the reply sentence',acknowledgment:'the answer sent to senders',kind:'what kind of page it is',policyStarter:'its policy text'}
+/** At most this many lines about the text of one page. */
+const perPage=12
+export function pageChanges(old:Page,now:Page,currency:string,forms:Map<string,string>):string[]{
+ const on=now.title,wording=[...new Set([...texts(old.body,now.body),...texts(blockText(old),blockText(now))])],search=(page:Page)=>page.search??{},form=(page:Page)=>page.formId?forms.get(page.formId)??page.formId:''
+ const other=[...(same(looks(old),looks(now))?[]:['its pictures, blocks or their arrangement']),...(Object.entries(aspects) as [keyof Page,string][]).filter(([key])=>!same(old[key],now[key])).map(([,word])=>word)]
+ const lines=[
+  ...(old.title===now.title?[]:[`Title: ${fromTo(old.title,now.title)}`]),
+  ...wording.slice(0,perPage).map(line=>`Text on ${on}: ${line}`),
+  ...(wording.length>perPage?[`And ${wording.length-perPage} more changes in the text of ${on}, not listed here. The preview shows the whole page.`]:[]),
+  ...business(on,old.business??undefined,now.business??undefined,currency),
+  ...pairs(old.links??[],now.links??[],link=>link.label).flatMap(([a,b])=>!a?[`Link on ${on}: ${b!.label} → ${b!.url}`]:!b?[`Link no longer on ${on}: ${a.label}, ${a.url}`]:same(a,b)?[]:[`Link on ${on}: ${a.label}, ${a.url} → ${b.label}, ${b.url}`]),
+  ...values([[`Title in search results for ${on}`,search(old).title??'',search(now).title??''],[`Text in search results for ${on}`,search(old).description??'',search(now).description??''],
+   [`${on} is hidden from search`,search(old).noindex?'yes':'no',search(now).noindex?'yes':'no'],[`${on} points search engines to`,search(old).canonical??'',search(now).canonical??''],[`Form on ${on}`,form(old),form(now)]]),
+  ...(other.length?[`Also changed on ${on}: ${other.join(', ')}. The preview shows it.`]:[])]
+ return [`Changed page: ${on}`,...(lines.length?lines:['Only spacing or line breaks differ.'])]
+}
+
+const asks=(field:FormField)=>`${field.label} (${field.type}, ${field.required?'required':'optional'}${field.options?.length?', '+field.options.join(' / '):''})`
+/** Questions of a form or an event. */
+export const questionChanges=(old:FormField[],now:FormField[],name:(field:FormField)=>string,on='')=>pairs(old,now,name).flatMap(([a,b])=>!a?[`New question${on}: ${asks(b!)}`]:!b?[`Question removed${on}: ${asks(a)}`]:asks(a)!==asks(b)?[`Question${on}: ${asks(a)} → ${asks(b)}`]:same({...a,key:''},{...b,key:''})?[]:[`Question${on}: ${b.label}, its hint or its message for a wrong answer`])
+function formChanges(old:SiteForm,now:SiteForm){
+ return [`Changed form: ${now.name}`,...values([['Name of the form',old.name,now.name],['Button',old.submit,now.submit],['Leads after sending to',old.redirect??'',now.redirect??'']]),
+  ...(old.confirmation===now.confirmation?[]:[`Thank-you text: ${fromTo(old.confirmation,now.confirmation)}`]),...questionChanges(old.fields,now.fields,field=>field.key)]
+}
+
+const parts:Partial<Record<keyof Site,string>>={navigation:'menu and footer',styles:'colors and fonts',template:'template',brand:'logo and brand',promotion:'announcement',socials:'social links',redirects:'forwarded addresses',home:'front page',notFound:'page for a wrong address',
+ customCode:'custom code',components:'shared blocks',collections:'collections',blogs:'blogs',blogPosts:'published posts',pageTranslations:'translations',access:'who can see the website',analytics:'analytics',goals:'goals',robots:'instructions for search engines'}
+const filled=(value:unknown)=>value===undefined||value===null||typeof value==='object'&&!Object.keys(value).length?null:value
+/** What differs for the website as a whole, forms and formats included. */
+export function siteChanges(old:Site,now:Site):string[]{
+ const before=new Map(old.forms?.map(form=>[form.id,form])),money=(site:Site)=>site.locale?.currency??usDefaults.currency,language=(site:Site)=>site.locale?.locale??usDefaults.locale
+ const formats=(site:Site)=>{const {locale:_,currency:__,...rest}=site.locale??{} as Partial<NonNullable<Site['locale']>>;return rest}
+ const kept=new Set(now.forms?.map(form=>form.id)),other=(Object.entries(parts) as [keyof Site,string][]).filter(([key])=>!same(filled(old[key]),filled(now[key]))).map(([,word])=>word)
+ if(old.locale&&now.locale&&!same(formats(old),formats(now)))other.push('formats for phone numbers, addresses or weeks')
+ return [
+  ...(old.name===now.name?[]:[`Website name: ${fromTo(old.name,now.name)}`]),...(old.description===now.description?[]:[`Website description: ${fromTo(old.description,now.description)}`]),
+  ...values([['Language',language(old),language(now)],['Currency',money(old),money(now)]]),...(money(old)===money(now)?[]:['Every price keeps its number in the new currency.']),
+  ...(now.forms??[]).flatMap(form=>{const was=before.get(form.id);return !was?[newForm(form)]:same(was,form)?[]:formChanges(was,form)}),
+  ...(old.forms??[]).filter(form=>!kept.has(form.id)).map(form=>`Form removed: ${form.name}`),
+  ...(other.length?[`Also changed: ${other.join(', ')}. The preview shows what visitors see.`]:[])]
+}
+export const newForm=(form:SiteForm)=>`New form: ${form.name}. Asks for ${form.fields.map(field=>field.label).join(', ')}. Button: ${form.submit}. Thank-you text: ${form.confirmation}`

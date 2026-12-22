@@ -1,33 +1,36 @@
 import type {Bindings} from '../../auth.server'
 import {operatorMail} from '../../mail.server.mjs'
 import {recording} from '../audit'
-import {PlaceChanged} from './change'
+import {linkStatements,PlaceChanged} from './change'
 import type {PaneEvent,Payment,Place} from './model'
 import {paymentsOf} from './money'
 import {readEvent,received,refunded,wholeOffers} from './queue'
-import {changedFacts,factsOf,letter,withoutLink,type Who} from './message-text'
-import {MailOff,newSince,placeMail,readMessage,readMessages,tally,type MailStatus,type Message} from './messages'
+import {changedFacts,ended,endedDays,factsOf,letter,withoutLink,type Who} from './message-text'
+import {canReach,MailOff,newSince,placeMail,readMessage,readMessages,tally,type MailStatus,type Message} from './messages'
 
 const together=5,longest=40000,pause=[1000,2000,4000]
 
 /** Mails went out and what became of them cannot be told now. Never an answer that nothing happened. */
 export class ResultUnread extends Error{}
-/** What stops this message as a whole, before anybody is asked or written to. */
-export async function sendable(db:D1Database,id:unknown,now:number):Promise<{refusal:string}|{message:Message;event:PaneEvent;waiting:{id:string;name:string;email:string}[]}>{
+/** What stops this message as a whole, before anybody is asked or written to. `sets` says that the event
+ * still has the link this message replaces, so sending sets the new one first. */
+export async function sendable(db:D1Database,id:unknown,now:number):Promise<{refusal:string}|{message:Message;event:PaneEvent;sets:boolean;waiting:{id:string;name:string;email:string}[]}>{
  const message=await readMessage(db,id)
  if(!message)return {refusal:'No message has this id. Write it with pane.places.prepare_message first.'}
  if(!message.own)return {refusal:'This message came back from a backup, and it may have been sent after the backup was made. Read who should still get it and prepare a new one.'}
  if(!message.body)return {refusal:'The text of this message went with a person who was erased. Prepare it again.'}
- const event=(await readEvent(db,message.event))!,changed=changedFacts(message.facts,factsOf(event,now))
+ const event=(await readEvent(db,message.event))!,{facts}=message,sets=!!facts.sets&&!message.started_at&&event.joining_link===facts.sets.from
+ const changed=changedFacts(sets?{...facts,link:facts.sets!.from}:facts,factsOf(event,now))
  if(changed.length)return {refusal:`This event changed since the message was prepared: ${changed.join(', ')}. Nobody gets the old text. Prepare the message again so that it says what is true now.`}
  const waiting=(await db.prepare(`SELECT p.id,p.name,p.email FROM pane_place_mail x JOIN pane_places p ON p.id=x.place WHERE x.message=? AND x.status='prepared' ORDER BY p.position,p.id`).bind(message.id).all<{id:string;name:string;email:string}>()).results
- return {message,event,waiting}
+ return {message,event,sets,waiting}
 }
 
 /** Whether the person `p` still belongs to the group, decided in the same transaction that claims the mail. */
 const unpaid=(late:string)=>`p.state='place' AND e.state!='cancelled' AND EXISTS(SELECT 1 FROM pane_place_payments x WHERE x.place=p.id AND x.waived_at IS NULL AND ${refunded}=0 AND ${received}<x.cents${late})`
-const still:Record<Who,string>={place:"p.state='place'",waiting:"p.state='waiting'",offered:"p.state='offered' AND p.offer_until>?1",owing:unpaid(''),late:unpaid(' AND x.due_at<=?1')}
-const needs:Record<Who,string>={place:'place',owing:'place',late:'place',waiting:'waiting',offered:'offered'}
+const still:Record<Who,string>={place:"p.state='place'",waiting:"p.state='waiting'",offered:"p.state='offered' AND p.offer_until>?1",owing:unpaid(''),late:unpaid(' AND x.due_at<=?1'),
+ ...Object.fromEntries(ended.map(state=>[state,`p.state='${state}' AND ${canReach}`])) as Record<typeof ended[number],string>}
+const needs:Record<Who,string>={place:'place',owing:'place',late:'place',waiting:'waiting',offered:'offered',cancelled:'cancelled',released:'released',lapsed:'lapsed'}
 const current=(who:Who)=>`(SELECT p.event=e.id AND p.email!='' AND ${still[who]} FROM pane_places p JOIN pane_events e ON e.id=?2 WHERE p.id=pane_place_mail.place)`
 
 type Claimed=Place&{mail:string}
@@ -51,21 +54,32 @@ async function deliver(env:Bindings,sender:NonNullable<ReturnType<typeof operato
 
 /** Sends a prepared message once. Each person is claimed before their mail leaves and is never claimed twice,
  * and the group, the event and the agent's access are checked again with every claim. */
-export async function sendMessage(env:Bindings,id:unknown,now:number,actor:string,agent:string|null,checks:D1PreparedStatement[]){
+export async function sendMessage(env:Bindings,id:unknown,now:number,actor:string,agent:string|null,checks:D1PreparedStatement[],linkCheck:()=>D1PreparedStatement[]){
  const db=env.DB,state=placeMail(env)
  if(state.state==='off')throw new MailOff(state.note)
  const ready=await sendable(db,id,now)
  if('refusal' in ready)throw new PlaceChanged(ready.refusal)
  const {message}=ready,sender=operatorMail(env),book=recording(db),until=Date.now()+longest
  if(!sender)throw new MailOff('Mail is not set up here.')
- let event=ready.event,queue=ready.waiting.map(person=>person.id),stopped='',waits=0,without=0,left=false,closed=false,outdated=false
+ // The link first, on the same event that was approved. If it cannot be set, this throws and nobody is written to.
+ // The message counts as started in the same step, so a repeat goes on from here and never sets it again.
+ let event=ready.event
+ if(ready.sets&&ready.waiting.length){
+  const at=Date.now(),results=await db.batch([...checks,...linkCheck(),...linkStatements(db,event.id,event.version,message.facts.link,'Set together with the message about it.',at,"EXISTS(SELECT 1 FROM pane_place_messages WHERE id=?5 AND body!='' AND started_at IS NULL)",message.id),
+   db.prepare('UPDATE pane_place_messages SET started_at=?1,actor=?2,agent=?3 WHERE id=?4 AND started_at IS NULL AND EXISTS(SELECT 1 FROM pane_events WHERE id=?5 AND version=?6+1 AND updated_at=?1)').bind(at,actor,agent,message.id,event.id,event.version)])
+  if(!results.at(-1)!.meta.changes)throw new PlaceChanged('This event or the message changed at this moment. The link was not set and nobody was written to.')
+  // Not read again: only the event that was checked above may carry these mails.
+  event={...event,joining_link:message.facts.link,version:event.version+1,updated_at:at}
+ }
+ // From here on something may have changed for people, so a failure is told and never answered as if nothing happened.
+ let queue=ready.waiting.map(person=>person.id),stopped='',waits=0,without=0,left=ready.sets&&!!queue.length,closed=false,outdated=false
  while(queue.length&&!stopped)try{
   if(Date.now()>until){stopped='This call has run as long as it may.';break}
   // The text is read with every claim: an erasure on the way can take it back.
   const ids=JSON.stringify(queue.slice(0,together)),at=Date.now(),mine="message=?3 AND status='prepared' AND place IN (SELECT value FROM json_each(?4)) AND EXISTS(SELECT 1 FROM pane_events WHERE id=?2 AND version=?5) AND EXISTS(SELECT 1 FROM pane_place_messages WHERE id=?3 AND body!='')"
   const answers=await db.batch([...checks,
     db.prepare('UPDATE pane_place_messages SET started_at=COALESCE(started_at,?),actor=?,agent=? WHERE id=?').bind(at,actor,agent,message.id),
-    db.prepare(`UPDATE pane_place_mail SET status='skipped',at=?1,why=(SELECT CASE WHEN p.email='' THEN 'This person was erased.' WHEN p.event!=?2 THEN 'Moved to another event since.' WHEN p.state!='${needs[message.who]}' THEN 'Not in this group any more: the state is '||p.state||'.' WHEN p.state='offered' THEN 'The offer has run out.' ELSE 'Has nothing ${message.who==='late'?'overdue':'left'} to pay any more.' END FROM pane_places p WHERE p.id=pane_place_mail.place)
+    db.prepare(`UPDATE pane_place_mail SET status='skipped',at=?1,why=(SELECT CASE WHEN p.email='' THEN 'This person was erased.' WHEN p.event!=?2 THEN 'Moved to another event since.' WHEN p.state!='${needs[message.who]}' THEN 'Not in this group any more: the state is '||p.state||'.' WHEN p.state='offered' THEN 'The offer has run out.' WHEN p.state IN ('cancelled','released','lapsed') THEN 'On the list again, or the place ended more than ${endedDays} days ago and no money is left to settle.' ELSE 'Has nothing ${message.who==='late'?'overdue':'left'} to pay any more.' END FROM pane_places p WHERE p.id=pane_place_mail.place)
      WHERE ${mine} AND ${current(message.who)}=0 RETURNING place`).bind(at,event.id,message.id,ids,event.version),
     db.prepare(`UPDATE pane_place_mail SET status='sending',at=?1,why=NULL,earlier_address=0 WHERE ${mine} AND ${current(message.who)}=1 RETURNING id,place`).bind(at,event.id,message.id,ids,event.version),
     db.prepare('SELECT id,offer_until FROM pane_places WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
@@ -108,18 +122,18 @@ export async function sendMessage(env:Bindings,id:unknown,now:number,actor:strin
   if(!left)throw error
   // Pause, Stop, withdrawal or a lost role.
   closed=/CHECK constraint failed: valid=1/.test(String(error))
-  stopped=closed?'Access ended or was paused while the message was going out.':'Pane’s own records could not be read or written for a moment.'
+  stopped=closed?'Access ended or was paused while the message was going out.'+(ready.sets?' The joining link is set.':''):'Pane’s own records could not be read or written for a moment.'
  }
  const told=await Promise.all([readMessages(book,event.id,message.id),newSince(book,message,event,Date.now())]).catch(()=>null)
- if(!told)throw new ResultUnread('Mails of this message went out, and the result for each person cannot be read right now. Read it with pane.places.messages.')
+ if(!told)throw new ResultUnread((ready.sets?'The joining link is set. ':'')+'Mails of this message went out or were about to, and the result for each person cannot be read right now. Read it with pane.places.messages.')
  const [found,joined]=told,people=found!.messages[0].people!
  // Whoever was left out has the moment of it. Whoever has none is still to be tried, by this call or another.
  const untried=people.filter(person=>person.result==='not tried'),rest=untried.filter(person=>!person.at).length,gone=untried.filter(person=>person.at)
- return {id:message.id,event:event.id,subject:found!.messages[0].subject,total:people.length,...tally(people),
+ return {id:message.id,event:event.id,subject:found!.messages[0].subject,...(message.facts.sets&&event.joining_link===message.facts.link?{joiningLinkSet:message.facts.link}:{}),total:people.length,...tally(people),
   ...(stopped?{stopped}:{}),changedSincePrepared:{notWrittenTo:gone.map(({id,name,why})=>({id,name,why})),joinedSince:joined},people,
   next:[...(closed?['Stop and tell the owner how far this message got. After the owner gives access again, the same id goes on with the people not tried.']:outdated?['Prepare the message again for the people not tried, with their ids in people.']:rest?[`${rest} not tried yet. Call pane.places.send_message again with the same id and a new idempotency_key: nobody gets it twice.`]:[]),
    ...(people.some(person=>person.result==='unknown')?['Nobody knows whether the unknown ones went out. Pane does not send them again. Ask the person or look at the mail service before you write the same to them once more. A message that says something new can go to them.']:[]),
    ...(people.some(person=>person.result==='refused')?['Check the address of each refused person, or reach them another way.']:[]),
-   ...(joined.length?['joinedSince are in this group now and got nothing. Prepare the message for them with their ids in people.']:[]),
+   ...(joined.length?['joinedSince are in this group now and got nothing. '+(message.chosen?'You chose the people of this message yourself: if it is for these too, prepare it':'Prepare the message')+' for them with their ids in people.']:[]),
    'Read this again with pane.places.messages.'].join(' ')}
 }

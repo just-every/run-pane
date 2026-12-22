@@ -19,6 +19,7 @@ import {connectStripe,disconnectStripe,stripePath} from './stripe'
 import {justOffered,listEvents,listPlaces,placesCsv,recipients} from './views'
 import {placesScreen} from './screen'
 
+class LinkNotPermitted extends Error{}
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'cache-control':'no-store'}})
 
 export async function placesPrivateResponse(request:Request,env:Bindings,session:ApiIdentity,caps:Capability[]):Promise<Response|null>{
@@ -56,7 +57,13 @@ export async function placesPrivateResponse(request:Request,env:Bindings,session
    checks.push(ownerCheck(db,{actor:actor.id,session:session.id}))
   }else if(route==='/events/save'&&!owner&&!session.approvedBy)return json({error:'The owner decides what the public can buy.'},403)
   if(route.startsWith('/messages/')){
-   const made=route==='/messages/prepare'?await prepareMessage(env,input,now,create,session.tokenId??session.id??'',checks):await sendMessage(env,input.id,now,actor.id,session.tokenId??null,checks)
+   // A message that also sets the joining link needs the permission for both.
+   const linkCheck=()=>{
+    if(!session.tokenId)return []
+    if(!session.scopes?.includes(writes['/joining-link']))throw new LinkNotPermitted('This message also sets the joining link, and that needs the permission pane:places.write, which you do not have. Nothing was set and nothing was sent. Leave setJoiningLink out, or ask the owner for the permission.')
+    return [inboxCheck(db,session,writes['/joining-link'])]
+   }
+   const made=route==='/messages/prepare'?await prepareMessage(env,input,now,create,session.tokenId??session.id??'',input.setJoiningLink===undefined?checks:[...checks,...linkCheck()]):await sendMessage(env,input.id,now,actor.id,session.tokenId??null,checks,linkCheck)
    return made?json(made):json({error:'No event has this id.'},404)
   }
   let event=String(body.event??body.id??''),result:Record<string,unknown>,notice='Saved.'
@@ -88,6 +95,7 @@ export async function placesPrivateResponse(request:Request,env:Bindings,session
   return api?json(result):new Response(null,{status:303,headers:{location:'/app/places?'+new URLSearchParams({...(event?{event}:{}),notice})}})
  }catch(error){
   if(error instanceof PlaceChanged)return json({error:error.message+' Read it again.'},409)
+  if(error instanceof LinkNotPermitted)return json({error:error.message},403)
   if(error instanceof MailOff||error instanceof ResultUnread)return json({error:error.message},503)
   throw error
  }

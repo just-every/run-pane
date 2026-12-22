@@ -65,6 +65,7 @@ owner, the owner approves each publication, restore, schedule, date and event of
   `current` is false once the draft or the live site has changed. The yes is judged on the state at that moment.
   Where the site, a place, an offer or a payment has changed since the agent asked,
   nothing happens: the agent reads again and asks again.
+  A request to publish changes or to change an event shows what differs, old beside new.
 - **Pause or Stop** in the Business, or pause at `/agents`. Pause refuses every call
   until it is lifted. A schedule whose time comes during a pause does not publish
   and must be set again. **Stop agents** under
@@ -503,6 +504,9 @@ switch. It applies `0061_place_messages.sql` and `0062_place_link_offer_address.
 in this order, before its Worker serves. Keep both stores, the full ledger, audit,
 receipts and access controls. An agent that should write to the people on a list needs
 `pane:places.message` from the owner: no connected agent gains it by the update.
+Before each switch, decide what waits at `/agents` about a live website, a change of an event or
+its joining link. The two versions show these requests in different words, so a
+yes after the switch changes nothing and the agent asks again.
 
 Before an undo to 0.1.27, and while 0.1.28 still serves, look at each event whose joining link
 waits for the first payment. 0.1.27 shows the link to everybody with a place, paid or not,

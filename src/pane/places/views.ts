@@ -58,7 +58,7 @@ function attention(event:PaneEvent,list:Person[],site:Site|undefined,now:number)
    if(place.state==='place'||place.state==='offered'||place.state==='waiting')say('Is on the list of a cancelled event.','Tell this person, and move or cancel the place.')
    if(kept>0&&place.state==='place')say(`${money(kept)} was received for a cancelled event.`,'Refund it at the payment provider and record the refund, or move the person to another date.')
   }
-  if(!owes(event,place)&&place.state!=='place'&&kept>0)say(`${money(kept)} was received, but this person has no place (${place.state}).`,place.email?'Refund it at the payment provider and record the refund, or restore the place if one is free.':'This person was erased, so find the payment at the payment provider by amount and date. Refund it there and record the refund.')
+  if(!owes(event,place)&&place.state!=='place'&&kept>0)say(`${money(kept)} was received, but this person has no place (${place.state}).`,place.email?`Refund it at the payment provider and record the refund, or restore the place if one is free. Tell this person with pane.places.prepare_message and who ${place.state}.`:'This person was erased, so find the payment at the payment provider by amount and date. Refund it there and record the refund.')
   if(place.state==='offered'&&!place.offer_told&&told!=='accepted')say(`Is offered a place until ${local(place.offer_until!,event)}.`,told?'Pane wrote to this person, and nobody knows whether the mail went out. Ask them, or look at the mail service.'
    :`Pane has told this person nothing. Write to them with pane.places.prepare_message and who offered, or send them the private page address from pane.places.recipients, unless you already did. ${wholeTime(event)}`)
   // 0 is written when an offer runs out unheard. Offers from before Pane kept this say nothing.
@@ -134,7 +134,7 @@ export async function placesCsv(db:D1Database,id:string,now:number){
   })])
 }
 
-export const groups=['place','waiting','offered','owing','late','cancelled','released'] as const
+export const groups=['place','waiting','offered','owing','late','cancelled','released','lapsed'] as const
 /** Exactly the people one message is for. Pane sends nothing. The joining link goes only with people who have a place. */
 export async function recipients(db:D1Database,origin:string,id:string,who:string,now:number){
  if(!groups.includes(who as typeof groups[number]))throw Error('who is one of '+groups.join(', ')+'.')

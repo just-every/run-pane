@@ -5,6 +5,7 @@ import {selectedCopy} from '../date-targets'
 import {usDefaults} from '../locale'
 import type {Page,Revision,Site} from '../model'
 import {editable} from '../publisher-content'
+import {newForm,newPrices,pageChanges,siteChanges} from './differences'
 
 export type Args=Record<string,any>
 export type Summary=(args:Args,ctx:ToolContext)=>ReturnType<NonNullable<ToolDefinition['summary']>>
@@ -26,30 +27,19 @@ const first=(lines:string[],most:number)=>lines.length>most?[...lines.slice(0,mo
 const words=(text:string,most=10000)=>text.length>most?text.slice(0,most)+`… (${text.length-most} more characters)`:text
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
 
-// The preview shows the pages. These are the changes it cannot show.
-function unseen(next:Site,current:Site|undefined):string[]{
- const before=new Map(open(current).map(page=>[page.slug,page])),forms=new Map(current?.forms?.map(form=>[form.id,form]))
- const page=(page:Page)=>{
-  const old=before.get(page.slug),{title='',description='',noindex=false,canonical=''}=page.search??{}
-  return [
-   ...(same(page.links??[],old?.links??[])?[]:(page.links??[]).map(link=>`Link on ${page.title}: ${link.label} → ${link.url}`)),
-   ...(same(page.search??{},old?.search??{})?[]:[`Search result for ${page.title}: ${title||'standard title'}. ${description||'Standard description.'}${noindex?' Hidden from search.':''}${canonical?' Points to '+canonical+'.':''}`]),
-  ]
- }
- return [
-  ...(current&&next.name!==current.name?['Website name: '+next.name]:[]),
-  ...(next.description&&next.description!==current?.description?['Website description: '+next.description]:[]),
-  ...(next.forms??[]).filter(form=>!same(form,forms.get(form.id))).map(form=>`${forms.has(form.id)?'Changed':'New'} form: ${form.name}. Asks for ${form.fields.map(field=>field.label).join(', ')}. Button: ${form.submit}. Thank-you text: ${form.confirmation}`),
-  ...open(next).flatMap(page),
- ]
+/** What a new page brings that its preview does not show. */
+function unseen(page:Page):string[]{
+ const {title='',description='',noindex=false,canonical=''}=page.search??{}
+ return [...(page.links??[]).map(link=>`Link on ${page.title}: ${link.label} → ${link.url}`),
+  ...(same(page.search??{},{})?[]:[`Search result for ${page.title}: ${title||'standard title'}. ${description||'Standard description.'}${noindex?' Hidden from search.':''}${canonical?' Points to '+canonical+'.':''}`])]
 }
 export const publicationSummary=(verb:string):Summary=>async(args,ctx)=>{
- const {next,current}=await publication(args,ctx),before=new Map(open(current?.site).map(page=>[page.slug,JSON.stringify(page)]))
- const after=open(next.site),kept=new Set(after.map(page=>page.slug))
- const prices=(pages:Site['pages'])=>pages.flatMap(page=>page.business?.prices.map(price=>price.label+' '+(price.cents/100).toFixed(2)+' '+(next.site.locale?.currency??usDefaults.currency))??[])
- const known=new Set(prices(open(current?.site)))
- const changes=[...prices(after).filter(price=>!known.has(price)).map(price=>'New price: '+price),...unseen(next.site,current?.site),
-  ...after.filter(page=>before.get(page.slug)!==JSON.stringify(page)).map(page=>(before.has(page.slug)?'Changed page: ':'New page: ')+page.title),
+ const {next,current}=await publication(args,ctx),site=next.site,before=new Map(open(current?.site).map(page=>[page.slug,page]))
+ const after=open(site),kept=new Set(after.map(page=>page.slug)),added=after.filter(page=>!before.has(page.slug)),currency=site.locale?.currency??usDefaults.currency
+ const forms=new Map([...current?.site.forms??[],...site.forms??[]].map(form=>[form.id,form.name]))
+ const changes=[...after.flatMap(page=>{const old=before.get(page.slug);return old&&!same(old,page)?pageChanges(old,page,currency,forms):[]}),
+  ...(current?siteChanges(current.site,site):[...(site.description?['Website description: '+site.description]:[]),...(site.forms??[]).map(newForm)]),
+  ...added.flatMap(page=>[...newPrices(page,currency),...unseen(page)]),...added.map(page=>'New page: '+page.title),
   ...open(current?.site).filter(page=>!kept.has(page.slug)).map(page=>'No longer public: '+page.title)]
  return {target:{id:next.id,name:next.site.name},items:[verb+(args.at?' at '+args.at:''),...(args.replace?['Replaces schedule '+args.replace]:[]),
   'See it first: '+new URL('/preview/'+next.id,ctx.origin).href,...first(changes,100)]}

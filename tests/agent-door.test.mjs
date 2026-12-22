@@ -654,6 +654,87 @@ test('an agent writes once to the people of a class, and only to those who still
  assert.deepEqual(await copy.db.prepare('SELECT COUNT(*) AS messages,SUM(EXISTS(SELECT 1 FROM pane_api_tokens WHERE id=written_with)) AS sendable FROM pane_place_messages').first(),{messages:8,sendable:0})
 })
 
+test('the owner says yes once to a new joining link and the mail about it, sees old beside new, and people who lost their place hear of their refund',async t=>{
+ let answer=()=>undefined
+ const a=await company(t,{mailAnswer:email=>answer(email)}),{agent,act}=a,day=86400000
+ const site={name:'Harrow Lane',description:'Classes.',pages:[{slug:'home',title:'Classes',body:'Small classes. We meet on Monday. Bring an apron.'},{slug:'contact',title:'Contact us',body:'Write to us.'}]}
+ const {id:revision}=await a.owner('/api/pane/prepare',{site});await a.owner('/api/pane/publish',{revision})
+ const local=days=>new Date(Date.now()+days*day).toISOString().slice(0,16),dates=[{start:local(20),end:local(21)}]
+ const {id:event}=ok(await act('pane.places.save_event',{page:'home',title:'Clay class',zone:'Etc/UTC',dates,places:9,payments:[{label:'Fee',cents:5000,dueHours:72,ifLate:'ask'}],joiningLinkWhen:'first_payment'}))
+ const now=async()=>ok(await agent('pane.places.events',{id:event})).events[0],person=async id=>ok(await agent('pane.places.list',{event,id})).people[0],said=result=>JSON.stringify(result.result)
+ const link=async()=>(await a.db.prepare('SELECT joining_link FROM pane_events WHERE id=?').bind(event).first()).joining_link
+ const people={};for(const name of ['Ada','Ben','Cleo','Gil','Ivy','Jo'])people[name]=ok(await act('pane.places.add',{event,name,email:name.toLowerCase()+'@example.test',reason:'Phoned'}))
+ const money=async(name,kind,reference)=>ok(await act('pane.places.record_payment',{kind,payment:(await person(people[name].id)).payments[0].id,cents:5000,reference}))
+ for(const name of ['Ada','Cleo','Gil'])await money(name,'received','bank '+name)
+ ok(await act('pane.places.set_link',{event,version:(await now()).version,link:'https://meet.example.test/one',reason:'Room'}))
+
+ // Company policy asks the owner about everything that goes live or out. One request covers the link and the mail.
+ const asks={...autonomousPolicy(),rules:[...['external','live'].map(name=>({id:name,class:name,do:'approval',approver:['role:owner'],wait:'P1D'})),...autonomousPolicy().rules]}
+ await agent.policy(asks)
+ const prepare=(link,extra={})=>act('pane.places.prepare_message',{event,who:'place',subject:'New link',text:'Hi {name}, we meet at {joiningLink}',setJoiningLink:link,...extra})
+ assert.match(said(await prepare('https://meet.example.test/two',{text:'Not https://meet.example.test/one any more: {joiningLink}'})),/still holds the joining link that this message replaces/)
+ assert.match(said(await prepare('https://meet.example.test/two',{who:'owing',text:'New link.'})),/setJoiningLink goes with who place/)
+ const linkOnly=await agent.issue({scope:'pane:places.read pane:places.message'})
+ assert.match(said(await linkOnly('pane.places.prepare_message',{event,who:'place',subject:'New link',text:'Hi.',setJoiningLink:'https://meet.example.test/two',idempotency_key:'no-write'})),/needs the permission pane:places\.write/)
+ const draft=ok(await prepare('https://meet.example.test/two')),send={id:draft.id,idempotency_key:'send-link'}
+ assert.deepEqual([draft.total,draft.setsJoiningLink.now,draft.setsJoiningLink.to,draft.withoutJoiningLink.map(item=>item.name)],[6,'https://meet.example.test/one','https://meet.example.test/two',['Ben','Ivy','Jo']])
+ const {pending:refused}=await agent('pane.places.send_message',send),shown=(await a.view(refused)).summary
+ assert.deepEqual(shown.items.slice(0,2),['First set the new joining link: https://meet.example.test/two','It replaces: https://meet.example.test/one'])
+ assert.ok(shown.items.includes('Hi {name}, we meet at {joiningLink}')&&shown.recipients.includes('Ada, ada@example.test'))
+ assert.equal(await link(),'https://meet.example.test/one')
+ await a.answer(refused,'reject');assert.ok((await agent('pane.places.send_message',send)).isError)
+ assert.deepEqual([a.mail.length,await link()],[0,'https://meet.example.test/one'],'After a No nothing is set and nothing leaves')
+
+ // With the yes the link is set first and each mail follows its own rule. One lost answer stays unknown, and a repeat does neither twice.
+ const again=ok(await prepare('https://meet.example.test/two')),twice={id:again.id,idempotency_key:'send-link-2'},asked=(await agent('pane.places.send_message',twice)).pending
+ answer=email=>email==='cleo@example.test'?new Response(null,{status:500}):undefined
+ const version=(await now()).version;await a.approve(asked)
+ const sent=ok(await agent('pane.places.send_message',twice))
+ assert.deepEqual([sent.joiningLinkSet,sent.accepted,sent.unknown,a.mail.length],['https://meet.example.test/two',5,1,6])
+ assert.deepEqual(a.mail.filter((_,index)=>/meet\.example\.test\/two/.test(a.letters[index])).map(([to])=>to.split('@')[0]).sort(),['ada','cleo','gil'],'Only people whose payment is settled read the link')
+ ok(await agent('pane.places.send_message',twice));assert.equal((await now()).version,version+1);assert.equal(a.mail.length,6);answer=()=>undefined
+ assert.ok((await a.db.prepare("SELECT actor,agent FROM pane_place_history WHERE event=? AND what='joining link changed' ORDER BY sequence DESC").bind(event).first()).agent)
+
+ // The event moves on while the owner thinks: no link, no mail, and the agent reads why.
+ const late=ok(await prepare('https://meet.example.test/three')),wait={id:late.id,idempotency_key:'send-late'},open=(await agent('pane.places.send_message',wait)).pending
+ await a.owner('/api/pane/places/events/save',{id:event,version:(await now()).version,title:'Clay evening',idempotency:randomUUID()})
+ await a.approve(open);assert.match(said(await agent('pane.places.send_message',wait)),/changed since the message was prepared: the title/)
+ assert.deepEqual([a.mail.length,await link()],[6,'https://meet.example.test/two'])
+
+ // What a change changes, old beside new, and nothing else. A request on a version that moved on asks nobody.
+ const moved=[{start:local(22),end:local(23)}],save=async args=>act('pane.places.save_event',{id:event,version:(await now()).version,...args}),line=value=>value.start.replace('T',' ')+' to '+value.end.replace('T',' ')
+ const {pending:evening}=await save({dates:moved,places:8,payments:[{label:'Fee',cents:6000,dueHours:72,ifLate:'ask'}]})
+ assert.deepEqual((await a.view(evening)).summary.items.slice(1),[`Date: ${line(dates[0])} → ${line(moved[0])} UTC`,'Places: 9 → 8','Fee, amount: $50.00 → $60.00',
+  'The changed payment counts for people who take a place from then on. Whoever has a place keeps what they agreed to.','This writes to nobody. People on the list hear of it only in a message.'])
+ await a.answer(evening,'reject')
+ assert.match(said(await act('pane.places.save_event',{id:event,version:1,places:8})),/changed since this version was read/)
+ const pages=ok(await agent('pane.site.pages')),{id:words,version:site2}=ok(await act('pane.site.prepare',{version:pages.version,site:{pages:[{slug:'home',body:'Small classes. We meet on Tuesday. Bring an apron.'}]}}))
+ const {pending:page}=await act('pane.site.publish',{version:site2,revision:words}),{items}=(await a.view(page)).summary
+ assert.deepEqual(items.slice(1),['See it first: '+origin+'/preview/'+words,'Changed page: Classes','Text on Classes: “We meet on Monday.” → “We meet on Tuesday.”'])
+ await a.answer(page,'reject');await agent.policy(autonomousPolicy())
+
+ // Gil, Ivy and Jo cancel. Gil's money goes back. Ivy left long ago with nothing to settle, and Jo is on the list again.
+ for(const name of ['Gil','Ivy','Jo'])ok(await act('pane.places.change',{id:people[name].id,version:(await person(people[name].id)).version,action:'cancel',reason:name+' wrote'}))
+ await money('Gil','refunded','bank back');await a.db.prepare("UPDATE pane_places SET changed_at=changed_at-?1 WHERE name IN ('Gil','Ivy')").bind(40*day).run()
+ const kit=ok(await act('pane.places.prepare_message',{event,who:'place',people:[people.Ada.id],subject:'Your kit',text:'It is here.'}))
+ ok(await act('pane.places.add',{event,name:'Jo',email:'jo@example.test',reason:'Phoned'}));ok(await act('pane.places.add',{event,name:'Kim',email:'kim@example.test',reason:'Phoned'}))
+ // Ada alone was chosen. Whoever came to the group while that message waited is named.
+ assert.deepEqual(ok(await act('pane.places.send_message',{id:kit.id})).changedSincePrepared.joinedSince.map(item=>item.name),['Jo','Kim'])
+ const lost=(text,extra={})=>act('pane.places.prepare_message',{event,who:'cancelled',subject:'Your refund',text,...extra})
+ assert.match(said(await lost('Join at {joiningLink}')),/joiningLink/);assert.match(said(await lost('Join at https://meet.example.test/two')),/only to people with a place/)
+ assert.match(said(await lost('Hi.',{people:[people.Ivy.id]})),/Ivy is not in the group cancelled/)
+ const refund=ok(await lost('Hi {name}, your money is on its way.'))
+ assert.deepEqual([refund.recipients.map(item=>item.name),refund.leftOut.people.map(item=>item.name)],[['Gil'],['Ivy','Jo']]);a.letters.length=0
+ assert.equal(ok(await act('pane.places.send_message',{id:refund.id})).accepted,1)
+ assert.match(a.letters[0],/Hi Gil, your money is on its way/);assert.doesNotMatch(a.letters[0],/meet\.example/)
+ assert.equal(ok(await agent('pane.places.messages',{event,id:refund.id})).messages[0].who,'cancelled')
+ // Erased between writing and sending: nothing goes to that person, and nobody is left to write to.
+ const last=ok(await lost('Hi {name}, it has arrived.')),before=a.mail.length
+ assert.equal((await a.post('/api/pane/privacy/erase',{email:'gil@example.test',confirm:'erase-person-data'},{Cookie:await a.signIn()})).status,200)
+ await act('pane.places.send_message',{id:last.id});assert.equal(a.mail.length,before)
+ assert.match(said(await lost('Hi.')),/nobody to write to/)
+})
+
 // Every request below is one reply that mails one person. Only the clock moves: nothing waits.
 test('the owner has 30 days to answer, and a waiting request runs once or not at all',async t=>{
  const clock={now:Date.now()},start=clock.now,minute=60000,day=86400000

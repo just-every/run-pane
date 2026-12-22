@@ -62,13 +62,15 @@ export async function saveEvent(env:Bindings,input:Input,now:number,create:strin
 const eventNote=(db:D1Database,event:string,what:string,reason:string|null,fields:string[],now:number)=>db.prepare(`INSERT INTO pane_place_history(event,at,what,reason,detail,actor,agent)
  SELECT ?,?,?,?,?,actor,agent FROM pane_audit_context WHERE id=1 AND changes()=1`).bind(event,now,what,reason,JSON.stringify({fields}))
 
+/** Sets the link on exactly this version of the event and notes who did it. `extra` is one more condition, with its value as ?5. */
+export const linkStatements=(db:D1Database,event:string,version:number,link:string|null,reason:string,now:number,extra='?5 IS NULL',value:string|null=null)=>[
+ db.prepare(`UPDATE pane_events SET joining_link=?1,version=version+1,updated_at=?2 WHERE id=?3 AND version=?4 AND ${extra}`).bind(link,now,event,version,value),
+ eventNote(db,event,link?'joining link changed':'joining link removed',reason,[],now)]
 /** Only people with a place see it, on their private page: from this moment, or after their first payment where the event says so. */
 export async function setJoiningLink(db:D1Database,input:Input,now:number,checks:D1PreparedStatement[]){
  only(input,['event','version','link','reason'])
  const link=input.link===null||input.link===''?null:httpsLink(input.link,'link'),reason=reasonOf(input.reason)
- const results=await db.batch([...checks,
-  db.prepare('UPDATE pane_events SET joining_link=?,version=version+1,updated_at=? WHERE id=? AND version=?').bind(link,now,String(input.event??''),Number(input.version)),
-  eventNote(db,String(input.event??''),link?'joining link changed':'joining link removed',reason,[],now)])
+ const results=await db.batch([...checks,...linkStatements(db,String(input.event??''),Number(input.version),link,reason,now)])
  if(!results[checks.length].meta.changes)throw new PlaceChanged('This event changed since it was read.')
  return String(input.event)
 }
