@@ -33,7 +33,8 @@ inbox permission also sees the page and campaign from that link beside the
 message. A later status change
 updates that group's booked count on the original submission day. Erasing
 the message deletes the link and removes status coverage. The aggregate
-submission count stays intact. Review your privacy notice for this use.
+submission count stays intact, except that spam is not counted, before or after
+it is erased. Review your privacy notice for this use.
 
 ## Erase a message
 
@@ -65,5 +66,8 @@ home page: the address and site ID of your Vane installation, a Google Analytics
 measurement ID, or both. Publish to turn them on; drafts and previews never load
 them. Vane is cookie-free and counts page views and conversion goals. Google
 Analytics shows visitors a choice, loads only after they choose **Allow
-analytics**, and sends page views and goals. Visitors who send Global Privacy
-Control or Do Not Track get neither. Clear a field and publish to disconnect.
+analytics**, and sends page views and goals. A form goal is sent once Pane has
+stored the message and shows the thank-you page, never for a refused form. If a
+form leads to an address that is not one of your pages, such as a blog post, no
+form goal is sent. Visitors who send Global Privacy Control or Do Not Track get
+neither. Clear a field and publish to disconnect.

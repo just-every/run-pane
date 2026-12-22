@@ -2,11 +2,19 @@ import { expireRejected } from './rejected-content'
 import { wireDatabase } from '@runeditrun/rer/internal/modules/d1-transport/index.mjs'
 import { erasureStatements,invalidateTransfersStatements } from '@runeditrun/rer/internal/modules/portability/journal.mjs'
 import type { QueuedEnquiry } from './outage'
+import { discountSpam } from './outcomes'
 export const personEmail=(value:unknown)=>{
  const email=typeof value==='string'?value.trim().toLowerCase():''
  if(email.length>254||!/^\S+@\S+\.\S+$/.test(email))throw Error('Enter the person’s complete email address.')
  return email
 }
+/** Before the messages go, in the same batch. The other tool's message ID leaves
+ * the activity record, and erased spam stays out of the outcome counts. */
+export const inquiryErasure=(db:Pick<D1Database,'prepare'>,ids:string[])=>[
+ db.prepare(`UPDATE pane_activity SET details=json_remove(details,'$.reference')
+  WHERE action='inquiry.replied' AND subject IN (SELECT 'enquiry:'||value FROM json_each(?))`).bind(JSON.stringify(ids)),
+ ...discountSpam(db,ids),
+]
 export async function findPersonData(db:D1Database,email:string,queued:QueuedEnquiry[]=[]){
  await expireRejected(db)
  const rejected=(await db.prepare('SELECT * FROM pane_rejected_content WHERE lower(trim(email))=? ORDER BY created_at,id').bind(email).all<import('./rejected-content').RejectedContent>()).results
@@ -27,6 +35,9 @@ export async function findPersonData(db:D1Database,email:string,queued:QueuedEnq
  const pending=queued.filter(message=>message.email.trim().toLowerCase()===email)
  const marketingConsents=[...messages.filter(message=>message.marketing_consent).map(message=>JSON.parse(message.marketing_consent) as import('./marketing-consent').MarketingConsent),...pending.flatMap(message=>message.consent?[message.consent]:[])]
  const downstream=messages.flatMap(message=>message.acknowledgment_provider?[{service:String(message.acknowledgment_provider),kind:'acknowledgment',messageId:message.id,status:message.acknowledgment_status,receipt:message.acknowledgment_provider_id??null}]:[])
+ const elsewhere=(await db.prepare(`SELECT substr(subject,9) AS message_id,json_extract(details,'$.reference') AS reference FROM pane_activity
+  WHERE action='inquiry.replied' AND subject IN (SELECT 'enquiry:'||value FROM json_each(?)) ORDER BY sequence`).bind(ids).all<{message_id:string;reference:string}>()).results
+ downstream.push(...elsewhere.map(row=>({service:'Another tool, reported by an agent',kind:'answer',messageId:row.message_id,status:'reported',receipt:row.reference})))
  return {version:1,email,comments,rejected,messages,marketingConsents,files,fileChunks,replies,queued:pending,accounts,roles,externalIdentities,credentials,sessions,signInLinks,nativeCredentials,activity,downstream,crmDeliveries:[],notHeld:['Analytics and embed choices are browser-local and are not associated with an email address.','Marketing choices are recorded locally; no subscription or CRM delivery is initiated.'],retainedAfterErasure:['Value-free message replay receipts and portability tombstones.','Anonymized account placeholder and activity metadata.'],canErase:!accounts.some(account=>account.role==='owner')}
 }
 export type PersonPrivacy=Awaited<ReturnType<typeof findPersonData>>
@@ -64,6 +75,7 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
  statements.push(...await erasureStatements(wire,'rer_portability_state',{id:1}),...await invalidateTransfersStatements(wire),
   wire.prepare('DELETE FROM pane_rejected_content WHERE lower(trim(email))=?').bind(email),
   wire.prepare('DELETE FROM pane_comments WHERE email=?').bind(email),
+  ...inquiryErasure(wire,found.messages.map(row=>row.id)),
   wire.prepare('DELETE FROM pane_messages WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
   wire.prepare('INSERT OR IGNORE INTO pane_anonymized_people(id) SELECT value FROM json_each(?)').bind(people),
   wire.prepare('UPDATE pane_activity SET actor=NULL,agent=NULL WHERE actor IN (SELECT value FROM json_each(?)) OR agent IN (SELECT id FROM pane_api_tokens WHERE operator_id IN (SELECT value FROM json_each(?)))').bind(people,people),

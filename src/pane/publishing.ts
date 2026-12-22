@@ -72,9 +72,17 @@ export async function verifyPublication(db:D1Database,publisher:Publisher,id:str
   const source=await snapshot(db,plan.revision)
   if(!live||!post||await contentHash(live.site)!==live.hash||!scopes.includes('blog:'+post.blog)||post.sourceReview!==source?.site.posts?.find(p=>p.id===post.id)?.review)
    throw new PublishingError('The published post differs from the scheduled copy.')
-  return {verified:true,revision:id,target:plan.target,path:blogPostPath(live.site,post),version:current.version}
+  return {verified:true,revision:id,target:plan.target,path:blogPostPath(live.site,post),version:current.version,liveSince:await liveSince(db,id)}
  }
- return {verified:true,revision:id,path:'/site',version:current.version}
+ return {verified:true,revision:id,path:'/site',version:current.version,liveSince:await liveSince(db,id)}
+}
+
+// When this revision last became the live one. Approvals are the record of each
+// change; without one the time is unknown, never guessed.
+async function liveSince(db:D1Database,id:string){
+ const row=await db.prepare(`SELECT MIN(created_at) AS at FROM pane_approvals WHERE revision=?1
+  AND created_at>COALESCE((SELECT MAX(created_at) FROM pane_approvals WHERE revision!=?1),'')`).bind(id).first<{at:string|null}>()
+ return row?.at??null
 }
 
 // The version changes even on native writes and Stop/resume. SQL evaluates this

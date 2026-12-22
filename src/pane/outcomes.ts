@@ -33,6 +33,30 @@ export function outcomeStatements(db: D1Database, messageId: string, outcome: Ou
   ]
 }
 
+const counterKey = 'day,' + submission + ',device'
+// Spam that still has its private link, at the exact counter it raised. Without
+// a link (older Workers, erased messages) the counter cannot be corrected.
+const spam = `SELECT ${counterKey.split(',').map(name => 'd.' + name)},COUNT(*) AS count
+  FROM pane_messages m JOIN pane_booking_links l ON l.message_id=m.id
+  JOIN pane_device_inquiries d ON d.booking_bucket=l.booking_bucket
+  WHERE m.status='spam'`
+
+/** Before spam is erased, in the same batch: keep it out of the counts for good. */
+export function discountSpam(db: Pick<D1Database, 'prepare'>, ids: string[]) {
+  const values = JSON.stringify(ids)
+  const lower = (table: string, key: string, tracked = '') => db.prepare(`UPDATE ${table} AS o SET count=o.count-s.count${tracked}
+    FROM (${spam} AND m.id IN (SELECT value FROM json_each(?)) GROUP BY ${key.split(',').map(name => 'd.' + name)}) s
+    WHERE (${key.split(',').map(name => 'o.' + name)})=(${key.split(',').map(name => 's.' + name)})`).bind(values)
+  return [
+    lower('pane_inquiry_outcomes', submission),
+    lower('pane_daily_inquiries', 'day,' + submission),
+    lower('pane_device_inquiries', counterKey, ',tracked=o.tracked-s.count'),
+    // The erase trigger follows this link. It has nothing left to lower.
+    db.prepare(`DELETE FROM pane_booking_links WHERE message_id IN
+      (SELECT id FROM pane_messages WHERE status='spam' AND id IN (SELECT value FROM json_each(?)))`).bind(values),
+  ]
+}
+
 type Bucket = {
   device?: VisitDevice | null
   revisionId: string | null; pageId: string | null; path: string
@@ -74,7 +98,8 @@ function reportWindow(query: URLSearchParams) {
 
 type History = {firstRecordedDay: string | null; lifetimeOnlyInquiries: number}
 
-/** Read only aggregate tables. No joins to today's site, goals, or inbox. */
+/** Read aggregate tables, less what the inbox now holds as spam. No joins to
+ * today's site or goals. */
 export async function outcomes(db: D1Database, query: URLSearchParams) {
   const filters = new URLSearchParams(query)
   const split = filters.has('breakdown')
@@ -93,6 +118,11 @@ export async function outcomes(db: D1Database, query: URLSearchParams) {
   }
   const window = reportWindow(filters)
   const scope = window ? 'WHERE day BETWEEN ?1 AND ?2' : ''
+  const counted = `(
+      SELECT ${counterKey},count,tracked,booked FROM pane_device_inquiries
+      UNION ALL
+      SELECT ${counterKey},-count,-count,0 FROM (${spam} GROUP BY l.booking_bucket)
+    )`
   // Subtract only counts for the requested period at shared dimensions.
   // Lifetime records signed views, daily records signed AND unsigned views.
   // The daily remainder therefore identifies traffic from older Workers.
@@ -114,8 +144,11 @@ export async function outcomes(db: D1Database, query: URLSearchParams) {
       '' AS form_revision_id, '' AS form_page_id, '' AS form_path, '' AS form_id, count AS visits, 0 AS inquiries, legacy_visits
     FROM visits_by_render
     UNION ALL
-    SELECT ${submission},0,SUM(count),0
-    FROM ${window ? 'pane_daily_inquiries' : 'pane_inquiry_outcomes'} ${scope} GROUP BY ${submission}
+    SELECT ${submission},0,SUM(count),0 FROM (
+      SELECT ${window ? 'day,' : ''}${submission},count FROM ${window ? 'pane_daily_inquiries' : 'pane_inquiry_outcomes'}
+      UNION ALL
+      SELECT ${window ? 'day,' : ''}${submission},-count FROM (${spam} GROUP BY l.booking_bucket)
+    ) ${scope} GROUP BY ${submission} HAVING SUM(count)>0
   `
   // Subtract measured counts at the original dimensions, including the form.
   // Traffic alone cannot tell us which revision a historical device saw.
@@ -126,7 +159,7 @@ export async function outcomes(db: D1Database, query: URLSearchParams) {
       FROM pane_device_visits ${scope} GROUP BY ${placement},device
       UNION ALL
       SELECT ${submission},0,SUM(count),device
-      FROM pane_device_inquiries ${scope} GROUP BY ${submission},device
+      FROM ${counted} ${scope} GROUP BY ${submission},device HAVING SUM(count)>0
     ), difference AS (
       SELECT * FROM combined
       UNION ALL
@@ -144,7 +177,7 @@ export async function outcomes(db: D1Database, query: URLSearchParams) {
   const withBookings = `
     WITH base AS (${base}), current_bookings AS (
       SELECT ${dimensions},SUM(tracked) AS tracked,SUM(booked) AS booked
-      FROM pane_device_inquiries ${scope} GROUP BY ${dimensions}
+      FROM ${counted} ${scope} GROUP BY ${dimensions}
     )
     SELECT base.*,tracked,booked FROM base LEFT JOIN current_bookings USING (${dimensions})
   `

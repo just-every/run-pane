@@ -1,6 +1,10 @@
 import { tokenAuthority } from './api-tokens'
 import { wireDatabase } from '@runeditrun/rer/internal/modules/d1-transport/index.mjs'
 import { erasureStatements,invalidateTransfersStatements } from '@runeditrun/rer/internal/modules/portability/journal.mjs'
+const recorders = new WeakMap<object, () => D1Database>()
+/** The same attribution for writing down what an authorized call already did.
+ * Stop, expiry or revocation during the call cannot unsend it, so its result is kept. */
+export const recording = (db: D1Database) => recorders.get(db)?.() ?? db
 /** Request-local attribution is installed and removed inside each D1 transaction.
  * Triggers therefore record the successful change atomically, without modifying
  * Base copies or allowing concurrent requests to borrow another actor. */
@@ -35,11 +39,13 @@ export function auditedDatabase(db: D1Database, actor: string | null, action: st
   }})
   originals.set(proxy,statement);return proxy
  }
- return new Proxy(db,{get(target,key){
+ const audited = new Proxy(db,{get(target,key){
   if(key==='prepare')return (sql:string)=>wrap(target.prepare(sql),sql)
   if(key==='batch')return transact
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value
  }})
+ if(principal?.tokenId)recorders.set(audited,()=>auditedDatabase(db,actor,action))
+ return audited
 }
 export type Activity = {sequence:number;action:string;subject:string;created_at:string;actor:string;agent:string|null;details?:string|null}
 export async function activity(db:D1Database) {

@@ -58,9 +58,9 @@ export function analyticsSources(analytics?: Analytics) {
  * Privacy Control or Do Not Track, and the GA4 banner starts hidden: the loader
  * script shows it and loads Google's tag only after the visitor allows it.
  */
-export function analyticsMarkup(analytics: Analytics | undefined, quiet: boolean): string {
+export function analyticsMarkup(analytics: Analytics | undefined, quiet: boolean, page: string, thankGoals: { page: string; name: string }[]): string {
   if (!analytics || quiet) return ''
   const vane = analytics.vane ? `<script defer src="${escape(analytics.vane.origin)}/vane.js" data-site="${escape(analytics.vane.site)}"></script>` : ''
   const banner = analytics.ga4 ? `<section class="analytics-consent" data-analytics-consent aria-label="Analytics choices" hidden><p data-analytics-status role="status">This website would like to use Google Analytics to count visits and goals. Google may set cookies and receive your IP address. Nothing loads until you choose.</p><div class="form-actions"><button type="button" data-analytics-allow>Allow analytics</button><button type="button" class="secondary" data-analytics-deny>No thanks</button></div></section>` : ''
-  return `${banner}${vane}<script src="/pane-analytics.js"${analytics.ga4 ? ` data-ga4="${escape(analytics.ga4)}"` : ''} defer></script>`
+  return `${banner}${vane}<script src="/pane-analytics.js"${analytics.ga4 ? ` data-ga4="${escape(analytics.ga4)}"` : ''}${thankGoals.length ? ` data-page="${escape(page)}" data-thank-goals="${escape(JSON.stringify(thankGoals))}"` : ''} defer></script>`
 }

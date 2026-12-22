@@ -134,6 +134,15 @@ try {
   await tab.waitForTimeout(300)
   assert.ok(hits.google.some(hit => hit.en === 'phone_calls' && hit.goal === 'Phone calls'), 'The phone-click goal reaches Google')
   assert.ok(hits.vane.some(hit => hit.door === '/api/vane/custom' && hit.name === 'Phone calls' && hit.site === siteId), 'The phone-click goal reaches Vane')
+  // A refused post stores nothing, so no provider hears of it.
+  const refused = await visitor.newPage(), custom = () => hits.vane.filter(hit => hit.name === 'Quote request').length
+  await refused.goto(origin + '/site/contact', {waitUntil: 'networkidle'})
+  await refused.getByLabel('Your name').fill('Synthetic Pane'); await refused.getByLabel('Email address').fill('synthetic-pane@example'); await refused.getByRole('textbox', {name: 'Message'}).fill('Refused')
+  const [answer] = await Promise.all([refused.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/site/contact'), refused.getByRole('button', {name: 'Send message'}).click()])
+  assert.equal(answer.status(), 400)
+  await refused.waitForTimeout(300)
+  assert.deepEqual([custom(), hits.google.filter(hit => hit.en === 'quote_request').length], [0, 0], 'A refused form sends no goal')
+  await refused.close()
   const quote = await visitor.newPage()
   await quote.goto(origin + '/site/contact', {waitUntil: 'networkidle'})
   await sendQuote(quote)
@@ -145,7 +154,7 @@ try {
   const quotes = () => hits.google.filter(hit => hit.en === 'quote_request').length
   assert.equal(quotes(), 1)
   await quote.reload({waitUntil: 'networkidle'}); await quote.waitForTimeout(300)
-  assert.equal(quotes(), 1, 'Reloading the thank-you page does not repeat the goal')
+  assert.deepEqual([quotes(), custom()], [1, 1], 'Reloading the thank-you page does not repeat the goal')
   assert.ok((await visitor.cookies()).some(cookie => cookie.name === '_ga'), 'The allowed tag set its analytics cookie')
   await tab.getByRole('button', {name: 'No thanks'}).click()
   assert.deepEqual((await visitor.cookies()).filter(cookie => cookie.name.startsWith('_ga')), [], 'Withdrawing consent clears the analytics cookies')
@@ -169,5 +178,16 @@ try {
    await private_.close()
   }
  }
+ // Custom code shares the page with analytics. Neither may stop the other.
+ const {draft} = await (await context.request.get(origin + '/api/pane')).json()
+ const coded = await context.request.post(origin + '/api/pane/prepare', {headers: {Origin: origin}, data: {base: draft.id, site: {...draft.site, customCode: {html: '<p>Synthetic code</p>'}}}})
+ assert.equal(coded.status(), 200, await coded.text())
+ assert.equal((await context.request.post(origin + '/api/pane/publish', {headers: {Origin: origin}, data: {revision: (await coded.json()).id}})).status(), 200)
+ const {visitor: both, hits: beside} = await visitorFor(390), reader = await both.newPage()
+ await reader.goto(origin + '/site/contact', {waitUntil: 'networkidle'})
+ await reader.locator('[data-analytics-consent]').waitFor({state: 'visible'})
+ await sendQuote(reader); await reader.waitForTimeout(300)
+ assert.equal(beside.vane.filter(hit => hit.name === 'Quote request').length, 1, 'Vane hears of the form goal beside custom code')
+ await both.close()
  console.log('Analytics browser journey passed: published Vane and GA4 connections, Vane page views and goals, zero Google requests before consent or after refusal, consented GA4 page views and goals with advertising storage denied, cookie clearing on withdrawal, zero third-party requests under GPC, and tooltips on icon-only controls at 1440 and 390.')
 } finally { await browser.close(); if (ownsFixture) await fixture.stop() }

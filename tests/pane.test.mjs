@@ -1294,8 +1294,8 @@ test('composable Pane roles are invited natively and enforced across workspace, 
 })
 
 test('explicit enquiry replies are retained, delivered once at the provider edge and erased with the parent enquiry',async()=>{
- const hosted='https://pane.example.test',deliveries=[];let providerStatus=202
- const app=await runtime({bindings:{AUTH_ORIGIN:hosted,AUTH_LOCAL:'false',MAIL_PROVIDER:'sendgrid',MAIL_API_KEY:'synthetic-pane-50',MAIL_FROM:'pane@example.test'},outboundService:async request=>{deliveries.push(await request.json());return new Response(null,{status:providerStatus})}})
+ const hosted='https://pane.example.test',deliveries=[];let providerStatus=202,inFlight
+ const app=await runtime({bindings:{AUTH_ORIGIN:hosted,AUTH_LOCAL:'false',MAIL_PROVIDER:'sendgrid',MAIL_API_KEY:'synthetic-pane-50',MAIL_FROM:'pane@example.test'},outboundService:async request=>{deliveries.push(await request.json());await inFlight?.();return new Response(null,{status:providerStatus})}})
  let cookie
  const call=(path,body)=>app.request(hosted+path,{method:'POST',headers:{Cookie:cookie??'',Origin:hosted,'Content-Type':'application/json'},body:JSON.stringify(body)})
  try{
@@ -1347,6 +1347,17 @@ test('explicit enquiry replies are retained, delivered once at the provider edge
   try{await assert.rejects(restore(old.db,archive,later),/erased_row|erasure_epoch/)}finally{await old.mf.dispose()}
   assert.equal((await app.db.prepare('SELECT COUNT(*) AS count FROM pane_inquiry_replies WHERE message_id=?').bind(id).first()).count,0)
   const history=await (await app.request(hosted+'/api/pane/activity',{headers:{Cookie:cookie}})).json();assert.ok(history.some(row=>row.action==='enquiry.reply'))
+  // Stop during the send cannot recall the mail, so its result is kept, under the agent that sent it.
+  const other=crypto.randomUUID();await app.request(hosted+'/site/contact',{method:'POST',headers:{Origin:hosted,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({'cf-turnstile-response':'synthetic-pane-3',idempotency:other,name:'Synthetic enquirer',email:'synthetic-pane-55@example.test',message:'synthetic-pane-56'})})
+  const waiting=(await (await agent(answering,'')).json()).items.find(entry=>entry.id===other),count=deliveries.length
+  const last={id:other,version:waiting.version,idempotency:crypto.randomUUID(),subject:'Synthetic answer',body:'synthetic-pane-57'}
+  inFlight=async()=>{inFlight=undefined;const {generation}=await (await app.request(hosted+'/api/pane/publishers',{headers:{Cookie:cookie}})).json();assert.equal((await call('/api/pane/publishers/stop',{generation})).status,200)}
+  const stopped=await agent(answering,'/reply',last);assert.equal(stopped.status,200)
+  assert.deepEqual([(await stopped.json()).delivery,deliveries.length],['accepted',count+1])
+  assert.equal((await app.db.prepare('SELECT status FROM pane_messages WHERE id=?').bind(other).first()).status,'replied')
+  const trail=(await (await app.request(hosted+'/api/pane/activity',{headers:{Cookie:cookie}})).json()).filter(event=>event.subject==='enquiry:'+other)
+  assert.deepEqual(trail.map(event=>[event.action,!!event.agent]),[['enquiry.reply',true],['workspace.change',true]])
+  assert.ok((await agent(answering,'/reply',{...last,idempotency:crypto.randomUUID()})).status>=400);assert.equal(deliveries.length,count+1)
  }finally{await app.mf.dispose()}
 })
 
@@ -2264,13 +2275,24 @@ test('booking outcomes follow current triage without changing conversions, conse
  await update(id,'booked')
  await update(id,'spam')
  assert.equal((await change(await version(),'booked')).status,409)
- assert.equal((await read()).totals.booked,0)
+ const day=new Date().toISOString().slice(0,10),dated='&from='+day+'&to='+day
+ for(const query of [path,path+dated,path+'&breakdown=device',path+'&breakdown=device'+dated]){
+  const junk=await read(query)
+  assert.deepEqual([junk.totals,junk.rows],[{visits:0,inquiries:0,rate:null,booked:null,untracked:0},[]],'Spam is not an inquiry: '+query)
+ }
  await update(id,'new')
  await update(id,'booked')
  assert.deepEqual(await read(),booked)
  const consent=JSON.parse(await app.db.prepare('SELECT marketing_consent FROM pane_messages WHERE id=?').bind(id).first('marketing_consent'))
  assert.deepEqual(consent.choices.map(item=>item.granted),[true,false])
  assert.deepEqual(await goals(),initial)
+ // Erased spam stays out of the counts, and the inquiry beside it stays in.
+ const junk=crypto.randomUUID()
+ await send(junk,{})
+ assert.equal((await read()).totals.inquiries,2)
+ await update(junk,'spam')
+ assert.equal((await owner('messages/erase',{id:junk})).status,200)
+ assert.deepEqual(await read(),booked)
  assert.equal((await owner('publication-revoke',{revision,confirm:'revoke-publication'})).status,200)
  assert.deepEqual(await read(),booked)
  assert.equal((await owner('messages/erase',{id})).status,200)
@@ -3687,12 +3709,38 @@ test('a page agent works beside posts, takes back page copy without them and add
  const draft=await (await added(builder,{...page,kind:'service'})).json()
  assert.equal((await builder.request('/publish',{version:draft.version,revision:draft.id})).status,200)
  assert.match(await (await app.request('/site/solar')).text(),/We wash panels/)
+ // Going back restarts the time since when a revision is live.
+ const since=async revision=>{const reply=await builder.request('/verify?revision='+revision);assert.equal(reply.status,200);return Date.parse((await reply.json()).liveSince)}
+ const times=[await since(draft.id)]
+ for(const revision of [taken.id,draft.id]){assert.equal((await owner('rollback',{revision})).status,200);times.push(await since(revision))}
+ assert.ok(times[0]<times[1]&&times[1]<times[2]&&Math.abs(Date.now()-times[2])<60000,String(times))
 
  // An editor's unfinished page work still stops the agent.
  const open=await (await owner('prepare',{site:{...site,name:'Half finished'}})).json()
  assert.ok(open.id)
  await write('Elms')
  assert.equal((await added(agent,{slug:'home',title:'Over the editor'})).status,409)
+})
+
+test('a grant that adds pages cannot take the front page or open a public form',async t=>{
+ const app=await runtime();t.after(()=>app.mf.dispose())
+ let cookie=''
+ const call=(path,body,token)=>app.request(path,{method:body?'POST':'GET',headers:{Origin:origin,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{Cookie:cookie})},...(body?{body:JSON.stringify(body)}:{})})
+ cookie=(await call('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Synthetic owner'})).headers.get('set-cookie').split(';')[0]
+ const {id:revision}=await (await call('/api/pane/prepare',{site:{...fixture,pages:fixture.pages.filter(page=>['services','about'].includes(page.slug)).map(({links,...page})=>page)}})).json()
+ assert.equal((await call('/api/pane/publish',{revision})).status,200)
+ const {people,generation}=await (await call('/api/pane/publishers')).json()
+ const issue=async more=>(await (await call('/api/pane/publishers/create',{name:'Pages',operatorId:people[0].id,generation,policy:'autonomous',days:1,pages:true,...more})).json()).token
+ const add=async(token,slug)=>{
+  const {version}=await (await call('/api/pane',undefined,token)).json()
+  return call('/api/pane/prepare',{version,site:{pages:[{slug,title:'Added',body:'Added by an agent.'}]}},token)
+ }
+ const pages=await issue(),forms=await issue({forms:true}),front=await (await app.request('/site')).text()
+ for(const [token,slug,status,reason] of [[pages,'home',403,/front page/],[forms,'home',403,/front page/],[pages,'contact',403,/manage forms/],[forms,'contact',200]]){
+  const reply=await add(token,slug),answer=await reply.text()
+  assert.equal(reply.status,status,answer);if(reason)assert.match(answer,reason)
+ }
+ assert.equal((await (await app.request('/site')).text()).match(/<h1>.*?<\/h1>/)[0],front.match(/<h1>.*?<\/h1>/)[0])
 })
 
 test('delegated inbox separates reading and triage, fences duplicates and keeps erased inquiries out',async t=>{
@@ -3750,7 +3798,10 @@ test('delegated inbox separates reading and triage, fences duplicates and keeps 
  assert.doesNotMatch(JSON.stringify(seen.answers),/Synthetic response/)
  assert.equal((await owner('messages/update',{id,status:'new'})).status,200)
  assert.equal(await decide('spam'),200)
+ const held=await (await owner('privacy/find',{email:'synthetic-pane-61@example.test'})).json()
+ assert.deepEqual(held.downstream.filter(row=>row.kind==='answer').map(row=>row.receipt),['msg_1'])
  assert.equal((await owner('messages/erase',{id})).status,200)
+ assert.doesNotMatch(JSON.stringify(await read('activity')),/msg_1/,'The other tool’s message ID leaves with the person')
  assert.equal((await reader('inquiries')).status,200)
  assert.equal((await (await reader('inquiries')).json()).total,0)
  assert.equal((await writer('inquiries/triage',update)).status,409)

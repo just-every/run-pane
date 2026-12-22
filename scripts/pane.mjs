@@ -18,6 +18,7 @@ Review waits for owner approval. Autonomous publication can go live immediately.
   library                             List reusable public gallery images (site:media)
   prepare --version N --input FILE    Save permitted edits with the current version
     With site:pages a new slug adds a public page. Send kind service for a service page.
+    A new page cannot become the front page. A page at contact also needs site:forms.
   publish --version N --revision ID   Use the ID and new version returned by prepare
   preview --revision ID               Get private 15-minute page addresses for your own draft
     Open each url in a browser 390 and 1280 pixels wide. No token or sign-in needed.
@@ -31,7 +32,7 @@ Review waits for owner approval. Autonomous publication can go live immediately.
   cancel-date --id ID                 Withdraw a post or item date
   schedules [--id ID]                 Inspect recent plans or one result
   cancel-schedule --id ID             Withdraw a pending or scheduled publication
-  verify --revision ID                Check the exact published revision
+  verify --revision ID                Check the exact published revision and when it went live
   rollback --version N --revision ID  Restore an eligible live revision (site:rollback)
 Site scheduling needs site:schedule. Post and item dates also need the matching date target.
 Separate post grant (posts:write and blog:ID, own drafts and explicit owner transfers only)
@@ -67,7 +68,7 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
   analytics --view campaigns --revision ID --goal ID --from DAY --to DAY
     Inclusive UTC YYYY-MM-DD. Both views accept --limit 1–100 (default 50) and --cursor NEXT.
     Repeat the selection until next is null. Restart if counts or publication change.
-  outcomes [--from DAY --to DAY] [--breakdown device] [--bookings current]   Aggregate counts (reports:read)
+  outcomes [--from DAY --to DAY] [--breakdown device] [--bookings current]   Aggregate counts without spam (reports:read)
     Current booked status by UTC inquiry acceptance day. Untracked inquiries have no status coverage.
 Pending review exits 2. Check status, schedules or dates after the owner decides. Errors exit 1.
 Full helper vocabulary includes native person commands. Never give an agent a session.

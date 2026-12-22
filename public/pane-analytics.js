@@ -1,6 +1,8 @@
 // Third-party analytics on a published page. Vane's own script is rendered by the
 // server and is cookie-free; Google Analytics 4 loads here only after the visitor
 // allows it, and never for Global Privacy Control or Do Not Track.
+// Everything stays inside this function: page scripts share one scope, and custom code uses the same names.
+(() => {
 const script = document.currentScript, ga4 = script.dataset.ga4
 const quiet = navigator.globalPrivacyControl === true || navigator.doNotTrack === '1'
 const key = 'pane:consent:analytics'
@@ -9,21 +11,35 @@ const eventName = name => {
  const base = name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'goal'
  return (/^[a-z]/.test(base) ? base : 'goal_' + base).slice(0, 40)
 }
-// Google's tag sends queued events seconds later, and a form post replaces the page first, so a goal form's
-// Google event is sent from the thank-you view (?sent) the stored message returns to. Vane gets it on submit.
+// A submitted form can still be refused. Its goal goes to Vane and Google only from the thank-you view (?sent)
+// that a stored message returns to, never from the submit.
 const formGoals = JSON.parse(document.querySelector('script[data-goals]')?.dataset.goals ?? '[]').filter(goal => goal.type === 'form').map(goal => goal.name)
+const sent = new URLSearchParams(location.search).get('sent'), source = sent === '1' ? script.dataset.page : sent
+const thankGoals = JSON.parse(script.dataset.thankGoals ?? '[]').filter(goal => goal.page === source).map(goal => goal.name)
 const toGoogle = name => { if (loaded && !window['ga-disable-' + ga4]) window.gtag('event', eventName(name), {goal_name: name}) }
+const toVane = name => { try { window.vane?.(name) } catch {} }
 addEventListener('pane:goal', event => {
  const name = event.detail.name
- try { window.vane?.(name) } catch {}
- if (!formGoals.includes(name)) toGoogle(name)
+ if (formGoals.includes(name)) return
+ toVane(name)
+ toGoogle(name)
 })
-function thanks() {
+function dropMarker() {
  const params = new URLSearchParams(location.search)
- if (!params.has('sent')) return
- formGoals.forEach(toGoogle)
  params.delete('sent')
  history.replaceState(history.state, '', location.pathname + (params.toString() ? '?' + params : '') + location.hash)
+}
+function thanks() {
+ if (!new URLSearchParams(location.search).has('sent')) return
+ thankGoals.forEach(toGoogle)
+ dropMarker()
+}
+// Vane needs no consent, so it hears of the stored message at once. The marker stays only while Google or
+// custom code may still wait for the visitor's choice; this view then remembers that Vane already heard.
+if (thankGoals.length && window.vane && !quiet && !history.state?.vaneGoals) {
+ thankGoals.forEach(toVane)
+ history.replaceState({...history.state, vaneGoals: true}, '')
+ if (!ga4 && !document.querySelector('[data-custom-code]')) dropMarker()
 }
 function clearCookies() {
  const parts = location.hostname.split('.')
@@ -72,3 +88,4 @@ if (ga4 && banner && !quiet) {
  if (saved === 'allow' || saved === 'deny') choose(saved, false)
  banner.hidden = false
 }
+})()

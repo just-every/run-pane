@@ -62,7 +62,7 @@ export function verificationTags(site:Site,page:Page):{name:string;content:strin
  return tags
 }
 
-function thankGoals(site:Site,page:Page):{page:string;name:string;value:number}[] {
+export function thankGoals(site:Site,page:Page):{page:string;name:string;value:number}[] {
  return site.pages.flatMap(source=>{
   const redirect=typedForm(site,source.slug)?.redirect
   if(redirect?redirect!==pagePath(site,page.slug):source.slug!==page.slug)return []
@@ -72,5 +72,5 @@ function thankGoals(site:Site,page:Page):{page:string;name:string;value:number}[
 export function codeConfirmation(site:Site,slug:string,redirect?:string):string {
  if(!redirect)return pagePath(site,slug)+'?sent=1'
  const target=site.pages.find(page=>pagePath(site,page.slug)===redirect)
- return target&&(site.customCode||target.customCode)?redirect+'?sent='+encodeURIComponent(slug):redirect
+ return target&&(site.customCode||target.customCode||site.analytics)?redirect+'?sent='+encodeURIComponent(slug):redirect
 }

@@ -1,7 +1,8 @@
+import { recording } from './audit'
 import { escape } from './ui/kit'
 import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
-type Delegated={checks:D1PreparedStatement[];condition:string;values:unknown[];after:D1PreparedStatement[]}
+type Delegated={agent:string;checks:D1PreparedStatement[];condition:string;values:unknown[];after:D1PreparedStatement[]}
 /** Explicit, idempotent user send. A crash after provider acceptance remains
  * sending/uncertain and is never automatically replayed. */
 export async function replyToInquiry(env:Bindings,actor:string,input:Record<string,unknown>,delegated?:Delegated){
@@ -39,9 +40,13 @@ export async function replyToInquiry(env:Bindings,actor:string,input:Record<stri
   const uncertainResults=['invalid_send_result','invalid_provider_message_id','invalid_result_code','invalid_recipient_results','invalid_recipient_status']
   status=error instanceof Error&&error.name==='MailValidationError'&&(!('code' in error)||!uncertainResults.includes(String(error.code)))?'failed':'uncertain'
  }
- await env.DB.batch([
-  env.DB.prepare('UPDATE pane_inquiry_replies SET status=? WHERE id=?').bind(status,replyId),
-  env.DB.prepare("UPDATE pane_messages SET status='replied' WHERE id=? AND status!='booked' AND ?='accepted'").bind(id,status),
+ // The mail has left or failed by now, whatever happened to the grant meanwhile.
+ const db=recording(env.DB)
+ await db.batch([
+  db.prepare('UPDATE pane_inquiry_replies SET status=? WHERE id=?').bind(status,replyId),
+  db.prepare("UPDATE pane_messages SET status='replied' WHERE id=? AND status NOT IN ('booked','replied') AND ?='accepted'").bind(id,status),
+  ...(delegated?[db.prepare(`UPDATE pane_activity SET agent=? WHERE changes()=1 AND agent IS NULL
+   AND sequence=(SELECT MAX(sequence) FROM pane_activity) AND subject='enquiry:'||?`).bind(delegated.agent,id)]:[]),
  ])
  return {id:replyId,status}
 }

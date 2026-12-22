@@ -31,7 +31,7 @@ import { normalizeForms, privateFile } from './forms'
 import { accessFromForm,isProtected } from './access'
 import { changeRejected } from './rejected-content'
 import { requestPageReview, publishPage } from './page-review'
-import { findPersonData,erasePersonData,personEmail } from './privacy'
+import { findPersonData,erasePersonData,inquiryErasure,personEmail } from './privacy'
 import { policyStarters } from './policies'
 import { transferOwnership,revokeContributor } from './ownership'
 import { liveCall } from './outage'
@@ -92,7 +92,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    if(Number(request.headers.get('content-length')??0)>(replying?65536:4096))return json({error:'Input too large.'},413)
    const input=await request.json() as Record<string,unknown>
    const changed=replying?await reply(env,session,input):await triage(env.DB,session,input)
-   return changed?json(changed):json({error:'Inquiry unavailable or changed. Read again.'},409)
+   return changed?json(changed):json({error:'Inquiry unavailable or changed, or its status does not allow this. Read again.'},409)
   }
   if(scopes){
    const required=request.method==='GET'?({'/api/pane':'status:read','/api/pane/outcomes':'reports:read','/api/pane/analytics':'analytics:read','/api/pane/pages':'pages:read','/api/pane/collections':'collections:read'} as Record<string,string>)[path]:
@@ -461,6 +461,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
     ...await erasureStatements(wire,'pane_messages',{id}),
     ...await invalidateTransfersStatements(wire),
     wire.prepare('INSERT OR IGNORE INTO pane_erased_messages(id,created_at) VALUES(?,?)').bind(id,new Date().toISOString()),
+    ...inquiryErasure(wire,[id]),
     wire.prepare('DELETE FROM pane_messages WHERE id=?').bind(id),
    ]);result={erased:id};notice='Contact message erased. Its replay fence is retained.';back='/app/inquiries'
   } else return json({error:'Not found.'},404)

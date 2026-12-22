@@ -1,5 +1,5 @@
 import { isProtected } from './access'
-import { pagePath } from './pages'
+import { homeSlug, pageId, pagePath } from './pages'
 import type { SiteForm } from './forms'
 import type { Page, Site } from './model'
 
@@ -88,7 +88,7 @@ export function applyCopy(base:Site|null, input:Site, scopes:string[]){
  const adding=scopes.includes('site:pages')
  const edits=new Map<string,Page>()
  for(const page of input.pages){
-  const added=adding&&!!base&&!base.pages.some(old=>old.slug===page?.slug)
+  const added=adding&&!!base&&!base.pages.some(old=>old.slug===page?.slug&&editable(base,old))
   onlyFields(page,['slug','title','body','business',...(added?['kind']:[]),...(forms?['formId']:[]),
    ...(scopes.includes('site:upkeep')?['search','searchBox','links']:[]),
    ...(scopes.includes('site:media')?['sections']:[])])
@@ -106,10 +106,12 @@ export function applyCopy(base:Site|null, input:Site, scopes:string[]){
  // A new address only. A hidden, deleted or restricted page is still taken.
  for(const page of edits.values()){
   if(!adding)throw new PublishingError('Choose existing public pages. A new page needs a grant that can add pages.',403)
-  if(base.pages.some(old=>old.slug===page.slug))throw new PublishingError('This page address is not available: '+page.slug.slice(0,100)+'.',403)
+  if(base.pages.some(old=>old.slug===page.slug||pageId(old)===page.slug))throw new PublishingError('This page address is not available: '+page.slug.slice(0,100)+'.',403)
   if(page.kind!==undefined&&page.kind!=='service')throw new PublishingError('A new page can only have the kind service.',400)
+  if(page.slug==='contact'&&!forms)throw new PublishingError('A page at contact opens a public form. That needs a grant that can also manage forms.',403)
   pages.push(page)
  }
+ if(homeSlug({...base,pages})!==homeSlug(base))throw new PublishingError('A page at home would replace the front page. Choose another address.',403)
  const result={...base,...input,pages}
  if(input.forms!==undefined){
   const merged=new Map(base.forms?.map(form=>[form.id,form]))
@@ -151,16 +153,16 @@ function outsideCopy(site:Site,scopes:string[],gallery:ReadonlyMap<string,unknow
  })})
 }
 // Plain text, facts, links and search only, at an address live does not use.
-function withoutAdded(target:Site,live:Site){
- const identity=(page:Page)=>page.id??page.slug
- const used=new Set(live.pages.flatMap(page=>[identity(page),page.slug]))
+// Never the front page, and never a form without the forms permission.
+function withoutAdded(target:Site,live:Site,forms:boolean){
+ const used=new Set(live.pages.flatMap(page=>[pageId(page),page.slug])),front=homeSlug(target)
  const plain=['slug','title','body','business','kind','search','searchBox','links']
- return {...target,pages:target.pages.filter(page=>used.has(identity(page))||used.has(page.slug)||page.kind==='contact'||
+ return {...target,pages:target.pages.filter(page=>used.has(pageId(page))||used.has(page.slug)||page.slug===front||page.kind==='contact'||page.slug==='contact'&&!forms||
   Object.keys(page).some(key=>!plain.includes(key)))}
 }
 export function checkPublicationScope(target:Site,live:Site|null,scopes:string[],action?:'publish'|'rollback'){
  const gallery=live?publicGallery(live):new Map()
- const compared=live&&scopes.includes('site:pages')?withoutAdded(target,live):target
+ const compared=live&&scopes.includes('site:pages')?withoutAdded(target,live,scopes.includes('site:forms')):target
  if(isProtected(target)||live&&outsideCopy(compared,scopes,gallery)!==outsideCopy(live,scopes,gallery)
     ||!live&&target.forms?.some(form=>!ordinary(form)||!publicForm(target,form.id)))
   throw new PublishingError('This revision changes protected content or settings outside the publishing grant.'+

@@ -704,7 +704,9 @@ A publisher can never add a permission or read an inquiry.
 
 A new page appears in the automatic menu. Where the owner arranged the menu,
 link to it from another page. The page cannot take the address of a hidden,
-deleted or restricted page. Only a person can remove or rename a page.
+deleted, renamed or restricted page, and it cannot become the front page. A page
+at `contact` opens a public form, so it also needs `site:forms`. Only a person
+can remove or rename a page.
 
 For example, use this input with the forms and upkeep permissions and the
 version from `pages`. The same edit can go through either publication policy.
@@ -907,21 +909,25 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
 - `POST /api/pane/inquiries/triage` takes the same JSON as the input file,
   for example `{"id":"RECEIPT_ID","version":0,"status":"booked"}`. Use the
   actual item version. Choose a status only when established. A 409
-  requires a fresh read. Duplicates, stale changes and erased rows have no
-  effect. A person can correct a status in **Inquiries**.
+  requires a fresh read. It also answers a change that the current status does
+  not allow. Duplicates, stale changes and erased rows have no effect. A person
+  can correct a status in **Inquiries**.
 - `replied` means another tool answered the customer. Send that tool's ID for
   the accepted message as `reference`, for example
   `{"id":"RECEIPT_ID","version":0,"status":"replied","reference":"MESSAGE_ID"}`.
   It works only on a `new` inquiry, ends Pane's reply reminders and shows the
   reference under **Replies**. The reference allows 200 characters without
   spaces or `@`. Pane records your report and cannot check the other tool.
-- `spam` works on a `new` or `closed` inquiry. The stored submission still
-  counts as an inquiry in `outcomes`.
+- `spam` works on a `new` or `closed` inquiry. `outcomes` stops counting it,
+  and counts it again if a person changes the status back. Erasing spam does not
+  bring it back. Spam stored by an older Worker without a reporting link stays
+  counted.
 - `answers` on each item lists replies oldest first. `from` is `Pane` with the
   reply `id` and its mail result as `delivery`, or `elsewhere` with `delivery`
   `reported` and the `reference`. `sending` and `uncertain` may have reached the
   customer. An empty list means none is recorded, never proof that nobody
-  answered. Reply text stays with native people.
+  answered. If the status is `replied`, a person marked it by hand. Reply text
+  stays with native people.
 - `GET /api/pane/analytics` returns lifetime traffic and aggregate results
   for currently published goals. See [paged campaign reads](#compare-campaigns-for-one-published-goal) for one goal over UTC dates. Use `outcomes` for dated revision comparisons.
   Match the live ID from `verify` to `rows[].revisionId`. Compare like periods,
@@ -933,7 +939,9 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
 The owner checks **Email replies to people who inquired, without review**
 (`inquiries:reply`). Existing tokens do not gain it. Mail goes out at once from
 the company's own sender, so state only prices, dates and promises the company
-gave you, and leave its reserved questions to a person.
+gave you, and leave its reserved questions to a person. Read the inquiry first.
+Write only when its status is `new` and `answers` holds nothing `accepted`,
+`reported`, `sending` or `uncertain`.
 
 ```sh
 node scripts/pane.mjs reply --origin http://127.0.0.1:8787 --token-file /private/inbox --input /private/reply.json
@@ -953,6 +961,8 @@ The address always comes from the inquiry. The result holds the `reply` ID,
   person to check the provider before writing again.
 - After a lost response repeat the exact file. The same UUID returns the first
   outcome and never sends twice. A 409 means the inquiry changed. Read it again.
+- Stop, expiry or withdrawal refuses the next reply. Mail already handed over
+  cannot be recalled, so its result is still recorded.
 
 ## Carry inquiries into a CRM
 
@@ -976,10 +986,12 @@ below use Orbit as the example, and any CRM with a delivery key works alike.
    never infer marketing consent.
 4. Choose one tool to answer. Read the inquiry again immediately before
    sending. Send only when its status is `new` and `answers` holds nothing
-   `accepted`, `sending` or `uncertain`. Two people sending at the same moment
-   can still both succeed, so agree who answers.
-5. After the CRM reports the message accepted, set `replied` with its message
-   ID. Leave the inquiry `new` when the result is a draft, failed or unknown.
+   `accepted`, `reported`, `sending` or `uncertain`. Two people sending at the
+   same moment can still both succeed, so agree who answers.
+5. If you answered with Pane's `reply`, the inquiry is already `replied`. Set
+   nothing. After the CRM reports the message accepted, set `replied` with its
+   message ID. Leave the inquiry `new` when the result is a draft, failed or
+   unknown.
 6. When the deal is won, set `booked` on the one inquiry that led to it, not on
    every message from that person. Then `outcomes --bookings current` names the
    page and campaign that brought the customer. For customers with a null
@@ -998,7 +1010,7 @@ calls use the authenticated owner session. Do not combine the two.
 | `POST /api/pane/prepare` | `{"version":17,"site":{"pages":[{"slug":"home","title":"Open late"}]}}` |
 | `GET /api/pane/preview?revision=DRAFT_ID` | Private browser addresses for your latest preparation |
 | `POST /api/pane/publish` | `{"version":18,"revision":"DRAFT_ID"}` |
-| `GET /api/pane/verify?revision=DRAFT_ID` | Expect `verified: true` with exactly that revision |
+| `GET /api/pane/verify?revision=DRAFT_ID` | Expect `verified: true` with exactly that revision. `liveSince` is when it last went live (UTC), or null when no record shows it |
 | `GET /api/pane/pages?revision=PREVIOUS_ID` | Permitted copy of an earlier live revision, with rollback permission |
 | `POST /api/pane/rollback` | `{"version":19,"revision":"PREVIOUS_ID"}` |
 
@@ -1123,7 +1135,9 @@ Both dates are **inclusive UTC calendar days**. Use equal dates for one day.
 A missing end or start, a repeated parameter, an impossible date, a timestamp
 or a reversed range returns HTTP 400. Omit both dates for the original lifetime
 `GET /api/pane/outcomes`. The report contains aggregate counts and published
-identifiers only. It works across publication rollbacks.
+identifiers only. It works across publication rollbacks. Inquiries marked
+`spam` are left out, so marking one lowers an earlier window too. Visits and
+goal counts in `analytics` do not change.
 
 Check `window.from`, `window.to` and `window.timeZone` (UTC) before comparing.
 The helper refuses a lifetime response from an older Worker for a dated call.
@@ -1193,8 +1207,8 @@ Group by `campaign` and the entry `pageId` and `revisionId`. Check `forms` for
 the actual rendered form revision, which can differ after a scheduled change.
 Read these fields on totals, each row and each form. Count each inquiry once.
 
-- `inquiries` still counts measurable accepted submissions. The inclusive UTC
-  window selects by **acceptance day**, even across a delayed drain. Visits
+- `inquiries` counts measurable accepted submissions that are not marked spam.
+  The inclusive UTC window selects by **acceptance day**, even across a delayed drain. Visits
   retain their own dates. The existing `rate` remains inquiries per visit.
 - `booked` counts retained inquiries currently marked **booked** in Pane.
   Changing a status revises the original cohort even after its window ends.
@@ -1202,8 +1216,8 @@ Read these fields on totals, each row and each form. Count each inquiry once.
   booked again restores one. Withdrawing a publication leaves prior counts
   with their original revision. None of these actions adds a conversion.
 - `untracked` counts inquiries without current status coverage. These include
-  receipts stored by older Workers and erased messages. They remain in
-  `inquiries`. Where none are tracked, `booked` is null, including empty
+  receipts stored by older Workers and erased messages other than spam. They
+  remain in `inquiries`. Where none are tracked, `booked` is null, including empty
   windows. Zero means no current booked marks among the tracked inquiries.
   For partial coverage, report the observed count alongside the gap even
   when the date coverage says `recorded`. Keep unknown campaigns and revisions
