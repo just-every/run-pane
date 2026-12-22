@@ -163,7 +163,7 @@ publishers, 13 for integrations and nine for post grants. Seven other commands s
 Build repaired 0.1.19 (`5470cad8c21b99bf3922996e80c3ec86c37ed267`) and
 0.1.20 separately with the pinned frozen install and `pnpm build`. From
 0.1.20 run `node tests/agent-surface.mjs /path/to/built-0.1.19`. From this version
-pass a built 0.1.24 or 0.1.19. This checks
+pass a built 0.1.25, 0.1.24 or 0.1.19. This checks
 the pinned static validator, help and actual CLI requests against a local Worker.
 It compares both inventories and checks that existing grants cannot write posts.
 It uses synthetic data and one disposable installation through both switches.
@@ -470,18 +470,23 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.25 use the [switch checklist](../CHANGELOG.md). Pause and drain
-before each switch. Apply `0052_business_settings.sql` to
-`0058_pane_agent_door.sql` once, in order, before the new Worker serves. Keep both
-stores, the full ledger through 0058, audit, receipts and access controls. Before
-an undo, pause, withdraw or stop connected agents in the Business and decide what
-waits at `/agents`. Then restore the complete 0.1.24 bundle, bring its Worker
-version back in Cloudflare and use its helper. Leave 0052 to 0058 recorded. That
-Worker has no `/mcp` and hears nothing from the Business. A schedule or date that a
-connected agent set still runs there, unless it was withdrawn before or the owner
-uses **Stop agents** or revokes the grant. Do not undo while a domain moved from
-WordPress points here: that Worker answers no old address and refuses drafts that
-hold them. On return to 0.1.25 refresh discovery.
+For 0.1.27 use the [switch checklist](../CHANGELOG.md). Pause and drain
+before each switch. Apply `0060_places.sql` once, before the new Worker serves. The
+number 0059 is not used. Keep both stores, the full ledger through 0060, audit,
+receipts and access controls. Before an undo, close every event, export each list,
+give people with an unconfirmed payment more time, and tell the people with a place.
+Then restore the complete 0.1.26 bundle, bring its Worker version back in Cloudflare
+and use its helper. Leave 0060 recorded. That Worker shows no places and no private
+pages, and answers Stripe with 404. The lists stay stored. On return to 0.1.27 repeat
+the erasures made meanwhile, compare each list with Stripe and refresh discovery.
+
+**Earlier 0.1.25 switch.** Restore the complete 0.1.24 bundle to undo it. Leave 0052
+to 0058 recorded. Before that undo, pause, withdraw or stop connected agents in the
+Business and decide what waits at `/agents`. That Worker has no `/mcp` and hears
+nothing from the Business. A schedule or date that a connected agent set still runs
+there, unless it was withdrawn before or the owner uses **Stop agents** or revokes
+the grant. Do not undo while a domain moved from WordPress points here: that Worker
+answers no old address and refuses drafts that hold them.
 
 **Earlier 0.1.24 switch.** Restore the complete 0.1.23 bundle to undo it. Leave
 0049 recorded. That Worker sends nothing to the sales tool and refuses
@@ -502,7 +507,7 @@ revive one.
 
 Build 0.1.21 (`9e508b1fada04ec4855f42a87278da9c6bff04d7`) and this version
 separately with the pinned frozen install and `pnpm build`. From this version run
-`node tests/post-transfer.mjs /path/to/built-0.1.21`, or pass a built 0.1.24. This exercises the
+`node tests/post-transfer.mjs /path/to/built-0.1.21`, or pass a built 0.1.25 or 0.1.24. This exercises the
 native form, owner HTTP decisions, helper, lost responses, competing edits,
 review, retirement and both switches on one synthetic installation.
 
