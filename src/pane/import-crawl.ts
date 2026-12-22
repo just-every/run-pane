@@ -13,14 +13,16 @@ const base64=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replaceAll(
 const unbase64=(value:string)=>Uint8Array.from(atob(value.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))
 const hmac=(secret:string)=>crypto.subtle.importKey('raw',encoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify'])
 
+/** A named public host other than this installation. Addresses are checked separately. */
+export const publicHost=(host:string,installation:string)=>!isIP(host)&&host.includes('.')&&!host.startsWith('[')&&!/(?:^|\.)(?:localhost|local|internal|test|invalid|example)$/.test(host)&&!host.endsWith('.')&&host!==new URL(installation).hostname
 function sourceOrigin(value:unknown,installation:string):string {
  if(typeof value!=='string')throw Error('Choose the published HTTPS source origin.')
  const url=new URL(value),host=url.hostname
- if(url.protocol!=='https:'||url.username||url.password||url.port||url.pathname!=='/'||url.search||url.hash||isIP(host)||!host.includes('.')||/(?:^|\.)(?:localhost|local|internal|test|invalid|example)$/.test(host)||host.endsWith('.')||host===new URL(installation).hostname)throw Error('The crawl needs a different public HTTPS hostname, without credentials, a port or a path.')
+ if(url.protocol!=='https:'||url.username||url.password||url.port||url.pathname!=='/'||url.search||url.hash||!publicHost(host,installation))throw Error('The crawl needs a different public HTTPS hostname, without credentials, a port or a path.')
  return url.origin
 }
 /** Addresses are screened again before each source request; redirects are never followed. */
-function publicAddress(value:string):boolean {
+export function publicAddress(value:string):boolean {
  if(isIP(value)===4){
   const [a,b,c]=value.split('.').map(Number)
   return !(a===0||a===10||a===127||a>=224||a===100&&b>=64&&b<=127||a===169&&b===254||a===172&&b>=16&&b<=31||a===192&&(b===168||b===0||b===88&&c===99)||a===198&&(b===18||b===19||b===51&&c===100)||a===203&&b===0&&c===113)
@@ -29,7 +31,7 @@ function publicAddress(value:string):boolean {
  const [first,second='0']=value.toLowerCase().split(':')
  return !(first==='2001'&&(parseInt(second||'0',16)<0x200||second==='db8')||first==='2002'||first==='3fff')
 }
-async function limitedText(response:Response,limit:number):Promise<string>{
+export async function limitedText(response:Response,limit:number):Promise<string>{
  const size=Number(response.headers.get('content-length')??0)
  if(size>limit){await response.body?.cancel();throw Error('Source response exceeds the capture limit.')}
  const reader=response.body?.getReader();if(!reader)return ''
@@ -38,7 +40,7 @@ async function limitedText(response:Response,limit:number):Promise<string>{
  const output=new Uint8Array(total);let offset=0;for(const chunk of chunks){output.set(chunk,offset);offset+=chunk.length}
  return new TextDecoder('utf-8',{fatal:true}).decode(output)
 }
-async function dns(name:string,type:'TXT'|'A'|'AAAA') {
+export async function dns(name:string,type:'TXT'|'A'|'AAAA') {
  const url=new URL('https://cloudflare-dns.com/dns-query');url.searchParams.set('name',name);url.searchParams.set('type',type)
  const response=await fetch(url,{headers:{accept:'application/dns-json'},redirect:'manual',signal:AbortSignal.timeout(5000)})
  if(!response.ok)throw Error('Public DNS verification is unavailable.')

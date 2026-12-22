@@ -25,9 +25,9 @@ assert.deepEqual(JSON.parse(output.stdout),surface)
 assert.equal(output.stderr,'')
 const {stdout:help} = await exec(transport.help[0], transport.help.slice(1))
 const tokenCommands = new Set(tools.map(tool => tool.command))
-assert.equal(tokenCommands.size, 27)
-assert.equal(tools.length, 36)
-assert.equal(journey.length, 39)
+assert.equal(tokenCommands.size, 28)
+assert.equal(tools.length, 37)
+assert.equal(journey.length, 40)
 assert.deepEqual(surface.nativeOnly, ['ai-history','ai-propose','ai-decide','ai-undo','import-crawl-challenge','import-crawl','erase'])
 const commands = [...tokenCommands, ...surface.nativeOnly]
 assert.equal(new Set(commands).size, commands.length)
@@ -55,9 +55,9 @@ const discovery = JSON.stringify(surface) + help + docs
 assert.ok(!/Bearer [\w-]{43}|\b[A-Za-z0-9_-]{43}\b|set-cookie:|RER_OPEN /i.test(discovery), 'Check discovery for credentials')
 
 // Compare the complete existing grants with the repaired bundle, including effects and limits.
-// Preview and reply are new. Inquiries and triage say more, and a publisher can read earlier copy
+// Preview, reply and send-again are new. Inquiries and triage say more, and a publisher can read earlier copy
 // and be granted new pages. Nothing else moved since 0.1.19.
-const knownTools = tools.filter(t => !['preview','reply'].includes(t.command))
+const knownTools = tools.filter(t => !['preview','reply','send-again'].includes(t.command))
 function withChanges(previousTools) {
   const current = name => tools.find(t => t.name === name)
   const {usage,effect,optionalScopes} = current('pane.publisher.pages')

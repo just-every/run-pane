@@ -95,7 +95,7 @@ export async function postClient(previous,version='0.1.19'){
  const member=crypto.randomUUID()
  try{
   await open(true)
-  await migrate(app.db,name=>name<(version==='0.1.21'?'0049':'0048'))
+  await migrate(app.db,name=>version==='0.1.21'||name<'0048')
   const start=await request('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Synthetic owner'})
   cookie=start.headers.get('set-cookie').split(';')[0]
   values.push(cookie)
@@ -110,5 +110,5 @@ export async function postClient(previous,version='0.1.19'){
   assert.deepEqual(calls.splice(0),[['POST','/api/pane/'+path,200]])
  }
  return {loseOwner,submitForm,origin,member,request,asOwner,owner,grant,bearer,run,tick,safe,open,close,tools,seen,
-  upgrade:async()=>{await migrate(app.db,name=>name==='0048_post_delegation.sql');await open()}}
+  upgrade:async()=>{await migrate(app.db,name=>name>='0048');await open()}}
 }

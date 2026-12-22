@@ -2,6 +2,7 @@ import { campaignReport } from './campaign-report'
 import { trafficBreakdowns } from './visit-data'
 import { goalReports } from './goal-data'
 import { inquiries, reply, triage } from './agent-inquiries'
+import { connectSalesTool, copiesElsewhere, copiesNotice, disconnectSalesTool, sendAgain, sendEarlier } from './sales-tool'
 import { outcomes } from './outcomes'
 import {adobeResponse} from './adobe-fonts'
 import {submissionCsv,submissionForms} from './submission-export'
@@ -83,16 +84,16 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
   if(requiredCapability&&!caps.includes(requiredCapability))return json({error:'Your role cannot perform this action.'},403)
   if(path==='/app/sites'&&!caps.includes('pages:read')&&!caps.includes('reports:read'))return json({error:'Your role cannot read this screen.'},403)
   const scopes='scopes' in session?session.scopes:undefined
-  if(['/api/pane/inquiries','/api/pane/inquiries/triage','/api/pane/inquiries/reply'].includes(path)){
-   const reading=path==='/api/pane/inquiries',replying=path.endsWith('/reply')
-   if(!session.tokenId||!scopes?.includes(reading?'inquiries:read':replying?'inquiries:reply':'inquiries:triage')||!caps.includes('inbox:write'))
+  if(['/api/pane/inquiries','/api/pane/inquiries/triage','/api/pane/inquiries/reply','/api/pane/inquiries/send'].includes(path)){
+   const reading=path==='/api/pane/inquiries',replying=path.endsWith('/reply'),sending=path.endsWith('/send')
+   if(!session.tokenId||!scopes?.includes(reading?'inquiries:read':replying?'inquiries:reply':sending?'inquiries:send':'inquiries:triage')||!caps.includes('inbox:write'))
     return json({error:'Requires an inbox grant and current inbox assignment.'},403)
    if(request.method!==(reading?'GET':'POST'))return json({error:'Method not allowed.'},405)
    if(reading)return json(await inquiries(env.DB,session,url.searchParams))
    if(Number(request.headers.get('content-length')??0)>(replying?65536:4096))return json({error:'Input too large.'},413)
    const input=await request.json() as Record<string,unknown>
-   const changed=replying?await reply(env,session,input):await triage(env.DB,session,input)
-   return changed?json(changed):json({error:'Inquiry unavailable or changed, or its status does not allow this. Read again.'},409)
+   const changed=replying?await reply(env,session,input):sending?await sendAgain(env,input.id,session):await triage(env.DB,session,input)
+   return changed?json(changed):json({error:sending?'Nothing was sent. Read inquiries again: salesTool gives the reason and who can act.':'Inquiry unavailable or changed, or its status does not allow this. Read again.'},409)
   }
   if(scopes){
    const required=request.method==='GET'?({'/api/pane':'status:read','/api/pane/outcomes':'reports:read','/api/pane/analytics':'analytics:read','/api/pane/pages':'pages:read','/api/pane/collections':'collections:read'} as Record<string,string>)[path]:
@@ -342,7 +343,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    result=env.PANE_LIVE?await liveCall(env,action==='privacy/erase'?'/privacy/erase':'/privacy/find',{email,confirm:input.confirm,actor:privacyActor}):action==='privacy/erase'?await erasePersonData(env.DB,email,input.confirm,privacyActor):await findPersonData(env.DB,email)
    if(action==='privacy/export')return new Response(JSON.stringify(result,null,2),{headers:{'content-type':'application/json','content-disposition':'attachment; filename="pane-person.json"','cache-control':'no-store'}})
    if(action==='privacy/find'&&!api){const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id),caps,actor);data.privacyRequest=result as import('./privacy').PersonPrivacy;return document('Person privacy request',workspace(data,'/app/inquiries',''))}
-   notice='Person data erased. Backup and replay fences are retained; follow up with the listed downstream services.';back='/app/inquiries'
+   notice='Person data erased. Backup and replay fences are retained; follow up with the listed downstream services.'+(action==='privacy/erase'?copiesNotice((result as Awaited<ReturnType<typeof erasePersonData>>).crmDeliveries):'');back='/app/inquiries'
   }else if(action==='ownership/transfer'){
    result=await transferOwnership(env,request,input);notice='Ownership transferred. Sign in again as an editor.';back='/signin?returnTo=%2Fapp'
   }else if(action==='team/revoke'){
@@ -350,7 +351,8 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
   }else if(action==='policies/generate'){
    const row=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
    if(!row)throw Error('Prepare a site first.')
-   result=await prepare(env.DB,actor.id,policyStarters(revision(row).site,env,!!await env.DB.prepare('SELECT 1 FROM pane_comment_settings WHERE enabled=1').first()),String(input.base??''));notice='Policy starters prepared. Review and edit before publishing.';back='/app?page=privacy-policy'
+   const salesTool=await env.DB.prepare('SELECT address FROM pane_sales_tool WHERE id=1').first<{address:string}>()
+   result=await prepare(env.DB,actor.id,policyStarters(revision(row).site,env,!!await env.DB.prepare('SELECT 1 FROM pane_comment_settings WHERE enabled=1').first(),salesTool&&new URL(salesTool.address).hostname),String(input.base??''));notice='Policy starters prepared. Review and edit before publishing.';back='/app?page=privacy-policy'
   }else if(action==='roles/invite') {
    result=await inviteRoles(env,request,actor.id,input)
   } else if(action==='roles/set') {
@@ -360,7 +362,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    if(!api){
     if(!formData||!input.operatorId||!input.generation)throw Error('Reload agent controls.')
     input.scopes=formData.getAll('scopes')
-    if(input.scopes.some((scope:string)=>!['inquiries:read','inquiries:triage','inquiries:reply','reports:read','analytics:read'].includes(scope)))throw Error('Choose inbox or reporting permissions.')
+    if(input.scopes.some((scope:string)=>!['inquiries:read','inquiries:triage','inquiries:reply','inquiries:send','reports:read','analytics:read'].includes(scope)))throw Error('Choose inbox or reporting permissions.')
     input.generation=Number(input.generation)
     if(input.days!=='until-revoked')input.days=Number(input.days)
    }
@@ -443,6 +445,16 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    result=await undoMoveIn(env.DB,actor,String(input.job));notice='Import undone. The journal is retained.';back='/app/moves'
   } else if(action==='messages/reply') {
    result=await replyToInquiry(env,actor.id,input);notice='Reply recorded. Check its delivery status below.';back='/app/inquiries'
+  } else if(action==='messages/send') {
+   const sent=await sendAgain(env,input.id)
+   if(!sent)throw Error('Nothing was sent. The inquiry is gone, marked as spam, or only the owner can send it.')
+   result=sent;back='/app/inquiries';notice=sent.salesTool?.state==='delivered'?'The sales tool has this inquiry.':'Not delivered. '+(sent.salesTool?.reason??'It is being sent now.')
+  } else if(action.startsWith('sales-tool')) {
+   if(!owner||!session.id||!session.kind||['dev','review'].includes(session.kind))return json({error:'Use a native owner sign-in to change the sales tool.'},403)
+   const check=ownerCheck(env.DB,{actor:actor.id,session:session.id});back='/app/inquiries'
+   if(action==='sales-tool'){result=await connectSalesTool(env,input,check);notice='Sales tool connected. New inquiries go there within a minute.'}
+   else if(action==='sales-tool/disconnect'){result=await disconnectSalesTool(env.DB,input,check);notice='Sales tool disconnected. Nothing more is sent. It keeps the inquiries it already has.'}
+   else{const queued=await sendEarlier(env.DB,input,check);result=queued;notice=queued.queued+(queued.queued===1?' inquiry is':' inquiries are')+' waiting. Pane sends up to 30 a minute.'}
   } else if(action==='messages/update') {
    const live=await env.DB.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()
    result=await updateInquiry(env.DB,input,live?revision(live).site:null);notice='Enquiry updated.';back='/app/inquiries'
@@ -456,14 +468,17 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    const fileFences=[]
    for(const file of files)fileFences.push(...await erasureStatements(wire,'pane_files',{id:file.id}))
    for(const chunk of chunks)fileFences.push(...await erasureStatements(wire,'pane_file_chunks',{id:chunk.id}))
-   await wire.batch([
+   const [copies]=await wire.batch([
+    wire.prepare('DELETE FROM pane_enquiry_deliveries WHERE message_id=? RETURNING message_id,copies').bind(id),
+    ...await erasureStatements(wire,'pane_enquiry_deliveries',{message_id:id}),
     ...fileFences,
     ...await erasureStatements(wire,'pane_messages',{id}),
     ...await invalidateTransfersStatements(wire),
     wire.prepare('INSERT OR IGNORE INTO pane_erased_messages(id,created_at) VALUES(?,?)').bind(id,new Date().toISOString()),
     ...inquiryErasure(wire,[id]),
     wire.prepare('DELETE FROM pane_messages WHERE id=?').bind(id),
-   ]);result={erased:id};notice='Contact message erased. Its replay fence is retained.';back='/app/inquiries'
+   ]);const elsewhere=copiesElsewhere(copies.results as {message_id:string;copies:string}[])
+   result={erased:id,crmDeliveries:elsewhere};notice='Contact message erased. Its replay fence is retained.'+copiesNotice(elsewhere);back='/app/inquiries'
   } else return json({error:'Not found.'},404)
   if(result&&typeof result==='object'&&'site' in result)result=visibleRevision(result as import('./model').Revision,caps,actor)
   return api?json(result):new Response(null,{status:303,headers:{location:back+(back.includes('?')?'&':'?')+'notice='+encodeURIComponent(notice)}})

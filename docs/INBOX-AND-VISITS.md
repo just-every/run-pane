@@ -9,7 +9,7 @@ Open **Inquiries**. Each message shows the sender's name, email address,
 message and receipt time, newest first. The workspace displays up to 100 messages per page.
 Use **Older inquiries** and **Newer inquiries** to move through them. The
 summary counts the full inbox. The owner can [delegate private reading,
-triage, replies and aggregate reporting separately](AGENT.md). **Visits by page** is on **Sites**.
+triage, replies, sending again and aggregate reporting separately](AGENT.md). **Visits by page** is on **Sites**.
 
 Messages are stored in your installation's database. Pane does not forward
 them by email or send new-message notifications. **Reply to enquiry** sends an
@@ -22,6 +22,35 @@ under **Replies**.
 The live Contact form asks for a name, email address and message. A message
 may contain up to 5,000 characters. The draft preview disables this form, so
 send a message from the live Contact page when checking your inbox.
+
+## Send inquiries to your sales tool
+
+Only the owner connects a sales tool. In Orbit, or another tool that takes the
+same signed events, create a source for your website. Copy its HTTPS address and
+signing secret into **Inquiries → Sales tool** and choose **Connect sales tool**.
+Pane encrypts the secret and never shows it again.
+
+Pane sends each inquiry it accepts from then on within a minute, and keeps its
+own copy whatever happens. Refused junk and spam are not sent. Uploaded files
+stay in Pane. Each inquiry shows its delivery: **Waiting**, **Delivered**,
+**Retrying**, **Failed** or **Not sent**, with the reason and what to do. Pane
+retries for three days, then stops. **Send again** is safe to repeat, because the
+tool recognizes the same inquiry.
+
+If the tool refuses the signature, copy its current secret and save the
+connection again. That also sends the refused inquiries again. Inquiries from
+before the connection stay in Pane until you choose **Send earlier inquiries**
+and a start date.
+
+When the tool reports that an inquiry was answered, booked, won or lost, Pane
+shows it, updates the status and stops reminding you. A status or follow-up time
+that someone sets in Pane after that stays as they left it. If the tool cannot
+report outcomes, Pane says so and carries on.
+
+**Disconnect sales tool** stops sending. The tool keeps what it already has.
+Name the tool in your privacy policy.
+
+A restored archive has no sales tool. Connect it again there.
 
 ## Report current bookings
 
@@ -41,7 +70,8 @@ it is erased. Review your privacy notice for this use.
 Only the owner can erase contact messages. Open **Erase personal data** on the
 message, read the explanation, then choose **Permanently erase message**.
 This deletes the message and the sender's personal details from the active
-installation. It cannot be undone.
+installation. It cannot be undone. If your sales tool holds a copy, Pane says so
+and names the inquiry ID. Erase that copy in the tool. Pane cannot do it there.
 
 Pane retains a replay fence so the erased message cannot be submitted again
 with the same identifier. Old backup files are separate copies: protect or

@@ -36,6 +36,7 @@ on the command line. Keep `nativeOnly` commands with the signed-in person.
 | Change receipt status | Inbox assignment and separate `inquiries:triage` permission | Review a current ID and version before `triage` |
 | [Answer inquiries](#answer-an-inquiry) | Inbox assignment and separate `inquiries:reply` permission, with `inquiries:read` | `inquiries`, then `reply` |
 | [Carry inquiries into a CRM](#carry-inquiries-into-a-crm) | Inbox assignment, `inquiries:read` and `inquiries:triage`, plus the CRM's own access | `inquiries --limit 50` |
+| [See and repair delivery to the sales tool](#check-delivery-to-the-sales-tool) | Inbox assignment and separate `inquiries:send` permission, with `inquiries:read` | `inquiries`, then `send-again` |
 | Save a whole site without publication rights | Page writer and `draft:write` integration | Obtain the current full site and base from its editor before `prepare` |
 | [Continue a predecessor’s draft](#transfer-one-private-draft) | Explicit owner transfer to an active grant for the same blog | `status`, then `posts` with the successor file |
 | [Write and schedule a post](#write-and-schedule-a-post) | One live blog, `posts:write` and optional `posts:schedule` | `status`, then `posts` |
@@ -71,8 +72,8 @@ the native HTTP transport only. Use `node scripts/pane.mjs --surface` to
 read the JSON. The product tests validate it against the pinned schema,
 contract and helper without starting a Worker.
 
-The inventory has 36 entries across 27 token commands: 15 for page
-publishers, 12 for integrations and nine for post grants. Seven other commands still require a native session.
+The inventory has 37 entries across 28 token commands: 15 for page
+publishers, 13 for integrations and nine for post grants. Seven other commands still require a native session.
 
 Build repaired 0.1.19 (`5470cad8c21b99bf3922996e80c3ec86c37ed267`) and
 0.1.20 separately with the pinned frozen install and `pnpm build`. From
@@ -975,8 +976,11 @@ The address always comes from the inquiry. The result holds the `reply` ID,
 ## Carry inquiries into a CRM
 
 Pane keeps the receipt and its source. The CRM keeps the person, the
-conversation and the deal. No connection between them is needed. The commands
-below use Orbit as the example, and any CRM with a delivery key works alike.
+conversation and the deal. Read the top-level `salesTool` of `inquiries` first.
+When it is not null, Pane already [sends each inquiry there](#check-delivery-to-the-sales-tool).
+Skip steps 2 and 3, since adding one by hand can make a second record.
+When it is null, no connection is needed. The commands below use Orbit as the
+example, and any CRM with a delivery key works alike.
 
 1. Read every `inquiries` page. Skip `spam`, `closed` and anything already
    carried over. Mark junk `spam` so that a later agent skips it too.
@@ -994,16 +998,57 @@ below use Orbit as the example, and any CRM with a delivery key works alike.
    never infer marketing consent.
 4. Choose one tool to answer. Read the inquiry again immediately before
    sending. Send only when its status is `new` and `answers` holds nothing
-   `accepted`, `reported`, `sending` or `uncertain`. Two people sending at the
-   same moment can still both succeed, so agree who answers.
-5. If you answered with Pane's `reply`, the inquiry is already `replied`. Set
-   nothing. After the CRM reports the message accepted, set `replied` with its
+   `accepted`, `reported`, `sending` or `uncertain`, and `salesTool.outcome` does
+   not say `answered` or `booked`. Two people sending at the same moment can still both succeed, so agree who answers.
+5. If you answered with Pane's `reply`, or `salesTool.outcome` already reports
+   `answered`, the inquiry is already `replied`. Set nothing. Otherwise, after the CRM reports the message accepted, set `replied` with its
    message ID. Leave the inquiry `new` when the result is a draft, failed or
    unknown.
 6. When the deal is won, set `booked` on the one inquiry that led to it, not on
    every message from that person. Then `outcomes --bookings current` names the
    page and campaign that brought the customer. For customers with a null
    `cameFrom`, report the page as unknown. They are absent from that report.
+
+## Check delivery to the sales tool
+
+The owner connects one sales tool under **Inquiries → Sales tool** with the
+HTTPS address and signing secret it gives them. Pane then sends each accepted
+inquiry there within a minute and keeps its own copy. An agent cannot read or
+change the connection.
+
+`inquiries` answers with a top-level `salesTool`: null when none is connected,
+otherwise `receiver`, `connectedAt`, `outcomes` and the `undelivered` counts.
+Each item has its own `salesTool`, null when there is nothing to report:
+
+| `state` | Meaning |
+| --- | --- |
+| `waiting` | Goes out within a minute |
+| `delivered` | The tool accepted it at `at` |
+| `retrying` | `reason` says what went wrong. Pane tries again at `nextAttempt`, 12 times over three days |
+| `failed` | Pane stopped. `reason` says why and `next` who can repair it |
+| `not sent` | Spam, or received before the tool was connected |
+
+- `outcome` is what the tool last reported, with its time: `received`, `held`,
+  `answered`, `booked`, `won`, `lost` or `unknown`. Null means nothing reported yet.
+  `answered` sets the inquiry `replied`, `booked` sets `booked`, `won` and `lost`
+  set `closed`, and Pane stops its reminders. A choice made in Pane after the
+  reported time stays. `won` is not counted as a booking.
+- Top-level `outcomes` says whether the tool answers this question at all. When
+  it is not available, check **replied** or **booked** with a person.
+- `copies` names every tool that holds (`held`) or may hold (`possible`) the inquiry.
+
+Once the cause is repaired, send one again (`inquiries:send`, which existing
+tokens do not gain):
+
+```sh
+node scripts/pane.mjs send-again --origin http://127.0.0.1:8787 --token-file /private/inbox --id RECEIPT_ID
+```
+
+`POST /api/pane/inquiries/send` takes `{"id":"RECEIPT_ID"}` and answers with the
+item's `salesTool` and new `version`. It exits 1 unless `delivered`. Repeating it
+is safe: every attempt carries the same inquiry ID and content, and a delivered
+inquiry is not sent again. Never retype an inquiry into the tool while its state
+is `retrying`. A 409 means spam, erased, or an older inquiry that only the owner sends.
 
 ## HTTP calls
 
@@ -1397,9 +1442,10 @@ Every token call also needs its bound person's current server permissions:
 | `status:read` | `status`: role and draft/live IDs only |
 | `reports:read` | `outcomes` returns aggregate visits and accepted inquiries by published revision with optional current bookings and device breakdown |
 | `analytics:read` | `analytics` reads aggregate traffic and current goal results |
-| `inquiries:read` | `inquiries` reads private receipt text, sender details, the page and campaign that led to each, recorded answers, status and version |
+| `inquiries:read` | `inquiries` reads private receipt text, sender details, the page and campaign that led to each, recorded answers, delivery to the sales tool, status and version |
 | `inquiries:triage` | `triage` marks a current receipt answered elsewhere, booked, closed or spam |
 | `inquiries:reply` | `reply` emails the person who inquired |
+| `inquiries:send` | `send-again` sends an undelivered inquiry to the connected sales tool |
 | `pages:read` | `pages`: current draft page inventory |
 | `collections:read` | `collections` reads the collection draft for authorized writers |
 | `draft:write` | `prepare` / autosave |

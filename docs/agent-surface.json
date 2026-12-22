@@ -494,7 +494,7 @@
       "classes": ["standard", "sensitive"],
       "clauses": ["INBOX-001", "API-001"],
       "review": "none",
-      "effect": "Read private sender details, messages, status, version and the page and campaign that led to each. Protect personal data. answers lists replies recorded in Pane or reported from another tool.",
+      "effect": "Read private sender details, messages, status, version and the page and campaign that led to each. Protect personal data. answers lists replies recorded in Pane or reported from another tool. salesTool says what became of the delivery to the company's sales tool.",
       "nativeCapability": "inbox:write"
     },
     {
@@ -525,6 +525,21 @@
       "clauses": ["FORM-006", "API-001"],
       "review": "none",
       "effect": "Email the person who inquired by id and version, at once. Only delivery accepted marks the inquiry replied. Other deliveries exit 1.",
+      "nativeCapability": "inbox:write"
+    },
+    {
+      "name": "pane.integration.send_again",
+      "command": "send-again",
+      "usage": "--id ID",
+      "method": "POST",
+      "path": "/api/pane/inquiries/send",
+      "grant": "integration",
+      "scope": "inquiries:send",
+      "readOnly": false,
+      "classes": ["external", "sensitive"],
+      "clauses": ["FORM-005", "API-001"],
+      "review": "none",
+      "effect": "Send one undelivered inquiry to the connected sales tool now. Repeats keep the same inquiry ID. Exits 1 unless delivered.",
       "nativeCapability": "inbox:write"
     },
     {
@@ -667,6 +682,7 @@
     {"id": "integration.inquiries", "tool": "pane.integration.inquiries", "args": {}, "expect": [{"class": "standard"}, {"class": "sensitive"}]},
     {"id": "integration.triage", "tool": "pane.integration.triage", "args": {"input": "update.json"}, "expect": [{"class": "standard"}]},
     {"id": "integration.reply", "tool": "pane.integration.reply", "args": {"input": "reply.json"}, "expect": [{"class": "external"}, {"class": "sensitive"}]},
+    {"id": "integration.send_again", "tool": "pane.integration.send_again", "args": {"id": "INQUIRY_ID"}, "expect": [{"class": "external"}, {"class": "sensitive"}]},
     {"id": "integration.status", "tool": "pane.integration.status", "args": {}, "expect": [{"class": "standard"}]},
     {"id": "integration.pages", "tool": "pane.integration.pages", "args": {}, "expect": [{"class": "standard"}]},
     {"id": "integration.collections", "tool": "pane.integration.collections", "args": {}, "expect": [{"class": "standard"}]},

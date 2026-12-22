@@ -3508,6 +3508,127 @@ async function publishingFixture(t){
  return {app,cookie,owner,read,issue,grant,site,draft,submit}
 }
 
+test('an accepted inquiry reaches the sales tool signed and once, and its outcome never overwrites a person',async t=>{
+ const secret='synthetic-sales-secret-1',taken=new Map(),hits=[]
+ let mode='up',expected=secret,outcomes=null
+ const outboundService=async request=>{
+  const url=new URL(request.url)
+  if(url.hostname==='cloudflare-dns.com')return Response.json({Status:0,Answer:url.searchParams.get('type')==='A'?[{name:url.searchParams.get('name'),type:1,data:'93.184.216.34'}]:[]})
+  assert.equal(url.origin,'https://crm.example.com')
+  const raw=await request.text(),stamp=request.headers.get('x-orbit-timestamp')
+  hits.push(url.pathname)
+  if(mode==='down')return new Response(null,{status:503})
+  if(mode==='moved')return new Response(null,{status:302,headers:{location:'https://elsewhere.example.com/'}})
+  if(request.headers.get('x-orbit-signature')!==createHmac('sha256',expected).update(stamp+'.'+raw).digest('hex'))return new Response(null,{status:401})
+  if(url.pathname==='/in/outcomes')return outcomes?Response.json({outcomes}):new Response(null,{status:404})
+  const {eventId}=JSON.parse(raw)
+  if(taken.has(eventId))assert.equal(raw,taken.get(eventId))
+  taken.set(eventId,raw)
+  // Took it, but the answer never arrives.
+  if(mode==='lost')throw Error('Connection closed')
+  return Response.json({linked:false},{status:201})
+ }
+ const {app,cookie,call,submit}=await formFixture({marketing:true,outboundService})
+ t.after(()=>app.mf.dispose())
+ const owner=async(path,input,status=200)=>{const response=await call('/api/pane/'+path,input,cookie);assert.equal(response.status,status,path);return response.json()}
+ const bearer=async scopes=>{
+  const {token}=await owner('tokens/create',{name:'Synthetic',scopes})
+  return (path,body)=>app.request('/api/pane/'+path,{headers:{Origin:origin,Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{method:'POST',body:JSON.stringify(body)}:{})})
+ }
+ const agent=await bearer(['inquiries:read','inquiries:send']),reader=await bearer(['inquiries:read'])
+ const read=async id=>{const page=await (await agent('inquiries')).json();return {tool:page.salesTool,...page.items.find(item=>item.id===id)}}
+ let clock=Date.now()
+ const tick=async(minutes=1)=>{clock+=minutes*60000;assert.equal((await (await app.mf.getWorker()).scheduled({scheduledTime:new Date(clock),cron:'* * * * *'})).outcome,'ok')}
+ const visitor=async(changes={})=>{const id=crypto.randomUUID();assert.ok((await submit('contact',changes,undefined,id)).status<400);return id}
+
+ const earlier=await visitor()
+ assert.equal((await read(earlier)).salesTool,null)
+ for(const address of ['http://crm.example.com/in','https://10.0.0.1/in','https://crm.example.com:8443/in',origin])await owner('sales-tool',{address,secret},400)
+ assert.equal((await agent('sales-tool',{address:'https://crm.example.com/in',secret})).status,403)
+ await owner('sales-tool',{address:'https://crm.example.com/in',secret})
+ await tick()
+ assert.deepEqual(hits,[],'Nothing received before the connection is sent unasked')
+ assert.equal((await read(earlier)).salesTool.state,'not sent')
+
+ const first=await visitor({email_marketing:'yes'}),{salesTool:queued,created_at}=await read(first)
+ assert.equal(queued.state,'waiting')
+ await tick()
+ const sent=await read(first)
+ assert.equal(sent.salesTool.state,'delivered')
+ const {data,...event}=JSON.parse(taken.get(first))
+ assert.deepEqual(event,{eventId:first,type:'form.submitted',subject:'Website inquiry from Synthetic visitor',occurredAt:created_at,email:'synthetic-pane-61@example.test'})
+ assert.equal(data.name,'Synthetic visitor');assert.equal(data.phone,'312 555 0123');assert.equal(data.page,'contact')
+ assert.match(data.consent.text,/^Send me studio news by email\./);assert.doesNotMatch(data.consent.text,/by text/)
+ assert.ok(Object.values(data).every(Boolean),'Unknown values are left out')
+ await tick()
+ assert.equal((await read(first)).tool.outcomes,'not available from this sales tool')
+
+ // Down, then back.
+ mode='down'
+ const second=await visitor({},undefined)
+ await tick()
+ const retrying=(await read(second)).salesTool
+ assert.equal(retrying.state,'retrying');assert.match(retrying.reason,/HTTP 503/);assert.equal(retrying.nextAttempt,new Date(clock+60000).toISOString())
+ assert.equal((await reader('inquiries/send',{id:second})).status,403)
+ mode='up';await tick()
+ assert.equal((await read(second)).salesTool.state,'delivered')
+ assert.equal('consent' in JSON.parse(taken.get(second)).data,false)
+
+ // Taken there without an answer. Sending again repeats the same bytes, checked at the edge.
+ mode='lost'
+ const third=await visitor()
+ await tick()
+ assert.equal((await read(third)).salesTool.state,'retrying');assert.ok(taken.has(third))
+ mode='up'
+ const again=await (await agent('inquiries/send',{id:third})).json(),before=hits.length
+ assert.equal(again.salesTool.state,'delivered')
+ assert.equal((await (await agent('inquiries/send',{id:third})).json()).salesTool.state,'delivered');assert.equal(hits.length,before)
+
+ // Refused secret, then the owner's correction. Junk, spam and redirects go nowhere.
+ expected='synthetic-sales-secret-2'
+ const fourth=await visitor(),junk=crypto.randomUUID(),spam=await visitor()
+ assert.equal((await submit('contact',{},undefined,junk,false)).status,403)
+ await owner('messages/update',{id:spam,status:'spam'})
+ await tick()
+ assert.equal((await read(fourth)).salesTool.state,'failed');assert.match((await read(fourth)).salesTool.next,/owner/)
+ assert.equal((await agent('inquiries/send',{id:spam})).status,409);assert.equal((await agent('inquiries/send',{id:earlier})).status,409)
+ assert.deepEqual(await owner('sales-tool',{address:'https://crm.example.com/in',secret:expected}),{connected:'crm.example.com',sendingAgain:1})
+ await tick()
+ assert.equal((await read(fourth)).salesTool.state,'delivered')
+ mode='moved'
+ const fifth=await visitor()
+ await tick();mode='up'
+ assert.match((await read(fifth)).salesTool.reason,/follows no redirects/)
+ assert.ok(!taken.has(junk)&&!taken.has(spam)&&!taken.has(fifth)&&!taken.has(earlier))
+
+ // Outcomes. A person's later choice stands, and an unknown never replaces what was known.
+ const at=new Date().toISOString(),hourAgo=new Date(Date.now()-3600000).toISOString()
+ await owner('messages/update',{id:second,status:'closed'});await owner('messages/update',{id:second,status:'new'})
+ outcomes=[{eventId:first,state:'answered',at},{eventId:second,state:'answered',at:hourAgo},{eventId:third,state:'booked',at},{eventId:fourth,state:'invented',at},{eventId:earlier,state:'won',at}]
+ await tick(61)
+ assert.deepEqual(await Promise.all([first,second,third,fourth,earlier].map(async id=>(await read(id)).status)),['replied','new','booked','new','new'])
+ assert.deepEqual((await read(second)).salesTool.outcome,{state:'answered',at:hourAgo});assert.equal((await read(fourth)).salesTool.outcome,null)
+ outcomes=[{eventId:first,state:'unknown',at}]
+ await tick(6)
+ assert.equal((await read(first)).salesTool.outcome.state,'answered')
+ await tick(5*1440)
+ const reminded=new Map((await app.db.prepare('SELECT id,reminded_at FROM pane_messages').all()).results.map(row=>[row.id,!!row.reminded_at]))
+ assert.deepEqual([first,second,third,fourth].map(id=>reminded.get(id)),[false,true,false,true])
+
+ // Custody: the secret is sealed and shown nowhere, and archives leave the connection out.
+ const screen=await (await app.request('/app/inquiries',{headers:{Cookie:cookie}})).text(),archive=await exportData(app.db)
+ const stored=JSON.stringify((await app.db.prepare('SELECT * FROM pane_sales_tool').all()).results)
+ for(const text of [screen,stored,JSON.stringify(archive),await (await app.request('/api/pane',{headers:{Cookie:cookie}})).text()])assert.ok(!text.includes(expected))
+ assert.doesNotMatch(JSON.stringify(await (await agent('inquiries')).json()),/crm\.example\.com\/in/);assert.doesNotMatch(JSON.stringify(archive),/crm\.example\.com\/in/)
+ assert.deepEqual(await owner('sales-tool/send',{since:created_at.slice(0,10)}),{queued:2})
+ await tick();assert.ok(taken.has(earlier)&&taken.has(fifth)&&!taken.has(spam))
+ assert.match(screen,new RegExp('crm\\.example\\.com holds a copy\\. Pane cannot erase it there[^<]*'+first))
+ assert.deepEqual((await owner('messages/erase',{id:first})).crmDeliveries,[{service:'crm.example.com',messageId:first,status:'holds a copy'}])
+ await owner('sales-tool/disconnect',{confirm:'disconnect'})
+ const last=await visitor(),total=hits.length
+ await tick();assert.equal(hits.length,total);assert.equal((await read(last)).salesTool,null)
+})
+
 test('publishing grants exclude unrelated doors, self-approval, policy overrides and ungranted rollback',async t=>{
  const {app,cookie,owner,read,issue,grant,draft,site}=await publishingFixture(t)
  assert.equal((await app.request('/api/pane/publishers')).status,401)
