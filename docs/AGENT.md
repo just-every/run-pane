@@ -48,13 +48,17 @@ owner, the owner approves each publication, restore, schedule and date.
 - **Approve** at `/agents`. A publication shows a private preview, its changed pages and
   new prices, and what a preview cannot show: site name, form texts, link addresses and
   search results. A date shows the copy itself. Approving carries the call out at once,
-  and the agent repeats the same call to read the result. A request waits only as long
-  as the agent's access token, 15 minutes at most. After that the agent checks that
-  nothing happened and asks again with a new `idempotency_key`.
+  and the agent repeats the same call to read the result. There are 30 days to answer,
+  or as long as the company's policy says, also after the agent's access token has
+  ended. Where Pane's own owner rule holds the call, there are at most 7 days. **No**,
+  **Stop**, unpairing, and a revoked token, agent or consent end a waiting request at
+  once. After a request has expired, the agent checks that nothing happened and asks
+  again with a new `idempotency_key`.
 - **Pause or Stop** in the Business, or pause at `/agents`. Pause refuses every call
   until it is lifted. A schedule whose time comes during a pause does not publish
   and must be set again. **Stop agents** under
-  **Sites → Agent publishing** also stops them, and cancels their schedules.
+  **Sites → Agent publishing** also stops them, cancels their schedules and ends
+  their waiting requests.
 - **Withdraw** one agent in the Business or at `/agents`. Its access and schedules
   end. The website stays as it is.
 - Choose consent and legal wording, connect or change the domain, manage people and
@@ -467,8 +471,15 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.25 use the [switch checklist](../CHANGELOG.md). Pause and drain
-before each switch. Apply `0052_business_settings.sql` to
+For 0.1.26 use the [switch checklist](../CHANGELOG.md). Pause and drain
+before each switch. No new migration is needed. Keep both stores, the full
+ledger through 0058, audit, receipts and access controls. Before an undo, decide
+what waits at `/agents` and say No to what is no longer wanted. Then restore the
+complete 0.1.25 bundle and use its helper. After an undo, do not answer a request
+made on 0.1.26: a yes given after the asking token has ended closes it, and the
+agent must ask again. On return to 0.1.26 refresh discovery.
+
+**Earlier 0.1.25 switch.** Apply `0052_business_settings.sql` to
 `0058_pane_agent_door.sql` once, in order, before the new Worker serves. Keep both
 stores, the full ledger through 0058, audit, receipts and access controls. Before
 an undo, pause, withdraw or stop connected agents in the Business and decide what

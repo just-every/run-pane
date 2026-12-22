@@ -123,6 +123,12 @@ export async function changeAccess(db:D1Database,owner:OwnerProof,verb:string,in
   db.prepare('UPDATE pane_agent_control SET stopped=?,version=version+1,generation=generation+1 WHERE id=1').bind(stopped),
   db.prepare("INSERT INTO pane_activity(actor,action,subject,created_at) VALUES(?,?,'agents',?)")
    .bind(owner.actor,'agents.'+verb,new Date().toISOString()),
+  // A request can wait 30 days, so Stop closes what connected agents asked for: Resume must not let a later yes run it.
+  // The door's withdrawal trigger refuses each waiting row. The rows are the ones a retired token would end.
+  db.prepare(`UPDATE agent_door_approvals SET saved=json_set(saved,'$.withdrawn','approval_authority_lost')
+   WHERE ?=1 AND (state='pending' OR state='executed' AND json_extract(saved,'$.key') IS NULL)
+    AND json_extract(saved,'$.withdrawn') IS NULL AND json_extract(saved,'$.nativeCommitted') IS NULL
+    AND json_extract(saved,'$.businessAuthority') IS NOT NULL`).bind(stopped),
  ])
  return {stopped:!!stopped}
 }
