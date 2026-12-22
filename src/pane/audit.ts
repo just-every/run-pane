@@ -1,4 +1,5 @@
 import { tokenAuthority } from './api-tokens'
+import { agentErasure } from './agent-door/erasure'
 import { wireDatabase } from '@runeditrun/rer/internal/modules/d1-transport/index.mjs'
 import { erasureStatements,invalidateTransfersStatements } from '@runeditrun/rer/internal/modules/portability/journal.mjs'
 const recorders = new WeakMap<object, () => D1Database>()
@@ -55,7 +56,7 @@ export async function activity(db:D1Database) {
 }
 /** Erase an inactive/non-owner person's identifying account data and history attribution.
  * Native last-owner protection and the shared old-archive erasure checkpoint remain intact. */
-export async function erasePerson(db:D1Database,id:string,confirm:unknown) {
+export async function erasePerson(db:D1Database,id:string,confirm:unknown,secret:string) {
  if(confirm!=='erase-person')throw Error('Explicit erase-person confirmation required.')
  const person=await db.prepare("SELECT id FROM oa_operators WHERE id=? AND role!='owner'").bind(id).first()
  if(!person)throw Error('Choose a non-owner person.')
@@ -72,6 +73,7 @@ export async function erasePerson(db:D1Database,id:string,confirm:unknown) {
   db.prepare('DELETE FROM oa_external_identities WHERE operator_id=?').bind(id),
   db.prepare('UPDATE oa_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id=?').bind(Date.now(),id),
   db.prepare('UPDATE oa_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id=? OR issuer_id=?').bind(Date.now(),id,id),
+  ...await agentErasure(db,secret,[],[id]),
  ])
  return {erased:true}
 }

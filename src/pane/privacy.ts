@@ -4,6 +4,7 @@ import { erasureStatements,invalidateTransfersStatements } from '@runeditrun/rer
 import type { QueuedEnquiry } from './outage'
 import { discountSpam } from './outcomes'
 import { copiesElsewhere } from './sales-tool'
+import { agentErasure } from './agent-door/erasure'
 export const personEmail=(value:unknown)=>{
  const email=typeof value==='string'?value.trim().toLowerCase():''
  if(email.length>254||!/^\S+@\S+\.\S+$/.test(email))throw Error('Enter the person’s complete email address.')
@@ -46,7 +47,7 @@ export async function findPersonData(db:D1Database,email:string,queued:QueuedEnq
 export type PersonPrivacy=Awaited<ReturnType<typeof findPersonData>>
 /** All current rows are one guarded D1 batch. A concurrent new record aborts the
  * batch; the owner must rediscover before erasing. Queued IDs are fenced too. */
-export async function erasePersonData(db:D1Database,email:string,confirm:unknown,actor:{id:string;version:number;sessionId?:string},queued:QueuedEnquiry[]=[]){
+export async function erasePersonData(db:D1Database,email:string,confirm:unknown,actor:{id:string;version:number;sessionId?:string},queued:QueuedEnquiry[],secret:string){
  if(confirm!=='erase-person-data')throw Error('Confirm erase-person-data explicitly.')
  const found=await findPersonData(db,email,queued)
  if(!found.canErase)throw Error('Transfer ownership before erasing an owner account. Nothing was erased.')
@@ -96,6 +97,7 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
   wire.prepare('DELETE FROM pane_api_tokens WHERE operator_id IN (SELECT value FROM json_each(?))').bind(people),
   wire.prepare('UPDATE oa_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id IN (SELECT value FROM json_each(?))').bind(now,people),
   wire.prepare('UPDATE oa_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id IN (SELECT value FROM json_each(?)) OR issuer_id IN (SELECT value FROM json_each(?))').bind(now,people,people),
+  ...await agentErasure(db,secret,messageIds,found.accounts.map(row=>row.id)),
  )
  const crmDeliveries=copiesElsewhere((await wire.batch(statements))[1].results as {message_id:string;copies:string}[])
  return {erasedComments:found.comments.length,erasedMessages:messageIds.length,erasedReplies:found.replies.length,anonymizedAccounts:found.accounts.length,downstream:found.downstream,crmDeliveries,backupFence:true,retained:found.retainedAfterErasure}

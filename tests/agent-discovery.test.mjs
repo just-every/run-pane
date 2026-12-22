@@ -5,8 +5,11 @@ import {promisify} from 'node:util'
 import {validateAgentSurface} from '@runeditrun/rer/internal/modules/agent-door/conformance/surface.mjs'
 
 const read = path => readFile(path, 'utf8')
-// A root declaration opts into rer's shared Business protocol. Pane uses native HTTP.
-await assert.rejects(read('agent-surface.json'), {code:'ENOENT'})
+// The root declares the shared Business door. The token helper keeps its own inventory.
+const door = JSON.parse(await read('agent-surface.json'))
+const doorChecks = validateAgentSurface(door,{contract:await read('CONTRACT.md')}).points
+assert.ok(doorChecks.length && doorChecks.every(check => check.ok), doorChecks.filter(check => !check.ok).map(check => check.id).join(', '))
+for (const {scope} of door.tools) assert.ok((await read('docs/AGENT.md')).includes('`' + scope + '`'), scope)
 const surface = JSON.parse(await read('docs/agent-surface.json'))
 const {tools, transport, journey} = surface
 const {points:checks} = validateAgentSurface(surface,{contract:await read('CONTRACT.md')})

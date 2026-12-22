@@ -9,7 +9,8 @@ export type Publisher={agent:string;actor:string;generation:number}
 type State={issued_by:string;scopes:string;publication:Policy;version:number;rollback_allowed:number;expires_at:number;prepared:string|null;prepared_version:number|null;draft:string|null;live:string|null;was_live:number}
 type RequestRow={id:string;agent:string;action:Action;revision:string;version:number;state:string}
 export type Publication=
- | {publisher:Publisher;action:Action;revision:string;version:number}
+ // approvedBy: the person who approved this exact call at the Business door.
+ | {publisher:Publisher;action:Action;revision:string;version:number;approvedBy?:string}
  | {owner:OwnerProof;id:string;revision:string;decision:'approve'|'deny'}
 
 const stale=()=>new PublishingError('The draft, live site or authority changed. Read status and prepare again.')
@@ -212,7 +213,7 @@ export async function decidePublication(db:D1Database,input:Publication):Promise
  const checks=[publisherCheck(db,publisher,current,{classes,decision:policy},action,id)]
  if(action==='publish')checks.push(db.prepare(`UPDATE pane_audit_context SET valid=NOT EXISTS(
   SELECT 1 FROM pane_publisher_schedules WHERE agent=? AND version=?) WHERE id=1`).bind(publisher.agent,version))
- const actor=reviewing?input.owner.actor:publisher.actor
+ const approver=reviewing?input.owner.actor:input.approvedBy,actor=approver??publisher.actor
  const event=(decision:string)=>db.prepare(`INSERT INTO pane_activity(actor,agent,action,subject,created_at,details)
     VALUES(?,?,?,?,?,?)`).bind(actor,publisher.agent,action+'.'+decision,'revision:'+id,now,JSON.stringify({classes,decision}))
  if(policy==='review'&&!reviewing){
@@ -238,6 +239,6 @@ export async function decidePublication(db:D1Database,input:Publication):Promise
    return {status:200,result:{state:decision,action,revision:id}}
   }
  }
- await db.batch([...checks,...approvalStatements(db,{id:crypto.randomUUID(),action,revision:id,actor,created_at:now,via:policy})])
+ await db.batch([...checks,...approvalStatements(db,{id:crypto.randomUUID(),action,revision:id,actor,created_at:now,via:approver?'review':policy})])
  return {status:200,live:target,result:{state:'live',action,revision:id,version:version+1,classes}}
 }

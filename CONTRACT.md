@@ -1332,7 +1332,9 @@ When AI assistance is connected, the actual-service inventory and privacy starte
 
 **Specialist: website steward.** Keeps a small business's site accurate, moves it safely, publishes its changes and follows enquiries through to people.
 
-Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every call; Pane presets no disposition.
+Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every call. Pane adds one restriction and no permission: when an agent acts for anyone but the owner, the owner approves each publication, restore, schedule and date.
+
+A company connects Pane to its Business and its agents work through the shared agent door at `/mcp`. The door carries every job a Pane token can do, under separate permissions, and runs the same native code. The token helper (API-001) stays beside it unchanged. `agent-surface.json` lists the tools offered today; the table below is the whole target.
 
 **How Pane computes each class.**
 - standard: reversible private drafts and internal record work, measured in items.
@@ -1342,36 +1344,36 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 - access: membership, roles, ownership and grants, with people and widening or narrowing direction.
 - security: credentials, admission, protective settings and code permissions, naming the setting.
 - destructive: permanent enquiry/media erasure or archive replacement that cannot be undone, with item count.
-- sensitive: ID, health or bank information in a private record or attachment, with kind and record count; Pane never processes payment-card details.
+- sensitive: a private inquiry, whose free text can hold ID, health or bank information, or such information in an attachment, with kind and record count; Pane never processes payment-card details.
 - accounts: an outside account or paid provider resource, naming the provider.
 - money: the actual change to provider charges, with amount, currency and counterparty.
 - gated: an outside provider's consent, verification or hosted payment step reserved to a person, naming provider and step.
 
 | Tool | Does | Core clauses | Risk class | Today |
 | --- | --- | --- | --- | --- |
-| `pane.pages.edit` | Organize pages and edit visual sections and rich bodies | PAGE-001, PAGE-002, PAGE-003, PAGE-004, PAGE-005, PAGE-006, PAGE-010, PAGE-015, PAGE-014, PAGE-018, PAGE-019, CMS-011 | standard | Native capability or target only; MCP mapping missing |
+| `pane.pages.edit` | Organize pages and edit visual sections and rich bodies | PAGE-001, PAGE-002, PAGE-003, PAGE-004, PAGE-005, PAGE-006, PAGE-010, PAGE-015, PAGE-014, PAGE-018, PAGE-019, CMS-011 | standard | `pane.site.prepare`, `prepare_links`, `prepare_pages`: titles, text, facts, links and new text pages. Organizing pages missing |
 | `pane.pages.review` | Request and manage page review | PAGE-007, ROLE-002 | standard or commitment | Native capability or target only; MCP mapping missing |
-| `pane.sites.publish` | Select a complete public revision | PUBLISH-001, PUBLISH-003, PUBLISH-004 | external · live (+ commitment) | Native capability or target only; MCP mapping missing |
-| `pane.sites.preview` | Read a private revision | PUBLISH-002 | standard | Native capability or target only; MCP mapping missing |
+| `pane.sites.publish` | Select a complete public revision | PUBLISH-001, PUBLISH-003, PUBLISH-004 | external · live (+ commitment) | `pane.site.publish`, `rollback`, `schedule`, `verify` |
+| `pane.sites.preview` | Read a private revision | PUBLISH-002 | standard | `pane.site.preview` |
 | `pane.sites.gates` | Configure page, folder and site admission | PAGE-011, PAGE-016 | access · security (+ live) | Native capability or target only; MCP mapping missing |
 | `pane.promotions.update` | Prepare popups and bars | PAGE-013 | standard | Native capability or target only; MCP mapping missing |
 | `pane.code.update` | Configure custom code and marketplace tags | PAGE-008, PAGE-017, PRIV-004 | security (+ external · live) | Native capability or target only; MCP mapping missing |
 | `pane.styles.update` | Select templates, site styles and brand images | STYLE-001, STYLE-002, STYLE-003, STYLE-004 | standard | Native capability or target only; MCP mapping missing |
-| `pane.media.manage` | Upload, organize, transform and remove media | MEDIA-001, MEDIA-002, MEDIA-003, MEDIA-004, PAGE-012 | standard or destructive (+ external) | Native capability or target only; MCP mapping missing |
-| `pane.collections.manage` | Define collections, templates, lists, events and CSV transfers | CMS-001, CMS-002, CMS-003, CMS-007, CMS-009, CMS-012 | standard (+ external) | Native capability or target only; MCP mapping missing |
-| `pane.posts.manage` | Write blogs, schedules, feeds, comments and search settings | CMS-004, CMS-005, CMS-006, CMS-008, CMS-010 | standard or destructive (+ external · live) | Native capability or target only; MCP mapping missing |
+| `pane.media.manage` | Upload, organize, transform and remove media | MEDIA-001, MEDIA-002, MEDIA-003, MEDIA-004, PAGE-012 | standard or destructive (+ external) | `pane.site.library` and inline images in `pane.site.prepare`. Upload, transforms and removal missing |
+| `pane.collections.manage` | Define collections, templates, lists, events and CSV transfers | CMS-001, CMS-002, CMS-003, CMS-007, CMS-009, CMS-012 | standard (+ external) | `pane.workspace.collections` and dates for one item. Schemas, items and CSV missing |
+| `pane.posts.manage` | Write blogs, schedules, feeds, comments and search settings | CMS-004, CMS-005, CMS-006, CMS-008, CMS-010 | standard or destructive (+ external · live) | `pane.posts.*`: own text posts and their dates. Blog settings, comments and feeds missing |
 | `pane.domains.connect` | Connect domains, certificates, DNS and forwarding | DOMAIN-001, DOMAIN-002, DOMAIN-003, DOMAIN-005 | external · live (+ accounts · security · gated · money) | Native capability or target only; MCP mapping missing |
 | `pane.hosting.update` | Apply a signed installation update | HOST-003 | security · live (+ destructive) | Native capability or target only; MCP mapping missing |
 | `pane.hosting.cost` | Read running cost | HOST-004 | standard | Native capability or target only; MCP mapping missing |
-| `pane.search.update` | Manage search metadata, redirects, structured data and languages | SEO-001, SEO-002, SEO-003, SEO-004, SEO-005, SEO-006, SEO-007, SEO-008, SEO-009, SEO-010 | standard (+ external · live · gated) | Native capability or target only; MCP mapping missing |
-| `pane.forms.configure` | Configure typed forms, protection, destinations and consent | FORM-001, FORM-002, FORM-003, FORM-004, FORM-005, FORM-008 | standard (+ external · security) | Native capability or target only; MCP mapping missing |
-| `pane.enquiries.manage` | Read enquiries, reply, assign, export or erase | INBOX-001, FORM-006, FORM-007, ERASE-001, PRIV-002 | standard or destructive (+ external · sensitive) | Native capability or target only; MCP mapping missing |
+| `pane.search.update` | Manage search metadata, redirects, structured data and languages | SEO-001, SEO-002, SEO-003, SEO-004, SEO-005, SEO-006, SEO-007, SEO-008, SEO-009, SEO-010 | standard (+ external · live · gated) | Search titles, descriptions and the search box in `pane.site.prepare_links`. The rest missing |
+| `pane.forms.configure` | Configure typed forms, protection, destinations and consent | FORM-001, FORM-002, FORM-003, FORM-004, FORM-005, FORM-008 | standard (+ external · security) | `pane.site.prepare_forms`: ordinary public forms. Consent, uploads and destinations stay with the owner |
+| `pane.enquiries.manage` | Read enquiries, reply, assign, export or erase | INBOX-001, FORM-006, FORM-007, ERASE-001, PRIV-002 | standard or destructive (+ external · sensitive) | `pane.inquiries.*`: read, reply, status and send again. Assignment, export and erasure stay with people |
 | `pane.connections.manage` | Connect booking, checkout, newsletters, triggers and health | LINK-001, LINK-002, LINK-003, LINK-004, LINK-005 | standard (+ external · accounts · gated · security · money) | Native capability or target only; MCP mapping missing |
-| `pane.analytics.read` | Read visits, goals, conversions and reports | VISIT-001, STATS-001, STATS-002, STATS-004 | standard | Native capability or target only; MCP mapping missing |
+| `pane.analytics.read` | Read visits, goals, conversions and reports | VISIT-001, STATS-001, STATS-002, STATS-004 | standard | `pane.results.*` |
 | `pane.analytics.configure` | Configure analytics and advertising goal handoffs | STATS-003, STATS-005 | external · security (+ sensitive · live) | Native capability or target only; MCP mapping missing |
 | `pane.people.manage` | Assign roles, hand over ownership and configure sign-in | ACCESS-001, ROLE-001, ROLE-003, ROLE-004 | access (+ security · gated) | Native capability or target only; MCP mapping missing |
 | `pane.activity.read` | Read and export site activity | AUDIT-001 | standard (+ sensitive) | Native capability or target only; MCP mapping missing |
-| `pane.imports.run` | Review, apply, inspect and undo a move-in | MOVEIN-001, IMPORT-001, IMPORT-002, IMPORT-003, IMPORT-004, IMPORT-005, IMPORT-007 | standard (+ external · sensitive) | Native capability or target only; MCP mapping missing |
+| `pane.imports.run` | Review, apply, inspect and undo a move-in | MOVEIN-001, IMPORT-001, IMPORT-002, IMPORT-003, IMPORT-004, IMPORT-005, IMPORT-007 | standard (+ external · sensitive) | `pane.imports.*`: check, apply and undo. Capturing an old site missing |
 | `pane.cutover.run` | Switch or roll back the public domain | IMPORT-006 | external · live · security | Native capability or target only; MCP mapping missing |
 | `pane.archives.manage` | Export and restore installation or open-format content | BACKUP-001, EXPORT-001 | standard or destructive (+ security · sensitive) | Native capability or target only; MCP mapping missing |
 | `pane.privacy.configure` | Set visitor choices and generate policy starters | PRIV-001, PRIV-003 | standard (+ security · live) | Native capability or target only; MCP mapping missing |
@@ -1578,8 +1580,8 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 11 | 5 | 0 | 16 |
-| Target and push further | 34 | 43 | 43 | 120 |
-| All | 45 | 48 | 43 | 136 |
+| Target and push further | 34 | 46 | 40 | 120 |
+| All | 45 | 51 | 40 | 136 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -1714,8 +1716,8 @@ Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995
 | `AGENT-005` | Measure changes against real leads and bookings | push-further | missing |  | Revisions and day counts exist but no conversion data or experiments. |
 | `AGENT-006` | Move a business off its old platform | push-further | missing |  | Only the reviewed static JSON move-in exists (`MOVEIN-001`). |
 | `AGENT-007` | Follow up unanswered enquiries by company policy | push-further | missing |  | No enquiry follow-up specialist journey under company policies is implemented; the holding wording and external replies still need their tool classes and policy decisions. |
-| `AGENT-008` | Agent controls, budgets and recovery | push-further | missing |  | No agents run inside Pane; outside agents use the command helper (`API-001`). Every future agent door must enforce the existing API-001 native authority intersection, explicit scope, credential custody and transactional metadata audit. |
-| `SURFACE-001` | The website specialist registry | target | missing |  | No MCP journey implements this Pane surface; the existing helper and scoped API do not prove this shared door or its company-policy matrix. |
-| `SURFACE-002` | Content exposure and live-site classes | target | missing |  | No MCP journey implements this Pane surface; the existing helper and scoped API do not prove this shared door or its company-policy matrix. |
-| `SURFACE-003` | Authority, provider and data classes | target | missing |  | No MCP journey implements this Pane surface; the existing helper and scoped API do not prove this shared door or its company-policy matrix. |
-| `SURFACE-004` | A seeded week through the website door | target | missing |  | No MCP journey implements this Pane surface; the existing helper and scoped API do not prove this shared door or its company-policy matrix. |
+| `AGENT-008` | Agent controls, budgets and recovery | push-further | missing |  | No agents run inside Pane; outside agents use the shared agent door (`SURFACE-001`) or the command helper (`API-001`). Both enforce the API-001 native authority intersection, explicit scope and transactional metadata audit. |
+| `SURFACE-001` | The website specialist registry | target | partial | `tests/agent-door.test.mjs` — “a company connects Pane to its Business and its agent runs the website under company policy”; `tests/agent-door.test.mjs` — “an agent of an editor brings publication to the owner, erasure reaches the door, and Stop closes it”; `agent-surface.json` | The door offers the jobs Pane tokens have. Record resources, events, prompts and the remaining listed tools are missing. |
+| `SURFACE-002` | Content exposure and live-site classes | target | partial | `tests/agent-door.test.mjs` — “a company connects Pane to its Business and its agent runs the website under company policy”; `tests/agent-door.test.mjs` — “an agent of an editor brings publication to the owner, erasure reaches the door, and Stop closes it”; `agent-surface.json` | Publication, prices and replies are classed from the saved revision and inquiry. Assistance input has no tool, and a reply always names a known counterparty. |
+| `SURFACE-003` | Authority, provider and data classes | target | missing |  | People, protective settings, permanent erasure, archives, domains and provider resources have no tool and stay with a person. Inquiries alone are classed sensitive. |
+| `SURFACE-004` | A seeded week through the website door | target | partial | `tests/agent-door.test.mjs` — “a company connects Pane to its Business and its agent runs the website under company policy”; `tests/agent-door.test.mjs` — “an agent of an editor brings publication to the owner, erasure reaches the door, and Stop closes it”; `agent-surface.json` | The conformance journey runs every tool under an autonomous and a held policy and with each class blocked. A seeded week with imported content and checked redirects remains required. |

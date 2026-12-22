@@ -1,12 +1,15 @@
 import { operatorAuth, type Bindings } from '../auth.server'
 export const tokenScopes=['status:read','reports:read','analytics:read','pages:read','collections:read','draft:write','imports:write','inquiries:read','inquiries:triage','inquiries:reply','inquiries:send'] as const
-export type ApiIdentity={operator:{id:string;displayName:string;role:string;version:number};id?:string;kind?:string;scopes?:string[];tokenId?:string;generation?:number}
+export type ApiIdentity={operator:{id:string;displayName:string;role:string;version:number};id?:string;kind?:string;scopes?:string[];tokenId?:string;generation?:number
+ /** The person whose approval at the Business door released this exact call. */
+ approvedBy?:string}
 const digest=async(value:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('')
 // An old integration has no issuer metadata and must keep its original deadline.
 // Only a freshly issued grant may explicitly select ongoing access.
 export const tokenAuthority=`(t.expires_at>MAX(?,unixepoch('subsec')*1000) OR (t.expires_at=0 AND t.issued_by IS NOT NULL))
  AND (t.issued_by IS NULL OR EXISTS(SELECT 1 FROM oa_operators issuer
-  WHERE issuer.id=t.issued_by AND issuer.role='owner' AND issuer.status='active' AND issuer.version=t.issuer_version))`
+  WHERE issuer.id=t.issued_by AND issuer.role='owner' AND issuer.status='active' AND issuer.version=t.issuer_version))
+ AND t.id NOT IN (SELECT token FROM pane_closed_door_grants)`
 export async function apiIdentity(request:Request,env:Bindings):Promise<ApiIdentity|null>{
  const header=request.headers.get('authorization')
  if(header===null)return operatorAuth(env).getSession(request)

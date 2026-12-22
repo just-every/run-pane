@@ -24,7 +24,8 @@ The archive includes site revisions, the live selection, messages, visits,
 approvals, import records and durable owner records. Active sessions, local
 development identities, secrets and transient runtime state are excluded.
 Agent tokens, pending publication requests and the installation's Stop state
-are excluded. A fresh restore has no delegated publishing authority. Check
+are excluded, and so is the connection to your Business. A fresh restore has no
+delegated publishing authority. Connect it again in the Business if you use one. Check
 the live revision and [issue new grants deliberately](AGENT.md#stop-upgrade-and-recover).
 Keep your source and dependencies available separately.
 

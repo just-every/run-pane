@@ -1,0 +1,34 @@
+import {agentErasureStatements,operatorPolicyRefs,type AgentArtifactMap} from '../../modules/agent-door/index.ts'
+
+// The Business door keeps its own record of calls, approvals and reviews. Pane's
+// ids are unguessable, so a row that names an erased inquiry or person is theirs.
+const names=(...columns:string[])=>'EXISTS(SELECT 1 FROM json_each(?1) erased WHERE '+columns.map(column=>`instr(${column},erased.value)>0`).join(' OR ')+')'
+const decision="json_extract(saved,'$.decision_id')"
+const decisions=`SELECT decision_id FROM agent_door_calls WHERE ${names('key','outcome')}
+ UNION SELECT ${decision} FROM agent_door_approvals WHERE ${names('saved','approvals','result')}
+ UNION SELECT ${decision} FROM agent_door_reviews WHERE ${names('saved','marked_by')}
+ UNION SELECT id FROM agent_door_audit WHERE ${names('row','evidence')}`
+const match=(sql:string)=>({sql,params:['ids']})
+export const agentArtifacts:AgentArtifactMap={artifacts:[
+ {table:'agent_door_calls',columns:['agent','key','digest','decision_id','created_at','state','outcome','expires_at'],match:match(`decision_id IN (${decisions})`)},
+ {table:'agent_door_audit',columns:['sequence','id','at','agent','classes','row','evidence'],match:match(`rowid IN (WITH selected(id) AS MATERIALIZED (${decisions})
+  SELECT rowid FROM agent_door_audit WHERE id IN (SELECT id FROM selected) OR json_extract(row,'$.decision_id') IN (SELECT id FROM selected) OR json_extract(row,'$.replay_of') IN (SELECT id FROM selected))`)},
+ {table:'agent_door_approvals',columns:['id','state','saved','approvals','result','version'],match:match(`${decision} IN (${decisions})`)},
+ {table:'agent_door_reviews',columns:['id','state','saved','marked_by','marked_at','version'],match:match(`${decision} IN (${decisions})`)},
+ {table:'agent_door_events',columns:['sequence','id','uri','event'],match:match(`${names('uri','event')} OR json_extract(event,'$.decision_id') IN (${decisions})`)},
+ {table:'agent_door_usage',columns:['decision_id','at','seed','specialist','agent','classes'],match:match(`decision_id IN (${decisions})`)},
+ {table:'agent_door_agents',columns:['id','name','specialist','sponsor','sponsor_name','revoked','window','requests','tombstone'],match:match('sponsor IN (SELECT value FROM json_each(?1))')},
+ {table:'agent_door_state',columns:['id','envelope','local_document','local_revision','local_paused','decision_lock','decision_until'],retire:{refs:'policyRefs'}},
+ {table:'agent_door_retired_refs',columns:['digest','marker'],unrelated:'Value-free erasure markers.'},
+ {table:'agent_door_relay',columns:['sequence','decision_id','business'],unrelated:'Decision ids and the Business id only.'},
+ {table:'agent_door_access_revocations',columns:['issuer','origin','business','installation_id','token_id','token_exp'],unrelated:'Retired signed tokens, without a person.'},
+ {table:'agent_door_replay_aliases',columns:['agent','alias','call_id','tombstone'],unrelated:'Value-free replay aliases.'},
+ {table:'agent_door_installer_grants',columns:['id','token_hash','request_jti','kid','agent','agent_name','job','scopes','sponsor','issued_at','expires_at','revoked_at','revoked_by','revoked_person'],unrelated:'Pane issues no installer grants.'},
+]}
+
+/** For the caller's own erasure batch, which already carries the archive checkpoint. */
+export async function agentErasure(db:D1Database,secret:string,messages:string[],operators:string[]=[]){
+ const policyRefs=(await Promise.all(operators.map(id=>operatorPolicyRefs(db,id)))).flat()
+ return agentErasureStatements({db,secret,map:agentArtifacts,subject:{ids:JSON.stringify([...messages,...operators]),policyRefs:JSON.stringify([...new Set(policyRefs)])},
+  tombstone:{erasure_id:crypto.randomUUID(),at:new Date().toISOString()},checkpoint:async()=>[]})
+}

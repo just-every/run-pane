@@ -1,0 +1,35 @@
+import {ToolRefusal,type ToolContext} from '../../modules/agent-door/index.ts'
+import type {Bindings} from '../../auth.server'
+import {recordApi} from '../api-tokens'
+import {auditedDatabase} from '../audit'
+import {paneResponse} from '../handler'
+import {doorIdentity,type Grant} from './grants'
+
+export type Route={grant:Grant;method:'GET'|'POST';path:string}
+const codes:Record<number,string>={400:'request_invalid',403:'not_permitted',404:'not_found',409:'changed',413:'too_large'}
+const next:Record<number,string>={
+ 400:'Correct the arguments and call again. Nothing was changed.',
+ 403:'Nothing was changed. Ask the owner for the permission or do this step in Pane.',
+ 404:'Read the current list and use an id from it.',
+ 409:'Read the current state again before you decide what to do. Never resend the old version.',
+ 413:'Send a smaller request.',
+}
+/** One call to the same route, checks and activity record as scripts/pane.mjs.
+ * A refusal keeps Pane's own words. */
+export async function callPane(env:Bindings,ctx:ToolContext,route:Route,input:Record<string,unknown>,blog?:string):Promise<Record<string,unknown>>{
+ const identity=await doorIdentity(env.DB,ctx,route.grant,blog),url=new URL('/api/pane'+route.path,env.AUTH_ORIGIN)
+ const headers=new Headers({Origin:url.origin})
+ let body:string|undefined
+ if(route.method==='POST'){
+  headers.set('content-type','application/json')
+  body=JSON.stringify(input)
+ }else for(const [key,value] of Object.entries(input))if(value!==undefined)url.searchParams.set(key,String(value))
+ const request=new Request(url,{method:route.method,headers,body})
+ const response=await paneResponse(request,{...env,DB:auditedDatabase(env.DB,identity.operator.id,'workspace.change',identity)},identity)
+ if(!response)throw Error('Unknown Pane route.')
+ await recordApi(env.DB,identity,request,response.status)
+ const result=await response.json() as Record<string,unknown>
+ if(!response.ok)throw new ToolRefusal(codes[response.status]??'refused',String(result.error??'Pane refused this call.'),
+  {next:next[response.status]??'Check the current state with the owner before trying again.'})
+ return result
+}
