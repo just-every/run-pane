@@ -153,10 +153,12 @@ npx playwright screenshot --full-page --viewport-size=1280,900 PAGE_URL desktop.
 `preview` (`GET /api/pane/preview?revision=DRAFT_ID`) returns one `url` per page
 for the `id` from your latest `prepare`. Open each in any browser at 390 and
 1280 pixels wide and read every page. The addresses need no token or sign-in,
-so keep them private. They last until `expiresAt`, 15 minutes. Preparing
-again, Stop, revocation or lost page access ends them sooner. Run `preview`
-again for new ones. Links between the pages work, the contact form is
-disabled and nothing counts as a visit. If you have no browser, say so and
+so keep them private. They last until `expiresAt`, 15 minutes. A newer draft
+by anyone, Stop, revocation or lost page access ends them sooner. Run
+`preview` again for new ones. Links between the draft’s own pages stay in the
+draft, where forms are disabled and nothing counts as a visit. A link to
+anything else, such as a post or a file, opens the live site: a form there
+sends a real inquiry and the visit counts. If you have no browser, say so and
 ask the owner to check **Preview exact revision** at both widths. Never ask
 for a person's session.
 

@@ -55,13 +55,10 @@ const discovery = JSON.stringify(surface) + help + docs
 assert.ok(!/Bearer [\w-]{43}|\b[A-Za-z0-9_-]{43}\b|set-cookie:|RER_OPEN /i.test(discovery), 'Check discovery for credentials')
 
 // Compare the complete existing grants with the repaired bundle, including effects and limits.
-export async function checkPrevious(cwd) {
-  await assert.rejects(read(cwd + '/agent-surface.json'), {code:'ENOENT'})
-  const previous = JSON.parse(await read(cwd + '/docs/agent-surface.json'))
-  const offline = await exec(transport.argv[0],[...transport.argv.slice(1),'--surface'],{cwd})
-  assert.deepEqual(JSON.parse(offline.stdout),previous)
-  // Preview and reply are new. Inquiries and triage say more, and a publisher can read earlier copy
-  // and be granted new pages. Nothing else moved.
+// Preview and reply are new. Inquiries and triage say more, and a publisher can read earlier copy
+// and be granted new pages. Nothing else moved since 0.1.19.
+const knownTools = tools.filter(t => !['preview','reply'].includes(t.command))
+function withChanges(previousTools) {
   const current = name => tools.find(t => t.name === name)
   const {usage,effect,optionalScopes} = current('pane.publisher.pages')
   const changed = {
@@ -70,8 +67,14 @@ export async function checkPrevious(cwd) {
     'pane.publisher.pages':{usage,effect,optionalScopes},
     'pane.publisher.prepare':{optionalScopes:['site:upkeep','site:media','site:forms','site:pages']},
   }
-  assert.deepEqual(tools.filter(t => t.grant !== 'post' && !['preview','reply'].includes(t.command)),
-    previous.tools.map(t => ({...t,...changed[t.name]})))
+  return previousTools.map(t => ({...t,...changed[t.name]}))
+}
+export async function checkPrevious(cwd) {
+  await assert.rejects(read(cwd + '/agent-surface.json'), {code:'ENOENT'})
+  const previous = JSON.parse(await read(cwd + '/docs/agent-surface.json'))
+  const offline = await exec(transport.argv[0],[...transport.argv.slice(1),'--surface'],{cwd})
+  assert.deepEqual(JSON.parse(offline.stdout),previous)
+  assert.deepEqual(knownTools.filter(t => t.grant !== 'post'),withChanges(previous.tools))
   assert.deepEqual(previous.nativeOnly,['posts','post-save','post-submit',...surface.nativeOnly])
 }
-export {surface,help,discovery,postTools}
+export {surface,help,discovery,postTools,knownTools,withChanges}

@@ -7,7 +7,7 @@ import {createServer} from 'node:http'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {promisify} from 'node:util'
-import {checkPrevious,postTools as tools,surface} from './agent-discovery.test.mjs'
+import {checkPrevious,knownTools,postTools as tools,surface,withChanges} from './agent-discovery.test.mjs'
 import {migrate,runtime,settings} from './runtime.mjs'
 
 const exec=promisify(execFile)
@@ -19,8 +19,8 @@ export async function postClient(previous,version='0.1.19'){
  else{
   assert.equal(version,'0.1.21')
   const prior=JSON.parse((await exec('node',['scripts/pane.mjs','--surface'],{cwd:previous})).stdout)
-  const rights=inventory=>inventory.tools.map(({effect,...tool})=>tool)
-  assert.deepEqual(rights(surface).filter(tool=>tool.command!=='preview'),rights(prior))
+  const rights=list=>list.map(({effect,...tool})=>tool)
+  assert.deepEqual(rights(knownTools),rights(withChanges(prior.tools)))
  }
  const {argv}=surface.transport
  assert.equal(tools.length,9)

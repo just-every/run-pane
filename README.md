@@ -113,7 +113,7 @@ or allow autonomous publication, choose expiry or ongoing access, and authorize
 rollback separately. Optional permissions cover public forms, gallery and inline
 images, links, search settings and new pages. Issue a separate token for private inbox
 reading, triage, replies or aggregate reporting. Each agent uses its own revocable token file. Keep owner
-sessions private. Existing integrations retain their original permissions.
+sessions private. Existing tokens cannot reply or add pages.
 
 ```sh
 node scripts/pane.mjs --help

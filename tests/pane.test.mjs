@@ -3543,6 +3543,7 @@ test('publishing grants exclude unrelated doors, self-approval, policy overrides
  // The agent opens its own draft in a signed-out browser, and nobody else's.
  const hidden=structuredClone(site)
  hidden.pages.find(page=>page.slug==='about').hidden=true
+ hidden.pages.find(page=>page.slug==='home').links=[{label:'Ask us',url:'/site/contact'}]
  const base=await (await owner('prepare',{site:hidden,base:edit.revision})).json()
  assert.equal((await owner('publish',{revision:base.id})).status,200)
  const own=await agent.prepare('Seen before it is public')
@@ -3557,7 +3558,14 @@ test('publishing grants exclude unrelated doors, self-approval, policy overrides
  const drafted=await open(url)
  assert.equal(drafted.status,200)
  assert.match(drafted.headers.get('x-robots-tag'),/noindex/)
- assert.match(await drafted.text(),/Seen before it is public/)
+ assert.equal(drafted.headers.get('referrer-policy'),'no-referrer')
+ const screenText=await drafted.text()
+ assert.match(screenText,/Seen before it is public/)
+ // A link to a page of the draft stays in it, where the form is disabled.
+ const contact=url.replace(/home$/,'contact')
+ assert.ok(screenText.includes('href="'+new URL(contact).pathname+'"'))
+ assert.doesNotMatch(screenText,/href="\/site\/contact"/)
+ assert.match(await (await open(contact)).text(),/<fieldset disabled>/)
  assert.doesNotMatch(await (await app.request('/site')).text(),/Seen before it is public/)
  for(const page of ['about','%'])assert.equal((await open(url.replace(/home$/,page))).status,404)
  assert.equal((await open(url.replace(own.revision,edit.revision))).status,404)
@@ -3569,8 +3577,12 @@ test('publishing grants exclude unrelated doors, self-approval, policy overrides
  assert.equal((await open(url)).status,403)
  const again=(await (await look(agent,own.revision)).json()).pages[0].url
  assert.equal((await open(again)).status,200)
- assert.equal((await owner('publishers/revoke',{id:agent.id})).status,200)
+ assert.equal((await owner('prepare',{site:hidden,base:own.revision})).status,200)
  assert.equal((await open(again)).status,403)
+ const last=(await (await look(agent,(await agent.prepare('Seen last')).revision)).json()).pages[0].url
+ assert.equal((await open(last)).status,200)
+ assert.equal((await owner('publishers/revoke',{id:agent.id})).status,200)
+ assert.equal((await open(last)).status,403)
 })
 
 test('publishing review loses authority on expiry, removal of the editor role and erasure',async t=>{
