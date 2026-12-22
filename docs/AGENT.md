@@ -1151,7 +1151,7 @@ Each item has its own `salesTool`, null when there is nothing to report:
 | `state` | Meaning |
 | --- | --- |
 | `waiting` | Goes out within a minute |
-| `delivered` | The tool accepted it at `at` |
+| `delivered` | The tool accepted it at `at`. A `reason` here says that it made no lead of it, and `next` what the owner changes there |
 | `retrying` | `reason` says what went wrong. Pane tries again at `nextAttempt`, 12 times over three days |
 | `failed` | Pane stopped. `reason` says why and `next` who can repair it |
 | `not sent` | Spam, or received before the tool was connected |
@@ -1162,11 +1162,16 @@ Each item has its own `salesTool`, null when there is nothing to report:
   set `closed`, and Pane stops its reminders. A choice made in Pane after the
   reported time stays. A `reply` or a recorded answer is no such choice, so a
   booking reported from before it still counts. `won` is not counted as a booking.
+  Say that nobody knows yet when it is null or `unknown`. After `won` or `lost`
+  Pane asks once a day, so a deal reopened there shows its new outcome while the
+  status here stays `closed`.
 - Top-level `outcomes` says whether the tool answers this question at all. When
-  it is not available, check **replied** or **booked** with a person.
+  it is not available, check **replied** or **booked** with a person. When it is
+  refused, the outcomes shown are the last ones heard.
 - The tool receives the words the person agreed to as `data.consent`, with the
   time. `Reply to this enquiry, not marketing:` comes before the item's `agreed.text`,
   and `Email marketing:` or `SMS marketing:` before the wording of a box they ticked.
+  Each agreement is one line, and nothing the person typed is ever among them.
   It is left out when they agreed to neither. Some tools, Orbit among them, let
   nobody answer an inquiry without it. Then `reply` from Pane, or ask a person.
 - `copies` names every tool that holds (`held`) or may hold (`possible`) the inquiry.
