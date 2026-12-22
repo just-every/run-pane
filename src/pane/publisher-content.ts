@@ -55,6 +55,24 @@ export function publisherCopy(site:Site,scopes:string[]){
   })}
 }
 
+/** Earlier copy for pages that are public now. Empty values are explicit, so
+ * preparing it also removes facts that were added since. */
+export function earlierCopy(earlier:Site,current:Site,scopes:string[]){
+ const {name,description,pages}=publisherCopy(earlier,scopes)
+ const open=new Set(current.pages.filter(page=>editable(current,page)).map(page=>page.slug))
+ return {name,description,pages:pages.filter(page=>open.has(page.slug)).map(({slug,title,body,business,search,searchBox,links,sections})=>
+  ({slug,title,body,business:business??null,...(sections?{sections}:{}),
+   ...(scopes.includes('site:upkeep')?{search:search??null,searchBox:searchBox??false,links:links??[]}:{})}))}
+}
+
+/** True when a private draft adds nothing to a snapshot except writers' posts. */
+export function onlyPostWork(draft:Site,snapshot:Site){
+ const pages=({posts,blogPosts,blogs,...site}:Site)=>JSON.stringify(Object.entries({...site,
+  blogs:[...(blogs??[])].sort((a,b)=>a.id.localeCompare(b.id))})
+  .filter(([,value])=>value!==undefined&&!(Array.isArray(value)&&!value.length)).sort(([a],[b])=>a<b?-1:1))
+ return pages(draft)===pages(snapshot)
+}
+
 export function onlyFields(value:unknown,allowed:string[]){
  if(!value||typeof value!=='object'||Array.isArray(value))throw new PublishingError('Unsupported fields for this action.',400)
  const other=Object.keys(value).filter(field=>!allowed.includes(field))
@@ -67,9 +85,11 @@ export function applyCopy(base:Site|null, input:Site, scopes:string[]){
  onlyFields(input,['schemaVersion','name','description','pages',...(forms?['forms']:[])])
  if(!Array.isArray(input.pages)||!input.pages.length)throw new PublishingError('Supply page copy.',400)
  const gallery=base?publicGallery(base):new Map()
+ const adding=scopes.includes('site:pages')
  const edits=new Map<string,Page>()
  for(const page of input.pages){
-  onlyFields(page,['slug','title','body','business',...(forms?['formId']:[]),
+  const added=adding&&!!base&&!base.pages.some(old=>old.slug===page?.slug)
+  onlyFields(page,['slug','title','body','business',...(added?['kind']:[]),...(forms?['formId']:[]),
    ...(scopes.includes('site:upkeep')?['search','searchBox','links']:[]),
    ...(scopes.includes('site:media')?['sections']:[])])
   if(page.sections&&!inline(page,gallery))throw new PublishingError('Supply text, inline images or current public gallery images only.',403)
@@ -83,7 +103,13 @@ export function applyCopy(base:Site|null, input:Site, scopes:string[]){
   edits.delete(page.slug)
   return {...page,...edit}
  })
- if(edits.size)throw new PublishingError('Choose existing public pages.',403)
+ // A new address only. A hidden, deleted or restricted page is still taken.
+ for(const page of edits.values()){
+  if(!adding)throw new PublishingError('Choose existing public pages. A new page needs a grant that can add pages.',403)
+  if(base.pages.some(old=>old.slug===page.slug))throw new PublishingError('This page address is not available: '+page.slug.slice(0,100)+'.',403)
+  if(page.kind!==undefined&&page.kind!=='service')throw new PublishingError('A new page can only have the kind service.',400)
+  pages.push(page)
+ }
  const result={...base,...input,pages}
  if(input.forms!==undefined){
   const merged=new Map(base.forms?.map(form=>[form.id,form]))
@@ -102,7 +128,8 @@ export function applyCopy(base:Site|null, input:Site, scopes:string[]){
 // Compare both snapshots at prepare, approval, autonomous publication and
 // rollback. Keep sensitive fields and their placements in the comparison.
 function outsideCopy(site:Site,scopes:string[],gallery:ReadonlyMap<string,unknown>){
- const {name,description,pages,forms:definitions,...rest}=site
+ // Private posts never reach the public site. Their own grants protect them.
+ const {name,description,pages,posts,forms:definitions,...rest}=site
  const forms=scopes.includes('site:forms')
  const fixedForms=forms?(definitions??[]).flatMap(form=>{
   if(!publicForm(site,form.id))return [form]
@@ -123,11 +150,21 @@ function outsideCopy(site:Site,scopes:string[],gallery:ReadonlyMap<string,unknow
   return fixed
  })})
 }
-export function checkPublicationScope(target:Site,live:Site|null,scopes:string[]){
+// Plain text, facts, links and search only, at an address live does not use.
+function withoutAdded(target:Site,live:Site){
+ const identity=(page:Page)=>page.id??page.slug
+ const used=new Set(live.pages.flatMap(page=>[identity(page),page.slug]))
+ const plain=['slug','title','body','business','kind','search','searchBox','links']
+ return {...target,pages:target.pages.filter(page=>used.has(identity(page))||used.has(page.slug)||page.kind==='contact'||
+  Object.keys(page).some(key=>!plain.includes(key)))}
+}
+export function checkPublicationScope(target:Site,live:Site|null,scopes:string[],action?:'publish'|'rollback'){
  const gallery=live?publicGallery(live):new Map()
- if(isProtected(target)||live&&outsideCopy(target,scopes,gallery)!==outsideCopy(live,scopes,gallery)
+ const compared=live&&scopes.includes('site:pages')?withoutAdded(target,live):target
+ if(isProtected(target)||live&&outsideCopy(compared,scopes,gallery)!==outsideCopy(live,scopes,gallery)
     ||!live&&target.forms?.some(form=>!ordinary(form)||!publicForm(target,form.id)))
-  throw new PublishingError('This revision changes protected content or settings outside the publishing grant.',403)
+  throw new PublishingError('This revision changes protected content or settings outside the publishing grant.'+
+   (action==='rollback'?' To take back page copy only, read pages with this revision and prepare that copy.':''),403)
 }
 
 export function publicationClasses(target:Site,live?:Site){

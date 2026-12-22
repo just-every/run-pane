@@ -6,7 +6,7 @@ leaves the live site as it is. Publishing makes the selected revision live.
 By default the owner decides each publication. To let an agent publish
 public page copy, open **Sites → Agent publishing**. Choose review of every
 revision or autonomous publication and separately allow rollback if needed.
-Grant public forms, media and upkeep separately as needed. Inbox permissions
+Grant public forms, media, upkeep and new pages separately as needed. Inbox permissions
 require a separate token. Use **Stop agents** to pause all bearer access and cancel pending reviews
 while retaining the live site. See [delegation and recovery](AGENT.md).
 

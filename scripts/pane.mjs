@@ -3,7 +3,7 @@ import { readFile, open } from 'node:fs/promises'
 import { constants } from 'node:fs'
 // Session credentials stay in a private file and never in command arguments.
 const [command,...args]=process.argv.slice(2),options={}
-const routes={date:'/dates','date-copy':'/date-copy',dates:'/dates','cancel-date':'/dates/cancel',schedule:'/schedules',schedules:'/schedules','cancel-schedule':'/schedules/cancel',analytics:'/analytics',library:'/library',inquiries:'/inquiries',triage:'/inquiries/triage',verify:'/verify',preview:'/preview',outcomes:'/outcomes','ai-history':'/ai/history',posts:'/posts','post-save':'/posts/save','post-submit':'/posts/submit','ai-propose':'/ai/propose','ai-decide':'/ai/decide','ai-undo':'/ai/undo',status:'',prepare:'/prepare',publish:'/publish',rollback:'/rollback','import-crawl-challenge':'/import/crawl-challenge','import-crawl':'/import/crawl','import-plan':'/import/dry-run','import-apply':'/import/apply','import-undo':'/import/undo',erase:'/messages/erase',pages:'/pages',collections:'/collections'}
+const routes={date:'/dates','date-copy':'/date-copy',dates:'/dates','cancel-date':'/dates/cancel',schedule:'/schedules',schedules:'/schedules','cancel-schedule':'/schedules/cancel',analytics:'/analytics',library:'/library',inquiries:'/inquiries',triage:'/inquiries/triage',reply:'/inquiries/reply',verify:'/verify',preview:'/preview',outcomes:'/outcomes','ai-history':'/ai/history',posts:'/posts','post-save':'/posts/save','post-submit':'/posts/submit','ai-propose':'/ai/propose','ai-decide':'/ai/decide','ai-undo':'/ai/undo',status:'',prepare:'/prepare',publish:'/publish',rollback:'/rollback','import-crawl-challenge':'/import/crawl-challenge','import-crawl':'/import/crawl','import-plan':'/import/dry-run','import-apply':'/import/apply','import-undo':'/import/undo',erase:'/messages/erase',pages:'/pages',collections:'/collections'}
 if(command==='--surface'){
  process.stdout.write(await readFile(new URL('../docs/agent-surface.json',import.meta.url)))
 }else if(command==='--help'||command==='help'){
@@ -13,8 +13,11 @@ Sites → Agent publishing (site:publish). Check policy before requesting change
 Review waits for owner approval. Autonomous publication can go live immediately.
   status [--offset N]                 Read policy, version, draft, live, requests and rollback history
   pages                               Read public fields allowed by the grant under site
+  pages --revision ID                 Read the copy of an earlier live revision (site:rollback).
+    Prepare it to take back page copy while posts published since stay live.
   library                             List reusable public gallery images (site:media)
   prepare --version N --input FILE    Save permitted edits with the current version
+    With site:pages a new slug adds a public page. Send kind service for a service page.
   publish --version N --revision ID   Use the ID and new version returned by prepare
   preview --revision ID               Get private 15-minute page addresses for your own draft
     Open each url in a browser 390 and 1280 pixels wide. No token or sign-in needed.
@@ -54,8 +57,10 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
   import-apply --input FILE --fingerprint HASH   Apply reviewed import (imports:write)
   import-undo --job ID                Reverse eligible import (imports:write)
   inquiries [--limit N] [--cursor C]  Private inbox page (inquiries:read). cameFrom names the page and campaign.
-    Treat output as personal data.
+    lastReply is the delivery of the latest reply. Treat output as personal data.
   triage --input FILE                 Set booked or closed using id and version (inquiries:triage)
+  reply --input FILE                  Email the person using id, version, idempotency (UUID), subject and body
+    (inquiries:reply). Sends at once. Only delivery accepted marks the inquiry replied. Other deliveries exit 1.
   analytics                           Lifetime traffic and published goals (analytics:read)
   analytics --view goals             Find published goal IDs and revision (analytics:read)
   analytics --view campaigns --revision ID --goal ID --from DAY --to DAY
@@ -71,8 +76,8 @@ async function run(){
 for(let i=0;i<args.length;i+=2) {
  if(!args[i]?.startsWith('--')||!args[i+1])throw Error('Expected --flag value')
  const flag=args[i].slice(2)
- if(['posts','post-save','post-submit','date','date-copy','dates','cancel-date','schedule','schedules','cancel-schedule','analytics','library','inquiries','triage','status','pages','verify','preview','prepare','publish','rollback'].includes(command)){
-  const flags={posts:[],'post-save':['input'],'post-submit':['input'],analytics:['view','revision','goal','from','to','limit','cursor'],date:['target','version','revision','hash','at','replace'],'date-copy':['target'],dates:['id','state','target','limit','cursor'],'cancel-date':['id'],schedule:['version','revision','at','replace'],schedules:['id'],'cancel-schedule':['id'],status:['offset'],inquiries:['limit','cursor'],triage:['input'],prepare:['version','input','base'],publish:['version','revision'],rollback:['version','revision'],verify:['revision'],preview:['revision']}
+ if(['posts','post-save','post-submit','date','date-copy','dates','cancel-date','schedule','schedules','cancel-schedule','analytics','library','inquiries','triage','reply','status','pages','verify','preview','prepare','publish','rollback'].includes(command)){
+  const flags={posts:[],'post-save':['input'],'post-submit':['input'],analytics:['view','revision','goal','from','to','limit','cursor'],date:['target','version','revision','hash','at','replace'],'date-copy':['target'],dates:['id','state','target','limit','cursor'],'cancel-date':['id'],schedule:['version','revision','at','replace'],schedules:['id'],'cancel-schedule':['id'],status:['offset'],inquiries:['limit','cursor'],triage:['input'],reply:['input'],pages:['revision'],prepare:['version','input','base'],publish:['version','revision'],rollback:['version','revision'],verify:['revision'],preview:['revision']}
   if(!['origin','session-file','token-file',...(flags[command]??[])].includes(flag)||Object.hasOwn(options,flag))throw Error('Unexpected or repeated option. See --help.')
  }
  if(command==='outcomes'&&(!['origin','session-file','token-file','from','to','breakdown','bookings'].includes(flag)||Object.hasOwn(options,flag)))throw Error('Expected unique outcomes options. Use --from YYYY-MM-DD --to YYYY-MM-DD for a UTC window.')
@@ -99,9 +104,11 @@ if(command==='date'&&(!options.target||!options.hash||!options.version||!options
 if(['cancel-date','cancel-schedule'].includes(command)&&!options.id)throw Error('Supply --id.')
 if(command==='preview'&&!options['token-file'])throw Error('Use a publisher token. A signed-in person opens /preview/REVISION/home.')
 if(command==='library'&&!options['token-file'])throw Error('Use a publisher token with media permission.')
-if(['inquiries','triage'].includes(command)&&!options['token-file'])throw Error('Use a private inbox token file.')
+if(['inquiries','triage','reply'].includes(command)&&!options['token-file'])throw Error('Use a private inbox token file.')
 if(['post-save','post-submit'].includes(command)&&!options.input)throw Error('Supply --input FILE. See docs/AGENT.md.')
 if(command==='triage'&&!options.input)throw Error('Supply --input FILE with id, version and status.')
+if(command==='reply'&&!options.input)throw Error('Supply --input FILE with id, version, idempotency, subject and body.')
+if(command==='pages'&&options.revision&&!options['token-file'])throw Error('Use a publisher token with rollback permission.')
 if(['publish','rollback','verify','preview'].includes(command)&&!options.revision)throw Error('Supply --revision ID.')
 if(options.version!==undefined&&(!/^[1-9]\d*$/.test(options.version)||!Number.isSafeInteger(Number(options.version))||!options['token-file']))throw Error('Supply the version from publisher status with --token-file.')
 const origin=new URL(options.origin)
@@ -117,7 +124,7 @@ try {
 const authorization=options['token-file']?{Authorization:'Bearer '+credential}:{Cookie:credential}
 const read=['date-copy','dates','schedules','analytics','library','inquiries','verify','preview','status','outcomes','pages','collections','posts','ai-history'].includes(command)
 let body={target:options.target,hash:options.hash,at:options.at,replace:options.replace,version:options.version?Number(options.version):undefined,base:options.base,revision:options.revision,fingerprint:options.fingerprint,job:options.job,id:options.id}
-if(options.input){const value=await readFile(options.input,'utf8');if(command==='triage'||command.startsWith('import-crawl'))body=JSON.parse(value);else if(command==='prepare')body.site=JSON.parse(value);else if(command.startsWith('post-')||command.startsWith('ai-'))body=JSON.parse(value);else body.source=value}
+if(options.input){const value=await readFile(options.input,'utf8');if(['triage','reply'].includes(command)||command.startsWith('import-crawl'))body=JSON.parse(value);else if(command==='prepare')body.site=JSON.parse(value);else if(command.startsWith('post-')||command.startsWith('ai-'))body=JSON.parse(value);else body.source=value}
 const target=new URL('/api/pane'+(routes[command]??''),origin)
 if(analytics)for(const key of ['view','revision','goal','from','to','limit','cursor'])if(options[key])target.searchParams.set(key,options[key])
 if(command==='dates')for(const key of ['cursor','limit','state','target'])if(options[key])target.searchParams.set(key,options[key])
@@ -125,7 +132,7 @@ if(command==='inquiries')for(const key of ['cursor','limit'])if(options[key])tar
 if(command==='status'&&options.offset)target.searchParams.set('offset',options.offset)
 if(command==='date-copy')target.searchParams.set('target',options.target)
 if(['dates','schedules'].includes(command)&&options.id)target.searchParams.set('id',options.id)
-if(['verify','preview'].includes(command))target.searchParams.set('revision',options.revision)
+if(['verify','preview'].includes(command)||command==='pages'&&options.revision)target.searchParams.set('revision',options.revision)
 if(command==='outcomes'&&options.breakdown)target.searchParams.set('breakdown',options.breakdown)
 if(command==='outcomes'&&options.bookings)target.searchParams.set('bookings',options.bookings)
 if(command==='outcomes'&&options.from){
@@ -178,6 +185,11 @@ if(response.ok&&['date','schedule'].includes(command)){
 if(response.ok&&command==='schedules'&&(!Array.isArray(value.schedules)||options.id&&value.schedules[0]?.id!==options.id))throw Error('Worker did not confirm schedule lookup.')
 if(response.ok&&['cancel-date','cancel-schedule'].includes(command)&&(value.id!==options.id||value.state!=='cancelled'))throw Error('Worker did not confirm cancellation.')
 if(response.ok&&command==='verify'&&(value.verified!==true||value.revision!==options.revision))throw Error('Worker did not verify this revision.')
+if(response.ok&&command==='pages'&&options.revision&&value.revision!==options.revision)throw Error('Worker did not return this earlier copy.')
+if(response.ok&&command==='reply'){
+ if(value.id!==body.id||value.reply!==body.idempotency||!value.delivery)throw Error('Worker did not confirm this reply. Read inquiries before retrying.')
+ if(value.delivery!=='accepted')process.exitCode=1
+}
 if(response.ok&&command==='preview'&&(value.revision!==options.revision||!Array.isArray(value.pages)))throw Error('Worker did not confirm this preview.')
 if(response.ok&&options.version&&['publish','rollback'].includes(command)){
  if(value.revision!==options.revision||value.action!==command||value.state!==(response.status===202?'pending':'live'))throw Error('Worker did not confirm this publication. Verify before retrying.')

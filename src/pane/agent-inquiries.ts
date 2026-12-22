@@ -1,4 +1,6 @@
+import type { Bindings } from '../auth.server'
 import type { ApiIdentity } from './api-tokens'
+import { replyToInquiry } from './inquiry-replies'
 
 // Run inside the audited batch. Its transaction already checks token, native
 // version, Stop generation and expiry. Require an explicit inbox assignment
@@ -21,6 +23,9 @@ const version="COALESCE((SELECT MAX(sequence) FROM pane_activity WHERE subject='
 const origin=`(SELECT json_object('page',b.path,'revision',NULLIF(b.revision_id,''),'campaign',NULLIF(b.campaign,''),
   'source',NULLIF(b.source,''),'campaignSource',NULLIF(b.campaign_source,''),'medium',NULLIF(b.medium,''),'formPage',b.form_path)
  FROM pane_booking_links l JOIN pane_device_inquiries b ON b.booking_bucket=l.booking_bucket WHERE l.message_id=m.id)`
+// Delivery of the latest saved reply. Its text stays with native people.
+const lastReply=`(SELECT json_object('id',r.id,'delivery',r.status,'at',r.created_at)
+ FROM pane_inquiry_replies r WHERE r.message_id=m.id ORDER BY r.created_at DESC,r.id DESC LIMIT 1)`
 const retained="NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=m.id)"
 
 export async function inquiries(db:D1Database,session:ApiIdentity,query:URLSearchParams){
@@ -41,9 +46,9 @@ export async function inquiries(db:D1Database,session:ApiIdentity,query:URLSearc
     SELECT id,name,email,message,created_at,form_id,status,follow_up_at
     FROM pane_messages m WHERE ${retained} AND (?='' OR (created_at,id)<(?,?))
     ORDER BY created_at DESC,id DESC LIMIT ?)
-   SELECT m.*,${version} AS version,${origin} AS cameFrom FROM receipts m ORDER BY created_at DESC,id DESC`).bind(date,date,id,limit+1)])
- const items=(page.results.slice(0,limit) as {created_at:string;id:string;cameFrom:string|null}[])
-  .map(item=>({...item,cameFrom:item.cameFrom?JSON.parse(item.cameFrom):null}))
+   SELECT m.*,${version} AS version,${origin} AS cameFrom,${lastReply} AS lastReply FROM receipts m ORDER BY created_at DESC,id DESC`).bind(date,date,id,limit+1)])
+ const items=(page.results.slice(0,limit) as {created_at:string;id:string;cameFrom:string|null;lastReply:string|null}[])
+  .map(item=>({...item,cameFrom:item.cameFrom?JSON.parse(item.cameFrom):null,lastReply:item.lastReply?JSON.parse(item.lastReply):null}))
  const last=items.at(-1)
  return {total:(count.results[0] as {total:number}).total,items,next:last&&page.results.length>limit?btoa(JSON.stringify([last.created_at,last.id])):null}
 }
@@ -60,4 +65,23 @@ export async function triage(db:D1Database,session:ApiIdentity,input:Record<stri
    WHERE changes()=1 AND sequence=(SELECT MAX(sequence) FROM pane_activity)
    AND subject='enquiry:'||?`).bind(session.tokenId,status,JSON.stringify({classes:['standard'],decision:'authorized',items:1}),id)])
  return result.meta.changes?{id,status}:null
+}
+
+/** Email the person who inquired through the same sender as a native reply.
+ * Only provider acceptance marks the inquiry replied. A repeated key returns
+ * the first outcome and never sends again. */
+export async function reply(env:Bindings,session:ApiIdentity,input:Record<string,unknown>){
+ const {id,version:expected,...message}=input
+ if(Object.keys(input).some(key=>!['id','version','idempotency','subject','body'].includes(key))||typeof id!=='string'||!id||!Number.isSafeInteger(expected)||
+    typeof input.idempotency!=='string'||!/^[0-9a-f-]{36}$/i.test(input.idempotency))
+  throw Error('Send the inquiry id, version, a UUID idempotency key, subject and body.')
+ const db=env.DB
+ const sent=await replyToInquiry(env,session.operator.id,{id,...message,confirm:'send-reply'},{
+  checks:[inboxCheck(db,session,'inquiries:reply')],
+  condition:`m.status!='spam' AND ${retained} AND ${version}=?`,values:[expected],
+  after:[db.prepare(`UPDATE pane_activity SET agent=?,details=? WHERE sequence=(SELECT MAX(sequence) FROM pane_activity)
+   AND action='enquiry.reply' AND agent IS NULL AND EXISTS(SELECT 1 FROM pane_inquiry_replies r WHERE r.id=? AND r.status='sending' AND pane_activity.subject='enquiry:'||r.message_id)`)
+   .bind(session.tokenId,JSON.stringify({classes:['external','sensitive'],decision:'authorized',items:1}),input.idempotency)]})
+ const row=sent&&await db.prepare(`SELECT m.status,${version} AS version FROM pane_messages m WHERE m.id=?`).bind(id).first<{status:string;version:number}>()
+ return row?{id,reply:sent.id,delivery:sent.status,status:row.status,version:row.version}:null
 }

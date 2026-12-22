@@ -1314,9 +1314,34 @@ test('explicit enquiry replies are retained, delivered once at the provider edge
    assert.equal((await (await call('/api/pane/messages/reply',failed)).json()).status,status)
    const before=deliveries.length;await call('/api/pane/messages/reply',failed);assert.equal(deliveries.length,before)
   }
-  assert.equal((await app.db.prepare('SELECT COUNT(*) AS count FROM pane_inquiry_replies WHERE message_id=?').bind(id).first()).count,3)
+  // An agent answers under its own scope. Only provider acceptance counts, and a booking survives a second reply.
+  const bearer=async scopes=>{const {token}=await (await call('/api/pane/tokens/create',{name:'Answers',scopes})).json();return token}
+  const answering=await bearer(['inquiries:read','inquiries:reply']),triaging=await bearer(['inquiries:read','inquiries:triage'])
+  const agent=(token,path,body)=>app.request(hosted+'/api/pane/inquiries'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,Origin:hosted,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})})
+  const item=async()=>(await (await agent(answering,'')).json()).items.find(entry=>entry.id===id)
+  await call('/api/pane/messages/update',{id,status:'new'})
+  const before=deliveries.length,answer={id,version:(await item()).version,idempotency:crypto.randomUUID(),subject:'Synthetic answer',body:'synthetic-pane-54'}
+  assert.equal((await agent(triaging,'/reply',answer)).status,403)
+  assert.equal((await agent(answering,'/triage',{id,version:answer.version,status:'closed'})).status,403)
+  assert.equal((await agent(answering,'/reply',{...answer,to:'other@example.test'})).status,400)
+  assert.equal((await agent(answering,'/reply',{...answer,version:answer.version-1})).status,409);assert.equal(deliveries.length,before)
+  const refused=await (await agent(answering,'/reply',answer)).json()
+  assert.deepEqual([refused.delivery,refused.status],['uncertain','new'])
+  assert.equal((await item()).lastReply.delivery,'uncertain')
+  providerStatus=202
+  const next={...answer,idempotency:crypto.randomUUID(),version:refused.version},race=[next,{...next,idempotency:crypto.randomUUID()}]
+  assert.deepEqual((await Promise.all(race.map(body=>agent(answering,'/reply',body)))).map(response=>response.status).sort(),[200,409],'Two agents cannot both answer one version')
+  assert.equal(deliveries.length,before+2);assert.deepEqual(deliveries.at(-1).personalizations[0].to,[{email:'synthetic-pane-51@example.test'}])
+  const answered=await item();assert.deepEqual([answered.status,answered.lastReply.delivery],['replied','accepted'])
+  assert.equal((await agent(triaging,'/triage',{id,version:answered.version,status:'booked'})).status,200)
+  const again={...next,idempotency:crypto.randomUUID(),version:(await item()).version}
+  for(let n=0;n<2;n++)assert.deepEqual([(await (await agent(answering,'/reply',again)).json()).delivery,(await item()).status],['accepted','booked'])
+  assert.equal(deliveries.length,before+3)
+  const sent=(await (await app.request(hosted+'/api/pane/activity',{headers:{Cookie:cookie}})).json()).filter(event=>event.action==='enquiry.reply'&&event.agent)
+  assert.equal(sent.length,3);assert.doesNotMatch(JSON.stringify(sent),/synthetic-pane-5|example\.test/)
+  assert.equal((await app.db.prepare('SELECT COUNT(*) AS count FROM pane_inquiry_replies WHERE message_id=?').bind(id).first()).count,6)
   const archive=await exportData(app.db),restored=await runtime()
-  try{assert.equal((await restore(restored.db,archive)).phase,'complete');assert.equal((await restored.db.prepare('SELECT COUNT(*) AS count FROM pane_inquiry_replies').first()).count,3)}finally{await restored.mf.dispose()}
+  try{assert.equal((await restore(restored.db,archive)).phase,'complete');assert.equal((await restored.db.prepare('SELECT COUNT(*) AS count FROM pane_inquiry_replies').first()).count,6)}finally{await restored.mf.dispose()}
   await call('/api/pane/messages/erase',{id})
   const later=await exportData(app.db),old=await runtime()
   try{await assert.rejects(restore(old.db,archive,later),/erased_row|erasure_epoch/)}finally{await old.mf.dispose()}
@@ -3617,6 +3642,57 @@ test('publishing rollback respects withdrawn approvals and cannot put an offline
  assert.equal(stopped.live,null)
  assert.equal((await agent.request('/prepare',{version:stopped.version,site:fixture})).status,403)
  assert.doesNotMatch(await (await app.request('/site')).text(),/The new opening/)
+})
+
+test('a page agent works beside posts, takes back page copy without them and adds pages only when allowed',async t=>{
+ const {app,issue,owner,read,site}=await publishingFixture(t)
+ const first=await (await owner('prepare',{site:{...site,blogs:[{id:'news',title:'News',prefix:'news'}]}})).json()
+ assert.equal((await owner('publish',{revision:first.id})).status,200)
+ const agent=await issue({policy:'autonomous',rollback:true}),limited=await issue({policy:'autonomous'})
+ const wrong=await agent.prepare('Free repairs for 30 years')
+ assert.equal((await agent.request('/publish',wrong)).status,200)
+ const write=async title=>{
+  const {posts}=await (await owner('posts/save',{base:(await read('')).draft.id,blog:'news',byline:'The workshop',authorSlug:'workshop',excerpt:'',content:{slug:title.toLowerCase(),title,body:'Private words about '+title}})).json()
+  return posts.find(post=>post.content.title===title)
+ }
+ const saved=await write('Maples')
+ const {posts}=await (await owner('posts/submit',{base:(await read('')).draft.id,id:saved.id})).json()
+ // A waiting post leaves page work open, and the page draft keeps the post.
+ const beside=await agent.prepare('Still wrong')
+ assert.equal((await agent.request('/publish',beside)).status,200)
+ assert.equal((await owner('posts/publish',{base:(await read('')).draft.id,id:saved.id,review:posts.find(post=>post.id===saved.id).review})).status,200)
+ await write('Oaks')
+ const version=(await agent.status()).version
+ const refusal=await agent.request('/rollback',{version,revision:first.id})
+ assert.equal(refusal.status,403)
+ assert.match((await refusal.json()).error,/read pages with this revision/)
+ assert.equal((await limited.request('/pages?revision='+first.id)).status,403)
+ assert.equal((await agent.request('/pages?revision='+(await read('')).draft.id)).status,400)
+ const earlier=await (await agent.request('/pages?revision='+first.id)).json()
+ assert.doesNotMatch(JSON.stringify(earlier),/Private words/)
+ const taken=await (await agent.request('/prepare',{version:earlier.version,site:earlier.site})).json()
+ assert.equal((await agent.request('/publish',{version:taken.version,revision:taken.id})).status,200)
+ const home=await (await app.request('/site')).text()
+ assert.ok(home.includes(site.pages.find(page=>page.slug==='home').title)&&!/Still wrong|30 years/.test(home))
+ assert.match(await (await app.request('/site/news/maples')).text(),/words about Maples/)
+ assert.equal((await app.request('/site/news/oaks')).status,404)
+ assert.deepEqual((await read('posts')).posts.map(post=>post.content.title).sort(),['Maples','Oaks'])
+
+ const added=async(from,page)=>from.request('/prepare',{version:(await from.status()).version,site:{pages:[page]}})
+ const page={slug:'solar',title:'Solar panels',body:'We wash panels.'}
+ assert.equal((await added(agent,page)).status,403)
+ const builder=await issue({policy:'autonomous',pages:true})
+ for(const [change,status] of [[{formId:'contact'},400],[{hidden:true},400],[{kind:'contact'},400],[{slug:'news'},400]])
+  assert.equal((await added(builder,{...page,...change})).status,status,JSON.stringify(change))
+ const draft=await (await added(builder,{...page,kind:'service'})).json()
+ assert.equal((await builder.request('/publish',{version:draft.version,revision:draft.id})).status,200)
+ assert.match(await (await app.request('/site/solar')).text(),/We wash panels/)
+
+ // An editor's unfinished page work still stops the agent.
+ const open=await (await owner('prepare',{site:{...site,name:'Half finished'}})).json()
+ assert.ok(open.id)
+ await write('Elms')
+ assert.equal((await added(agent,{slug:'home',title:'Over the editor'})).status,409)
 })
 
 test('delegated inbox separates reading and triage, fences duplicates and keeps erased inquiries out',async t=>{

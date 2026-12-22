@@ -1,7 +1,7 @@
 import { campaignReport } from './campaign-report'
 import { trafficBreakdowns } from './visit-data'
 import { goalReports } from './goal-data'
-import { inquiries, triage } from './agent-inquiries'
+import { inquiries, reply, triage } from './agent-inquiries'
 import { outcomes } from './outcomes'
 import {adobeResponse} from './adobe-fonts'
 import {submissionCsv,submissionForms} from './submission-export'
@@ -83,14 +83,15 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
   if(requiredCapability&&!caps.includes(requiredCapability))return json({error:'Your role cannot perform this action.'},403)
   if(path==='/app/sites'&&!caps.includes('pages:read')&&!caps.includes('reports:read'))return json({error:'Your role cannot read this screen.'},403)
   const scopes='scopes' in session?session.scopes:undefined
-  if(path==='/api/pane/inquiries'||path==='/api/pane/inquiries/triage'){
-   const reading=path==='/api/pane/inquiries'
-   if(!session.tokenId||!scopes?.includes(reading?'inquiries:read':'inquiries:triage')||!caps.includes('inbox:write'))
+  if(['/api/pane/inquiries','/api/pane/inquiries/triage','/api/pane/inquiries/reply'].includes(path)){
+   const reading=path==='/api/pane/inquiries',replying=path.endsWith('/reply')
+   if(!session.tokenId||!scopes?.includes(reading?'inquiries:read':replying?'inquiries:reply':'inquiries:triage')||!caps.includes('inbox:write'))
     return json({error:'Requires an inbox grant and current inbox assignment.'},403)
    if(request.method!==(reading?'GET':'POST'))return json({error:'Method not allowed.'},405)
    if(reading)return json(await inquiries(env.DB,session,url.searchParams))
-   if(Number(request.headers.get('content-length')??0)>4096)return json({error:'Input too large.'},413)
-   const changed=await triage(env.DB,session,await request.json())
+   if(Number(request.headers.get('content-length')??0)>(replying?65536:4096))return json({error:'Input too large.'},413)
+   const input=await request.json() as Record<string,unknown>
+   const changed=replying?await reply(env,session,input):await triage(env.DB,session,input)
    return changed?json(changed):json({error:'Inquiry unavailable or changed. Read again.'},409)
   }
   if(scopes){
@@ -359,7 +360,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    if(!api){
     if(!formData||!input.operatorId||!input.generation)throw Error('Reload agent controls.')
     input.scopes=formData.getAll('scopes')
-    if(input.scopes.some((scope:string)=>!['inquiries:read','inquiries:triage','reports:read','analytics:read'].includes(scope)))throw Error('Choose inbox or reporting permissions.')
+    if(input.scopes.some((scope:string)=>!['inquiries:read','inquiries:triage','inquiries:reply','reports:read','analytics:read'].includes(scope)))throw Error('Choose inbox or reporting permissions.')
     input.generation=Number(input.generation)
     if(input.days!=='until-revoked')input.days=Number(input.days)
    }

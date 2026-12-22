@@ -106,14 +106,16 @@ try {
   const publisher = {name:'Copy editor',operatorId:people.find(p => p.role === 'owner').id,policy:'review',generation,days:30}
   await save('publisher', await owner('publishers/create', publisher))
   const integrationScopes = new Set(tools.filter(t => t.grant === 'integration').map(t => t.scope))
+  const added = 'inquiries:reply'
   for (const scope of integrationScopes) {
-    await save(scope, await owner('tokens/create', {name:'Synthetic ' + scope, scopes:[scope], days:30}))
+    if (scope !== added) await save(scope, await owner('tokens/create', {name:'Synthetic ' + scope, scopes:[scope], days:30}))
   }
   await visit(true)
   now = Date.parse('2032-12-08T00:01:00Z')
   await visit(false)
   await migrate(app.db, name => name === '0048_post_delegation.sql')
   await open()
+  await save(added, await owner('tokens/create', {name:'Synthetic ' + added, scopes:[added], days:30}))
 
   // Exercise every declared CLI spelling and HTTP mapping without a valid grant.
   const input = join(installation,'edit.json')
@@ -156,7 +158,7 @@ try {
   assert.equal((await invoke(find('collections:read','collections'),'collections:read')).base,live)
   const plan = await invoke(find('imports:write','import-plan'),'imports:write',{input:resolve('fixtures/static-site.json')})
   assert.ok(plan.fingerprint)
-  const extras = {media:true,forms:true,upkeep:true,rollback:true,schedule:true,dates:['post:*','item:*:*']}
+  const extras = {media:true,forms:true,upkeep:true,pages:true,rollback:true,schedule:true,dates:['post:*','item:*:*']}
   await save('extended', await owner('publishers/create', {...publisher,...extras,name:'Calendar'}))
   const {publishing} = await invoke(pub('status'),'extended')
   assert.deepEqual(publishing.commands.sort(), tools.filter(t => t.grant === 'publisher' && t.command !== 'status').map(t => t.command).sort())
@@ -190,6 +192,9 @@ try {
   const triage = find('inquiries:triage','triage')
   await invoke(triage,inbox.scope,{input:update},403)
   await invoke(triage,triage.scope,{input:update},409)
+  const message = join(installation,'reply.json')
+  await writeFile(message, JSON.stringify({id:'missing',version:0,idempotency:crypto.randomUUID(),subject:'Your question',body:'Yes'}))
+  await invoke(find(added,'reply'),triage.scope,{input:message},403)
   await invoke(pub('publish'),'draft:write',{revision:live},403)
   for (const file of [analytics.scope,outcomes.scope,inbox.scope]) {
     await invoke(pub('prepare'),file,{input,version:initial.version},403)

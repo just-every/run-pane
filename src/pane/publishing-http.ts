@@ -31,7 +31,7 @@ async function body(request:Request,api:boolean){
  else delete fields.dates
  if(fields.generation!==undefined)fields.generation=Number(fields.generation)
  if(fields.days!==undefined&&fields.days!=='until-revoked')fields.days=Number(fields.days)
- for(const key of ['rollback','forms','media','upkeep','schedule'])if(fields[key]!==undefined)fields[key]=fields[key]==='yes'
+ for(const key of ['rollback','forms','media','upkeep','pages','schedule'])if(fields[key]!==undefined)fields[key]=fields[key]==='yes'
  return fields
 }
 
@@ -61,7 +61,7 @@ async function publisherCall(request:Request,env:Bindings,session:ApiIdentity,ur
   if(path==='/api/pane/schedules')return json(await schedules(env.DB,publisher,url.searchParams))
   if(path==='/api/pane')return json(await publisherStatus(env.DB,publisher,url.searchParams))
   if(path==='/api/pane/library')return json(await publisherLibrary(env.DB,publisher))
-  if(path==='/api/pane/pages')return json(await publisherPages(env.DB,publisher))
+  if(path==='/api/pane/pages')return json(await publisherPages(env.DB,publisher,url.searchParams.get('revision')))
   if(path==='/api/pane/preview'){
    const id=url.searchParams.get('revision')
    if(!id||url.searchParams.size!==1)throw new PublishingError('Supply one revision to preview.',400)

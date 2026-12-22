@@ -9,11 +9,13 @@ Open **Inquiries**. Each message shows the sender's name, email address,
 message and receipt time, newest first. The workspace displays up to 100 messages per page.
 Use **Older inquiries** and **Newer inquiries** to move through them. The
 summary counts the full inbox. The owner can [delegate private reading,
-triage and aggregate reporting separately](AGENT.md). **Visits by page** is on **Sites**.
+triage, replies and aggregate reporting separately](AGENT.md). **Visits by page** is on **Sites**.
 
 Messages are stored in your installation's database. Pane does not forward
-them by email, send new-message notifications or provide a reply button. If you
-want to respond, use the sender's email address in your usual mail application.
+them by email or send new-message notifications. **Reply to enquiry** sends an
+email from your configured sender and marks the message **Replied** once the
+provider accepts it. You can also use your usual mail application, then set
+the status yourself.
 
 The live Contact form asks for a name, email address and message. A message
 may contain up to 5,000 characters. The draft preview disables this form, so

@@ -40,7 +40,7 @@
     "policy": "Owner grants intersect current native rights. Classes describe potential effects, not configurable policy decisions.",
     "pause": "Stop agents blocks token access and cancels open agent reviews and plans. Native work continues.",
     "audit": "Attributable API calls including reads and refusals record metadata. readOnly describes business data.",
-    "idempotency": "Post saves and submissions bind idempotency to the exact JSON request per grant. Publishing and triage use versions. No universal retry key. Inspect state before retrying."
+    "idempotency": "Post saves and submissions bind idempotency to the exact JSON request per grant. Replies use a UUID once, and repeating it never sends again. Publishing and triage use versions. No universal retry key. Inspect state before retrying."
   },
   "authority": {
     "publisher": "Owner in Sites → Agent publishing. Requires site:publish and current page editing access. Check publishing.scopes and publishing.commands in status.",
@@ -75,7 +75,7 @@
     {
       "name": "pane.publisher.pages",
       "command": "pages",
-      "usage": "",
+      "usage": "[--revision ID]",
       "method": "GET",
       "path": "/api/pane/pages",
       "grant": "publisher",
@@ -84,7 +84,8 @@
       "classes": ["standard"],
       "clauses": ["API-001"],
       "review": "none",
-      "effect": "Read permitted site copy and its version.",
+      "effect": "Read permitted site copy and its version. With rollback, --revision reads an earlier live copy to prepare again.",
+      "optionalScopes": ["site:rollback"],
       "nativeCapability": "pages:write"
     },
     {
@@ -116,7 +117,7 @@
       "clauses": ["API-001"],
       "review": "none",
       "effect": "Save private copy edits. Returns a draft id and new version.",
-      "optionalScopes": ["site:upkeep", "site:media", "site:forms"],
+      "optionalScopes": ["site:upkeep", "site:media", "site:forms", "site:pages"],
       "nativeCapability": "pages:write"
     },
     {
@@ -493,7 +494,7 @@
       "classes": ["standard", "sensitive"],
       "clauses": ["INBOX-001", "API-001"],
       "review": "none",
-      "effect": "Read private sender details, messages, status, version and the page and campaign that led to each. Protect personal data.",
+      "effect": "Read private sender details, messages, status, version, last reply delivery and the page and campaign that led to each. Protect personal data.",
       "nativeCapability": "inbox:write"
     },
     {
@@ -509,6 +510,21 @@
       "clauses": ["INBOX-001", "API-001"],
       "review": "none",
       "effect": "Set booked or closed by id and version. Changes current reports. No reply.",
+      "nativeCapability": "inbox:write"
+    },
+    {
+      "name": "pane.integration.reply",
+      "command": "reply",
+      "usage": "--input FILE",
+      "method": "POST",
+      "path": "/api/pane/inquiries/reply",
+      "grant": "integration",
+      "scope": "inquiries:reply",
+      "readOnly": false,
+      "classes": ["external", "sensitive"],
+      "clauses": ["FORM-006", "API-001"],
+      "review": "none",
+      "effect": "Email the person who inquired by id and version, at once. Only delivery accepted marks the inquiry replied. Other deliveries exit 1.",
       "nativeCapability": "inbox:write"
     },
     {
@@ -650,6 +666,7 @@
     {"id": "integration.outcomes", "tool": "pane.integration.outcomes", "args": {}, "expect": [{"class": "standard"}]},
     {"id": "integration.inquiries", "tool": "pane.integration.inquiries", "args": {}, "expect": [{"class": "standard"}, {"class": "sensitive"}]},
     {"id": "integration.triage", "tool": "pane.integration.triage", "args": {"input": "update.json"}, "expect": [{"class": "standard"}]},
+    {"id": "integration.reply", "tool": "pane.integration.reply", "args": {"input": "reply.json"}, "expect": [{"class": "external"}, {"class": "sensitive"}]},
     {"id": "integration.status", "tool": "pane.integration.status", "args": {}, "expect": [{"class": "standard"}]},
     {"id": "integration.pages", "tool": "pane.integration.pages", "args": {}, "expect": [{"class": "standard"}]},
     {"id": "integration.collections", "tool": "pane.integration.collections", "args": {}, "expect": [{"class": "standard"}]},

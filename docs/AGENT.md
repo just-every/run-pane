@@ -29,10 +29,12 @@ on the command line. Keep `nativeOnly` commands with the signed-in person.
 | Manager's job | Ask the owner for | First call |
 | --- | --- | --- |
 | [Create the first website](#create-the-first-website) | Page writer and a `site:publish` grant with links, search and rollback, plus a separate `inquiries:read` token | `status`, then `pages` |
+| [Take back page copy](#publish-and-check-the-exact-version) | The same `site:publish` grant with rollback | `rollback`, or `pages --revision` after a post |
 | [Compare two windows](#compare-campaigns-for-one-published-goal) | Reporting access and `analytics:read` | `analytics --view goals` |
 | Compare accepted inquiries and bookings | Reporting access and `reports:read` | `outcomes --bookings current` |
 | Inspect private receipts | Inbox assignment and `inquiries:read` | `inquiries --limit 10` |
 | Change receipt status | Inbox assignment and separate `inquiries:triage` permission | Review a current ID and version before `triage` |
+| [Answer inquiries](#answer-an-inquiry) | Inbox assignment and separate `inquiries:reply` permission, with `inquiries:read` | `inquiries`, then `reply` |
 | Save a whole site without publication rights | Page writer and `draft:write` integration | Obtain the current full site and base from its editor before `prepare` |
 | [Continue a predecessor’s draft](#transfer-one-private-draft) | Explicit owner transfer to an active grant for the same blog | `status`, then `posts` with the successor file |
 | [Write and schedule a post](#write-and-schedule-a-post) | One live blog, `posts:write` and optional `posts:schedule` | `status`, then `posts` |
@@ -68,8 +70,8 @@ the native HTTP transport only. Use `node scripts/pane.mjs --surface` to
 read the JSON. The product tests validate it against the pinned schema,
 contract and helper without starting a Worker.
 
-The inventory has 35 entries across 26 token commands: 15 for page
-publishers, 11 for integrations and nine for post grants. Seven other commands still require a native session.
+The inventory has 36 entries across 27 token commands: 15 for page
+publishers, 12 for integrations and nine for post grants. Seven other commands still require a native session.
 
 Build repaired 0.1.19 (`5470cad8c21b99bf3922996e80c3ec86c37ed267`) and
 0.1.20 separately with the pinned frozen install and `pnpm build`. From
@@ -121,7 +123,8 @@ same function with the inbox file.
 2. Write `site.json` in the shape of the [example site](../fixtures/static-site.json),
    using only facts the business gave you. Leave out what you were not told and
    ask. **Send every page the site needs now.** Later edits can change these
-   pages, but only a person can add, remove or rename one in the workspace.
+   pages. Adding one needs [`site:pages`](#maintain-a-live-site), and only a
+   person can remove or rename one in the workspace.
    Use the slug `home` for `/site`. The slug `contact` carries a working form
    for name, email and message without the forms permission. Give other pages a
    way there, for example
@@ -184,7 +187,8 @@ pane_agent verify --revision DRAFT_ID
   `{"pages":[{"slug":"home","title":"Open late on Fridays"}]}`. Omitted pages
   and fields are preserved. Start an empty site with the complete
   [example site](../fixtures/static-site.json). Resolve an unrelated open
-  private draft with the owner before proceeding.
+  private draft with the owner before proceeding. Private and published posts
+  do not block page work. Each preparation carries them along unchanged.
 - Use the version read with the copy. `prepare` returns a new immutable `id`
   and a new `version`. Supply both to `publish`. An agent can publish only its
   own current preparation. A newer save, live change or Stop invalidates it.
@@ -213,6 +217,21 @@ review and verification steps with `PREVIOUS_ID`. A revoked or never-live
 revision cannot be restored. For a change outside the grant, such as
 reinstating an older consent prompt, ask the owner to review the entire
 snapshot in **Sites**. Restore leaves newer drafts and inquiries intact.
+
+A restore replaces the whole site, so it is refused when a post was published
+or a page added since. Take back only the page copy instead:
+
+```sh
+pane_agent pages --revision PREVIOUS_ID
+pane_agent prepare --version 19 --input /private/path/earlier.json
+```
+
+`pages --revision` needs the rollback permission. It returns the current
+`version` and the permitted copy of a revision that was live before, for pages
+that are public now. Save its `site`, or only the pages to take back, as the
+input. A `business` or `search` of null removes facts added since. Continue
+with preview, publication and `verify` under the same policy. Newer posts and
+pages stay live.
 
 ## Write and schedule a post
 
@@ -669,7 +688,7 @@ reviving the cancelled plan.
 
 A new publisher gets public copy only unless the owner checks additional
 permissions. The owner can use the same switches in
-`POST /api/pane/publishers/create` with boolean `forms`, `media` and `upkeep`.
+`POST /api/pane/publishers/create` with boolean `forms`, `media`, `upkeep` and `pages`.
 Each defaults to false. Check `status.publishing.scopes` before editing.
 Use separate grants if different changes need different policies. Review,
 denial, version checks and rollback scope apply to the entire revision.
@@ -680,6 +699,11 @@ A publisher can never add a permission or read an inquiry.
 | `site:upkeep` | Page `links`, `searchBox` and `search` (title, description, canonical, noindex). Supply complete replacements for changed lists or settings. |
 | `site:forms` | Site `forms` merged by ID and public page `formId`. Supply the whole definition of each changed form. |
 | `site:media` | Simple text, inline PNG and public gallery `sections` with matching page `body`. Run `library` for reusable IDs. |
+| `site:pages` | A page with a new `slug`, title, body, and optional prices, links and search under `site:upkeep`. `"kind":"service"` makes a service page, which passes its campaign and source on to the contact form. |
+
+A new page appears in the automatic menu. Where the owner arranged the menu,
+link to it from another page. The page cannot take the address of a hidden,
+deleted or restricted page. Only a person can remove or rename a page.
 
 For example, use this input with the forms and upkeep permissions and the
 version from `pages`. The same edit can go through either publication policy.
@@ -846,8 +870,8 @@ Under **Sites → Agent publishing → Delegate inbox or reporting**, the owner
 selects a person, explicit permissions and lifetime. Download the separate
 file once. Give an inbox role to an intake worker and a reporting role to an
 analyst. Owners and admins also qualify. Grant read alone to keep decisions
-with a person. Triage authorizes immediate status changes. It cannot reply,
-reopen, assign, erase, change consent or download attachments. Removing an
+with a person. Triage authorizes immediate status changes. It cannot reply
+(a [separate permission](#answer-an-inquiry)), reopen, assign, erase, change consent or download attachments. Removing an
 inbox assignment revokes that person's inbox tokens. Stop covers all tokens.
 
 Equivalent owner calls use `POST /api/pane/tokens/create`. For example,
@@ -869,7 +893,8 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   `items` and `next`. Use 1–100 per page. Pass the URL-encoded cursor until
   `next` is null. Restart at the top for new arrivals. Durable intake appears
   after the scheduled drain. If delayed, check storage and the drain before
-  asking anyone to resubmit.
+  asking anyone to resubmit. `lastReply` is null, or the latest reply's `id`,
+  `delivery` and time. Its text stays with native people.
 - `cameFrom` on each item says what brought the inquiry. `page` and `revision`
   are the page the visitor arrived on, `formPage` the page they sent the form
   from, and `campaign`, `source`, `campaignSource` and `medium` match the
@@ -890,6 +915,32 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   then read `pages` again before preparing the next revision. A status change
   never creates a second conversion.
 
+### Answer an inquiry
+
+The owner checks **Email replies to people who inquired, without review**
+(`inquiries:reply`). Existing tokens do not gain it. Mail goes out at once from
+the company's own sender, so state only prices, dates and promises the company
+gave you, and leave its reserved questions to a person.
+
+```sh
+node scripts/pane.mjs reply --origin http://127.0.0.1:8787 --token-file /private/inbox --input /private/reply.json
+```
+
+`POST /api/pane/inquiries/reply` takes the same JSON:
+`{"id":"RECEIPT_ID","version":4,"idempotency":"UUID","subject":"Your question","body":"Yes, on Friday."}`.
+The address always comes from the inquiry. The result holds the `reply` ID,
+`delivery`, and the inquiry's `status` and new `version` for a following `triage`.
+
+- `delivery: "accepted"` means the mail provider took the message. Only then
+  does the inquiry become `replied`. It does not prove that a person read it.
+  A booked inquiry stays booked.
+- Every other `delivery` exits 1 and leaves the status alone. `failed` was not
+  sent. Correct the cause, read the new version and use a fresh UUID.
+  `suppressed` means development mail. For `uncertain` or `sending`, ask a
+  person to check the provider before writing again.
+- After a lost response repeat the exact file. The same UUID returns the first
+  outcome and never sends twice. A 409 means the inquiry changed. Read it again.
+
 ## HTTP calls
 
 Use the same canonical origin for the request URL and the `Origin` header on
@@ -904,6 +955,7 @@ calls use the authenticated owner session. Do not combine the two.
 | `GET /api/pane/preview?revision=DRAFT_ID` | Private browser addresses for your latest preparation |
 | `POST /api/pane/publish` | `{"version":18,"revision":"DRAFT_ID"}` |
 | `GET /api/pane/verify?revision=DRAFT_ID` | Expect `verified: true` with exactly that revision |
+| `GET /api/pane/pages?revision=PREVIOUS_ID` | Permitted copy of an earlier live revision, with rollback permission |
 | `POST /api/pane/rollback` | `{"version":19,"revision":"PREVIOUS_ID"}` |
 
 Use `status --offset N` or `GET /api/pane?offset=N` for older records. Follow
@@ -1281,6 +1333,7 @@ Every token call also needs its bound person's current server permissions:
 | `analytics:read` | `analytics` reads aggregate traffic and current goal results |
 | `inquiries:read` | `inquiries` reads private receipt text, sender details, the page and campaign that led to each, status and version |
 | `inquiries:triage` | `triage` marks a current receipt booked or closed |
+| `inquiries:reply` | `reply` emails the person who inquired |
 | `pages:read` | `pages`: current draft page inventory |
 | `collections:read` | `collections` reads the collection draft for authorized writers |
 | `draft:write` | `prepare` / autosave |

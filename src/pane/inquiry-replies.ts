@@ -1,9 +1,10 @@
 import { escape } from './ui/kit'
 import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
+type Delegated={checks:D1PreparedStatement[];condition:string;values:unknown[];after:D1PreparedStatement[]}
 /** Explicit, idempotent user send. A crash after provider acceptance remains
  * sending/uncertain and is never automatically replayed. */
-export async function replyToInquiry(env:Bindings,actor:string,input:Record<string,unknown>){
+export async function replyToInquiry(env:Bindings,actor:string,input:Record<string,unknown>,delegated?:Delegated){
  const id=String(input.id??''),replyId=String(input.idempotency??'')
  if(!/^[0-9a-f-]{36}$/i.test(replyId)||input.confirm!=='send-reply')throw Error('Confirm this reply explicitly with a unique idempotency key.')
  if(typeof input.subject!=='string'||!input.subject.trim()||input.subject.length>200||/[\r\n]/.test(input.subject)||typeof input.body!=='string'||!input.body.trim()||input.body.length>10000)throw Error('Provide a subject and reply text (up to 10,000 characters).')
@@ -14,10 +15,17 @@ export async function replyToInquiry(env:Bindings,actor:string,input:Record<stri
   if(existing.message_id!==id||existing.actor!==actor||existing.subject!==input.subject.trim()||existing.body!==input.body.trim())throw Error('This reply key already belongs to a different reply.')
   return {id:replyId,status:existing.status}
  }
- const inserted=await env.DB.prepare(`INSERT INTO pane_inquiry_replies(id,message_id,actor,subject,body,status,created_at)
-  VALUES(?,?,?,?,?,'sending',?) ON CONFLICT(id) DO NOTHING RETURNING id`).bind(replyId,id,actor,input.subject.trim(),input.body.trim(),new Date().toISOString()).first()
+ // An agent's authority, inquiry version and saved reply commit together,
+ // before any mail leaves.
+ const saved=await env.DB.batch([...(delegated?.checks??[]),
+  env.DB.prepare(`INSERT INTO pane_inquiry_replies(id,message_id,actor,subject,body,status,created_at)
+   SELECT ?,m.id,?,?,?,'sending',? FROM pane_messages m WHERE m.id=? ${delegated?'AND '+delegated.condition:''}
+   ON CONFLICT(id) DO NOTHING RETURNING id`).bind(replyId,actor,input.subject.trim(),input.body.trim(),new Date().toISOString(),id,...(delegated?.values??[])),
+  ...(delegated?.after??[])])
+ const inserted=saved[delegated?.checks.length??0].results[0]
  if(!inserted){
   const winner=await env.DB.prepare('SELECT message_id,actor,subject,body,status FROM pane_inquiry_replies WHERE id=?').bind(replyId).first<{message_id:string;actor:string;subject:string;body:string;status:string}>()
+  if(delegated&&!winner)return null
   if(!winner||winner.message_id!==id||winner.actor!==actor||winner.subject!==input.subject.trim()||winner.body!==input.body.trim())throw Error('This reply key already belongs to a different reply.')
   return {id:replyId,status:winner.status}
  }
@@ -33,7 +41,7 @@ export async function replyToInquiry(env:Bindings,actor:string,input:Record<stri
  }
  await env.DB.batch([
   env.DB.prepare('UPDATE pane_inquiry_replies SET status=? WHERE id=?').bind(status,replyId),
-  env.DB.prepare("UPDATE pane_messages SET status='replied' WHERE id=? AND ?='accepted'").bind(id,status),
+  env.DB.prepare("UPDATE pane_messages SET status='replied' WHERE id=? AND status!='booked' AND ?='accepted'").bind(id,status),
  ])
  return {id:replyId,status}
 }

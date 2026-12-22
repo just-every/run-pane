@@ -1,7 +1,7 @@
 import { blogPostPath } from './post-links'
 import { approvalStatements, contentHash, normalizeSite, publicationTarget, revision, revisionForDraft, revisionStatement } from './content'
 import type { Revision, Site } from './model'
-import { applyCopy, publicGallery, checkPublicationScope, publicationClasses, publisherCopy, PublishingError } from './publisher-content'
+import { applyCopy, earlierCopy, onlyPostWork, publicGallery, checkPublicationScope, publicationClasses, publisherCopy, PublishingError } from './publisher-content'
 import { ownerCheck, type Action, type OwnerProof, type Policy } from './publisher-control'
 
 export type Publisher={agent:string;actor:string;generation:number}
@@ -103,12 +103,19 @@ async function copyBase(db:D1Database,current:State){
  const live=await snapshot(db,current.live)
  if(!current.draft||current.draft===current.live)return {base:live,live}
  const draft=await snapshot(db,current.draft)
+ // Private posts live in the newest draft. Carry them so a page preparation
+ // never drops a writer's work, whichever copy it starts from.
+ const fresh=live&&draft?.site.posts?{...live,site:{...live.site,posts:draft.site.posts}}:live
  if(current.prepared_version===current.version&&current.prepared===draft?.id)return {base:draft,live}
  // Following rollback or a cancelled request, begin again from live. Never
  // silently make another editor's unfinished work part of an agent publication.
- if(!draft?.via&&!await db.prepare('SELECT 1 FROM pane_approvals WHERE revision=?').bind(current.draft).first())
-  throw new PublishingError('A private draft is open. Ask the owner to resolve it in Sites.')
- return {base:live,live}
+ // Post saves on top of live or of an agent preparation hold no page work.
+ if(!draft?.via&&!await db.prepare('SELECT 1 FROM pane_approvals WHERE revision=?').bind(current.draft).first()){
+  const prior=await db.prepare("SELECT id FROM pane_revisions WHERE via='agent' ORDER BY created_at DESC,id DESC LIMIT 1").first<{id:string}>()
+  if(!draft||![live,await snapshot(db,prior?.id??null)].some(row=>row&&onlyPostWork(draft.site,row.site)))
+   throw new PublishingError('A private draft is open. Ask the owner to resolve it in Sites.')
+ }
+ return {base:fresh,live}
 }
 
 export async function publisherLibrary(db:D1Database,publisher:Publisher){
@@ -118,9 +125,19 @@ export async function publisherLibrary(db:D1Database,publisher:Publisher){
  return {version:current.version,revision:current.live,assets:live?[...publicGallery(live.site).values()]:[]}
 }
 
-export async function publisherPages(db:D1Database,publisher:Publisher){
+/** Current copy, or with a rollback grant the copy of an earlier live revision.
+ * That copy goes back through prepare, so posts published since stay live. */
+export async function publisherPages(db:D1Database,publisher:Publisher,revision:string|null=null){
  const current=await publisherState(db,publisher)
  const {base}=await copyBase(db,current)
+ if(revision!==null){
+  if(!current.rollback_allowed)throw new PublishingError('This grant does not include rollback.',403)
+  const earlier=await publicationTarget(db,revision,'rollback').catch(()=>{
+   throw new PublishingError('Choose a revision from history in status.',400)
+  })
+  if(!base)throw stale()
+  return {version:current.version,revision:earlier.id,site:earlierCopy(earlier.site,base.site,JSON.parse(current.scopes))}
+ }
  return {version:current.version,revision:base?.id??null,site:base?publisherCopy(base.site,JSON.parse(current.scopes)):null}
 }
 
@@ -178,7 +195,7 @@ export async function decidePublication(db:D1Database,input:Publication):Promise
   throw new PublishingError('Choose an eligible revision. Check previous publication, revocation and image descriptions.',400)
  })
  const live=await snapshot(db,current.live)
- checkPublicationScope(target.site,live?.site??null,JSON.parse(current.scopes))
+ checkPublicationScope(target.site,live?.site??null,JSON.parse(current.scopes),action)
  const classes=publicationClasses(target.site,live?.site),now=new Date().toISOString()
  const checks=[publisherCheck(db,publisher,current,{classes,decision:policy},action,id)]
  if(action==='publish')checks.push(db.prepare(`UPDATE pane_audit_context SET valid=NOT EXISTS(

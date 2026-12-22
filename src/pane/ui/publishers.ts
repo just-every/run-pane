@@ -87,6 +87,7 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>&{
  <label><input type="checkbox" name="forms" value="yes"> Manage public inquiry forms and placements</label>
  <label><input type="checkbox" name="media" value="yes"> Edit inline images, public galleries and their text sections</label>
  <label><input type="checkbox" name="upkeep" value="yes"> Edit page links and search settings</label>
+ <label><input type="checkbox" name="pages" value="yes"> Add new public text pages. Existing pages cannot be removed or renamed</label>
  <label><input type="checkbox" name="schedule" value="yes"> Schedule whole revisions under the same policy</label>
  <label>Optional scheduled targets (requires scheduling). Space-separated post:ID or item:COLLECTION:ID. * grants all matching IDs, including future copy.<input name="dates"></label>
  <label><input type="checkbox" name="rollback" value="yes"> Allow rollback under the same policy</label>
@@ -115,12 +116,13 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>&{
  <div class="sites-body"><section><h2>Integration tokens</h2>${integrations||'<p>No integrations yet.</p>'}</section>
  ${data.stopped?'':`<form class="card edit-form" action="/app/tokens/create" method="post">
  <h2>Delegate inbox or reporting</h2>${generation}
- <p>This separate token cannot change the site or send replies. Choose permissions the person already has. Inbox access includes personal data.</p>
+ <p>This separate token cannot change the site. It sends email only if you allow replies. Choose permissions the person already has. Inbox access includes personal data.</p>
  <label>Integration name<input name="name" maxlength="80" autocomplete="off" required></label>
  <label>Act for<select name="operatorId" required><option value="">Choose a person</option>
  ${data.operators.map(person=>`<option value="${escape(person.id)}">${escape(person.display_name)} · ${escape(person.role==='member'&&person.roles?JSON.parse(person.roles).join(', '):person.role)}</option>`).join('')}</select></label>
  <label><input type="checkbox" name="scopes" value="inquiries:read"> Read private inquiry text, contact details and the page or campaign that led to each</label>
  <label><input type="checkbox" name="scopes" value="inquiries:triage"> Mark inquiries booked or closed without review</label>
+ <label><input type="checkbox" name="scopes" value="inquiries:reply"> Email replies to people who inquired, without review</label>
  <label><input type="checkbox" name="scopes" value="reports:read"> Read aggregate outcomes</label>
  <label><input type="checkbox" name="scopes" value="analytics:read"> Read lifetime traffic, published goals and campaign counts by UTC date</label>
  ${lifetime}
