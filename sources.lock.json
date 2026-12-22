@@ -136,7 +136,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "6938eb93a7238115251fe6e070b990da92c243f861a43c805cfd5c2d5bf4b864",
+      "sha256": "158a3d8d067b96d66d611ba064186dbb29d87cd3be029c04644d1bf970c2e9b6",
       "executable": false
     },
     "agent-surface.json": {
@@ -164,7 +164,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "ac56df5da64e5e7d69aa8f9c6801c939aa6aea97d2cb1c127470cfc88336b331",
+      "sha256": "d3bcd19a7bbb26876963ecaaf78ef3363d469876e00947f660bd9fab67679847",
       "executable": false
     },
     "deploy-demo.json": {
@@ -228,7 +228,7 @@
       "executable": false
     },
     "docs/FORMS-AND-ACCESS.md": {
-      "sha256": "5426d92359b96c6a6f1fb346da7af499cf72628cbe17a2f11dc5d438de107cec",
+      "sha256": "35d0198b9e1fbb7d18402ec39cc6e616b5c5a252632e1bc74841d2803a7190c5",
       "executable": false
     },
     "docs/GETTING-STARTED.md": {
@@ -768,7 +768,7 @@
       "executable": false
     },
     "public/pane-forms.js": {
-      "sha256": "4f26a573892f9947423787b09c8ba0641014e71aa9f1dcb09149fc1f405c9c64",
+      "sha256": "e9f0294daed354f9401b6b4210e00d5c84281a180624b50acd1cfddc16f4ef9f",
       "executable": false
     },
     "public/pane-gallery-editor.mjs": {
@@ -1440,7 +1440,7 @@
       "executable": false
     },
     "scripts/forms-journey.mjs": {
-      "sha256": "bfe628955137bb81087e58c66cdac2aec76f72569df70a2fbc55f84783f1add6",
+      "sha256": "bf2a48b587d2d8f6667665a1fcf1839dd40b0da906dab1a0732345d44d1fe631",
       "executable": false
     },
     "scripts/gallery-brand-journey.mjs": {
@@ -4252,7 +4252,7 @@
       "executable": false
     },
     "src/pane/first-run-site.mjs": {
-      "sha256": "9ec72a75c44dd0096330a5012ce265db5cb2b732c9ef7014add95c1daf66392c",
+      "sha256": "f062158327532ede1be364a991f98ecd864f2243a286281b128a9d6d8c7e9590",
       "executable": false
     },
     "src/pane/first-run.ts": {
@@ -4272,7 +4272,7 @@
       "executable": false
     },
     "src/pane/forms.ts": {
-      "sha256": "a77167c2602741a3767ee23d62b16672a16930ea06d52797774e764e3c947e35",
+      "sha256": "c8290d1bf00fffac14e2e2c5638cc4f5c19da932015a59a85c3ad4dcfefed516",
       "executable": false
     },
     "src/pane/gallery.ts": {
@@ -4340,7 +4340,7 @@
       "executable": false
     },
     "src/pane/import-shortcodes.ts": {
-      "sha256": "ce207b3a1c91f69a132c99fd6b7f570f3083d734fdae236f47ce4e24c422bc8f",
+      "sha256": "5de955135a538fbe09d8e6ccf0807a0b53579e53908bf5aadb0fb21e15027afa",
       "executable": false
     },
     "src/pane/import-source.ts": {
@@ -4356,7 +4356,7 @@
       "executable": false
     },
     "src/pane/import-wordpress.ts": {
-      "sha256": "a58c431181b7424665c5a92acb8c269a1201ff0554da7a2755a835aac6ee3862",
+      "sha256": "a32fa0c4d232bd2a15f98c5237668d014ec0ecc355117db2072d34aae7bec511",
       "executable": false
     },
     "src/pane/import-wxr.ts": {
@@ -4416,7 +4416,7 @@
       "executable": false
     },
     "src/pane/locale.ts": {
-      "sha256": "fbe32f2df195f8feceb21f164f00c879a2a28bd3682439925d43c876c4d65ef7",
+      "sha256": "c2f215ae49845804c5d6050279a58b33e25aad68726869d64915a732e0d72dc8",
       "executable": false
     },
     "src/pane/marketing-consent.ts": {
@@ -4485,6 +4485,14 @@
     },
     "src/pane/pages.ts": {
       "sha256": "08445c9ee1f2e1702463571c74df3ce8d5f81ec41d8813feb3992cd177bb9554",
+      "executable": false
+    },
+    "src/pane/phone.d.mts": {
+      "sha256": "0301668fd9e348d0d840fd14eec3ae4350a040e6ca368107f39f379d12fdea55",
+      "executable": false
+    },
+    "src/pane/phone.mjs": {
+      "sha256": "60805d1c025e5904f5e03928dbe560a83ce906f815771858db4908e74951052f",
       "executable": false
     },
     "src/pane/php-values.ts": {
@@ -4712,7 +4720,7 @@
       "executable": false
     },
     "src/pane/ui/form-settings.ts": {
-      "sha256": "9c2bf7d291a5ccd9f31bfcdac08a37ab8da494afce9b36623c66329f84968234",
+      "sha256": "be0723e97d3aaf60203e7f165c4ef422f405291e56e9b572a0d7671bd7550d0e",
       "executable": false
     },
     "src/pane/ui/goal-settings.ts": {
@@ -5108,7 +5116,7 @@
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "bf28050eb705aeb901ba2e6de8bafcec1b06874523bb18bee007f49bd78b9ea4",
+      "sha256": "9b95d45a181a52f17c71ef56a7a09bd3928f075bddbacf260d6ebe2fc08af81f",
       "executable": false
     },
     "tests/post-client.mjs": {

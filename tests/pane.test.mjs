@@ -1728,6 +1728,12 @@ test('US business defaults render Denver hours, currency, phone, address and Sun
  for(const value of ['£125.50','+1 303 555 0123','80202 Denver','lang="en-GB"'])assert.ok(html.includes(value),value)
  assert.ok(html.indexOf('title="Monday"')<html.indexOf('title="Sunday"'))
  assert.equal((await data()).locale,'en-GB')
+ for(const [phone,link] of [['020 7946 0018','tel:02079460018'],['+44 (0)20 7946 0018','tel:+442079460018'],['03 5550 1234 ext. 7','tel:0355501234;ext=7']]){
+  const pages=changed.pages.map(page=>page.business?{...page,business:{...page.business,phone}}:page)
+  draft=await (await json('/api/pane/prepare',{site:{...changed,pages}})).json()
+  assert.equal((await json('/api/pane/publish',{revision:draft.id})).status,200)
+  assert.ok((await (await f.request('/site/hours')).text()).includes(`<a href="${link}">${phone}</a>`),phone)
+ }
  for(const bad of [{locale:{...changed.locale,currency:'invalid'}},{pages:site.pages.map(page=>page.business?{...page,business:{...page.business,hours:['bad']}}:page)}])assert.equal((await json('/api/pane/prepare',{site:{...site,...bad}})).status,400)
 })
 
@@ -2583,6 +2589,21 @@ test('reusable typed forms preserve invalid answers, enforce every field type, a
   assert.equal((await app.db.prepare('SELECT COUNT(*) AS n FROM pane_files').first()).n,1)
   assert.equal((await app.request('/site/contact',{method:'POST',headers:{Origin:'https://foreign.invalid'},body:new FormData()})).status,403)
  }finally{await app.mf.dispose()}
+})
+test('a phone answer is taken as people write it in any country and reaches the inbox unchanged',async t=>{
+ const {app,cookie,submit}=await formFixture()
+ t.after(()=>app.mf.dispose())
+ const numbers=['03 5550 1234','+61 3 5550 1234','020 7946 0018','+44 (0)20 7946 0018','(312) 555-0123','+1 312 555 0123 ext. 12','030/901820','+33 1 99 00 12 34','０３－５５５０－１２３４','٠٢٠١٢٣٤٥٦٧']
+ for(const [index,phone] of numbers.entries()){
+  const response=await submit(index%2?'about':'contact',{phone},undefined,undefined,undefined,{'CF-Connecting-IP':'203.0.113.'+(index+1)})
+  assert.equal(response.status,303,phone+' '+await response.text())
+ }
+ const {messages}=await (await app.request('/api/pane',{headers:{Cookie:cookie}})).json()
+ for(const phone of numbers)assert.ok(messages.some(row=>row.message.includes('US phone: '+phone+'\n')),phone)
+ for(const [index,phone] of ['call me','5550','+44','0'.repeat(40),'123 456 789 or 987 654 321'].entries()){
+  const response=await submit(index%2?'about':'contact',{phone},undefined,undefined,undefined,{'CF-Connecting-IP':'198.51.100.'+(index+1)}),html=await response.text()
+  assert.equal(response.status,400,phone);assert.match(html,/Enter a phone number with its area code/);assert.ok(html.includes('value="'+phone+'"'),phone)
+ }
 })
 // An independent CSV reader checks embedded newlines and escaped quote fidelity.
 function submissionRows(text){

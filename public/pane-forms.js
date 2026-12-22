@@ -6,7 +6,7 @@ document.querySelectorAll('[data-typed-form]').forEach(form=>{
    if(!field.id)continue
    const error=document.getElementById(field.id+'-error');if(!error)continue
    let message=field.validity.valueMissing?'Complete this required field.':field.validity.typeMismatch?'Enter a valid email address.':field.validity.badInput?'Enter a valid date.':''
-   if(field.type==='tel'&&field.value&&!/^(?:\+?1)?[2-9]\d{2}[2-9]\d{6}$/.test(field.value.replace(/[ ()\-.]/g,'')))message='Enter a valid US phone number.'
+   if(field.type==='tel'&&field.validity.patternMismatch)message='Enter a phone number with its area code, or starting with + and the country code.'
    if(field.type==='file'&&field.files[0]){const file=field.files[0];if(file.size>5*1024*1024)message='Choose a file of 5 MB or smaller.';else if(file.type!=='application/pdf'||!file.name.toLowerCase().endsWith('.pdf'))message='Choose a PDF file.'}
    if(message&&field.dataset.errorMessage)message=field.dataset.errorMessage
    error.textContent=message;error.hidden=!message

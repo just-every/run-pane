@@ -80,7 +80,7 @@ export function wordpress(bundle:WordpressBundle):ImportDocument{
   if(!found)return undefined
   const [id,{entry,meta}]=found,native='wp-form-'+id.slice(4)
   if(!placed.has(native)){
-   const made=contactForm(native,plainLine(text(entry.title),120),meta.get('_form')??'',meta.get('_messages')??'',/^en-US$/i.test(text(channel.language).trim()))
+   const made=contactForm(native,plainLine(text(entry.title),120),meta.get('_form')??'',meta.get('_messages')??'')
    if(!made.form)return undefined
    ;(site.forms??=[]).push(made.form);placed.set(native,made.notes)
   }
