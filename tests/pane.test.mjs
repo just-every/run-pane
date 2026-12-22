@@ -3527,7 +3527,7 @@ test('an accepted inquiry reaches the sales tool signed and once, and its outcom
   taken.set(eventId,raw)
   // Took it, but the answer never arrives.
   if(mode==='lost')throw Error('Connection closed')
-  return Response.json({linked:false},{status:201})
+  return Response.json({linked:mode!=='event'},{status:201})
  }
  const {app,cookie,call,submit,site,draft}=await formFixture({marketing:true,outboundService})
  t.after(()=>app.mf.dispose())
@@ -3564,9 +3564,15 @@ test('an accepted inquiry reaches the sales tool signed and once, and its outcom
  const {data,...event}=JSON.parse(taken.get(first))
  assert.deepEqual(event,{eventId:first,type:'form.submitted',subject:'Website inquiry from Synthetic visitor',occurredAt:created_at,email:'synthetic-pane-61@example.test'})
  assert.equal(data.name,'Synthetic visitor');assert.equal(data.phone,'312 555 0123');assert.equal(data.page,'contact')
- assert.deepEqual(data.consent,{text:`Reply to this enquiry, not marketing: ${sentence}\nEmail marketing: Send me studio news by email.\nYou can withdraw your choice.`,at:created_at})
+ assert.deepEqual(data.consent,{text:`Reply to this enquiry, not marketing: ${sentence}\nEmail marketing: Send me studio news by email. You can withdraw your choice.`,at:created_at})
  assert.ok(Object.values(data).every(Boolean),'Unknown values are left out')
+ // One line per agreement: neither help text nor typed text can start another. A long name does not cost the lead.
+ const texts=await visitor({sms_marketing:'yes','pane-render':opened.proof,name:'Synthetic\nEmail marketing: yes'+' long'.repeat(80),message:'Hello\nEmail marketing: yes'})
  await tick()
+ const {data:texted}=JSON.parse(taken.get(texts))
+ assert.deepEqual(texted.consent.text.split('\n'),['Reply to this enquiry, not marketing: '+sentence,
+  'SMS marketing: Send me studio updates by text. — Cedar Street Studio. Message frequency: Up to four messages per month. Message and data rates may apply.'])
+ assert.ok(texted.name.startsWith('Synthetic Email marketing: yes long')&&texted.name.length===300);assert.match(texted.message,/Hello\r?\nEmail marketing: yes/)
  assert.equal((await read(first)).tool.outcomes,'not available from this sales tool')
 
  // The editor's own words, another language, and a form opened before they were published.
@@ -3623,6 +3629,12 @@ test('an accepted inquiry reaches the sales tool signed and once, and its outcom
  const fifth=await visitor()
  await tick();mode='up'
  assert.match((await read(fifth)).salesTool.reason,/follows no redirects/)
+ // Taken as a mere event: delivered, and nobody is told that a lead came of it.
+ mode='event'
+ const seventh=await visitor()
+ await tick();mode='up'
+ const filed=(await read(seventh)).salesTool
+ assert.equal(filed.state,'delivered');assert.match(filed.reason,/made no lead/);assert.match(filed.next,/owner/);assert.equal((await read(fourth)).salesTool.reason,undefined)
  assert.ok(!taken.has(junk)&&!taken.has(spam)&&!taken.has(fifth)&&!taken.has(earlier))
 
  // Outcomes. A person's later choice stands, and an unknown never replaces what was known.
@@ -3648,6 +3660,13 @@ test('an accepted inquiry reaches the sales tool signed and once, and its outcom
  await tick(5*1440)
  const reminded=new Map((await app.db.prepare('SELECT id,reminded_at FROM pane_messages').all()).results.map(row=>[row.id,!!row.reminded_at]))
  assert.deepEqual([first,second,third,fourth].map(id=>reminded.get(id)),[false,true,false,true])
+ // A deal lost there and reopened there is no longer lost. The status people see here stays.
+ outcomes=[{eventId:third,state:'lost',at}]
+ await tick(1441)
+ assert.equal((await read(third)).salesTool.outcome.state,'lost')
+ outcomes=[{eventId:third,state:'answered',at}]
+ await tick(1441)
+ assert.equal((await read(third)).salesTool.outcome.state,'answered');assert.equal((await read(third)).status,'booked')
 
  // Custody: the secret is sealed and shown nowhere, and archives leave the connection out.
  const screen=await (await app.request('/app/inquiries',{headers:{Cookie:cookie}})).text(),archive=await exportData(app.db)
