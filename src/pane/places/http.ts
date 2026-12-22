@@ -10,7 +10,7 @@ import {shell} from '../ui/shell'
 import {document} from '../views'
 import {addPerson,changePlace,PlaceChanged,recordAttendance,saveEvent,setJoiningLink,sites} from './change'
 import {recordPayment} from './money'
-import {sendMessage} from './message-send'
+import {ResultUnread,sendMessage} from './message-send'
 import {MailOff,placeMail,prepareMessage,readMessages} from './messages'
 import {eventPages} from './queue'
 import {reads,writes} from './routes'
@@ -79,7 +79,7 @@ export async function placesPrivateResponse(request:Request,env:Bindings,session
   return api?json(result):new Response(null,{status:303,headers:{location:'/app/places?'+new URLSearchParams({...(event?{event}:{}),notice})}})
  }catch(error){
   if(error instanceof PlaceChanged)return json({error:error.message+' Read it again.'},409)
-  if(error instanceof MailOff)return json({error:error.message},503)
+  if(error instanceof MailOff||error instanceof ResultUnread)return json({error:error.message},503)
   throw error
  }
 }

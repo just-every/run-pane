@@ -30,9 +30,9 @@ export const agentArtifacts:AgentArtifactMap={artifacts:[
 export async function agentErasure(db:D1Database,secret:string,messages:string[],operators:string[]=[],person=messages.length>0){
  const policyRefs=(await Promise.all(operators.map(id=>operatorPolicyRefs(db,id)))).flat()
  // Some calls that waited for approval can name a person without Pane's ids: an import, in the words
- // of its export, a search, a person to add to an event, and the lists of an event, whose saved result
- // holds names and private pages. The agent can prepare or read each again.
- const unnamed=person?(await db.prepare(`SELECT ${decision} AS id FROM agent_door_approvals WHERE json_extract(saved,'$.tool') IN ('pane.imports.apply','pane.places.add','pane.places.export','pane.places.recipients')
+ // of its export, a search, a person to add to an event, a message to write to its people, and the lists
+ // of an event, whose saved result holds names and private pages. The agent can prepare or read each again.
+ const unnamed=person?(await db.prepare(`SELECT ${decision} AS id FROM agent_door_approvals WHERE json_extract(saved,'$.tool') IN ('pane.imports.apply','pane.places.add','pane.places.prepare_message','pane.places.export','pane.places.recipients')
   OR json_extract(saved,'$.tool')='pane.inquiries.list' AND json_extract(saved,'$.args.find') IS NOT NULL`).all<{id:string}>()).results.map(row=>row.id):[]
  return agentErasureStatements({db,secret,map:agentArtifacts,subject:{ids:JSON.stringify([...messages,...operators,...unnamed]),policyRefs:JSON.stringify([...new Set(policyRefs)])},
   tombstone:{erasure_id:crypto.randomUUID(),at:new Date().toISOString()},checkpoint:async()=>[]})

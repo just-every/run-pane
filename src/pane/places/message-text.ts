@@ -7,6 +7,8 @@ import {amount,late,open,paymentAddress} from './money'
 export const audiences=['place','owing','late','waiting','offered'] as const
 export type Who=typeof audiences[number]
 export const groupWords:Record<Who,string>={place:'has a place',owing:'has a place and an open payment',late:'has a place and an overdue payment',waiting:'is on the waiting list',offered:'is offered a place'}
+/** Who gets it, in words: the whole group, or how many the writer picked out of it. */
+export const toWhom=(who:Who,chosen:number|null)=>chosen===null?`To everybody who ${groupWords[who]}`:`To ${chosen} chosen ${chosen===1?'person':'people'}, each one who ${groupWords[who]}`
 
 /** What the text rests on. When one of these changes, the message is out of date. */
 export type EventFacts={title:string;state:string;zone:string;dates:string;link:string|null;over:boolean}
@@ -29,14 +31,15 @@ export function checkedText(subject:string,text:string,who:Who,event:PaneEvent,f
  for(const mark of ['page','joiningLink','payments'])if(subject.includes(`{${mark}}`))throw Error(`{${mark}} belongs in the text, not in the subject.`)
  if(/\/place\/[a-f0-9]{48}/.test(subject+text))throw Error('The text holds one person’s private page. Write {page}: Pane puts each person’s own page there.')
  const link=event.joining_link
- if(link&&subject.includes(link))throw Error('The joining link belongs in the text, not in the subject.')
- const written=link&&text.includes(link)
- if(written||text.includes('{joiningLink}')){
+ // The same address opens the class without its https:// too.
+ const bare=link?.replace(/^https?:\/\//i,'')??'',known=(/[/?]/.test(bare)?bare:link??'').toLowerCase(),holds=(words:string)=>!!known&&words.toLowerCase().includes(known)
+ if(holds(subject))throw Error('The joining link belongs in the text, not in the subject.')
+ if(holds(text)||text.includes('{joiningLink}')){
   if(who!=='place')throw Error('The joining link goes only to people with a place, so it cannot be in this text.')
   if(!link)throw Error('This event has no joining link yet. Set it with pane.places.set_link first.')
   if(!linkFor(facts,who))throw Error(`This event is ${facts.over?'over':'cancelled'}, so its joining link is not sent any more.`)
  }
- return written?text.replaceAll(link,'{joiningLink}'):text
+ return link?text.replaceAll(link,'{joiningLink}'):text
 }
 /** In plain words, what Pane puts below the text because the text does not place it itself. */
 export function added(text:string,facts:EventFacts,who:Who){
@@ -48,7 +51,7 @@ export function added(text:string,facts:EventFacts,who:Who){
 }
 
 // A visitor types this name with any email address. A name that carries an address of a website is not repeated to anybody.
-const greeting=(name:string)=>/:\/\/|@|www\.|\.[a-z]{2,}(?:[\s/]|$)/i.test(name)?'there':name
+const greeting=(name:string)=>/:\/\/|@|www\.|\.\p{L}{2,}(?![\p{L}\p{N}])/iu.test(name)?'there':name
 
 /** Exactly the mail one person gets. */
 export function letter(message:{subject:string;body:string;who:Who},facts:EventFacts,event:PaneEvent,place:Place,payments:Payment[],origin:string,now:number){

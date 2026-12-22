@@ -12,16 +12,25 @@ export async function personPlaces(db:D1Database,email:string){
  return {places,payments:payments.results,receipts:receipts.results as {id:string}[],history:history.results,
   messages:messages.results as {message:string;place:string;status:string;provider:string|null;receipt:string|null}[]}
 }
+/** The messages that go with a person: those only they got, those about their events that hold their full
+ * name, and every one that holds their address. A name counts as a whole word, so Ed is not found in moved. */
+export async function textsAbout(db:D1Database,places:Place[],email:string):Promise<string[]>{
+ if(!places.length)return []
+ const ids=JSON.stringify(places.map(place=>place.id)),names=[...new Set(places.map(place=>place.name.trim()).filter(Boolean))].map(name=>new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}(?![\\p{L}\\p{N}])`,'iu'))
+ const rows=(await db.prepare(`SELECT m.id,m.subject||char(10)||m.body AS words,(SELECT COUNT(*) FROM pane_place_mail WHERE message=m.id AND place NOT IN (SELECT value FROM json_each(?1))) AS others FROM pane_place_messages m
+  WHERE m.event IN (SELECT event FROM pane_places WHERE id IN (SELECT value FROM json_each(?1))) OR m.id IN (SELECT message FROM pane_place_mail WHERE place IN (SELECT value FROM json_each(?1))) OR instr(lower(m.subject||char(10)||m.body),?2)>0`).bind(ids,email).all<{id:string;words:string;others:number}>()).results
+ return rows.filter(row=>!row.others||row.words.toLowerCase().includes(email)||names.some(name=>name.test(row.words))).map(row=>row.id)
+}
+/** What an erased person's agent wrote and did not send stays unsent, for that reason. */
+export const stopWriting=(db:D1Database,people:string,now:number)=>db.prepare(`UPDATE pane_place_mail SET status='skipped',at=?,why='The person whose agent wrote this message was erased.' WHERE status='prepared'
+ AND message IN (SELECT id FROM pane_place_messages WHERE written_with IN (SELECT id FROM pane_api_tokens WHERE operator_id IN (SELECT value FROM json_each(?))))`).bind(now,people)
 /** The counts and amounts stay, because the company's numbers must stay right. Who it was goes.
  * A place still to come is freed for the next person, since nobody could be told about it any more. */
-export function erasePlaces(db:D1Database,places:Place[],now:number):D1PreparedStatement[]{
+export function erasePlaces(db:D1Database,places:Place[],texts:string[],now:number):D1PreparedStatement[]{
  if(!places.length)return []
  const ids=JSON.stringify(places.map(place=>place.id)),own='(SELECT value FROM json_each(?1))',payments=`(SELECT id FROM pane_place_payments WHERE place IN ${own})`
  return [
-  // The text is the company's and stays for the others, unless it was only for this person or names them.
-  db.prepare(`UPDATE pane_place_messages AS m SET subject='Erased',body='' WHERE id IN (SELECT message FROM pane_place_mail WHERE place IN ${own})
-   AND (NOT EXISTS(SELECT 1 FROM pane_place_mail WHERE message=m.id AND place NOT IN ${own})
-    OR EXISTS(SELECT 1 FROM pane_places p WHERE p.id IN ${own} AND (instr(lower(m.subject||char(10)||m.body),lower(p.name))>0 OR instr(lower(m.subject||char(10)||m.body),lower(p.email))>0)))`).bind(ids),
+  db.prepare(`UPDATE pane_place_messages SET subject='Erased',body='' WHERE id IN ${own}`).bind(JSON.stringify(texts)),
   db.prepare(`UPDATE pane_place_mail SET status=CASE status WHEN 'prepared' THEN 'skipped' ELSE status END,why=CASE status WHEN 'prepared' THEN 'This person was erased.' ELSE why END,receipt=NULL,at=COALESCE(at,?2) WHERE place IN ${own}`).bind(ids,now),
   db.prepare(`UPDATE pane_places SET state=CASE WHEN state IN ('place','waiting','offered') AND (state!='place' OR event IN (SELECT id FROM pane_events WHERE starts_at>?2)) THEN 'cancelled' ELSE state END,
    name='Erased person',email='',answers='[]',reason=NULL,offer_until=NULL,token=lower(hex(randomblob(24))),version=version+1,changed_at=?2 WHERE id IN ${own}`).bind(ids,now),

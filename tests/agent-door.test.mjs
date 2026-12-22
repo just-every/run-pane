@@ -588,21 +588,32 @@ test('an agent writes once to the people of a class, and only to those who still
  const stale=ok(await write('place','Hi.')),before=a.mail.length;await link('https://meet.example.test/two')
  assert.match(said(await act('pane.places.send_message',{id:stale.id})),/changed since the message was prepared: the joining link/)
  assert.equal(a.mail.length,before)
+ // The same when the link changes while the owner still has to say yes: the agent reads the reason, not an unknown effect.
+ await agent.policy({...autonomousPolicy(),rules:[{id:'outside',class:'external',do:'approval',approver:['role:owner'],wait:'P1D'},...autonomousPolicy().rules]})
+ const held=ok(await write('place','Hi.')),late={id:held.id,idempotency_key:'send-late'},asked=(await agent('pane.places.send_message',late)).pending
+ await link('https://meet.example.test/three');await a.approve(asked)
+ assert.match(said(await agent('pane.places.send_message',late)),/changed since the message was prepared: the joining link/)
+ assert.equal(a.mail.length,before)
+ await agent.policy(autonomousPolicy())
  const last=ok(await write('place','Dov, please bring the clay.'));let stop=async()=>{stop=undefined;await a.owner('/api/pane/publishers/stop',{generation:(await a.owner('/api/pane/publishers')).generation})}
  answer=async()=>{await stop?.()}
  const cut=ok(await act('pane.places.send_message',{id:last.id}))
  assert.deepEqual([cut.accepted,cut.notTried,a.mail.length-before],[5,1,5]);assert.match(cut.stopped,/Access ended or was paused/)
 
- // Erasing a person takes them out of every result, and out of a text that names them.
+ // Erasing a person takes them out of every result, and out of a text that names them, also one that others got.
+ const {id:named}=await a.owner('/api/pane/places/messages/prepare',{event,who:'place',people:[people.Ada.id],subject:'A free place',text:'Dov cannot come.',idempotency:randomUUID()})
+ const {id:kept}=await a.owner('/api/pane/places/messages/prepare',{event,who:'place',people:[people.Ada.id],subject:'Bring clay',text:'Dover clay is best.',idempotency:randomUUID()})
  const erased=await a.post('/api/pane/privacy/erase',{email:'dov@example.test',confirm:'erase-person-data'},{Cookie:await a.signIn()})
  assert.equal(erased.status,200)
  assert.ok((await erased.json()).downstream.some(copy=>copy.kind==='message about a place'))
  const left=JSON.stringify(await a.owner('/api/pane/places/messages?event='+event+'&id='+last.id))
  assert.doesNotMatch(left,/Dov|dov@|clay\./);assert.match(left,/ada@example\.test/)
+ const textOf=async id=>(await a.owner('/api/pane/places/messages?event='+event+'&id='+id)).messages[0].text
+ assert.deepEqual([await textOf(named),await textOf(kept)],['','Dover clay is best.'])
  // A copy from a backup is read and never sent again.
  const copy=await runtime({isolatedLive:true});t.after(()=>copy.mf.dispose())
  assert.equal((await restore(copy.db,await exportData(a.db))).phase,'complete')
- assert.deepEqual(await copy.db.prepare('SELECT COUNT(*) AS messages,SUM(EXISTS(SELECT 1 FROM pane_api_tokens WHERE id=written_with)) AS sendable FROM pane_place_messages').first(),{messages:4,sendable:0})
+ assert.deepEqual(await copy.db.prepare('SELECT COUNT(*) AS messages,SUM(EXISTS(SELECT 1 FROM pane_api_tokens WHERE id=written_with)) AS sendable FROM pane_place_messages').first(),{messages:7,sendable:0})
 })
 
 // Every request below is one reply that mails one person. Only the clock moves: nothing waits.

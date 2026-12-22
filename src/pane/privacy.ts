@@ -5,7 +5,7 @@ import type { QueuedEnquiry } from './outage'
 import { discountSpam } from './outcomes'
 import { copiesElsewhere } from './sales-tool'
 import { agentErasure } from './agent-door/erasure'
-import { erasePlaces,personPlaces } from './places/erasure'
+import { erasePlaces,personPlaces,stopWriting,textsAbout } from './places/erasure'
 export const personEmail=(value:unknown)=>{
  const email=typeof value==='string'?value.trim().toLowerCase():''
  if(email.length>254||!/^\S+@\S+\.\S+$/.test(email))throw Error('Enter the person’s complete email address.')
@@ -55,7 +55,7 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
  const found=await findPersonData(db,email,queued)
  if(!found.canErase)throw Error('Transfer ownership before erasing an owner account. Nothing was erased.')
  if(found.rejected.some(row=>row.held))throw Error('Release the legal hold before person erasure. Nothing was erased.')
- const wire=wireDatabase(db),messageIds=[...new Set([...found.rejected.map(row=>row.id),...found.messages.map(row=>row.id),...found.queued.map(row=>row.id)])],ids=JSON.stringify(found.messages.map(row=>row.id)),people=JSON.stringify(found.accounts.map(row=>row.id)),placeIds=found.events.places.map(place=>place.id),now=Date.now()
+ const wire=wireDatabase(db),messageIds=[...new Set([...found.rejected.map(row=>row.id),...found.messages.map(row=>row.id),...found.queued.map(row=>row.id)])],ids=JSON.stringify(found.messages.map(row=>row.id)),people=JSON.stringify(found.accounts.map(row=>row.id)),placeIds=found.events.places.map(place=>place.id),texts=await textsAbout(db,found.events.places,email),now=Date.now()
  const statements:any[]=[
   wire.prepare(`UPDATE pane_audit_context SET valid=CASE WHEN
    EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND role='owner' AND status='active')
@@ -98,11 +98,12 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
   wire.prepare('DELETE FROM oa_step_up_challenges WHERE operator_id IN (SELECT value FROM json_each(?))').bind(people),
   wire.prepare('DELETE FROM oa_external_identities WHERE operator_id IN (SELECT value FROM json_each(?))').bind(people),
   wire.prepare('DELETE FROM pane_roles WHERE operator_id IN (SELECT value FROM json_each(?))').bind(people),
+  stopWriting(wire as unknown as D1Database,people,now),
   wire.prepare('DELETE FROM pane_api_tokens WHERE operator_id IN (SELECT value FROM json_each(?))').bind(people),
   wire.prepare('UPDATE oa_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id IN (SELECT value FROM json_each(?))').bind(now,people),
   wire.prepare('UPDATE oa_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id IN (SELECT value FROM json_each(?)) OR issuer_id IN (SELECT value FROM json_each(?))').bind(now,people,people),
-  ...erasePlaces(wire as unknown as D1Database,found.events.places,now),
-  ...await agentErasure(db,secret,[...messageIds,...placeIds,...found.events.receipts.map(row=>row.id),...new Set(found.events.messages.map(mail=>mail.message))],found.accounts.map(row=>row.id),true),
+  ...erasePlaces(wire as unknown as D1Database,found.events.places,texts,now),
+  ...await agentErasure(db,secret,[...messageIds,...placeIds,...found.events.receipts.map(row=>row.id),...new Set([...texts,...found.events.messages.map(mail=>mail.message)])],found.accounts.map(row=>row.id),true),
  )
  const crmDeliveries=copiesElsewhere((await wire.batch(statements))[1].results as {message_id:string;copies:string}[])
  return {erasedPlaces:placeIds.length,erasedComments:found.comments.length,erasedMessages:messageIds.length,erasedReplies:found.replies.length,anonymizedAccounts:found.accounts.length,downstream:found.downstream,crmDeliveries,backupFence:true,retained:found.retainedAfterErasure}

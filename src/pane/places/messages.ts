@@ -3,7 +3,7 @@ import {mailOn} from '../followups'
 import {line,only,type PaneEvent,type Payment,type Place,type PlaceState} from './model'
 import {late,owed,owes,paymentsOf} from './money'
 import {readEvent} from './queue'
-import {added,audiences,checkedText,factsOf,groupWords,letter,linkFor,type EventFacts,type Who} from './message-text'
+import {added,audiences,changedFacts,checkedText,factsOf,groupWords,letter,linkFor,type EventFacts,type Who} from './message-text'
 
 type Input=Record<string,unknown>
 /** Mail cannot leave this installation. Said before anybody writes a text. */
@@ -57,7 +57,13 @@ export async function prepareMessage(env:Bindings,input:Input,now:number,id:stri
  const all=await listed(db,event.id),group=all.filter(item=>belongs(who,event,item,now)),chosen=pick(input.people,all,group,who),people=chosen??group
  if(!people.length)throw Error(`Nobody on this list ${groupWords[who]}, so there is nobody to write to.`)
  if(people.length>most)throw Error(`One message goes to at most ${most} people and this group has ${people.length}. Write to them in parts: name the ids in people.`)
- const places=JSON.stringify(people.map(({place})=>place.id))
+ const places=JSON.stringify(people.map(({place})=>place.id)),before=await readMessage(db,id)
+ if(before){
+  // A repeated key finds the message it wrote. It never previews one text and keeps another.
+  const kept=(await db.prepare('SELECT place FROM pane_place_mail WHERE message=?').bind(id).all<{place:string}>()).results.map(row=>row.place)
+  if(before.event!==event.id||before.who!==who||before.subject!==subject||before.body!==body||changedFacts(before.facts,facts).length||[...kept].sort().join()!==people.map(({place})=>place.id).sort().join())
+   throw Error('This idempotency key already wrote another message. Write this one with a new key.')
+ }
  const results=await db.batch([...checks,
   db.prepare(`INSERT OR IGNORE INTO pane_place_messages(id,event,who,chosen,subject,body,facts,written_at,written_with) VALUES(?,?,?,?,?,?,?,?,?)`)
    .bind(id,event.id,who,chosen?1:0,subject,body,JSON.stringify(facts),now,writtenWith),
@@ -107,7 +113,7 @@ export async function readMessages(db:D1Database,event:string,id?:string,everybo
  for(const mail of mails.results as Mail[]){const list=by.get(mail.message);if(list)list.push(mail);else by.set(mail.message,[mail])}
  return {messages:(found.results.slice(0,50) as Record<string,unknown>[]).map(row=>{
   const message=stored(row),people=(by.get(message.id)??[]).map(mail=>outcome(message,mail)),rest=people.filter(person=>person.result!=='accepted')
-  return {id:message.id,state:message.started_at?'sent or tried':message.own?'prepared, not sent':'from a backup',who:message.who,subject:message.subject,text:message.body,joiningLink:linkFor(message.facts,message.who),preparedAt:new Date(message.written_at).toISOString(),
+  return {id:message.id,state:message.started_at?'sent or tried':!message.own&&people.some(person=>person.result==='unknown')?'from a backup':'prepared, not sent',who:message.who,chosen:!!message.chosen,subject:message.subject,text:message.body,joiningLink:linkFor(message.facts,message.who),preparedAt:new Date(message.written_at).toISOString(),
    ...(message.started_at?{startedAt:new Date(message.started_at).toISOString(),by:row.sender??'Former person'}:{}),total:people.length,...tally(people),
    // An unsent message has no result to look into, so only its size is said.
    ...((everybody?{people}:message.started_at||!message.own?{notAccepted:rest}:{}) as {people?:Outcome[];notAccepted?:Outcome[]})}
