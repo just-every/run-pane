@@ -1,0 +1,79 @@
+import { sha256 } from '../modules/import-kit/src/provenance/identity.ts'
+import { XMLParser, XMLValidator } from 'fast-xml-parser'
+import { array, text } from './import-wxr'
+import { phpTexts, phpValue } from './php-values'
+
+/** An enquiry the old website received. It is history: never new, never answered from here. */
+export type PastEnquiry={id:string;name:string;email:string;message:string;received:string;status:'closed'|'spam';submission:string}
+export type PastEnquirySummary={count:number;spam:number;unreadable:number;/** Entries of Flamingo's address book and sent mail, left out. */people:number;sha256:string;first?:string;last?:string;forms:Record<string,number>}
+/** `elsewhere`: in the export but not kept by this move. Reopening a report cannot
+ * say which of them an earlier move brought and which were erased since. */
+export type PastEnquiryCounts={inExport:number;stored:number;new?:number;fromEarlierMove?:number;erased?:number;elsewhere?:number}
+
+const label=(key:string)=>key.replace(/^your[-_]/,'').replace(/[-_]+/g,' ').trim().replace(/^./,letter=>letter.toUpperCase())||key
+/** One stable identity per old message, so a later export adds only what is new.
+ * The site's address is left out: the old site gets another one when its domain moves. */
+const identity=(id:string,received:string)=>sha256('flamingo:'+id+':'+received).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/,'$1-$2-$3-$4-$5')
+
+export function pastEnquiries(items:string,origin:string,people:number):{rows:PastEnquiry[];summary:PastEnquirySummary}{
+ const source='<items>'+items+'</items>'
+ if(XMLValidator.validate(source)!==true)throw Error('Invalid XML export.')
+ const entries=array(new XMLParser({ignoreAttributes:false,parseTagValue:false,trimValues:false}).parse(source).items?.item)
+ const rows:PastEnquiry[]=[],forms:Record<string,number>={}
+ let unreadable=0
+ for(const entry of entries){
+  const status=text(entry['wp:status']).trim(),id=text(entry['wp:post_id']).trim(),at=Date.parse(text(entry['wp:post_date_gmt']).trim().replace(' ','T')+'Z')
+  const meta=new Map<string,string>(array(entry['wp:postmeta']).map(row=>[text(row['wp:meta_key']),text(row['wp:meta_value'])]))
+  const fields=[...meta].filter(([key])=>key.startsWith('_field_')).map(([key,value])=>({key:key.slice(7),value:/^a:\d+:\{/.test(value)?phpTexts(phpValue(value)).join(', '):value}))
+  if(!id||!Number.isFinite(at)||!fields.length&&!text(entry['content:encoded']).trim()||status==='trash'){unreadable++;continue}
+  const channel=array(entry.category).find(row=>row?.['@_domain']==='flamingo_inbound_channel'),form=text(channel?.['#text'])||'Contact form'
+  const slug=(text(channel?.['@_nicename']).toLowerCase().replace(/[^a-z0-9-]+/g,'-')||'form').slice(0,60)
+  const shown=fields.length?fields:[{key:'message',value:text(entry['content:encoded'])}]
+  forms[form]=(forms[form]??0)+1
+  // Flamingo knows the sender only when the form named its fields as it expects.
+  const answers=[...shown].sort((a,b)=>Number(/mail/i.test(b.key))-Number(/mail/i.test(a.key))),email=(meta.get('_from_email')??'').trim()||answers.map(field=>field.value.trim()).find(value=>/^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(value))||''
+  rows.push({id:identity(id,new Date(at).toISOString()),name:(meta.get('_from_name')??'').trim()||'No name given',email,received:new Date(at).toISOString(),status:status==='flamingo-spam'?'spam':'closed',
+   message:form+' (from the old website)\n'+shown.map(field=>label(field.key)+': '+field.value).join('\n'),
+   submission:JSON.stringify({formId:'imported-'+slug,formName:form+' (from the old website)',page:'',fields:shown.map(field=>({key:field.key,label:label(field.key),type:'text',value:field.value})),imported:{from:'WordPress, Contact Form 7 with Flamingo',site:origin,record:id}})})
+ }
+ const dates=rows.map(row=>row.received).sort()
+ return {rows,summary:{count:rows.length,spam:rows.filter(row=>row.status==='spam').length,unreadable,people,sha256:sha256(JSON.stringify(rows)),...(dates.length?{first:dates[0],last:dates.at(-1)}:{}),forms}}
+}
+
+const imported="json_extract(m.submission,'$.imported.import')"
+export async function countPastEnquiries(db:D1Database,summary:PastEnquirySummary,importId:string,rows:PastEnquiry[]):Promise<PastEnquiryCounts>{
+ const stored=(await db.prepare(`SELECT COUNT(*) AS n FROM pane_messages m WHERE ${imported}=?`).bind(importId).first<{n:number}>())!.n
+ if(!rows.length)return {inExport:summary.count,stored,elsewhere:summary.count-stored}
+ const ids=JSON.stringify(rows.map(row=>row.id))
+ const [here,erased]=(await db.batch<{n:number}>([
+  db.prepare('SELECT COUNT(*) AS n FROM pane_messages WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
+  db.prepare('SELECT COUNT(*) AS n FROM pane_erased_messages WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
+ ])).map(result=>result.results[0].n)
+ return {inExport:summary.count,new:rows.length-here-erased,fromEarlierMove:here-stored,erased,stored}
+}
+/** Stored closed (or as the spam it was), with no acknowledgment, reminder, goal
+ * or outcome: nothing is sent to these people and nothing counts as earned here.
+ * An enquiry already here, or erased here, is left as it is. */
+export async function storePastEnquiries(db:D1Database,actor:string,rows:PastEnquiry[],importId:string){
+ for(let at=0;at<rows.length;){
+  const chunk:PastEnquiry[]=[]
+  for(let size=0;at<rows.length&&chunk.length<500;at++){size+=JSON.stringify(rows[at]).length*3;if(chunk.length&&size>1500000)break;chunk.push(rows[at])}
+  await db.prepare(`INSERT OR IGNORE INTO pane_messages(id,name,email,message,created_at,acknowledgment_status,status,form_id,submission)
+   SELECT json_extract(j.value,'$.id'),json_extract(j.value,'$.name'),json_extract(j.value,'$.email'),json_extract(j.value,'$.message'),json_extract(j.value,'$.received'),'not_requested',
+    json_extract(j.value,'$.status'),json_extract(j.value,'$.submission.formId'),json_set(json_extract(j.value,'$.submission'),'$.imported.import',?)
+   FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=json_extract(j.value,'$.id'))
+    AND EXISTS(SELECT 1 FROM oa_operators o WHERE o.id=? AND o.status='active' AND o.role IN ('owner','admin'))`)
+   .bind(importId,JSON.stringify(chunk.map(row=>({...row,submission:JSON.parse(row.submission)}))),actor).run()
+ }
+}
+/** Undo takes back untouched rows only. One that was answered, assigned or
+ * reopened here is this company's work now and stays. */
+export async function removePastEnquiries(db:D1Database,importId:string){
+ const touched=`m.status NOT IN ('closed','spam') OR m.assignee IS NOT NULL OR m.follow_up_at IS NOT NULL OR EXISTS(SELECT 1 FROM pane_inquiry_replies r WHERE r.message_id=m.id)`
+ const count=()=>db.prepare(`SELECT COUNT(*) AS n FROM pane_messages m WHERE ${imported}=?`).bind(importId)
+ const [before,,kept]=await db.batch<{n:number}>([count(),
+  db.prepare(`DELETE FROM pane_messages AS m WHERE ${imported}=? AND NOT (${touched})`).bind(importId),
+  count(),
+ ])
+ return {removed:before.results[0].n-kept.results[0].n,kept:kept.results[0].n}
+}

@@ -8,10 +8,10 @@ The primary journey: Move the existing business site in, inspect its content and
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 45 | 48 | 39 | 132 |
+| Core | 45 | 49 | 38 | 132 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 45 | 48 | 43 | 136 |
+| Full target | 45 | 49 | 42 | 136 |
 
 Judged from the code and tests at commit `3b35726211c3a5ac20eeba8b0f8b82b37d2995d4` (27 October 2026). Field proof register: 12 rows; 0 passed, 0 failed, 12 not run.
 
@@ -1288,8 +1288,8 @@ Core · target · **partial** · Rules D-1, D-2, D-3 · Register R-8
 1. Import a real hosted WXR publishing platform export with 100 posts, media and at least 50 comments including threaded replies and pending ones, review the plan and its exceptions (including the comment counts by state), apply as an unpublished draft, see every comment on its post with the same threading and state, and open every old URL on the new site through its redirect.
 2. Apply the import and inspect every content type against D-3, including each retained exception, old URL and rendered rich body; its applied counts equal the report.
 
-**Evidence.** `tests/pane-imports.test.mjs` — "documented WXR inventories 100 posts and 50 comments by state while applying only supported unpublished pages"; `fixtures/imports/README.md`; `tests/pane-imports.test.mjs` — "imported page bodies preserve semantic headings, nested lists, anchors and inline destinations while scripts, media and widgets stay inert"; `scripts/imports-journey.mjs` — exact-candidate WXR inventory and apply and undo and semantic page and readonly editor at 1440/390
-**Gap.** Documented synthetic WXR 1.0–1.2 reader imports supported pages as unpublished semantic snapshots with heading and list and inline-link and formatting and section-anchor fidelity and reports posts, comment state and parent and post metadata, authors, taxonomy, menus, shortcodes and media references as exceptions. The fixture inventories 100 posts and 50 threaded and approved and pending and spam comments; two supported pages are applied and reconciled, with no native post and comment success claimed. Gap: native posts and taxonomy and authors and menus and threaded comments, complete published-page capture and fidelity, original media delivery, editable rich bodies and every old-URL redirect await CMS-004, CMS-010 and CMS-011, PAGE-014, MEDIA-001 and MEDIA-002 and IMPORT-006.
+**Evidence.** `tests/pane-imports.test.mjs` — "documented WXR inventories 100 posts and 50 comments by state while applying only supported unpublished pages"; `fixtures/imports/README.md`; `tests/pane-imports.test.mjs` — "imported page bodies preserve semantic headings, nested lists, anchors and inline destinations while scripts, media and widgets stay inert"; `scripts/imports-journey.mjs` — exact-candidate WXR inventory and apply and undo and semantic page and readonly editor at 1440/390; `tests/pane-imports.test.mjs` — "a WordPress company keeps its posts, form, menu, search words, old addresses and past enquiries, and undo takes them back"
+**Gap.** The WXR 1.0–1.2 reader imports published pages and dated posts with their authors, categories and tags, private drafts of unfinished and scheduled posts, main and footer menus, Contact Form 7 forms, Yoast titles and descriptions and redirects from every old page, post, archive and feed address. Pages that were not public are listed only. The older fixture inventories 100 posts and 50 threaded and approved and pending and spam comments; its posts have no status or date and stay exceptions. Gap: comments inside the whole-site import, complete published-page capture and fidelity, original media delivery and rich-body editing on screen await CMS-010 and CMS-011, PAGE-014, MEDIA-001 and MEDIA-002. No live WordPress export has been run.
 
 #### IMPORT-002 — XML-export site builder import
 
@@ -1355,11 +1355,11 @@ Core · target · **missing** · Cites BASE-INPUT-001
 1. Cut a test domain with Google Workspace MX records and XML-export site builder email forwarding over from an old host: see cutover refused until every forwarding alias is proven, see pre-cutover checks pass, then roll back and forward again with mailbox mail and every forwarded alias still delivering.
 
 **Evidence.** None.
-**Gap.** No cutover.
+**Gap.** No cutover in the product. Old addresses and the form can be checked before the switch, and `docs/MOVE-IN.md` gives the owner's DNS steps and the way back.
 
 #### IMPORT-007 — Enquiry and subscriber history import
 
-Core · target · **missing** · Cites BASE-INPUT-001
+Core · target · **partial** · Cites BASE-INPUT-001
 
 **Requirement.** An owner moving in brings their history: past form submissions exported from XML-export site builder (form storage and contacts), crawl-only site builder (form submissions CSV) or hosted WXR publishing platform (form responses CSV) import into the inbox with their original dates, form and fields, marked as imported and not re-notified; and the old platform's newsletter subscriber list imports into Mango or Mailchimp (`LINK-003`) with each subscriber's original consent date and source carried and unsubscribed or bounced contacts kept suppressed, never re-subscribed. Analytics history can come too: a monthly visits-by-page CSV exported from XML-export site builder Analytics (or crawl-only site builder or hosted WXR publishing platform stats) imports as a baseline that `STATS-001` charts before Pane's own counts begin, marked as imported; without one, the migration report (`IMPORT-005`) says that traffic and sales history stays with the old platform.
 
@@ -1367,8 +1367,8 @@ Core · target · **missing** · Cites BASE-INPUT-001
 1. Import an XML-export site builder form-submissions CSV of 200 rows and a subscriber list with 20 unsubscribed contacts; see the 200 enquiries in the inbox with original dates and no notifications sent, and see the subscribers in Mango and in a Mailchimp test audience with consent dates and source kept and the 20 unsubscribed contacts suppressed.
 2. Import a 12-month XML-export site builder Analytics visits-by-page CSV and see each month's visits per page in `STATS-001`, labeled imported, matching the CSV's totals.
 
-**Evidence.** None.
-**Gap.** Only the static-site JSON move-in exists; no submission or subscriber import.
+**Evidence.** `tests/pane-imports.test.mjs` — "a WordPress company keeps its posts, form, menu, search words, old addresses and past enquiries, and undo takes them back"
+**Gap.** Contact Form 7 messages kept by Flamingo arrive with their dates, form and answers, closed, marked as imported and not re-notified. Gap: other form tools' exports, subscriber lists and analytics history.
 
 ### Portability, privacy and US norms
 

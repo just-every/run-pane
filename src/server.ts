@@ -17,6 +17,7 @@ import { withDemo } from './modules/demo/index.mjs'
 import { searchResponse, searchMetadata } from './pane/search'
 import { paneResponse } from './pane/handler'
 import { publicResponse } from './pane/public'
+import { oldAddressResponse } from './pane/old-addresses'
 import { rejectedResponse } from './base/rejected-response'
 import { Hono } from 'hono'
 import { staticAssetResponse } from './base/static-assets'
@@ -95,6 +96,8 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>(withFirstRun<Bindin
     }
     const website = await publicResponse(request, env)
     if (website) return website
+    const moved = await oldAddressResponse(request, runtimeBindings(env))
+    if (moved) return moved
     // The installed variant: the Lobby at / and the public claim state it reads.
     // Local dev serves the saved origin's data at its own port (RER_DEV_ORIGIN).
     const state = await setupStateResponse(request, runtimeBindings(env))

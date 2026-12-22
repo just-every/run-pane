@@ -34,12 +34,20 @@ const answers=`(SELECT id,json_group_array(json(answer)) AS answers FROM (
   SELECT substr(subject,9),json_object('from','elsewhere','delivery','reported','reference',json_extract(details,'$.reference'),'at',created_at),created_at
   FROM pane_activity WHERE action='inquiry.replied' AND substr(subject,9) IN (SELECT id FROM receipts)
   ORDER BY at) GROUP BY id)`
+/** Where an enquiry was received before the company moved here. Null for this site's own. */
+const importedFrom=(value:string|null)=>{if(!value)return null;const {from,site}=JSON.parse(value);return {from,site}}
 const retained="NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=m.id)"
+
+const matches="(?='[]' OR EXISTS(SELECT 1 FROM json_each(?) t WHERE instr(lower(m.name||char(10)||m.email||char(10)||m.message),t.value)>0))"
+/** SQLite folds A to Z only, so an accented letter is looked for in both cases. */
+const folded=(text:string)=>[...new Set([text.toLowerCase(),...[/(?<![\p{L}\p{M}])[^\u0000-\u007f]/gu,/[^\u0000-\u007f]/gu].map(letters=>text.toLowerCase().replace(letters,letter=>letter.toUpperCase()))])]
 
 export async function inquiries(db:D1Database,session:ApiIdentity,query:URLSearchParams){
  const limit=Number(query.get('limit')??50)
- if(!Number.isInteger(limit)||limit<1||limit>100||[...query.keys()].some(k=>!['limit','cursor'].includes(k)||query.getAll(k).length!==1))
-  throw Error('Use limit 1–100 and the returned cursor.')
+ if(!Number.isInteger(limit)||limit<1||limit>100||[...query.keys()].some(k=>!['limit','cursor','find'].includes(k)||query.getAll(k).length!==1))
+  throw Error('Use limit 1–100, find and the returned cursor.')
+ const words=(query.get('find')??'').trim(),find=JSON.stringify(words?folded(words):[])
+ if(words.length>200||query.has('find')&&words.length<2)throw Error('Find needs 2 to 200 characters of a name, an email address or a message.')
  const cursor=query.get('cursor')
  let date='',id=''
  if(cursor!==null){
@@ -49,16 +57,16 @@ export async function inquiries(db:D1Database,session:ApiIdentity,query:URLSearc
   id=mark[1]
  }
  const [,tool,count,page]=await db.batch([inboxCheck(db,session,'inquiries:read'),statusStatement(db),
-  db.prepare(`SELECT COUNT(*) AS total FROM pane_messages m WHERE ${retained}`),
+  db.prepare(`SELECT COUNT(*) AS total FROM pane_messages m WHERE ${retained} AND ${matches}`).bind(find,find),
   db.prepare(`WITH receipts AS MATERIALIZED (
-    SELECT id,name,email,message,created_at,form_id,status,follow_up_at,json_extract(submission,'$.agreed') AS agreed
-    FROM pane_messages m WHERE ${retained} AND (?='' OR (created_at,id)<(?,?))
+    SELECT id,name,email,message,created_at,form_id,status,follow_up_at,json_extract(submission,'$.agreed') AS agreed,json_extract(submission,'$.imported') AS imported
+    FROM pane_messages m WHERE ${retained} AND ${matches} AND (?='' OR (created_at,id)<(?,?))
     ORDER BY created_at DESC,id DESC LIMIT ?)
    SELECT m.*,${version} AS version,${origin} AS cameFrom,a.answers,${delivery} AS salesTool
-   FROM receipts m LEFT JOIN ${answers} a ON a.id=m.id ORDER BY m.created_at DESC,m.id DESC`).bind(date,date,id,limit+1)])
+   FROM receipts m LEFT JOIN ${answers} a ON a.id=m.id ORDER BY m.created_at DESC,m.id DESC`).bind(find,find,date,date,id,limit+1)])
  const {connection,status:salesTool}=salesToolStatus(tool)
- const items=(page.results.slice(0,limit) as {created_at:string;id:string;status:string;agreed:string|null;cameFrom:string|null;answers:string|null;salesTool:string|null}[])
-  .map(item=>({...item,agreed:item.agreed?JSON.parse(item.agreed):null,cameFrom:item.cameFrom?JSON.parse(item.cameFrom):null,answers:item.answers?JSON.parse(item.answers):[],
+ const items=(page.results.slice(0,limit) as {created_at:string;id:string;status:string;agreed:string|null;imported:string|null;cameFrom:string|null;answers:string|null;salesTool:string|null}[])
+  .map(item=>({...item,agreed:item.agreed?JSON.parse(item.agreed):null,imported:importedFrom(item.imported),cameFrom:item.cameFrom?JSON.parse(item.cameFrom):null,answers:item.answers?JSON.parse(item.answers):[],
    salesTool:deliveryView(item.salesTool?JSON.parse(item.salesTool):null,connection,item.status)}))
  const last=items.at(-1)
  return {total:(count.results[0] as {total:number}).total,salesTool,items,next:last&&page.results.length>limit?btoa(JSON.stringify([last.created_at,last.id])):null}

@@ -720,6 +720,12 @@ A publisher can never add a permission or read an inquiry.
 | `site:media` | Simple text, inline PNG and public gallery `sections` with matching page `body`. Run `library` for reusable IDs. |
 | `site:pages` | A page with a new `slug`, title, body, and optional prices, links and search under `site:upkeep`. `"kind":"service"` makes a service page, which passes its campaign and source on to the contact form. |
 
+On an imported page, send back the whole `body` from `pages` with your words
+changed. Keep the blank lines between its paragraphs. Changed words go where the
+old ones stood, and a paragraph added after a blank line becomes a paragraph or
+list item. Links and pictures stay as they are, and an edit that would remove one
+is refused.
+
 A new page appears in the automatic menu. Where the owner arranged the menu,
 link to it from another page. The page cannot take the address of a hidden,
 deleted, renamed or restricted page, and it cannot become the front page. A page
@@ -926,6 +932,11 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   send button when this person sent the form, and the time (`at`). It agrees to an
   answer by email, never to marketing. It is null when their page showed none,
   which is so for every inquiry from before Pane 0.1.24. Never fill it in.
+- `--find TEXT` returns only inquiries whose name, email address or message has
+  those words, in any letter case. `total` then counts the matches. Use it to look
+  one person up instead of reading everyone's messages.
+- `imported` on an item names the website it was received on before the company
+  moved here. It is null for this site's own inquiries.
 - `cameFrom` on each item says what brought the inquiry. `page` and `revision`
   are the page the visitor arrived on, `formPage` the page they sent the form
   from, and `campaign`, `source`, `campaignSource` and `medium` match the
@@ -1435,8 +1446,8 @@ Use `prepare --base CURRENT_ID --input FILE` with a whole site to detect conflic
 | --- | --- | --- |
 | `import-crawl-challenge` | `--input FILE` (source origin and provider) | Native owner or admin session only |
 | `import-crawl` | `--input FILE` (challenge and explicit confirmation) | Native owner or admin session only |
-| `import-plan` | `--input FILE` | Owner or admin |
-| `import-apply` | `--input FILE --fingerprint HASH` | Owner or admin |
+| `import-plan` | `--input FILE [--redirects FILE] [--files-at URL] [--save FILE]` | Owner or admin |
+| `import-apply` | The same options and `--fingerprint HASH` | Owner or admin |
 | `import-undo` | `--job ID` | Original operator with owner or admin access |
 | `publish` | `--revision ID` | Owner |
 | `rollback` | `--revision ID` (a revision that was live before) | Owner |

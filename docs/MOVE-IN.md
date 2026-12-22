@@ -25,6 +25,109 @@ The workspace paste importer accepts exports rather than an address or an HTML f
 The additional documented WXR and capture formats are described below. For another route, your agent can use
 [the authenticated helper](AGENT.md).
 
+## Move a WordPress site
+
+An agent with an `imports:write` token does the import. The owner downloads the
+files, publishes and moves the domain. In this section `pane_import` stands for
+`node scripts/pane.mjs` with `--origin` and a private `--token-file`.
+
+### What to ask the owner for
+
+1. **Tools → Export → All content** in WordPress. This one XML file holds pages,
+   posts, menus, Yoast titles and descriptions, Contact Form 7 forms and the
+   messages Flamingo kept. A file up to 8 MB works as it is.
+2. **Tools → Redirection → Import/Export → CSV**, if that plug-in is in use.
+3. The address where the old website stays reachable for its pictures and PDFs,
+   such as `https://old.example.com`. The hosting company sets it up. The export
+   holds only the addresses of these files, and Pane does not copy them.
+4. The enquiries that still wait for an answer. No export says which they are.
+
+Flamingo's own CSV leaves out answers given on older forms, so use the XML.
+
+### Preview, apply and check
+
+```sh
+pane_import import-plan --input EXPORT.xml --redirects REDIRECTS.csv \
+  --files-at https://old.example.com --save plan.json
+pane_import import-apply --input EXPORT.xml --redirects REDIRECTS.csv \
+  --files-at https://old.example.com --fingerprint HASH --save applied.json
+```
+
+`--save` keeps the full report in a private file and prints its summary:
+`brought` and `left`, each with a count, a reason and examples. Compare the
+counts with WordPress. The same files again change nothing. `import-undo --job ID`
+takes the draft and the imported enquiries back while nothing is published.
+Enquiries somebody has worked on here stay. To start again after an undo,
+download a fresh export.
+
+| In WordPress | Here |
+| --- | --- |
+| Published pages | Pages with their text, headings, lists and links |
+| Draft, private, pending, trashed and password pages | Left out and listed, so nobody can open them by address |
+| Published posts | Blog posts with their date, author, categories and tags. One site holds 1.75 MB, which is about 125 posts of 400 words or 340 of 100 words. When it is full, the oldest stay behind and are listed |
+| Draft, pending and scheduled posts | Private drafts. **None publishes by itself** |
+| Yoast titles, descriptions and noindex | The same words, with Yoast's variables filled in |
+| Main and footer menu | The same menu, without entries for pages that are not public. Other menus are listed |
+| Contact Form 7 form on a page | A form on that page. Its messages come to the inbox here. Checkbox, consent and file fields are listed for the owner |
+| Flamingo messages | Closed enquiries with their date and answers, marked `imported`. Spam stays spam |
+| Redirection rows and every old page, post, category, tag, author, month and feed address | Answered here with a redirect |
+| Other shortcodes | Taken out of the page and listed with the pages they stood on. Look at those pages before the old site closes |
+| Comments | Listed. The owner can [bring them in per post](#wxr-comment-carrier) from an export of Posts only |
+| Pictures and files | Listed. Their old addresses lead to `--files-at` |
+
+Nobody is written to because of an import. Imported enquiries get no
+acknowledgment or reminder and count in no report. To look one up, use
+`inquiries --find NAME`. To answer one that still waits, use `reply`.
+
+### Move the domain
+
+The old website goes on answering until step 6, and its form with it.
+
+1. **Owner:** publish the draft at the `workers.dev` address.
+2. **Agent:** open old addresses there, such as `/contact-us/` and `/?p=12`, and
+   send one test message through the form.
+3. **Owner:** in Cloudflare, onboard the domain and compare every DNS record with
+   the present provider before changing nameservers. Keep `MX` and the `TXT`
+   records for SPF, DKIM and DMARC exactly as they are, or email stops. Keep the
+   `A` or `CNAME` records of the website too, and write them down: they are the
+   way back. Set them to **DNS only** with a TTL of 5 minutes. Add the record for
+   the `old` address.
+4. **Owner:** in Turnstile, open this Worker's widget and add the bare domain
+   under **Settings → Hostname Management**. That covers `www` too. Without it
+   the form refuses every message.
+5. **Owner:** deploy with `PUBLIC_ORIGIN=https://www.example.com`. Sign-in,
+   forms and links then belong to that address. After step 6 sign in
+   again at `/app` there, because the bare address now shows the website.
+6. **Owner:** delete the website's own `A`, `AAAA` or `CNAME` records for `www`
+   and the bare domain. Right after that, add both names under **Workers & Pages →
+   this Worker → Settings → Domains & Routes → Add → Custom Domain**. Cloudflare
+   makes the new records and certificates. Ask the hosting company to set
+   WordPress's `WP_HOME` and `WP_SITEURL` to the `old` address, so that you can
+   still sign in there.
+7. **Agent:** open the old addresses again and send a test message from the
+   public form. It reaches the inbox at the next minute tick.
+8. **Owner:** unschedule every scheduled post in WordPress and schedule its draft
+   here under **Posts**, so that each goes out once.
+
+| Record | Until step 6 | After step 6 |
+| --- | --- | --- |
+| `www` and the bare domain | `A`, `AAAA` or `CNAME` to the old host | Made by Cloudflare for each Custom Domain |
+| `old` | `A` to the old host's IP address | The same |
+| `MX`, SPF, DKIM, DMARC and all others | As they were at the previous provider | The same |
+
+Some visitors reach the old server until the old record's TTL has passed. A day
+later, export **Flamingo Inbound Messages** from the old site and import that
+file with the same two commands. Only messages that are not here yet are added.
+
+**Way back.** Remove both Custom Domains and put the written-down records back.
+The old site answers again within the TTL. Messages received here stay here.
+Cloudflare describes [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
+and [widget hostnames](https://developers.cloudflare.com/turnstile/additional-configuration/hostname-management/).
+
+**When WordPress can go.** After the late import shows nothing new, no scheduled
+post is left there, comments are in, and the pictures, PDFs and shortcode pages
+are dealt with. Closing it ends the `--files-at` addresses.
+
 ## Export format
 
 ```json
@@ -120,13 +223,22 @@ inert D1 SQL to Base; they do not run a parallel journal or custom undo engine.
 
 ## Migration inventory and retained reports
 
-The current page importer also accepts WordPress WXR 1.0–1.2 XML. It imports
-supported pages as unpublished semantic snapshots (headings, lists, inline formatting, anchors and inline destinations). It inventories posts,
-comments (including parent ID, source post and moderation state), authors,
-taxonomy, menus, shortcodes and media as explicit exceptions. It does **not**
-create native posts/comments or download media. The documented synthetic WXR
-fixture contains 100 posts and 50 comments; those are source counts, not a claim
-that those unsupported records were applied.
+The importer also accepts WordPress WXR 1.0–1.2 XML and brings pages, posts,
+menus, forms and past enquiries as [described above](#move-a-wordpress-site).
+Comments (including parent ID, source post and moderation state), media and
+unknown shortcodes stay explicit exceptions. An item without a status or date,
+as in the documented synthetic WXR fixture's 100 posts, is listed and not
+published by guesswork.
+
+Retained source leaves out Flamingo's messages, address book and sent mail, and the
+camera and thumbnail data of pictures. The report keeps the messages' count, dates, forms and SHA-256, and
+the messages themselves live only in the inbox, where a person can be erased.
+An erased message is never brought back by another import. Details of a page or
+post that no import reads, such as another plug-in's settings, are left out too.
+After this reduction
+the retained WordPress source may hold 1,000,000 bytes. A direct API call may
+send `source` as `{"format":"wordpress-export-v1","xml":"…","redirects":"…","filesAt":"https://…"}`
+and gzip the request body with `Content-Encoding: gzip`.
 
 A static JSON export may include `oldUrl` on each page and this optional field:
 
@@ -235,7 +347,7 @@ CSV exports; every row/field is retained and listed as a collection exception
 until CMS-001/CMS-007 provide native destinations. Durable has no CSV requirement.
 There is no claim that this envelope is any provider's official export format.
 
-The entire submitted source is limited to 512,000 UTF-8 bytes. Pages use the
+Apart from WordPress exports, the entire submitted source is limited to 512,000 UTF-8 bytes. Pages use the
 current editor's variable inventory (at least one valid page, no fixed five-page
 requirement), with the existing title/body limits. An inventory-only import with
 no supported pages creates no native page revision. See
@@ -310,7 +422,9 @@ the report names the missing native media copy.
 An imported structured body is shown read-only in the existing page editor so
 an ordinary text save cannot silently discard its headings and links. Title,
 visibility and other page settings keep their existing draft/approval behavior.
-To update the structured body, edit and re-import the source. PAGE-018, PAGE-019 and
+An agent with a publishing grant can change its words with the ordinary
+`pages` and `prepare` commands. Each changed word goes where the old one stood,
+and links and pictures cannot change this way. On screen the body stays read-only. PAGE-018, PAGE-019 and
 CMS-011 inherit safe rich-body editing with PAGE-006 autosave/undo/conflict
 protection; this reader does not claim those editors or native post/item/comment
 targets are complete. Standard native JSON plain-text pages remain editable.

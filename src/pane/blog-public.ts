@@ -1,3 +1,4 @@
+import {importedBody} from './import-body'
 import {commentMarkup} from './comments'
 import {isProtected} from './access'
 import type {Bindings} from '../auth.server'
@@ -34,7 +35,7 @@ function metadata(site:Site,post:Published){
 function shell(site:Site,title:string,body:string){return `<div class="public-site"><div class="public-shell"><header class="public-header"><a class="public-brand" href="/site">${escape(site.name)}</a><nav aria-label="Blogs">${(site.blogs??[]).map(blog=>`<a href="/site/${escape(blog.prefix)}">${escape(blog.title)}</a>`).join(' · ')}</nav></header><main class="public-main" id="main"><h1>${escape(title)}</h1>${body}</main></div></div>`}
 function bodyMarkup(site:Site,post:Published,origin:string){
  const path=blogPostPath(site,post),resolve=bodyLinkResolver(site,'live',post.content.slug)
- const markup=post.content.sections?layoutMarkup(post.content.sections,(id:string,width:number)=>absolute(origin,path)+'?pane-image='+encodeURIComponent(id)+'&width='+width,site.media,{resolveLink:(href:string)=>{const result=resolve(href);return result?absolute(origin,result):undefined},embedMarkup:(embed:Parameters<typeof embedMarkup>[0])=>embedMarkup(embed,false,true)}):paragraphs(post.content.body).map(text=>'<p>'+escape(text)+'</p>').join('')
+ const markup=post.content.sections?layoutMarkup(post.content.sections,(id:string,width:number)=>absolute(origin,path)+'?pane-image='+encodeURIComponent(id)+'&width='+width,site.media,{resolveLink:(href:string)=>{const result=resolve(href);return result?absolute(origin,result):undefined},embedMarkup:(embed:Parameters<typeof embedMarkup>[0])=>embedMarkup(embed,false,true)}):post.content.importedHtml?importedBody(post.content.importedHtml):paragraphs(post.content.body).map(text=>'<p>'+escape(text)+'</p>').join('')
  return markup.replace(/(?:href|src)="(\/[^"<>]*)"/g,(all:string,path:string)=>all.slice(0,all.indexOf('"')+1)+escape(absolute(origin,path))+'"')
 }
 function rss(site:Site,blog:NonNullable<Site['blogs']>[number],posts:Published[],origin:string){
@@ -58,14 +59,15 @@ export async function blogResponse(request:Request,site:Site,env:Bindings):Promi
    markup=markup.replace('<div class="public-content">','<div class="public-content">'+metadata(site,post))
    markup+=`<aside class="public-site"><div class="public-shell">${shareLinks(url.origin,path,post.content.title)}<p><a href="${prefix}">Back to ${escape(blog.title)}</a></p></div></aside>`
    markup+=await commentMarkup(env,site,post.id)
-   response=await document(post.content.title+' · '+site.name,markup,'site',pageEmbedOrigins(content),undefined,site.locale?.locale)
+   const search=post.content.search,description=search?.description||post.excerpt
+   response=await document(search?.title||post.content.title+' · '+site.name,markup,'site',pageEmbedOrigins(content),undefined,site.locale?.locale)
    const origin=new URL(env.AUTH_ORIGIN).origin
    const headers=new Headers(response.headers),canonical=absolute(origin,blogPostPath(site,post)),image=post.featuredImage?.src
    headers.set('cache-control','private, no-store')
    if(post.content.search?.noindex||post.content.hidden||isProtected(site,post.content)||url.origin!==origin||env.RER_DEV_ORIGIN)headers.set('x-robots-tag','noindex, nofollow')
    const policy=headers.get('content-security-policy')??''
    headers.set('content-security-policy',policy.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com").replace("connect-src 'self'","connect-src 'self' https://challenges.cloudflare.com").replace(/frame-src ([^;]*)/,(_all,orig)=>'frame-src '+orig+' https://challenges.cloudflare.com')+(policy.includes('frame-src ')?'':'; frame-src https://challenges.cloudflare.com'))
-   const body=(await response.text()).replace('</head>',`<link rel="canonical" href="${escape(canonical)}"><meta property="og:type" content="article"><meta property="og:title" content="${escape(post.content.title)}"><meta property="og:description" content="${escape(post.excerpt)}"><meta property="og:url" content="${escape(canonical)}">${image?`<meta property="og:image" content="${escape(absolute(url.origin,path+'?featured=1'))}">`:''}</head>`)
+   const body=(await response.text()).replace('</head>',`${description?`<meta name="description" content="${escape(description)}">`:''}<link rel="canonical" href="${escape(canonical)}"><meta property="og:type" content="article"><meta property="og:title" content="${escape(search?.title||post.content.title)}"><meta property="og:description" content="${escape(description)}"><meta property="og:url" content="${escape(canonical)}">${image?`<meta property="og:image" content="${escape(absolute(url.origin,path+'?featured=1'))}">`:''}</head>`)
    if(url.searchParams.has('featured')){
     return preparedImageResponse(post.featuredImage,url.searchParams.get('width')??'0',head)
    }

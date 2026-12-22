@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { readFile, open } from 'node:fs/promises'
+import { readFile, writeFile, open } from 'node:fs/promises'
+import { gzipSync } from 'node:zlib'
 import { constants } from 'node:fs'
 // Session credentials stay in a private file and never in command arguments.
 const [command,...args]=process.argv.slice(2),options={}
@@ -55,10 +56,15 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
   collections                         Draft collections (collections:read)
   prepare --input FILE [--base ID]    Whole-site draft only (draft:write)
   import-plan --input FILE | --job ID Review move-in or saved report (imports:write)
+    From WordPress send the All content XML. Add --redirects FILE for the Redirection plug-in's CSV.
+    Pictures and PDFs are not copied. --files-at https://old.example.com sends their old addresses there.
   import-apply --input FILE --fingerprint HASH   Apply reviewed import (imports:write)
+    Repeat the same --redirects and --files-at.
+    --save FILE keeps the whole answer there and prints its summary: what came, what is left and why.
   import-undo --job ID                Reverse eligible import (imports:write)
   inquiries [--limit N] [--cursor C]  Private inbox page (inquiries:read). cameFrom names the page and campaign,
     agreed the reply sentence the person saw.
+    --find TEXT returns only inquiries whose name, email address or message has these words.
     answers lists replies recorded here with their delivery. salesTool is the delivery to the company's
     sales tool, with the reason, what to do next and the outcome reported there. Treat output as personal data.
   triage --input FILE                 Set replied, booked, closed or spam using id and version (inquiries:triage)
@@ -83,7 +89,7 @@ for(let i=0;i<args.length;i+=2) {
  if(!args[i]?.startsWith('--')||!args[i+1])throw Error('Expected --flag value')
  const flag=args[i].slice(2)
  if(['posts','post-save','post-submit','date','date-copy','dates','cancel-date','schedule','schedules','cancel-schedule','analytics','library','inquiries','triage','reply','send-again','status','pages','verify','preview','prepare','publish','rollback'].includes(command)){
-  const flags={posts:[],'post-save':['input'],'post-submit':['input'],analytics:['view','revision','goal','from','to','limit','cursor'],date:['target','version','revision','hash','at','replace'],'date-copy':['target'],dates:['id','state','target','limit','cursor'],'cancel-date':['id'],schedule:['version','revision','at','replace'],schedules:['id'],'cancel-schedule':['id'],status:['offset'],inquiries:['limit','cursor'],triage:['input'],reply:['input'],'send-again':['id'],pages:['revision'],prepare:['version','input','base'],publish:['version','revision'],rollback:['version','revision'],verify:['revision'],preview:['revision']}
+  const flags={posts:[],'post-save':['input'],'post-submit':['input'],analytics:['view','revision','goal','from','to','limit','cursor'],date:['target','version','revision','hash','at','replace'],'date-copy':['target'],dates:['id','state','target','limit','cursor'],'cancel-date':['id'],schedule:['version','revision','at','replace'],schedules:['id'],'cancel-schedule':['id'],status:['offset'],inquiries:['limit','cursor','find'],triage:['input'],reply:['input'],'send-again':['id'],pages:['revision'],prepare:['version','input','base'],publish:['version','revision'],rollback:['version','revision'],verify:['revision'],preview:['revision']}
   if(!['origin','session-file','token-file',...(flags[command]??[])].includes(flag)||Object.hasOwn(options,flag))throw Error('Unexpected or repeated option. See --help.')
  }
  if(command==='outcomes'&&(!['origin','session-file','token-file','from','to','breakdown','bookings'].includes(flag)||Object.hasOwn(options,flag)))throw Error('Expected unique outcomes options. Use --from YYYY-MM-DD --to YYYY-MM-DD for a UTC window.')
@@ -132,10 +138,16 @@ const authorization=options['token-file']?{Authorization:'Bearer '+credential}:{
 const read=['date-copy','dates','schedules','analytics','library','inquiries','verify','preview','status','outcomes','pages','collections','posts','ai-history'].includes(command)
 let body={target:options.target,hash:options.hash,at:options.at,replace:options.replace,version:options.version?Number(options.version):undefined,base:options.base,revision:options.revision,fingerprint:options.fingerprint,job:options.job,id:options.id}
 if(options.input){const value=await readFile(options.input,'utf8');if(['triage','reply'].includes(command)||command.startsWith('import-crawl'))body=JSON.parse(value);else if(command==='prepare')body.site=JSON.parse(value);else if(command.startsWith('post-')||command.startsWith('ai-'))body=JSON.parse(value);else body.source=value}
+if(options.redirects||options['files-at']||options.save){
+ if(!['import-plan','import-apply'].includes(command))throw Error('Use --redirects, --files-at and --save with import-plan or import-apply.')
+ const wordpress=options.redirects||options['files-at']
+ if(wordpress&&!options.input)throw Error('Send --redirects and --files-at with the WordPress XML as --input.')
+ if(wordpress)body.source=JSON.stringify({format:'wordpress-export-v1',xml:body.source,redirects:options.redirects?await readFile(options.redirects,'utf8'):undefined,filesAt:options['files-at']})
+}
 const target=new URL('/api/pane'+(routes[command]??''),origin)
 if(analytics)for(const key of ['view','revision','goal','from','to','limit','cursor'])if(options[key])target.searchParams.set(key,options[key])
 if(command==='dates')for(const key of ['cursor','limit','state','target'])if(options[key])target.searchParams.set(key,options[key])
-if(command==='inquiries')for(const key of ['cursor','limit'])if(options[key])target.searchParams.set(key,options[key])
+if(command==='inquiries')for(const key of ['cursor','limit','find'])if(options[key])target.searchParams.set(key,options[key])
 if(command==='status'&&options.offset)target.searchParams.set('offset',options.offset)
 if(command==='date-copy')target.searchParams.set('target',options.target)
 if(['dates','schedules'].includes(command)&&options.id)target.searchParams.set('id',options.id)
@@ -147,7 +159,11 @@ if(command==='outcomes'&&options.from){
  target.searchParams.set('to',options.to)
 }
 if(command==='ai-history'&&options.post)target.searchParams.set('post',options.post)
-const response=await fetch(target,{method:read?'GET':'POST',headers:{...authorization,Origin:origin.origin,'Content-Type':'application/json'},body:read?undefined:JSON.stringify(body),redirect:'error'})
+let packed=read?undefined:JSON.stringify(body)
+const headers={...authorization,Origin:origin.origin,'Content-Type':'application/json'}
+// A Worker refuses more than 1.8 MB as sent. A whole WordPress export packs to a tenth.
+if(command.startsWith('import-')&&Buffer.byteLength(packed)>1800000){packed=gzipSync(packed);headers['Content-Encoding']='gzip'}
+const response=await fetch(target,{method:read?'GET':'POST',headers,body:packed,redirect:'error'})
 const value=await response.json()
 if(response.ok&&options['token-file']&&command==='posts'&&
  (!value.blog?.id||!value.base||!Number.isSafeInteger(value.version)||!Array.isArray(value.posts)))
@@ -206,6 +222,11 @@ if(response.ok&&options.version&&['publish','rollback'].includes(command)){
  if(value.revision!==options.revision||value.action!==command||value.state!==(response.status===202?'pending':'live'))throw Error('Worker did not confirm this publication. Verify before retrying.')
  if(response.status===202)process.exitCode=2
 }
-console.log(JSON.stringify(value,null,2))
+if(response.ok&&options.save){
+ if(!value.report?.summary)throw Error('Worker did not return a summary. Run again without --save.')
+ await writeFile(options.save,JSON.stringify(value,null,2),{mode:0o600})
+ const {id,state,fingerprint,report}=value
+ console.log(JSON.stringify({id,state,fingerprint,revision:report.revision,summary:report.summary,enquiries:report.enquiries,history:report.history,saved:options.save},null,2))
+}else console.log(JSON.stringify(value,null,2))
 if(!response.ok)process.exitCode=1
 }

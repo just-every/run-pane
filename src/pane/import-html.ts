@@ -11,7 +11,7 @@ export function htmlFidelity(html:string,base:string,contentOnly=false,directPar
  if(!root)return result
  const attr=(node:any,key:string)=>node.attrs?.find((a:any)=>a.name===key)?.value??''
  const ignored=(node:any)=>['head','script','style','template','noscript'].includes(node.tagName)||node.attrs?.some((a:any)=>a.name==='hidden')
- const blocks=new Set(['p','div','section','article','main','header','footer','nav','h1','h2','h3','h4','h5','h6','li','ul','ol','blockquote','figure','figcaption','br','tr'])
+ const blocks=new Set(['p','div','section','article','main','header','footer','nav','h1','h2','h3','h4','h5','h6','li','ul','ol','blockquote','figure','figcaption','br','table','caption','tr','td','th','dl','dt','dd','details','summary'])
  const content=(node:any):string=>node.nodeName==='#text'?node.value:ignored(node)?'':(blocks.has(node.tagName)?'\n':'')+(node.childNodes??[]).map(content).join('')+(blocks.has(node.tagName)?'\n':'')
  const walk=(node:any)=>{
   if(ignored(node))return
@@ -66,3 +66,5 @@ export function squarespaceBody(html:string,captured:boolean){
  }
  return {html:keep(main as Html.ChildNode)?serializeOuter(main as Html.ChildNode):'',skipped}
 }
+/** WordPress stores names and titles as markup: `Arts &amp; Crafts`, `A <em>new</em> stove`. */
+export const plainLine=(value:string,max:number)=>{const line=(/[<&]/.test(value)?htmlFidelity(value,'https://source.invalid').text:value).replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim();return line.length>max?line.slice(0,max-1).trimEnd()+'…':line}
