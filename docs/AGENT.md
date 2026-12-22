@@ -222,6 +222,7 @@ same function with the inbox file.
 3. Run `prepare` with the version from `pages`, then look at the draft as below.
 4. Run `publish`, wait for the owner if the policy is `review`, then run
    `verify` and open `/site` signed out. Follow [the exact steps](#publish-and-check-the-exact-version).
+   `forms` in the same answers says whether visitors can send a message. If it is `closed`, tell the owner its `reason`, `next` and `who`.
 5. Read the first inquiry with `pane_inbox inquiries`. It appears after the
    next minute tick. [`cameFrom`](#handle-inquiries-and-measure-the-next-change)
    names the page and campaign. A campaign has a name there only after the
@@ -295,6 +296,12 @@ pane_agent verify --revision DRAFT_ID
   exact revision with the live selection and, where configured, the durable
   snapshot used by `/site`. Also open `/site` signed out and check the
   changed pages. Verification returns no draft, visitor data or proof secrets.
+- `forms` in `status`, `publish`, `verify`, `rollback` and `inquiries` gives a
+  `state`, the public `pages` with a form, a `reason`, the `next` step and `who`
+  can take it. `closed` means the spam check is not set up and every form refuses
+  every message. `open` means a visitor's message came in during the last 30
+  days. `unknown` means nothing shows that yet, so send one message from the live
+  page. `none` means no public page has a form.
 - **Exit 1** means an error. A refused `prepare` names the rule or the fields
   this grant cannot change. For 409, read status again, compare the latest
   pages, then prepare afresh. Never substitute a newer version into an old
@@ -818,7 +825,7 @@ A publisher can never add a permission or read an inquiry.
 | `site:upkeep` | Page `links`, `searchBox` and `search` (title, description, canonical, noindex). Supply complete replacements for changed lists or settings. |
 | `site:forms` | Site `forms` merged by ID and public page `formId`. Supply the whole definition of each changed form. |
 | `site:media` | Simple text, inline PNG and public gallery `sections` with matching page `body`. Run `library` for reusable IDs. |
-| `site:pages` | A page with a new `slug`, title, body, and optional prices, links and search under `site:upkeep`. `"kind":"service"` makes a service page, which passes its campaign and source on to the contact form. |
+| `site:pages` | A page with a new `slug`, title, body, and optional prices, links and search under `site:upkeep`, and `formId` under `site:forms`. `"kind":"service"` makes a service page, which passes its campaign and source on to the contact form. |
 
 On an imported page, send back the whole `body` from `pages` with your words
 changed. Keep the blank lines between its paragraphs. Changed words go where the
@@ -832,27 +839,33 @@ deleted, renamed or restricted page, and it cannot become the front page. A page
 at `contact` opens a public form, so it also needs `site:forms`. Only a person
 can remove or rename a page.
 
-For example, use this input with the forms and upkeep permissions and the
-version from `pages`. The same edit can go through either publication policy.
+For example, use this input with the forms, upkeep and pages permissions and the
+version from `pages`. It adds the page `quote` together with its form, so the
+page is never public without it. The same edit can go through either publication policy.
 
 ```json
 {
   "pages": [
-    {"slug":"home","search":{"title":"Winter repairs"},"links":[{"label":"Ask","url":"/site/contact"}]},
-    {"slug":"contact","formId":"quote"}
+    {"slug":"home","search":{"title":"Winter repairs"},"links":[{"label":"Get a quote","url":"/site/quote"}]},
+    {"slug":"quote","title":"Get a quote","body":"Tell us what needs repair.","formId":"quote"}
   ],
   "forms": [{
     "id":"quote","name":"Quote","submit":"Request estimate","confirmation":"Received",
     "fields":[
+      {"key":"name","type":"text","label":"Your name","help":"","placeholder":"","required":true},
       {"key":"email","type":"email","label":"Email","help":"","placeholder":"","required":true},
+      {"key":"when","type":"choice","label":"How soon?","help":"","placeholder":"","required":true,"options":["This week","This month"]},
       {"key":"message","type":"text","label":"Repairs","help":"","placeholder":"","required":true}
     ]
   }]
 }
 ```
 
-Place new forms on an existing public page. Include a required email field.
-Other ordinary fields can be text, phone, address, date or choice. Preserve
+Place each new form on a public page, or on a page added in the same draft.
+Include a required email field. Other ordinary fields can be text, phone,
+address, date or choice. A choice lists its answers in `options`. The inbox shows
+the answer to the field with the key `name` as the sender, or “Website visitor”
+without one, and the first answered email field as their address. Preserve
 unrelated forms. On forms with consent, uploads or redirects, keep their
 placements, redirect, identity and contact fields and every consent and file
 field intact. You can still edit ordinary questions, submit text and
@@ -1028,6 +1041,10 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   `next` is null. Restart at the top for new arrivals. Durable intake appears
   after the scheduled drain. If delayed, check storage and the drain before
   asking anyone to resubmit.
+- `forms` says whether [visitors can send a message](#publish-and-check-the-exact-version).
+  While it is `closed`, an empty list does not mean that nobody wanted to write.
+- `reminders.email` is false where mail is off. Pane then reminds nobody about an
+  unanswered inquiry, so read the inbox regularly.
 - `agreed` on each item holds the exact sentence (`text`) that stood beside the
   send button when this person sent the form, and the time (`at`). It agrees to an
   answer by email, never to marketing. It is null when their page showed none,
@@ -1583,7 +1600,7 @@ Every token call also needs its bound person's current server permissions:
 
 | Scope | Door |
 | --- | --- |
-| `status:read` | `status`: role and draft/live IDs only |
+| `status:read` | `status`: role, draft/live IDs and `forms` only. A token with an `inquiries:*` scope but not this one gets its own `scopes`, `commands`, `forms` and `reminders` instead |
 | `reports:read` | `outcomes` returns aggregate visits and accepted inquiries by published revision with optional current bookings and device breakdown |
 | `analytics:read` | `analytics` reads aggregate traffic and current goal results |
 | `inquiries:read` | `inquiries` reads private receipt text, sender details, the page and campaign that led to each, the reply sentence agreed to, recorded answers, delivery to the sales tool, status and version |

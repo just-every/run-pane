@@ -69,7 +69,7 @@
       "classes": ["standard"],
       "clauses": ["API-001"],
       "review": "none",
-      "effect": "Read version, draft, live, policy, rights, requests and permitted history.",
+      "effect": "Read version, draft, live, policy, rights, requests, permitted history and whether the forms take messages.",
       "nativeCapability": "pages:write"
     },
     {
@@ -554,7 +554,7 @@
       "classes": ["standard"],
       "clauses": ["API-001"],
       "review": "none",
-      "effect": "Read role and draft/live IDs only."
+      "effect": "Read role, draft/live IDs and whether the forms take messages. An inbox token without status:read reads its own scopes, commands, forms and reminders instead."
     },
     {
       "name": "pane.integration.pages",

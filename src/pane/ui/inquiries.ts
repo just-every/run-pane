@@ -1,5 +1,6 @@
 // Inquiries: what the live Contact page has sent, newest first, as one stream.
 import { consentDetails } from './marketing-consent'
+import { formStatusCard } from './form-status'
 import { spamReview } from './spam-review'
 import { personPrivacy } from './person-privacy'
 import { deliveryDetails, salesToolCard } from './sales-tool'
@@ -57,6 +58,7 @@ export function inquiries(data: Dashboard): string {
   const spam=spamReview(data)
   const stream = data.messages.length
     ? `${list('Needs reply', 'queue-open', open, 'No open inquiries on this page.')}${list('Handled', 'queue-handled', handled, 'Replied, booked, closed and spam enquiries are listed here.')}`
-    : `<div class="card empty empty-inbox"><img src="/brand/mark.svg" alt="" width="96" height="70"><strong>Your inbox is clear</strong><p>Messages submitted through the live contact page will appear here.</p></div>`
-  return `<div class="screen-head"><div><h1>Inquiries</h1><p>Messages from your Contact page. ${data.salesTool ? `Each one is kept here and sent to ${escape(data.salesTool.receiver)}.` : 'Each one lands here and nowhere else.'}</p></div></div><div class="inquiries-body">${salesToolCard(data)}${exports}<div class="queues">${pages}${stream}</div>${spam}${personPrivacy(data)}<aside class="card summary-card" aria-label="Inbox summary"><dl><div><dt>Needs reply</dt><dd>${waiting}</dd></div><div><dt>Overdue</dt><dd>${overdue}</dd></div><div><dt>Last seven days</dt><dd>${recent}</dd></div><div><dt>All messages</dt><dd>${total}</dd></div></dl><p class="help">${icon('contact')}<span>From the form at <a href="/site/contact">/site/contact</a>. Showing up to 100 per page.</span></p></aside></div>`
+    : `<div class="card empty empty-inbox"><img src="/brand/mark.svg" alt="" width="96" height="70">${data.forms?.state === 'closed' ? '<strong>No message can arrive yet</strong><p>Your forms are closed. The reason is above.</p>' : '<strong>Your inbox is clear</strong><p>Messages submitted through the live contact page will appear here.</p>'}</div>`
+  const reminders = data.reminders && !data.reminders.email ? `<p class="help">${escape(data.reminders.note)}</p>` : ''
+  return `<div class="screen-head"><div><h1>Inquiries</h1><p>Messages from your Contact page. ${data.salesTool ? `Each one is kept here and sent to ${escape(data.salesTool.receiver)}.` : 'Each one lands here and nowhere else.'}</p></div></div><div class="inquiries-body">${formStatusCard(data)}${salesToolCard(data)}${exports}<div class="queues">${reminders}${pages}${stream}</div>${spam}${personPrivacy(data)}<aside class="card summary-card" aria-label="Inbox summary"><dl><div><dt>Needs reply</dt><dd>${waiting}</dd></div><div><dt>Overdue</dt><dd>${overdue}</dd></div><div><dt>Last seven days</dt><dd>${recent}</dd></div><div><dt>All messages</dt><dd>${total}</dd></div></dl><p class="help">${icon('contact')}<span>From the form at <a href="/site/contact">/site/contact</a>. Showing up to 100 per page.</span></p></aside></div>`
 }

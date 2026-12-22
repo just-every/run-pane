@@ -78,7 +78,7 @@ An agent setting Pane up for a business gives `rer setup` what it already knows 
 }
 ```
 
-Setup prints what it applied and what it assumed; tell the owner those in one line. On its first start Pane publishes the business's first version of its five pages from those details (Home, About, Services with prices, Hours and location, and Contact with its form, whose messages arrive in the **Inbox** once `rer deploy` has made the form's Turnstile widget), recorded as the installer's version, so `/site` opens to customers at once. It publishes only on an installation where nothing was ever prepared or published; from then on the owner edits, republishes or rolls back under **Versions** as usual.
+Setup prints what it applied and what it assumed; tell the owner those in one line. On its first start Pane publishes the business's first version of its five pages from those details (Home, About, Services with prices, Hours and location, and Contact with its form, whose messages arrive in the **Inbox** once `rer deploy` has made the form's Turnstile widget), recorded as the installer's version, so `/site` opens to customers at once. Search engines are asked not to list it until somebody publishes, even if that is the same version. It publishes only on an installation where nothing was ever prepared or published; from then on the owner edits, republishes or rolls back under **Versions** as usual.
 
 ## Do the first jobs
 

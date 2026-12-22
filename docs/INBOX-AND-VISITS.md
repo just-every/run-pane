@@ -49,6 +49,20 @@ To stop them for one inquiry, answer it from Pane or set any status other than
 set **Reply window (business days)** in the page editor to as many as 10 and publish.
 There is no switch that turns reminders off for the whole site.
 
+While mail is off, nobody gets a reminder, and **Inquiries** says so. Look at the
+inbox regularly until mail is set up.
+
+## Check that your forms take messages
+
+**Inquiries** says at the top whether visitors can send you a message.
+
+- **Your forms are closed**: the spam check is not set up, so every form refuses
+  every message. The card says what is missing and who can add it. It is a step
+  for the person who runs your hosting.
+- **Your forms take messages**: a visitor's message came in during the last 30 days.
+- **Pane does not know whether your forms work**: nothing has come in lately to
+  show it. Send one message from the live page and look for it here.
+
 ## Send inquiries to your sales tool
 
 Only the owner connects a sales tool. In Orbit:

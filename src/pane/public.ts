@@ -185,7 +185,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  const embed=page.embed
  const render=selectedPage?liveRender(env.SESSION_SECRET,request,String(row.id),site,selectedPage,form,optedOut(request)):undefined
  const rendered=await styled(await document(site.name,announcements+notice+publicPage(site,slug,'live',request.headers.get('Sec-GPC')==='1',optedOut(request),env.TURNSTILE_SITE_KEY,undefined,path+'?pane-revision='+row.id,render?.proof,selectedPage?await placeCards(env,site,slug,snapshot?.eventPages):'')+promotionMarkup(site,slug),'site',pageEmbedOrigins(page),optedOut(request) ? undefined : site.analytics,locale,optedOut(request)?'':customCodeSource(site,page!)+tags(site).map(tagSource).join(''),optedOut(request)?undefined:tagSources(site)))
- const response=selectedPage&&render?await searchMetadata(request,render.links(rendered),original,{site,page:selectedPage}):rendered
+ const response=selectedPage&&render?await searchMetadata(request,render.links(rendered),original,{site,page:selectedPage,actor:row.actor}):rendered
  if(form||page.kind==='contact'||slug==='contact'){
   const headers=new Headers(response.headers);headers.set('vary','Cookie');headers.set('cache-control','private, no-store');const policy=headers.get('content-security-policy')!
   headers.set('content-security-policy',policy.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com").replace("connect-src 'self'","connect-src 'self' https://challenges.cloudflare.com")+(embed||(!optedOut(request)&&(site.customCode||page.customCode))?' https://challenges.cloudflare.com':'; frame-src https://challenges.cloudflare.com'))

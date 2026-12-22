@@ -19,6 +19,13 @@ async function liveRevision(env: Bindings): Promise<Revision | null> {
  const row = await env.DB.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()
  return row ? revision(row) : null
 }
+/** The first site as the installer left it. Search engines wait until a person or
+ * an agent publishes anything. Every other site is answered without a read. */
+async function untouchedStarter(env: Bindings, live: {actor?: unknown}): Promise<boolean> {
+ if (live.actor !== 'installer') return false
+ // During a database outage nobody can say. A site somebody published must not drop out of search then.
+ try { return !await env.DB.prepare("SELECT 1 FROM pane_approvals WHERE actor!='installer' LIMIT 1").first() } catch { return false }
+}
 const text = (body: string, type: string, status = 200) => new Response(body, {status, headers: {'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'}})
 
 function alternates(site: Site, page: Page, origin: string, element: 'link' | 'xhtml:link') {
@@ -31,14 +38,14 @@ function alternates(site: Site, page: Page, origin: string, element: 'link' | 'x
   `<${element} rel="alternate" hreflang="${language}" href="${escape(href)}"${close}`).join('')
 }
 
-function sitemap(live: Revision, origin: string): string {
+function sitemap(live: Revision, origin: string, listed: boolean): string {
  const site = live.site
  const urls: string[] = []
  const redirects = new Set(site.redirects?.map(redirect => redirect.from))
  const add = (path: string, lastmod = live.created_at, alternateLinks = '') => {
   if (!redirects.has(path)) urls.push(`<url><loc>${escape(origin + path)}</loc><lastmod>${escape(lastmod)}</lastmod>${alternateLinks}</url>`)
  }
- if (!isProtected(site)) {
+ if (listed && !isProtected(site)) {
   for (const page of activePages(site)) {
    if (!page.hidden && page.slug !== site.notFound && !page.search?.noindex && !isProtected(site, page)) {
     add(pagePath(site, page.slug), live.created_at, alternates(site,page,origin,'xhtml:link'))
@@ -79,7 +86,7 @@ export async function searchResponse(request: Request, original: Bindings): Prom
   if (!['GET', 'HEAD'].includes(request.method)) return text('Method not allowed.', 'text/plain', 405)
   const live = await liveRevision(env)
   if (!live) return text('Website not published.', 'text/plain', 404)
-  const body = path === '/robots.txt' ? (live.site.robots ?? 'User-agent: *\nAllow: /site\n') + `\nSitemap: ${origin}/sitemap.xml\n` : sitemap(live, origin)
+  const body = path === '/robots.txt' ? (live.site.robots ?? 'User-agent: *\nAllow: /site\n') + `\nSitemap: ${origin}/sitemap.xml\n` : sitemap(live, origin, !await untouchedStarter(env, live))
   return text(request.method === 'HEAD' ? '' : body, path === '/robots.txt' ? 'text/plain; charset=utf-8' : 'application/xml; charset=utf-8')
  }
  if (request.method === 'POST' && (url.origin !== origin || request.headers.get('Origin') !== origin)) return text('Same-origin request required.', 'text/plain', 403)
@@ -116,7 +123,7 @@ export async function searchResponse(request: Request, original: Bindings): Prom
 }
 
 /** Live metadata uses the very same revision as the rendered page. */
-export async function searchMetadata(request: Request, response: Response, original: Bindings, live?: {site: Site; page: Page}): Promise<Response> {
+export async function searchMetadata(request: Request, response: Response, original: Bindings, live?: {site: Site; page: Page; actor?: unknown}): Promise<Response> {
  const url = new URL(request.url), preview = url.pathname.startsWith('/preview/')
  if (preview) { const headers = new Headers(response.headers); headers.set('x-robots-tag', 'noindex, nofollow'); response = new Response(response.body, {status: response.status, headers}) }
  if ((!preview && !live) || request.method !== 'GET' || response.status !== 200 || !response.headers.get('content-type')?.includes('text/html')) return response
@@ -133,7 +140,7 @@ export async function searchMetadata(request: Request, response: Response, origi
  if (!site || !page) return response
  const search = page.search ?? {}, canonical = search.canonical || new URL(pagePath(site,page.slug), original.AUTH_ORIGIN).href
  if(!preview&&response.headers.get('x-robots-tag')?.includes('noindex'))return response
- const noindex = isProtected(site,page) || preview || url.origin !== origin || !!original.RER_DEV_ORIGIN || search.noindex
+ const noindex = isProtected(site,page) || preview || url.origin !== origin || !!original.RER_DEV_ORIGIN || search.noindex || !!live && await untouchedStarter(env, live)
  const headers = new Headers(response.headers)
  if(site.brand)headers.set('content-security-policy',(headers.get('content-security-policy')??'').replace("img-src 'self'","img-src 'self' data:"))
  if (noindex) headers.set('x-robots-tag', 'noindex, nofollow')
