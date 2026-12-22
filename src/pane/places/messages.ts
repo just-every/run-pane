@@ -87,7 +87,7 @@ export async function prepareMessage(env:Bindings,input:Input,now:number,id:stri
  for(const {place} of all)if(!left.has(place.id))others[place.state]=(others[place.state]??0)+1
  return {id,state:'prepared',event:{id:event.id,title:event.title},who,total:people.length,recipients:people.map(named),notIncluded:others,
   sample:show(people[0]),...(waits.length?{withoutJoiningLink:waits.map(({item,wait})=>({id:item.place.id,name:item.place.name,why:linkWaitWords[wait]})),...(other?{otherSample:show(other)}:{})}:{}),added:added(body,facts,who),...(who==='place'&&!linkFor(facts,who)?{joiningLink:'Not in this mail: '+(event.joining_link?'the event is over or cancelled.':'none is set.')}:{}),mail:mail.state==='on'?{state:mail.state,from:mail.from}:mail,
-  ...(same?{alreadySent:{message:same.id,startedAt:new Date(same.started_at).toISOString(),accepted:same.accepted,unknown:same.unknown,note:'The same words went to people in this group before. Send this one only if they should get it again.'}}:{}),
+  ...(same?{alreadySent:{message:same.id,startedAt:new Date(same.started_at).toISOString(),accepted:same.accepted,unknown:same.unknown,note:'The same words went to people in this group before, or may have where the result is unknown. Send this one only if they should get it again.'}}:{}),
   next:'Nothing is sent yet. Read recipients and sample. If both are right, call pane.places.send_message with this id. To change anything, prepare it again: this one then stays unsent.'}
 }
 function pick(ids:unknown,all:Listed[],group:Listed[],who:Who){

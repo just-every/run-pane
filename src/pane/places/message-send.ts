@@ -68,11 +68,12 @@ export async function sendMessage(env:Bindings,id:unknown,now:number,actor:strin
     db.prepare(`UPDATE pane_place_mail SET status='skipped',at=?1,why=(SELECT CASE WHEN p.email='' THEN 'This person was erased.' WHEN p.event!=?2 THEN 'Moved to another event since.' WHEN p.state!='${needs[message.who]}' THEN 'Not in this group any more: the state is '||p.state||'.' WHEN p.state='offered' THEN 'The offer has run out.' ELSE 'Has nothing ${message.who==='late'?'overdue':'left'} to pay any more.' END FROM pane_places p WHERE p.id=pane_place_mail.place)
      WHERE ${mine} AND ${current(message.who)}=0 RETURNING place`).bind(at,event.id,message.id,ids,event.version),
     db.prepare(`UPDATE pane_place_mail SET status='sending',at=?1,why=NULL,earlier_address=0 WHERE ${mine} AND ${current(message.who)}=1 RETURNING id,place`).bind(at,event.id,message.id,ids,event.version),
+    db.prepare('SELECT id,offer_until FROM pane_places WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
     // Nothing is marked for any other group.
     wholeOffers(db,message.id,message.who==='offered'?ids:'[]',at),
     db.prepare('SELECT * FROM pane_places WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
     paymentsOf(db,'x.place IN (SELECT value FROM json_each(?))',ids)])
-  const [,skipped,taken,,people,owed]=answers.slice(checks.length),mails=new Map((taken.results as {id:string;place:string}[]).map(mail=>[mail.place,mail.id])),payments=owed.results as Payment[]
+  const [,skipped,taken,offers,,people,owed]=answers.slice(checks.length),before=new Map((offers.results as Pick<Place,'id'|'offer_until'>[]).map(place=>[place.id,place.offer_until])),mails=new Map((taken.results as {id:string;place:string}[]).map(mail=>[mail.place,mail.id])),payments=owed.results as Payment[]
   const claimed:Claimed[]=(people.results as Place[]).filter(place=>mails.has(place.id)).map(place=>({...place,mail:mails.get(place.id)!}))
   if(!skipped.results.length&&!claimed.length){
    const again=await sendable(db,message.id,Date.now())
@@ -88,9 +89,13 @@ export async function sendMessage(env:Bindings,id:unknown,now:number,actor:strin
   if(sent.length)await book.batch(sent.flatMap(({person,answer})=>[book.prepare("UPDATE pane_place_mail SET status=?1,why=?2,provider=?3,receipt=(SELECT CASE WHEN email!='' THEN ?4 END FROM pane_places WHERE id=place),at=?5 WHERE id=?6 AND status='sending'")
    .bind(answer.status,answer.why,answer.provider,answer.receipt,answer.status==='prepared'?null:Date.now(),person.mail),
    // The token changes with a corrected address: then this mail told somebody else.
-   ...(message.who==='offered'&&answer.status==='accepted'?[book.prepare("UPDATE pane_places SET offer_told=COALESCE(offer_told,?) WHERE id=? AND token=? AND state='offered'").bind(Date.now(),person.id,person.token)]:[])]))
+   ...(message.who==='offered'&&answer.status==='accepted'?[book.prepare("UPDATE pane_places SET offer_told=COALESCE(offer_told,?) WHERE id=? AND token=? AND state='offered'").bind(Date.now(),person.id,person.token)]:[]),
+   // Nothing left, so nobody heard of the offer and it gets no more time.
+   ...(message.who==='offered'&&['refused','skipped','prepared'].includes(answer.status)?[book.prepare("UPDATE pane_places SET offer_until=? WHERE id=? AND token=? AND state='offered' AND offer_told IS NULL AND offer_until=?").bind(before.get(person.id)!,person.id,person.token,person.offer_until)]:[])]))
   const busy=sent.filter(({answer})=>answer.status==='prepared').map(({person})=>person.id)
   queue=[...busy,...queue.slice(together)]
+  // A service that takes some of each round is slow and not full.
+  if(sent.some(({answer})=>answer.status==='accepted'))waits=0
   if(busy.length){
    if(waits===pause.length)stopped='The mail service takes no more for now. Go on in a few minutes.'
    else await new Promise(resolve=>setTimeout(resolve,pause[waits++]))

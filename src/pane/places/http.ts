@@ -78,9 +78,10 @@ export async function placesPrivateResponse(request:Request,env:Bindings,session
    result={...people[0],...(recorded?{receipt:recorded.receipt,alreadyRecorded:recorded.alreadyRecorded}:{}),attention}
    if(old){
     // The old address is said once and kept nowhere. It may belong to somebody else.
-    result.oldAddress={email:old.email,mails,note:(mails.length?'These mails from Pane went to the old address, or may have. ':'Pane sent no mail to the old address. ')+'Mail sent by hand is not known here. The private page address that was in them opens nothing any more, and this person has a new one.'+(mails.some(mail=>mail.result!=='refused')?' A joining link or payment address in them still works.':''),
+    const went=mails.filter(mail=>mail.result!=='refused').length
+    result.oldAddress={email:old.email,mails,note:(went?'Mails from Pane went to the old address, or may have, except where the result is refused. ':'No mail from Pane reached the old address. ')+'Mail sent by hand is not known here. The private page address that was in them opens nothing any more, and this person has a new one.'+(went?' A joining link or payment address that they or that page showed still works: tell the owner, who can change the link.':''),
      next:'This person has not heard of the correction. Write to them again with pane.places.prepare_message and this id in people, or send the new privatePage from pane.places.recipients.'}
-    notice=`Address corrected. ${mails.length?`${mails.length} ${mails.length===1?'mail':'mails'} from Pane went to the old address, or may have.`:'Pane had sent no mail to the old address.'} The private page has a new address. Nobody was written to.`
+    notice=`Address corrected. ${went?`${went} ${went===1?'mail':'mails'} from Pane went to the old address, or may have.`:'No mail from Pane reached the old address.'} The private page has a new address. Nobody was written to.`
    }
   }
   if(api&&['/events/save','/add','/change'].includes(route))result={...result,...await justOffered(db,now)}

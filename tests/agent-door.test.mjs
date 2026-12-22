@@ -392,7 +392,11 @@ test('a place survives a cancelled date, a double payment is refunded in full an
  assert.equal(ok(await a.act('pane.places.change',{...move,due:local(10)})).state,'place')
  // A cancelled event that goes ahead after all takes nobody's place for that time.
  const again=await offer('Back on',20),cy=await add(again.id,'Cy')
- await save(again.id,{state:'cancelled'});await overdue(cy.id);await save(again.id,{state:'open'})
+ await save(again.id,{state:'cancelled'});await overdue(cy.id)
+ // A mail that the class is off asks nobody to pay for it.
+ const called=ok(await a.act('pane.places.prepare_message',{event:again.id,who:'place',subject:'Called off',text:'The class is off.'}))
+ assert.doesNotMatch(called.sample.text+called.added,/pay|\$/)
+ await save(again.id,{state:'open'})
  const [kept]=(await read(again.id,cy.id)).people
  assert.deepEqual([kept.state,kept.payments[0].late],['place',false])
 
@@ -594,6 +598,10 @@ test('an agent writes once to the people of a class, and only to those who still
  // Nobody told Hal for 47 hours. The mail gives the whole 48, and says the time that then counts.
  const hal=()=>a.db.prepare("SELECT id,token,offer_until,offer_told FROM pane_places WHERE name='Hal'").first(),soon=Date.now()+3600000
  await a.db.prepare("UPDATE pane_places SET offer_until=? WHERE name='Hal'").bind(soon).run()
+ // A mail that the service refuses tells nobody, so it holds the place no longer.
+ answer=()=>new Response(null,{status:400})
+ const none=ok(await act('pane.places.send_message',{id:ok(await write('offered','A place came free.')).id}))
+ assert.deepEqual([none.refused,(await hal()).offer_until,await offered()],[1,soon,1]);answer=()=>undefined
  const offer=ok(await write('offered','A place is yours.'));assert.doesNotMatch(offer.sample.text,/meet\.example/)
  ok(await act('pane.places.send_message',{id:offer.id}));assert.equal(await offered(),0)
  const known=await hal();assert.ok(known.offer_told&&known.offer_until>soon+46*3600000)
@@ -643,7 +651,7 @@ test('an agent writes once to the people of a class, and only to those who still
  // A copy from a backup is read and never sent again.
  const copy=await runtime({isolatedLive:true});t.after(()=>copy.mf.dispose())
  assert.equal((await restore(copy.db,await exportData(a.db))).phase,'complete')
- assert.deepEqual(await copy.db.prepare('SELECT COUNT(*) AS messages,SUM(EXISTS(SELECT 1 FROM pane_api_tokens WHERE id=written_with)) AS sendable FROM pane_place_messages').first(),{messages:7,sendable:0})
+ assert.deepEqual(await copy.db.prepare('SELECT COUNT(*) AS messages,SUM(EXISTS(SELECT 1 FROM pane_api_tokens WHERE id=written_with)) AS sendable FROM pane_place_messages').first(),{messages:8,sendable:0})
 })
 
 // Every request below is one reply that mails one person. Only the clock moves: nothing waits.

@@ -100,7 +100,7 @@ and your agent read who that is and why.
 | Refunded in part | Shown |
 | None: the person agreed to no payment | Shown |
 
-Whoever has seen the link still has it. After a refund or a mistake, set a new one.
+Whoever has seen the link still has it. After a cancellation, a refund or a mistake, set a new one if that matters.
 Everybody on the event uses the same link, and their page asks them not to pass it on.
 
 ## Correct an email address

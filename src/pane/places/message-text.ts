@@ -1,7 +1,7 @@
 import {localAt} from '../schedule-time'
 import {escape} from '../ui/kit'
 import type {PaneEvent,Payment,Place} from './model'
-import {amount,late,linkWait,open,payAddress,type LinkWait} from './money'
+import {amount,late,linkWait,open,owes,payAddress,type LinkWait} from './money'
 
 /** Whom a message can be for. People without a place, a wait or an offer have nothing here to be told about. */
 export const audiences=['place','owing','late','waiting','offered'] as const
@@ -53,11 +53,11 @@ export function checkedText(subject:string,text:string,who:Who,event:PaneEvent,f
 }
 /** In plain words, what Pane puts below the text because the text does not place it itself. */
 export function added(text:string,facts:EventFacts,who:Who){
- const missing=(mark:string)=>!text.includes(`{${mark}}`)
+ const on=facts.state!=='cancelled',missing=(mark:string)=>on&&!text.includes(`{${mark}}`)
  return [...(linkFor(facts,who)&&missing('joiningLink')?[facts.paid?'The joining link, or for somebody whose first payment is not settled when their page shows it':'The joining link']:[]),
-  ...(['owing','late'].includes(who)&&missing('payments')?['What this person still has to pay, by when and where']:[]),
+  ...(['place','owing','late'].includes(who)&&missing('payments')?[who==='place'?'For somebody with an open payment what is still to pay, by when and where':'What this person still has to pay, by when and where']:[]),
   ...(who==='offered'&&missing('offerUntil')?['Until when the offered place can be accepted']:[]),
-  ...(missing('page')?['The person’s own private page']:[])]
+  ...(!text.includes('{page}')?['The person’s own private page']:[])]
 }
 
 // A visitor types this name with any email address. A name that carries an address of a website is not repeated to anybody.
@@ -66,7 +66,8 @@ const greeting=(name:string)=>/:\/\/|@|www\.|\.\p{L}{2,}(?![\p{L}\p{N}])/iu.test
 /** Exactly the mail one person gets. */
 export function letter(message:{subject:string;body:string;who:Who},facts:EventFacts,event:PaneEvent,place:Place,payments:Payment[],origin:string,now:number){
  const local=(at:number)=>localAt(at,event.zone).replace('T',' ')+' '+event.zone,link=linkFor(facts,message.who),wait=link?linkWait(event,payments):null,page=origin+'/place/'+place.token
- const owing=payments.filter(payment=>open(payment)>0&&(message.who!=='late'||late(payment,now)))
+ // A cancelled event asks nobody to pay and has no place to accept.
+ const owing=!owes(event,place)?[]:payments.filter(payment=>open(payment)>0&&(message.who!=='late'||late(payment,now)))
  const values:Record<string,string>={name:greeting(place.name),page,joiningLink:wait?linkLater(wait,payments[0]):link??'',offerUntil:place.offer_until?local(place.offer_until):'',
   payments:owing.map(payment=>{const address=payAddress(payment);return `${payment.label}: ${amount(open(payment),payment.currency)}, due ${local(payment.due_at)}${address?`\nPay here: ${address}`:''}`}).join('\n')}
  const fill=(text:string)=>text.replace(/\{(\w+)\}/g,(whole,mark)=>Object.hasOwn(values,mark)?values[mark]:whole)
@@ -74,7 +75,7 @@ export function letter(message:{subject:string;body:string;who:Who},facts:EventF
  const text=[fill(message.body),
   ...(link&&missing('joiningLink')?[wait?values.joiningLink:'Joining link: '+link]:[]),
   ...(owing.length&&missing('payments')?['Not confirmed yet:\n'+values.payments+'\nIf you have paid already, do not pay again.']:[]),
-  ...(message.who==='offered'&&missing('offerUntil')?['You can accept the place until '+values.offerUntil+'.']:[]),
+  ...(message.who==='offered'&&facts.state!=='cancelled'&&missing('offerUntil')?['You can accept the place until '+values.offerUntil+'.']:[]),
   ...(missing('page')?['Your own page for this place: '+page]:[])].join('\n\n')
  return {to:place.email,subject:fill(message.subject),text,wait,html:'<p>'+escape(text).replaceAll('\n','<br>')+'</p>'}
 }

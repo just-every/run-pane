@@ -228,7 +228,9 @@ same function with the inbox file.
    `business` on a page holds its opening hours, prices and contact facts: seven
    `hours` from Sunday, each like `09:00-17:00` or empty for closed, `prices` with
    `label` and `cents`, and `phone`, `street`, `city`, `region`, `postal` and
-   `country`, each a text that may be empty. Send all of them together. A refusal
+   `country`, each a text that may be empty. Send all of them together. Outside North
+   America write a ten-digit `phone` that does not begin with 0 or 1 as `+` and its
+   country code, because without them it is dialled as a US number. A refusal
    names the page, the part and the rule. `pages` returns the `currency` prices are
    shown in. If it is not the company's, ask the owner to choose it in the page
    editor under **Language and formats** and publish before you write prices.
@@ -497,15 +499,24 @@ live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
 For 0.1.28 use the [switch checklist](../CHANGELOG.md). Pause and drain before each
-switch. It needs no migration. Keep both stores, the full ledger through 0060, audit,
-receipts and access controls. Before an undo to 0.1.27, and while 0.1.28 still serves,
-publish a version of the website that 0.1.27 can show: a language other than `en-NZ`, a
+switch. It applies `0061_place_messages.sql` and `0062_place_link_offer_address.sql` once,
+in this order, before its Worker serves. Keep both stores, the full ledger, audit,
+receipts and access controls. An agent that should write to the people on a list needs
+`pane:places.message` from the owner: no connected agent gains it by the update.
+
+Before an undo to 0.1.27, and while 0.1.28 still serves, look at each event whose joining link
+waits for the first payment. 0.1.27 shows the link to everybody with a place, paid or not,
+so take it away there with `pane.places.set_link` and send it to those who have paid. Let
+messages on their way finish and finish every erasure. 0.1.27 keeps messages and results
+and does not show them, and an erasure there leaves a name in the text of a message.
+Then publish a version of the website that 0.1.27 can show: a language other than `en-NZ`, a
 currency other than `NZD`, and each phone number in the business facts as ten US digits
 or as `+` and digits without spaces. With `en-NZ` or `NZD` live, 0.1.27 answers every page
 that has business facts with an error. Changing the currency converts no price, so first
-move prices into the page text. Then restore the complete 0.1.27 bundle and use its
-helper. There the bare address shows the Lobby again, and forms refuse phone numbers from
-outside the US numbering plan.
+move prices into the page text. Then restore the complete 0.1.27 bundle, bring its Worker
+version back in Cloudflare and use its helper. Leave 0061 and 0062 recorded. There the bare
+address shows the Lobby again, and forms refuse phone numbers from outside the US
+numbering plan.
 
 **Earlier 0.1.27 switch.** It applies `0060_places.sql` once, before its Worker serves. The
 number 0059 is not used. Before an undo to 0.1.26, close every event, export each list,

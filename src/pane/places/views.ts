@@ -36,13 +36,13 @@ const sum=(list:Payment[],field:'received'|'refunded')=>list.reduce((total,payme
 export const paymentView=(event:PaneEvent,place:Place,payment:Payment,now:number)=>({id:payment.id,label:payment.label,cents:payment.cents,currency:payment.currency,state:paymentState(payment),
  received:payment.received,...(payment.refunded?{refunded:payment.refunded}:{}),owed:owes(event,place)?open(payment):0,due:local(payment.due_at,event),late:owes(event,place)&&late(payment,now),ifLate:payment.if_late})
 /** Said only where the company chose the first payment. Everywhere else everybody with a place has the link. */
-const linkView=(event:PaneEvent,place:Place,payments:Payment[])=>{
- if(event.link_when!=='first_payment'||place.state!=='place')return {}
+const linkView=(event:PaneEvent,place:Place,payments:Payment[],now:number)=>{
+ if(event.link_when!=='first_payment'||place.state!=='place'||event.state==='cancelled'||event.ends_at<=now)return {}
  const wait=linkWait(event,payments)
  return {joiningLink:wait?'not shown: '+linkWaitWords[wait]:event.joining_link?'shown':'shows once it is set'}
 }
 function personView(event:PaneEvent,{place,payments,told}:Person,now:number,line?:number){
- return {id:place.id,version:place.version,name:place.name,email:place.email,state:place.state,...(line?{line}:{}),...linkView(event,place,payments),...(place.state==='offered'?{offerUntil:local(place.offer_until!,event),offerTold:place.offer_told?iso(place.offer_told)!:told==='accepted'?'yes':'not known'}:{}),
+ return {id:place.id,version:place.version,name:place.name,email:place.email,state:place.state,...(line?{line}:{}),...linkView(event,place,payments,now),...(place.state==='offered'?{offerUntil:local(place.offer_until!,event),offerTold:place.offer_told?iso(place.offer_told)!:told==='accepted'?'yes':'not known'}:{}),
   ...(place.reason?{reason:place.reason}:{}),since:iso(place.changed_at),askedAt:iso(place.created_at),attended:place.attended===null?'unknown':place.attended?'yes':'no',
   answers:JSON.parse(place.answers),owed:owed(event,place,payments),payments:payments.map(payment=>paymentView(event,place,payment,now))}
 }
