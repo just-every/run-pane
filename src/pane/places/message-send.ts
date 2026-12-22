@@ -67,7 +67,7 @@ export async function sendMessage(env:Bindings,id:unknown,now:number,actor:strin
  if(ready.sets&&ready.waiting.length){
   const at=Date.now(),results=await db.batch([...checks,...linkCheck(),...linkStatements(db,event.id,event.version,message.facts.link,'Set together with the message about it.',at,"EXISTS(SELECT 1 FROM pane_place_messages WHERE id=?5 AND body!='' AND started_at IS NULL)",message.id),
    db.prepare('UPDATE pane_place_messages SET started_at=?1,actor=?2,agent=?3 WHERE id=?4 AND started_at IS NULL AND EXISTS(SELECT 1 FROM pane_events WHERE id=?5 AND version=?6+1 AND updated_at=?1)').bind(at,actor,agent,message.id,event.id,event.version)])
-  if(!results.at(-1)!.meta.changes)throw new PlaceChanged('This event or the message changed at this moment. The link was not set and nobody was written to.')
+  if(!results.at(-1)!.meta.changes)throw new PlaceChanged('This event or the message changed at this moment. This call set no link and wrote to nobody.')
   // Not read again: only the event that was checked above may carry these mails.
   event={...event,joining_link:message.facts.link,version:event.version+1,updated_at:at}
  }
