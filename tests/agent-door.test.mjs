@@ -417,6 +417,49 @@ test('an agent of an editor brings publication to the owner, erasure reaches the
  assert.equal((await a.request('/site')).status,200)
 })
 
+// The owner asks to be asked about places and money, and answers weeks later. Only the clock moves.
+test('a yes about a place or a payment is judged on the places as they are then',async t=>{
+ const clock={now:Date.now()},start=clock.now,day=86400000
+ const a=await company(t,{now:()=>clock.now}),{agent,act}=a
+ const {id:revision}=await a.owner('/api/pane/prepare',{site:{name:'Harrow Lane',description:'Classes.',pages:[{slug:'home',title:'Classes',body:'Small classes.'},{slug:'contact',title:'Contact us',body:'Write to us.'}]}})
+ await a.owner('/api/pane/publish',{revision})
+ const local=days=>new Date(start+days*day).toISOString().slice(0,16),fee=cents=>[{label:'Fee',cents,dueHours:720,ifLate:'ask'}]
+ const byOwner=(path,body)=>a.owner('/api/pane/places'+path,{...body,idempotency:randomUUID()})
+ const list=async event=>a.owner('/api/pane/places?'+new URLSearchParams({event})),held=async(name,args)=>{const {pending}=await act(name,args);assert.ok(pending,name);return pending}
+ const offer=async(title,days,extra={})=>(await byOwner('/events/save',{page:'home',title,zone:'Etc/UTC',dates:[{start:local(days),end:local(days+1)}],places:1,payments:fee(5000),...extra})).id
+ const phoned=(event,name,extra={})=>byOwner('/add',{event,name,email:name.toLowerCase()+'@example.test',reason:'Phoned',...extra})
+ const [over,dearer,kept,paid,open,short]=[await offer('Over',5),await offer('Dearer',40),await offer('Kept',40),await offer('Paid',40),await offer('Open',40),await offer('Short',40,{offerHours:2})]
+ const bea=await phoned(short,'Bea'),cal=await phoned(short,'Cal',{waiting:true})
+ await byOwner('/change',{id:bea.id,version:bea.version,action:'cancel',reason:'Bea wrote'})
+ const dee=await phoned(kept,'Dee'),fay=await phoned(paid,'Fay'),payment=(await list(paid)).people[0].payments[0].id
+ await agent.policy({...autonomousPolicy(),rules:[{id:'people',class:'sensitive',do:'approval',approver:['role:owner'],wait:'P30D'},...autonomousPolicy().rules]})
+
+ const add=(event,name)=>held('pane.places.add',{event,name,email:name.toLowerCase()+'@example.test',reason:'Asked by phone'})
+ const gone=await add(over,'Abe'),price=await add(dearer,'Amy'),good=await add(open,'Art')
+ const offered=(await list(short)).people.find(person=>person.id===cal.id)
+ const accept=await held('pane.places.change',{id:cal.id,version:offered.version,action:'accept_offer',reason:'Cal phoned'})
+ const release=await held('pane.places.change',{id:dee.id,version:dee.version,action:'release',reason:'No fee seen'})
+ const record=await held('pane.places.record_payment',{kind:'received',payment,cents:5000,reference:'bank slip 12'})
+
+ // Meanwhile the price goes up and two fees arrive.
+ const version=(await a.owner('/api/pane/places/events?id='+dearer)).events[0].version
+ await byOwner('/events/save',{id:dearer,version,payments:fee(9000)})
+ await byOwner('/payment',{kind:'received',payment:(await list(kept)).people[0].payments[0].id,cents:5000,reference:'bank 1'})
+ await byOwner('/payment',{kind:'received',payment,cents:5000,reference:'bank 2'})
+ clock.now=start+8*day
+ await agent.renew()
+ await a.signIn()
+ for(const [id,why] of [[gone,'the event is over'],[price,'the price changed'],[release,'the fee arrived'],[record,'the fee is recorded already']])
+  assert.deepEqual([(await a.answer(id)).code,why],['approval_evidence_changed',why])
+ assert.equal((await a.answer(accept)).state,'refused','An offer that ran out is not confirmed')
+ assert.deepEqual([(await list(over)).taken,(await list(dearer)).taken],[0,0])
+ assert.deepEqual((await list(short)).people.filter(person=>person.state==='place'),[])
+ assert.equal((await list(kept)).people[0].state,'place')
+ assert.equal((await list(paid)).money.received,5000)
+ assert.equal((await a.answer(good)).state,'executed','Where nothing changed the yes carries the call out')
+ assert.equal((await list(open)).people[0].state,'place')
+})
+
 // Every request below is one reply that mails one person. Only the clock moves: nothing waits.
 test('the owner has 30 days to answer, and a waiting request runs once or not at all',async t=>{
  const clock={now:Date.now()},start=clock.now,minute=60000,day=86400000

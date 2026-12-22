@@ -4115,8 +4115,12 @@
       "sha256": "f37a1d6fac46deb720c62aa5278747cf6389b6b52229be0279efdff7a59ac621",
       "executable": false
     },
+    "src/pane/agent-door/place-summaries.ts": {
+      "sha256": "cde842c0c582894d9ff9551f8393b0196a5ff63fda2063f340135d4987b04b90",
+      "executable": false
+    },
     "src/pane/agent-door/place-tools.ts": {
-      "sha256": "da818cd43bb7fbeccc1bdc5846e79ce2519f25650e4ee3708438781ee7c703b8",
+      "sha256": "bfecf4d5afa72c6e2758b69e5052cec8301b669b0ddd9bccd9c2786ea020be9c",
       "executable": false
     },
     "src/pane/agent-door/summaries.ts": {
@@ -5064,7 +5068,7 @@
       "executable": false
     },
     "tests/agent-door.test.mjs": {
-      "sha256": "928d3670521c5f90f30443e18741122bb79d603f913d5dea513fccf996d7058f",
+      "sha256": "612f557cab11a994da7237bfdbf3cff8d2691413d052a66d0abb6f96dcb0872a",
       "executable": false
     },
     "tests/agent-door/business.mjs": {
