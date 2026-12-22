@@ -159,7 +159,8 @@ publishers, 13 for integrations and nine for post grants. Seven other commands s
 
 Build repaired 0.1.19 (`5470cad8c21b99bf3922996e80c3ec86c37ed267`) and
 0.1.20 separately with the pinned frozen install and `pnpm build`. From
-0.1.20 run `node tests/agent-surface.mjs /path/to/built-0.1.19`. This checks
+0.1.20 run `node tests/agent-surface.mjs /path/to/built-0.1.19`. From this version
+pass a built 0.1.24 or 0.1.19. This checks
 the pinned static validator, help and actual CLI requests against a local Worker.
 It compares both inventories and checks that existing grants cannot write posts.
 It uses synthetic data and one disposable installation through both switches.
@@ -466,15 +467,24 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.24 use the [switch checklist](../CHANGELOG.md). Pause and drain
-before each switch. Apply `0049_sales_tool.sql` once, before the new Worker
-serves. Keep both stores, the full ledger through 0049, audit, receipts and
-access controls. Restore the complete 0.1.23 bundle to undo the software
-change, and use its helper. Leave 0049 recorded. That Worker sends nothing to
-the sales tool and refuses `send-again`. Inquiries it accepts wait and go out
-after the return. It shows no reply sentence, and refuses page agents until the
-owner saves and publishes once. On return to 0.1.24 refresh discovery, then have the
-owner save and publish the forms again.
+For 0.1.25 use the [switch checklist](../CHANGELOG.md). Pause and drain
+before each switch. Apply `0052_business_settings.sql` to
+`0058_pane_agent_door.sql` once, in order, before the new Worker serves. Keep both
+stores, the full ledger through 0058, audit, receipts and access controls. Before
+an undo, pause, withdraw or stop connected agents in the Business and decide what
+waits at `/agents`. Then restore the complete 0.1.24 bundle, bring its Worker
+version back in Cloudflare and use its helper. Leave 0052 to 0058 recorded. That
+Worker has no `/mcp` and hears nothing from the Business. A schedule or date that a
+connected agent set still runs there, unless it was withdrawn before or the owner
+uses **Stop agents** or revokes the grant. Do not undo while a domain moved from
+WordPress points here: that Worker answers no old address and refuses drafts that
+hold them. On return to 0.1.25 refresh discovery.
+
+**Earlier 0.1.24 switch.** Restore the complete 0.1.23 bundle to undo it. Leave
+0049 recorded. That Worker sends nothing to the sales tool and refuses
+`send-again`. Inquiries it accepts wait and go out after the return. It shows no
+reply sentence, and refuses page agents until the owner saves and publishes once.
+After the return the owner saves and publishes the forms again.
 
 **Earlier 0.1.23 switch.** Restore the complete 0.1.22 bundle to undo it. Pages
 already added stay live, and replies and statuses stay recorded. That Worker
@@ -489,7 +499,7 @@ revive one.
 
 Build 0.1.21 (`9e508b1fada04ec4855f42a87278da9c6bff04d7`) and this version
 separately with the pinned frozen install and `pnpm build`. From this version run
-`node tests/post-transfer.mjs /path/to/built-0.1.21`. This exercises the
+`node tests/post-transfer.mjs /path/to/built-0.1.21`, or pass a built 0.1.24. This exercises the
 native form, owner HTTP decisions, helper, lost responses, competing edits,
 review, retirement and both switches on one synthetic installation.
 
