@@ -1,8 +1,8 @@
 import { blogPostPath } from './post-links'
-import { approvalStatements, contentHash, normalizeSite, publicationTarget, revision, revisionForDraft, revisionStatement } from './content'
+import { approvalStatements, contentHash, publicationTarget, revision, revisionForDraft, revisionStatement } from './content'
 import type { Page, Revision, Site } from './model'
 import { withReplySentences } from './reply-sentence'
-import { applyCopy, earlierCopy, onlyPostWork, publicGallery, checkPublicationScope, publicationClasses, publisherCopy, PublishingError, written } from './publisher-content'
+import { applyCopy, checkedCopy, earlierCopy, explained, onlyPostWork, publicGallery, checkPublicationScope, publicationClasses, publisherCopy, PublishingError, written } from './publisher-content'
 import { ownerCheck, type Action, type OwnerProof, type Policy } from './publisher-control'
 
 export type Publisher={agent:string;actor:string;generation:number}
@@ -142,8 +142,8 @@ export async function publisherPages(db:D1Database,publisher:Publisher,revision:
  const {base}=await copyBase(db,current)
  if(revision!==null){
   if(!current.rollback_allowed)throw new PublishingError('This grant does not include rollback.',403)
-  const earlier=await publicationTarget(db,revision,'rollback').catch(()=>{
-   throw new PublishingError('Choose a revision from history in status.',400)
+  const earlier=await publicationTarget(db,revision,'rollback').catch(error=>{
+   throw explained(error,400,'Choose a revision from history in status. ')
   })
   if(!base)throw stale()
   return {version:current.version,revision:earlier.id,site:earlierCopy(earlier.site,base.site,JSON.parse(current.scopes))}
@@ -155,17 +155,18 @@ export async function preparePublication(db:D1Database,publisher:Publisher,versi
  const current=await publisherState(db,publisher)
  if(version!==current.version)throw stale()
  const {base,live}=await copyBase(db,current)
- const scopes:string[]=JSON.parse(current.scopes),copy=written(()=>normalizeSite(applyCopy(base?.site??null,input,scopes)))
+ const scopes:string[]=JSON.parse(current.scopes),copy=checkedCopy(applyCopy(base?.site??null,input,scopes),input)
  // The first site, or forms this grant manages and this copy names.
  const named=(page:Page)=>!base||scopes.includes('site:forms')&&(input.pages.some(edit=>edit.slug===page.slug)||!!input.forms?.some(form=>form.id===page.formId))
  const site=withReplySentences(copy,named)
  const head=await db.prepare('SELECT MAX(created_at) AS at FROM pane_revisions').first<{at:string|null}>()
  const at=new Date(Math.max(Date.now(),head?.at?Date.parse(head.at)+1:0)).toISOString()
- const draft=await revisionForDraft(db,publisher.actor,site,at)
+ const draft=await revisionForDraft(db,publisher.actor,site,at).catch(error=>{throw explained(error)})
  checkPublicationScope(draft.site,live?.site??null,JSON.parse(current.scopes))
+ const saved=written(()=>revisionStatement(db,draft,'agent'))
  await db.batch([
   publisherCheck(db,publisher,current,{classes:['standard'],decision:'draft'}),
-  revisionStatement(db,draft,'agent'),
+  saved,
   db.prepare('UPDATE pane_api_tokens SET prepared=?,prepared_version=(SELECT version FROM pane_agent_control) WHERE id=?')
    .bind(draft.id,publisher.agent),
  ])
@@ -195,9 +196,7 @@ export async function decidePublication(db:D1Database,input:Publication):Promise
  if(action==='publish'&&(current.prepared!==id||current.prepared_version!==version||current.draft!==id))throw stale()
  const policy=current.publication
  if(reviewing&&policy!=='review')throw stale()
- const target=await publicationTarget(db,id,action).catch(()=>{
-  throw new PublishingError('Choose an eligible revision. Check previous publication, revocation and image descriptions.',400)
- })
+ const target=await publicationTarget(db,id,action).catch(error=>{throw explained(error)})
  const live=await snapshot(db,current.live)
  checkPublicationScope(target.site,live?.site??null,JSON.parse(current.scopes),action)
  const classes=publicationClasses(target.site,live?.site),now=new Date().toISOString()

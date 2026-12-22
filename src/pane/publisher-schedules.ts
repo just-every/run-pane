@@ -1,5 +1,5 @@
 import {approvalStatements,contentHash,publicationTarget} from './content'
-import {checkPublicationScope,onlyFields,publicationClasses,PublishingError} from './publisher-content'
+import {checkPublicationScope,explained,onlyFields,publicationClasses,PublishingError} from './publisher-content'
 import {ownerCheck,type OwnerProof,type Policy} from './publisher-control'
 import {publisherCheck,publisherState,snapshot,type Publisher} from './publishing'
 
@@ -63,7 +63,7 @@ export async function schedule(db:D1Database,publisher:Publisher,input:Record<st
   typeof replace!=='string'||(input.replace!==undefined&&!replace))
   throw new PublishingError('Send version, revision and an exact UTC instant.',400)
  const due=futureInstant(at)
- const {current,target,checks}=await validate(db,publisher,version,revision,due)
+ const {current,target,checks}=await validate(db,publisher,version,revision,due).catch(error=>{throw explained(error,409)})
  const prior=await db.prepare('SELECT * FROM pane_publisher_schedules WHERE agent=? AND version=? AND replaces=?')
   .bind(publisher.agent,version,replace).first<Plan>()
  if(prior){
@@ -110,7 +110,7 @@ export async function changeSchedule(db:D1Database,principal:OwnerProof|Publishe
   if(verb!=='cancel'&&(plan.state!=='pending'||plan.policy!=='review'))throw conflict()
   if(verb==='approve'){
    if(plan.due<=Date.now())throw conflict()
-   checks.push(...(await checkedPlan(db,plan)).checks,
+   checks.push(...(await checkedPlan(db,plan).catch(error=>{throw explained(error,409)})).checks,
     db.prepare(future).bind(plan.due))
   }
  }

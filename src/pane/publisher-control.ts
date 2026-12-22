@@ -1,7 +1,7 @@
 import {dateScopes,selectedCopy} from './date-targets'
 import {cleanSlug} from './pages'
 import {newCredential} from './api-tokens'
-import {onlyFields,PublishingError} from './publisher-content'
+import {onlyFields,PublishingError,written} from './publisher-content'
 
 export type OwnerProof={actor:string;session:string}
 export type Policy='review'|'autonomous'
@@ -80,7 +80,7 @@ export async function issuePublisher(db:D1Database,owner:OwnerProof,input:Record
  const expiresAt=days==='until-revoked'?null:now+days*86400000
  const scopes:string[]=[]
  if(postGrant){
-  scopes.push('posts:write','blog:'+cleanSlug(input.postBlog))
+  scopes.push('posts:write','blog:'+written(()=>cleanSlug(input.postBlog),'postBlog must be the id of a live blog. '))
   if(input.schedule)scopes.push('posts:schedule')
  }else{
   scopes.push('site:publish')

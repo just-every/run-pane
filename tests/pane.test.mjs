@@ -3525,7 +3525,7 @@ async function publishingFixture(t){
    const saved=await reply.json()
    return {revision:saved.id,version:saved.version}
   }
-  return {id,request,status,prepare}
+  return {id,token,request,status,prepare}
  }
  return {app,cookie,owner,read,issue,grant,site,draft,submit}
 }
@@ -4071,6 +4071,45 @@ test('delegated form edits preserve consent, placements, private assets and sepa
  assert.equal((await reuse()).status,200)
 })
 
+test('publishing says what is wrong with the caller’s own input and keeps its own faults to itself',async t=>{
+ const {issue,app,owner}=await publishingFixture(t)
+ const agent=await issue({media:true,upkeep:true,pages:true,schedule:true,policy:'autonomous'})
+ const answer=async(status,response,...words)=>{
+  const {error}=await (await response).json()
+  assert.equal((await response).status,status,error)
+  for(const word of words)assert.ok(error.includes(word),error+'\nwanted: '+word)
+ }
+ const raw=body=>app.request('/api/pane/prepare',{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+agent.token,'Content-Type':'application/json'},body})
+ await answer(400,raw('{"version":1,'),'not valid JSON')
+ await answer(400,raw(''),'body is empty')
+ await answer(400,raw('[]'),'must be a JSON object')
+ const {version}=await agent.status(),edit=(...pages)=>agent.request('/prepare',{version,site:{pages}})
+ await answer(400,agent.request('/prepare',{version}),'site is missing')
+ await answer(400,edit({slug:'home',title:'Home'},{slug:'about',sections:'text'}),'Page "about" (pages[1])','sections')
+ await answer(400,edit({slug:'home',title:'Home'},{slug:'hours',business:{hours:[]}}),'Page "hours" (pages[1])','Opening hours need seven days')
+ await answer(400,edit({slug:'about',links:[{label:'Ask',url:'contact'}]}),'Page "about" (pages[0])','/site paths')
+ await answer(400,edit({slug:'about'},{slug:'about'}),'Page "about" (pages[1]) is in the list twice')
+ await answer(400,agent.request('/publish',{version,revision:5}),'exact revision')
+ await answer(400,owner('publishers/create',{name:'A',policy:'review',generation:0,operatorId:'x',postBlog:'My Blog'}),'postBlog must be the id of a live blog')
+ // A picture without a description stops publication at once and at a set time, and both say so.
+ const image={src:'data:image/png;base64,'+(await readFile('public/brand/icon-192.png')).toString('base64'),width:192,height:192,alt:'',decorative:false}
+ const saved=await (await edit({slug:'about',body:'Intro',sections:[{id:'work',blocks:[{id:'intro',kind:'text',text:'Intro'},{id:'sign',kind:'image',text:'',image,row:2}]}]})).json()
+ assert.ok(saved.id,saved.error)
+ const ready={version:saved.version,revision:saved.id}
+ await answer(400,agent.request('/publish',ready),'about: ')
+ await answer(409,agent.request('/schedules',{...ready,at:new Date(Date.now()+3600000).toISOString()}),'about: ')
+ // A fault that is Pane's own shows no table, column or code.
+ const inside=async(status,path)=>{
+  const response=await agent.request(path),{error}=await response.json()
+  assert.equal(response.status,status,error);assert.doesNotMatch(error,/pane_|D1|SQL|no such|JSON|position/);assert.match(error,/status/)
+ }
+ await app.db.prepare('ALTER TABLE pane_publisher_schedules RENAME TO synthetic_missing').run()
+ await inside(409,'/schedules')
+ await app.db.prepare('ALTER TABLE synthetic_missing RENAME TO pane_publisher_schedules').run()
+ await app.db.prepare("INSERT INTO pane_revisions(id,site,hash,actor,created_at) SELECT 'synthetic-broken','{',hash,actor,'2098-01-01T00:00:00.000Z' FROM pane_revisions LIMIT 1").run()
+ await inside(500,'/pages')
+})
+
 test('a refused form edit names the form, the field and the rule, and the helper’s own example is accepted',async t=>{
  const {issue,app}=await publishingFixture(t)
  const agent=await issue({forms:true,pages:true,policy:'autonomous'}),copy=await (await agent.request('/pages')).json()
@@ -4088,7 +4127,7 @@ test('a refused form edit names the form, the field and the rule, and the helper
  // The page keeps a form the owner manages, so each new form goes elsewhere.
  await refused(403,{pages:[{slug:'home',title:'Home'}],forms:[quote]},'Form "quote" (forms[0]): it is on no public page','formId "quote"')
  await refused(403,{pages:about,forms:[quote]},'Page "about": the owner manages the form here')
- await refused(400,{pages:[{slug:'home',formId:'missing'}]},'Page "home": formId names no form')
+ await refused(400,{pages:[{slug:'home',formId:'missing'}]},'Page "home" (pages[0]): formId names no form')
  const home=[{slug:'home',formId:'quote'}]
  await refused(403,{pages:home,forms:[{...quote,redirect:'/site/about'}]},'Form "quote" (forms[0]): redirect is set')
  await refused(403,{pages:home,forms:[{...quote,fields:[...quote.fields,{key:'plan',type:'file',label:'Plan'}]}]},'field "plan" (fields[1]): type file is added and changed by the owner only')
