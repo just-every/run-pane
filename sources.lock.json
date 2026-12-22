@@ -136,7 +136,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "158a3d8d067b96d66d611ba064186dbb29d87cd3be029c04644d1bf970c2e9b6",
+      "sha256": "cc0dc101646875cbdbe6f94ac1abc9d6389b2c48f8c52245ff0e1ca59b40ba24",
       "executable": false
     },
     "agent-surface.json": {
@@ -164,7 +164,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "d3bcd19a7bbb26876963ecaaf78ef3363d469876e00947f660bd9fab67679847",
+      "sha256": "88a3fb2f48968381ed8a9bd7cec0c8a9585266ca764d9d5b2debc6d0ea5840ec",
       "executable": false
     },
     "deploy-demo.json": {
@@ -240,7 +240,7 @@
       "executable": false
     },
     "docs/MOVE-IN.md": {
-      "sha256": "a291d9bc54a7a8b068da45492a58cc2b6521fd3dfaf6d128be7cd851075e1465",
+      "sha256": "50af9518775c044e0a184e70324dd0f1dc2923e30d77e99aaaddbc19e6bc268a",
       "executable": false
     },
     "docs/PROVENANCE.md": {
@@ -1180,7 +1180,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "55abed59494630feb3ea8ceb60040c1854d08340193b2d754b65bd1f195724e6",
+      "sha256": "abd129c77b67fe3db7213ae1f31908a0f14c51c05253a9a0454b4112fa220762",
       "executable": false
     },
     "RELEASE.json": {
@@ -4548,7 +4548,7 @@
       "executable": false
     },
     "src/pane/public.ts": {
-      "sha256": "6d7892dd801e31b7b25920194a1a6e0f78c7854fcaa60b5a4456d395901093ed",
+      "sha256": "924c50ceeb84b84389e8a5a05557e8030b4ddbd5a4809794214bd3cfe19d3319",
       "executable": false
     },
     "src/pane/publisher-content.ts": {
@@ -4872,7 +4872,7 @@
       "executable": false
     },
     "src/server.ts": {
-      "sha256": "595c47651e79af21c9deca526d61acf53be19bd3d01e50fe91d41cc6b6eb139e",
+      "sha256": "081e073b19743aa1f232f0a606c3188421fed9df3afd6bbf41af06fdbe0821d3",
       "executable": false
     },
     "src/site/command.ts": {
@@ -5120,7 +5120,7 @@
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "866bbde1bd198cabced51c90bd56f227aeb460ca7e36ed5624c1b9228b8c05f9",
+      "sha256": "6c925cdc7295892ffdbe25324865f39752da29a93ff278e45274d0d039528949",
       "executable": false
     },
     "tests/post-client.mjs": {

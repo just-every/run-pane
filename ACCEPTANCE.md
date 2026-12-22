@@ -200,10 +200,11 @@ Core · published · **partial** · Cites BASE-DOCS-001, BASE-PUBLIC-001
 
 Core · published · **done** · Cites BASE-ACCESSIBILITY-001
 
-**Requirement.** Pane's shared Lobby, sign-in, setup and anchored workspace use its fuchsia and self-hosted Figtree theme; [presentation details](docs/contract/MECHANISM.md) define the theme.
+**Requirement.** Pane's shared Lobby, sign-in, setup and anchored workspace use its fuchsia and self-hosted Figtree theme; [presentation details](docs/contract/MECHANISM.md) define the theme. The bare address is the Lobby until the owner has claimed Pane and published; then it leads to the website, and staff sign in at `/signin` or `/app`.
 
 **Acceptance.**
 1. Open the Lobby, sign-in, setup and workspace at 1440 and 390: read the shared theme, activate a workspace anchor and see no horizontal overflow.
+2. Open the bare address before and after the first publication: read the Lobby, then the published home page. Sign in as staff and publish again; the address shows the new version.
 
 **Evidence.** `scripts/browser-journey.mjs` — “Shared Lobby and workspace theme”
 **Gap.** None.
