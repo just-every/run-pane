@@ -13,7 +13,7 @@ import {document} from '../views'
 import {changePlace,PlaceChanged} from './change'
 import {placeForm,storedEvent,type PaneEvent,type Payment,type Place} from './model'
 import {amount,open,owes,paymentAddress,paymentsOf,paymentState} from './money'
-import {onList,readEvent,takePlace} from './queue'
+import {readEvent,takePlace} from './queue'
 
 const language=(site:Site)=>site.locale?.locale??'en-US'
 const cost=(event:PaneEvent)=>event.payments.reduce((sum,payment)=>sum+payment.cents,0)
@@ -85,8 +85,10 @@ export async function eventResponse(request:Request,env:Bindings,site:Site,slug:
  const answers=event.questions.map(field=>({label:field.label,value:checked.state.values[field.key]??''}))
  const place=await takePlace(env.DB,{id:receipt,event:event.id,name:checked.name,email:checked.email,answers,waiting,reason:null},now)
  if(place)return new Response(null,{status:303,headers:{location:'/place/'+place.token,'cache-control':'private, no-store'}})
- if(await onList(env.DB,event.id,checked.email))return show(checked.state,'This email address is already on the list for this event. Use the private page you were given then, or write to us.',409)
- return show(checked.state,standing(event,await held(env.DB,event.id),now)==='waiting'?'The last place has just gone. Your answers are kept. You can join the waiting list.':'No place can be taken any more.',409)
+ // Whoever types an address may not be its owner, so nothing here says that it is on the list.
+ const current=standing(event,await held(env.DB,event.id),now)
+ return show(checked.state,current==='closed'||current==='cancelled'?'No place can be taken any more.':current==='waiting'&&!waiting?'The last place has just gone. Your answers are kept. You can join the waiting list.'
+  :'We could not record this with these details. If you asked for a place before, use the private page you were given then. Otherwise please write to us.',409)
 }
 
 async function currentSite(env:Bindings):Promise<{site:Site;id:string}|null>{

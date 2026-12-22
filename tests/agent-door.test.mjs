@@ -244,6 +244,11 @@ test('a company sells places on a class and its agent always knows who has one, 
  for(const name of [loser,'Dov'])await take(name)
  const full=await list()
  assert.deepEqual([full.taken,full.free,full.waiting,full.money.received,full.money.owed],[2,0,2,0,20000])
+ // Whoever types somebody else's address is not told that this person takes part.
+ const again=await (await ask('Ada'))(),refusal=await again.text()
+ assert.equal(again.status,409)
+ assert.match(refusal,/could not record this with these details/)
+ assert.doesNotMatch(refusal,/already on the list/)
 
  // Only a signed event or a recorded reference is a payment, and each counts once.
  const late=await checkout(winner),paid=await checkout('Ada')
@@ -266,6 +271,13 @@ test('a company sells places on a class and its agent always knows who has one, 
  assert.equal(await stripe('charge.refunded',{id:'ch_1',payment_intent:'pi_'+winner,amount_refunded:5000}),'refunded')
  const accept=await page(own[loser]),version=accept.match(/value="accept_offer"><input type="hidden" name="version" value="(\d+)"/)[1]
  assert.equal((await a.request(own[loser],{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action:'accept_offer',version}).toString()})).status,303)
+ // Stripe may report a refund before its payment. Its totals count once, in whatever order they come.
+ const back=cents=>stripe('charge.refunded',{id:'ch_2',payment_intent:'pi_'+loser,amount_refunded:cents})
+ assert.deepEqual([await back(5000),await back(2000)],['kept until its payment arrives','kept until its payment arrives'])
+ assert.equal((await list()).money.refunded,5000,'A refund without its payment is no refund of anybody yet')
+ const turned=await checkout(loser)
+ assert.deepEqual([await stripe('checkout.session.completed',turned),await stripe('checkout.session.completed',turned),await back(5000)],['received','already received','nothing to add'])
+ assert.deepEqual((({received,refunded,state})=>({received,refunded,state}))((await person(loser)).payments[0]),{received:5000,refunded:5000,state:'refunded'})
 
  // The joining link reaches the people with a place and nobody else.
  const {events:[{version:current}]}=ok(await a.agent('pane.places.events'))
@@ -283,10 +295,17 @@ test('a company sells places on a class and its agent always knows who has one, 
  const erased=await a.post('/api/pane/privacy/erase',{email:'ada@example.test',confirm:'erase-person-data'},{Cookie:fresh})
  assert.equal(erased.status,200,await erased.text())
  const last=await list()
- assert.deepEqual([last.taken,last.offered,last.waiting,last.money.received,last.money.refunded],[1,1,0,15000,5000])
+ assert.deepEqual([last.taken,last.offered,last.waiting,last.money.received,last.money.refunded],[1,1,0,20000,10000])
  assert.equal((await person('Dov')).state,'offered')
  assert.doesNotMatch(JSON.stringify([last,ok(await a.agent('pane.places.export',{event:event.id}))]),/ada@example|bank 441/i)
  assert.equal((await a.request(own.Ada)).status,404)
+
+ // The answer that frees a place says who was offered it, and that nobody told them.
+ const eve=ok(await a.act('pane.places.add',{event:event.id,name:'Eve',email:'eve@example.test',waiting:true,reason:'Asked by phone'})),dov=await person('Dov')
+ assert.deepEqual([eve.state,eve.justOffered],['waiting',undefined])
+ const freed=ok(await a.act('pane.places.change',{id:dov.id,version:dov.version,action:'cancel',reason:'Dov wrote'}))
+ assert.deepEqual(freed.justOffered.map(({place,event})=>({place,event})),[{place:eve.id,event:event.id}])
+ assert.match(freed.justOfferedNext,/told these people nothing/)
 })
 
 test('an agent of an editor brings publication to the owner, erasure reaches the door, and Stop closes it',async t=>{

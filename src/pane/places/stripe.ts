@@ -1,6 +1,6 @@
 import {runtimeBindings,type Bindings} from '../../auth.server'
 import {seal,unseal} from '../sealed'
-import {received} from './queue'
+import {early,earlyKept,received,refunded} from './queue'
 
 export const stripePath='/api/places/stripe'
 const tolerance=5*60000,utf8=new TextEncoder()
@@ -73,19 +73,32 @@ async function paid(db:D1Database,session:Record<string,any>,live:boolean,at:num
   return live?'another currency':'test payment'
  }
  // The same payment may arrive again, or may have been recorded by hand with one of its ids.
+ const same="r.payment=?2 AND r.kind='received' AND r.withdrawn_at IS NULL AND (r.reference IN (?4,?5) OR r.other_reference=?5)"
  const [result]=await db.batch([db.prepare(`INSERT INTO pane_place_receipts(id,payment,kind,cents,reference,other_reference,source,at,recorded_at)
-  SELECT ?1,?2,'received',?3,?4,?5,'stripe',?6,?7 WHERE NOT EXISTS(SELECT 1 FROM pane_place_receipts r WHERE r.payment=?2 AND r.kind='received' AND r.withdrawn_at IS NULL
-   AND (r.reference IN (?4,?5) OR r.other_reference=?5))`).bind(crypto.randomUUID(),known.id,cents,reference,intent,at,now)])
+  SELECT ?1,?2,'received',?3,?4,?5,'stripe',?6,?7 WHERE NOT EXISTS(SELECT 1 FROM pane_place_receipts r WHERE ${same})`).bind(crypto.randomUUID(),known.id,cents,reference,intent,at,now),
+  // A refund that Stripe reported first counts from here on. Its reports carry totals, so the largest one says it all.
+  ...(intent?[db.prepare(`INSERT INTO pane_place_receipts(id,payment,kind,cents,reference,other_reference,source,at,recorded_at)
+   SELECT ?1,x.id,'refunded',h.cents-${refunded},h.reference,?5,'stripe',h.at,?3
+    FROM pane_place_payments x,(SELECT json_extract(detail,'$.cents') AS cents,json_extract(detail,'$.reference') AS reference,json_extract(detail,'$.at') AS at
+     FROM pane_place_history WHERE event='' AND what='${early}' AND json_extract(detail,'$.intent')=?5 ORDER BY cents DESC LIMIT 1) h
+    WHERE x.id=?2 AND ${refunded}<h.cents AND EXISTS(SELECT 1 FROM pane_place_receipts r WHERE ${same})`).bind(crypto.randomUUID(),known.id,now,reference,intent),
+   db.prepare(`DELETE FROM pane_place_history WHERE event='' AND what='${early}' AND json_extract(detail,'$.intent')=?`).bind(intent)]:[])])
  return result.meta.changes?'received':'already received'
 }
 
-/** Stripe reports the total refunded so far, so an older report that arrives late adds nothing. */
+/** Stripe reports the total refunded so far, so an older report that arrives late adds nothing.
+ * Its events come in any order: a refund whose payment is not here yet is kept for a while, and
+ * only for a recent charge, because Stripe reports the refunds of everything else the company sells too. */
 async function refund(db:D1Database,charge:Record<string,any>,at:number,now:number){
  const total=charge.amount_refunded,intent=String(charge.payment_intent??'')
  if(!Number.isSafeInteger(total)||total<=0||!intent)return 'ignored'
- const [result]=await db.batch([db.prepare(`INSERT INTO pane_place_receipts(id,payment,kind,cents,reference,other_reference,source,at,recorded_at)
+ const reference=String(charge.id??'')+':'+total,recent=!Number.isSafeInteger(charge.created)||charge.created*1000>now-earlyKept
+ const [result,kept]=await db.batch([db.prepare(`INSERT INTO pane_place_receipts(id,payment,kind,cents,reference,other_reference,source,at,recorded_at)
   SELECT ?1,q.payment,'refunded',?2-q.refunded,?3,?4,'stripe',?5,?6 FROM (SELECT r.payment,(SELECT COALESCE(SUM(f.cents),0) FROM pane_place_receipts f WHERE f.payment=r.payment AND f.kind='refunded' AND f.withdrawn_at IS NULL) AS refunded
    FROM pane_place_receipts r WHERE r.kind='received' AND r.withdrawn_at IS NULL AND (r.other_reference=?4 OR r.reference=?4) LIMIT 1) q WHERE q.refunded<?2`)
-  .bind(crypto.randomUUID(),total,String(charge.id??'')+':'+total,intent,at,now)])
- return result.meta.changes?'refunded':'nothing to add'
+  .bind(crypto.randomUUID(),total,reference,intent,at,now),
+  ...(recent?[db.prepare(`INSERT INTO pane_place_history(event,at,what,detail) SELECT '',?1,'${early}',?2 WHERE EXISTS(SELECT 1 FROM pane_place_payments)
+   AND NOT EXISTS(SELECT 1 FROM pane_place_receipts r WHERE r.kind='received' AND r.withdrawn_at IS NULL AND (r.other_reference=?3 OR r.reference=?3))
+   AND NOT EXISTS(SELECT 1 FROM pane_place_history WHERE event='' AND what='${early}' AND detail=?2)`).bind(now,JSON.stringify({intent,cents:total,reference,at}),intent)]:[])])
+ return result.meta.changes?'refunded':kept?.meta.changes?'kept until its payment arrives':'nothing to add'
 }

@@ -47,7 +47,7 @@ function attention(event:PaneEvent,list:Person[],site:Site|undefined,now:number)
    if(kept>0&&place.state==='place')say(`${money(kept)} was received for a cancelled event.`,'Refund it at the payment provider and record the refund, or move the person to another date.')
   }
   if(!owes(event,place)&&place.state!=='place'&&kept>0)say(`${money(kept)} was received, but this person has no place (${place.state}).`,place.email?'Refund it at the payment provider and record the refund, or restore the place if one is free.':'This person was erased, so find the payment at the payment provider by amount and date. Refund it there and record the refund.')
-  if(place.state==='offered')say(`Is offered a place until ${local(place.offer_until!,event)}.`,'Pane wrote to nobody. Send this person the private page address from pane.places.recipients.')
+  if(place.state==='offered')say(`Is offered a place until ${local(place.offer_until!,event)}.`,'Pane has told this person nothing. Send them the private page address from pane.places.recipients, unless you already did.')
   if(payments.some(payment=>open(payment)>0))for(const {what,detail} of hints){
    const seen=JSON.parse(detail) as {cents:number;currency:string;reference:string}
    say(`Stripe reported a ${what}: ${amount(seen.cents,seen.currency)}, ${seen.reference}.`,'Look at it in Stripe. If it is this person’s, record it with that reference.')
@@ -78,6 +78,12 @@ export async function listEvents(db:D1Database,site:Site|undefined,query:{id?:st
  const events=[]
  for(const event of rows){const list=await people(db,event.id);events.push({...eventView(event,site,now),joiningLink:event.joining_link?'set':'not set',...counts(event,list,now),attention:attention(event,list,site,now).length})}
  return {paymentProvider:await provider(db),events}
+}
+/** Whom a change at this moment offered a place, on whichever event it freed one. */
+export async function justOffered(db:D1Database,now:number){
+ const rows=(await db.prepare("SELECT p.id,p.event,p.offer_until,e.zone FROM pane_places p JOIN pane_events e ON e.id=p.event WHERE p.state='offered' AND p.changed_at=? ORDER BY p.event,p.position,p.id").bind(now).all<{id:string;event:string;offer_until:number;zone:string}>()).results
+ return rows.length?{justOffered:rows.map(row=>({place:row.id,event:row.event,offerUntil:localAt(row.offer_until,row.zone)+' '+row.zone})),
+  justOfferedNext:'Pane has told these people nothing. Read pane.places.recipients with who offered and send each person their own private page. An offer that nobody hears of runs out.'}:{}
 }
 export async function listPlaces(db:D1Database,site:Site|undefined,id:string,filter:{state?:string;place?:string},now:number){
  const event=await readEvent(db,id)

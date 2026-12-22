@@ -3,6 +3,9 @@ import {hour,storedEvent,type PaneEvent,type Place} from './model'
 /** SQL for what one payment `x` has received, on evidence that still stands. */
 export const received="(SELECT COALESCE(SUM(r.cents),0) FROM pane_place_receipts r WHERE r.payment=x.id AND r.kind='received' AND r.withdrawn_at IS NULL)"
 export const refunded="(SELECT COALESCE(SUM(r.cents),0) FROM pane_place_receipts r WHERE r.payment=x.id AND r.kind='refunded' AND r.withdrawn_at IS NULL)"
+/** A refund whose payment Stripe has not reported yet. It names no person and no event, and goes
+ * once its payment arrives or after a week. Stripe repeats an event for three days at most. */
+export const early='refund before payment',earlyKept=7*24*hour
 export const held="(SELECT COUNT(*) FROM pane_places h WHERE h.event=e.id AND h.state IN ('place','offered'))"
 
 /** Brings the list up to this moment, first in every batch that reads or changes
@@ -67,6 +70,8 @@ export async function runPlaces(db:D1Database,now:number){
    OR p.state='place' AND e.starts_at>?1 AND EXISTS(SELECT 1 FROM pane_place_payments x WHERE x.place=p.id AND x.if_late='release' AND x.waived_at IS NULL AND x.due_at<=?1 AND ${received}<x.cents)))`)
   .bind(now).all<{id:string}>()).results.map(row=>row.id)
  if(due.length)await db.batch(advance(db,now,due))
+ if(await db.prepare("SELECT 1 FROM pane_place_history WHERE event='' AND what=? AND at<=?").bind(early,now-earlyKept).first())
+  await db.prepare("DELETE FROM pane_place_history WHERE event='' AND what=? AND at<=?").bind(early,now-earlyKept).run()
 }
 /** The pages that carry places, for the independent copy that serves the website. */
 export const eventPages=async(db:D1Database,now:number)=>(await db.prepare('SELECT DISTINCT page FROM pane_events WHERE ends_at>?').bind(now).all<{page:string}>()).results.map(row=>row.page)

@@ -82,6 +82,10 @@ download the people with a place and write to them.
 | Export the whole list as CSV | `pane.places.export` |
 
 Read `attention` first. Each entry names the person, what happened and what to do next.
+When a change frees a place, its answer has `justOffered`: who was offered one and until when.
+Pane has told them nothing. Send each of them their page, or the offer runs out unheard.
+Offers can also start without you, when somebody cancels on their page or does not pay in
+time. `attention` lists those.
 Unknown attendance stays `unknown`, and an unproven payment stays `not confirmed`.
 Never record a payment because somebody says they paid.
 
@@ -104,8 +108,10 @@ commitment. When the agent acts for anyone but the owner, the owner approves it.
 ## Limits
 
 - No calendar view, repeating events, calendar files or waiting list across events.
-- A refund that Stripe reports before its payment is not counted. Record it by hand.
-- Somebody whose email address is already on the list is told so when they try again.
+- A refund that Stripe reports before its payment is kept for a week, without a name, and
+  counts when the payment arrives. If that payment never arrives, record both by hand.
+- The form never says that an email address is on the list already. While places or the waiting
+  list are open, it does refuse that address, so somebody who tries one can still guess.
 - Private pages are in English. Dates and amounts follow the site's language.
 - Taking a place needs the database. If it is down, the website stays up and says that
   places cannot be shown.

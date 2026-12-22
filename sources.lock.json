@@ -244,7 +244,7 @@
       "executable": false
     },
     "docs/PLACES.md": {
-      "sha256": "2e406c0365db3c38e92f3dad1d9879e8b2cce888e5dfc8583776bf26f4660356",
+      "sha256": "1bbec413d70b6aa663833889f181b84a71400e8ccde905b7d07a9ef6613cefb7",
       "executable": false
     },
     "docs/PROVENANCE.md": {
@@ -4108,7 +4108,7 @@
       "executable": false
     },
     "src/pane/agent-door/place-tools.ts": {
-      "sha256": "bb41aabf7c234715726d5bda22d1a98e10b826b1054a48b0da3c14abf16a4aab",
+      "sha256": "f8092c0d19945a85394b9a256d6dfee33b537977789391b5852dbf40d0e708eb",
       "executable": false
     },
     "src/pane/agent-door/summaries.ts": {
@@ -4528,7 +4528,7 @@
       "executable": false
     },
     "src/pane/places/http.ts": {
-      "sha256": "e2a85892c9f8b12dac3de978e5f997026cc864f99ff46e393713518ed8aaa68f",
+      "sha256": "0e7061d2e86171e4df11ace043fb7db59bb3ae021f776fa6bf3d07f9390461dd",
       "executable": false
     },
     "src/pane/places/model.ts": {
@@ -4540,11 +4540,11 @@
       "executable": false
     },
     "src/pane/places/public.ts": {
-      "sha256": "db2f40e8d5de5d787c56d72e6d029ecf963557833c36f1d75f548f6a8b871995",
+      "sha256": "21c493c908edf9168702728197ab2865fb9b13247d641bf6fdc81386038cc4dc",
       "executable": false
     },
     "src/pane/places/queue.ts": {
-      "sha256": "87c7533cb1fbd656934c9c0158fc1d94ca998f78a90cc249229e576720e9e13c",
+      "sha256": "1ea4021f0e4f39a3d6891bb152f5b3db99686e267989328d1b2cfbd9376fdb23",
       "executable": false
     },
     "src/pane/places/routes.ts": {
@@ -4560,11 +4560,11 @@
       "executable": false
     },
     "src/pane/places/stripe.ts": {
-      "sha256": "9e4f2b8703ba5c96d693f945b38411bc8a0e73e1899c0f363d5a0cbcf1ee1f6a",
+      "sha256": "3ca6070432851407aa8197ee6ac435e7e19fbe630ba5320049d4d0f17cdc93f1",
       "executable": false
     },
     "src/pane/places/views.ts": {
-      "sha256": "76ff8002e962afcb3562611d25cadfc8caec2c31c44946c38c89bc2d93fa0e78",
+      "sha256": "6ab5012dbba92ebb43a80b66353bf08dfd4efb8652036dcb925ac652fa8d9a31",
       "executable": false
     },
     "src/pane/policies.ts": {
@@ -5048,7 +5048,7 @@
       "executable": false
     },
     "tests/agent-door.test.mjs": {
-      "sha256": "64cfc8faebd91a598bc90edf13fd6e1094b0d51ed95f4023ac867c9139983115",
+      "sha256": "7999d8d6eab0673bc39b5c5916b10f846895b5921b8f0f20d4c00e812db5418b",
       "executable": false
     },
     "tests/agent-door/business.mjs": {

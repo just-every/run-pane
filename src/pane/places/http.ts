@@ -15,7 +15,7 @@ import {eventPages} from './queue'
 import {reads,writes} from './routes'
 import {fromScreen} from './screen-input'
 import {connectStripe,disconnectStripe,stripePath} from './stripe'
-import {listEvents,listPlaces,placesCsv,recipients} from './views'
+import {justOffered,listEvents,listPlaces,placesCsv,recipients} from './views'
 import {placesScreen} from './screen'
 
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'cache-control':'no-store'}})
@@ -74,6 +74,7 @@ export async function placesPrivateResponse(request:Request,env:Bindings,session
    const {people,attention}=(await listPlaces(db,(await sites(db)).live,event,{place:id},now))!
    result={...people[0],...(recorded?{receipt:recorded.receipt,alreadyRecorded:recorded.alreadyRecorded}:{}),attention}
   }
+  if(api&&['/events/save','/add','/change'].includes(route))result={...result,...await justOffered(db,now)}
   return api?json(result):new Response(null,{status:303,headers:{location:'/app/places?'+new URLSearchParams({...(event?{event}:{}),notice})}})
  }catch(error){
   if(error instanceof PlaceChanged)return json({error:error.message+' Read it again.'},409)
