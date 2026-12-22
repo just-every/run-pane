@@ -7,7 +7,7 @@ const unsafe = /[\u0000-\u001f\u007f-\u009f\\]/
 const encodedUnsafe = /%(?:0[0-9a-f]|1[0-9a-f]|7f|5c)/i
 
 // Paths this Worker answers itself. An old address here would never be reached.
-const own=new Set(['app','api','auth','preview','site','signin','signout','setup','health','brand','claim','.well-known','sitemap.xml','robots.txt','__dev','exports'])
+const own=new Set(['app','api','auth','preview','site','signin','signout','setup','health','brand','claim','.well-known','sitemap.xml','robots.txt','__dev','exports','mcp','agents','rer-business'])
 
 /** Old hosts answer an address in any letter case, with or without its last slash. */
 export function oldAddressKey(path:string,search=''):string{

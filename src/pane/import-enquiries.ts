@@ -53,23 +53,25 @@ export async function countPastEnquiries(db:D1Database,summary:PastEnquirySummar
 }
 /** Stored closed (or as the spam it was), with no acknowledgment, reminder, goal
  * or outcome: nothing is sent to these people and nothing counts as earned here.
- * An enquiry already here, or erased here, is left as it is. */
+ * The sales tool gets every new row within a minute, so history leaves its queue
+ * in the same commit. An enquiry already here, or erased here, is left as it is. */
 export async function storePastEnquiries(db:D1Database,actor:string,rows:PastEnquiry[],importId:string){
  for(let at=0;at<rows.length;){
   const chunk:PastEnquiry[]=[]
   for(let size=0;at<rows.length&&chunk.length<500;at++){size+=JSON.stringify(rows[at]).length*3;if(chunk.length&&size>1500000)break;chunk.push(rows[at])}
-  await db.prepare(`INSERT OR IGNORE INTO pane_messages(id,name,email,message,created_at,acknowledgment_status,status,form_id,submission)
+  await db.batch([db.prepare(`INSERT OR IGNORE INTO pane_messages(id,name,email,message,created_at,acknowledgment_status,status,form_id,submission)
    SELECT json_extract(j.value,'$.id'),json_extract(j.value,'$.name'),json_extract(j.value,'$.email'),json_extract(j.value,'$.message'),json_extract(j.value,'$.received'),'not_requested',
     json_extract(j.value,'$.status'),json_extract(j.value,'$.submission.formId'),json_set(json_extract(j.value,'$.submission'),'$.imported.import',?)
    FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=json_extract(j.value,'$.id'))
     AND EXISTS(SELECT 1 FROM oa_operators o WHERE o.id=? AND o.status='active' AND o.role IN ('owner','admin'))`)
-   .bind(importId,JSON.stringify(chunk.map(row=>({...row,submission:JSON.parse(row.submission)}))),actor).run()
+   .bind(importId,JSON.stringify(chunk.map(row=>({...row,submission:JSON.parse(row.submission)}))),actor),
+   db.prepare(`DELETE FROM pane_enquiry_deliveries WHERE message_id IN (SELECT m.id FROM pane_messages m WHERE ${imported}=?)`).bind(importId)])
  }
 }
-/** Undo takes back untouched rows only. One that was answered, assigned or
- * reopened here is this company's work now and stays. */
+/** Undo takes back untouched rows only. One that was answered, assigned or given
+ * a status here is this company's work now and stays. */
 export async function removePastEnquiries(db:D1Database,importId:string){
- const touched=`m.status NOT IN ('closed','spam') OR m.assignee IS NOT NULL OR m.follow_up_at IS NOT NULL OR EXISTS(SELECT 1 FROM pane_inquiry_replies r WHERE r.message_id=m.id)`
+ const touched=`m.status NOT IN ('closed','spam') OR m.decided_at IS NOT NULL OR m.assignee IS NOT NULL OR m.follow_up_at IS NOT NULL OR EXISTS(SELECT 1 FROM pane_inquiry_replies r WHERE r.message_id=m.id)`
  const count=()=>db.prepare(`SELECT COUNT(*) AS n FROM pane_messages m WHERE ${imported}=?`).bind(importId)
  const [before,,kept]=await db.batch<{n:number}>([count(),
   db.prepare(`DELETE FROM pane_messages AS m WHERE ${imported}=? AND NOT (${touched})`).bind(importId),

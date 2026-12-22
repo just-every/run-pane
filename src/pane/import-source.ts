@@ -13,6 +13,11 @@ export const namespace = 'static-site-json-v1'
 export const mappingVersion = 'static-site-json-v1'
 export const targetKind = 'site-revision'
 
+/** The draft one person's import of these bytes makes. */
+export function importTarget(source:string,actor:string){
+ const artifactHash=sha256(source),sourceId=sha256(`${artifactHash}:${actor}`)
+ return {artifactHash,sourceId,targetId:`import-${sourceId}`}
+}
 /** Original bytes stay under Base custody. A snapshot, not outbound requests,
  * determines the reviewed operation and its deterministic source identity. */
 export async function moveInSource(received: string, actor: string, retained=false): Promise<{ source: SourceBundle; mapping: ImportMapping; document: ImportDocument; targetId: string; enquiries: PastEnquiry[]; reviewed: string }> {
@@ -20,7 +25,7 @@ export async function moveInSource(received: string, actor: string, retained=fal
  const {source,enquiries}=retained?{source:received,enquiries:[]}:reviewedSource(received)
  const document=parseImportDocument(source)
  for(const post of document.site?.posts??[])if(post.author===importingPerson)post.author=actor
- const artifactHash=sha256(source),sourceId=sha256(`${artifactHash}:${actor}`),targetId=`import-${sourceId}`
+ const {artifactHash,sourceId,targetId}=importTarget(source,actor)
  const artifactName=document.format==='static-site-json-v1'?'static-site.json':document.format+'.export'
  const bundle=await readFileSource({namespace,name:artifactName,bytes:new TextEncoder().encode(JSON.stringify(source)),format:'json',
   parse:()=>({kind:'site',sourceId,payload:document.site as any}),

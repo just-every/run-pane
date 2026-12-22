@@ -65,14 +65,15 @@ export function oldAddresses(origin:string|undefined,folder:string){
     if(!waiting)return find(key)
     // A redirect to the same address with a slash or https is the page itself.
     if(trail.includes(key))return map.get(key)?.to
+    // Another website is never a target a file decides on.
     let url:URL;try{url=new URL(at(waiting.row,'target'),origin??'https://source.invalid')}catch{return undefined}
-    if(!sameSite(url,origin??'https://source.invalid'))return ['http:','https:'].includes(url.protocol)&&!url.username?url.href:undefined
+    if(!sameSite(url,origin??'https://source.invalid'))return undefined
     const next=settle(oldAddressKey(url.pathname,url.search),[...trail,key])
     return next&&url.hash&&next.startsWith('/')&&!next.includes('#')?next+url.hash:next
    }
    const settled=[...pending].map(([key,{row,item}])=>({row,item,to:settle(key)}))
    for(const {row,item,to} of settled){
-    if(!to){item.reason='Its target is not on this site: '+at(row,'target')+'. Put that page or file here, then add the redirect under Sites.';continue}
+    if(!to){item.reason='Its target is not on this site: '+at(row,'target')+'. Put that page or file here, then add the redirect under Sites. If it is another website, the owner decides and adds it there.';continue}
     const refused=add(at(row,'source'),to,[302,303,307].includes(Number(at(row,'code')))?302:301,true)
     if(refused){item.reason=refused;continue}
     item.native=to

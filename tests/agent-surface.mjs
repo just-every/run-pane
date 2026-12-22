@@ -1,4 +1,4 @@
-// From a built bundle, pass the root of the built 0.1.19 archive (or 0.1.18 before discovery).
+// From a built bundle, pass the root of the built 0.1.24 or 0.1.19 archive (or 0.1.18 before discovery).
 import assert from 'node:assert/strict'
 import {execFile} from 'node:child_process'
 import {copyFile, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
@@ -6,14 +6,18 @@ import {createServer} from 'node:http'
 import {tmpdir} from 'node:os'
 import {dirname, join, resolve} from 'node:path'
 import {promisify} from 'node:util'
-import {surface,help,discovery,checkPrevious} from './agent-discovery.test.mjs'
+import {surface,help,discovery,checkPrevious,checkReleased} from './agent-discovery.test.mjs'
 import {migrate, runtime, settings} from './runtime.mjs'
 
 const previous = process.argv[2]
-assert.ok(previous, 'Supply the repaired 0.1.19 or 0.1.18 archive root')
+assert.ok(previous, 'Supply the built 0.1.24, repaired 0.1.19 or 0.1.18 archive root')
 const read = path => readFile(path, 'utf8')
 const version = JSON.parse(await read(join(previous, 'package.json'))).version
-if (version === '0.1.19') {
+// The first migration that release did not have.
+const switched = version === '0.1.24' ? '0052' : '0048'
+if (version === '0.1.24') {
+  await checkReleased(previous)
+} else if (version === '0.1.19') {
   await checkPrevious(previous)
 } else {
   assert.equal(version, '0.1.18')
@@ -92,7 +96,7 @@ try {
   const offline = await exec(transport.argv[0],[...transport.argv.slice(1),'--surface'],{cwd:client,env:{PATH:process.env.PATH}})
   assert.deepEqual(JSON.parse(offline.stdout),surface)
   await open(previous)
-  await migrate(app.db, name => name < '0048')
+  await migrate(app.db, name => name < switched)
   const bootstrap = await post('/auth/bootstrap', {token:settings.SETUP_TOKEN,displayName:'Synthetic owner'})
   cookie = bootstrap.headers.get('set-cookie').split(';')[0]
   secrets.push(cookie)
@@ -113,7 +117,7 @@ try {
   await visit(true)
   now = Date.parse('2032-12-08T00:01:00Z')
   await visit(false)
-  await migrate(app.db, name => name >= '0048')
+  await migrate(app.db, name => name >= switched)
   await open()
   for (const scope of [added,sends]) await save(scope, await owner('tokens/create', {name:'Synthetic ' + scope, scopes:[scope], days:30}))
 
@@ -261,7 +265,7 @@ try {
   const activity = JSON.stringify(await owner('activity'))
   assert.ok(activity.includes('api:analytics'))
   assert.ok(!secrets.some(s => activity.includes(s)))
-  console.log(version + ' retained pending review. 0.1.20 retained denial, draft, live revision and goal directory. No credentials in discovery, CLI output or audit.')
+  console.log(version + ' retained pending review. This version retained denial, draft, live revision and goal directory. No credentials in discovery, CLI output or audit.')
 } finally {
   server.close()
   await app?.mf.dispose()

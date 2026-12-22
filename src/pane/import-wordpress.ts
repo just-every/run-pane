@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { sha256 } from '../modules/import-kit/src/provenance/identity.ts'
 import { importedBody, importedBodyLimit, importedText } from './import-body'
 import { htmlFidelity, plainLine } from './import-html'
@@ -20,6 +21,8 @@ type Content={item:InventoryItem;entry:Entry;slug:string;title:string;html:strin
 export const metaOf=(entry:Entry)=>new Map<string,string>(array(entry['wp:postmeta']).map(row=>[text(row['wp:meta_key']),text(row['wp:meta_value'])]))
 const instant=(value:unknown)=>{const at=Date.parse(text(value).trim().replace(' ','T')+'Z');return Number.isFinite(at)?new Date(at).toISOString():undefined}
 
+// Names of this site's own services, which no page, post or author can take.
+const reserved=['search','visit']
 /** Letters this site's addresses can hold. A name in another script gets its old number. */
 function nativeSlug(value:string,fallback:string):string{
  let name=value
@@ -37,7 +40,7 @@ function pageSlug(source:WxrSource,path:string|undefined):string{
  const id=text(source.entry['wp:post_id']).trim(),parts=path?path.split('/').filter(Boolean):[source.slug]
  const slug=parts.map((part,index)=>nativeSlug(part,'page-'+id+(index<parts.length-1?'-'+index:''))).join('/')
  if(slug.length>200)return 'page-'+id
- return ['search','visit','home'].includes(slug.split('/')[0])?'page-'+slug:slug
+ return [...reserved,'home'].includes(slug.split('/')[0])?'page-'+slug:slug
 }
 const postsPageName=/(?:^|\/)(?:blog|news|posts?|articles?|journal|stories|updates|aktuelles|actualites|noticias)$/
 
@@ -96,8 +99,8 @@ export function wordpress(bundle:WordpressBundle):ImportDocument{
  const pages:Content[]=[],taken=new Set<string>(),empty:{item:InventoryItem;slug:string}[]=[]
  for(const [item,source] of pageSources){
   const entry=source.entry as Entry
-  if(source.status&&source.status!=='publish'||text(entry['wp:post_password'])){
-   item.state=source.status==='publish'?'password':source.status
+  if(source.status!=='publish'&&(source.status||entry['wp:status']!==undefined)||text(entry['wp:post_password'])){
+   item.state=source.status==='publish'?'password':source.status||'unknown'
    item.reason=(item.state==='password'?'Visitors needed a password for this page':'This page was not public on the old site ('+item.state+')')+'. It is left out so that nobody can open it by its address, and stays in the export.'
    continue
   }
@@ -116,7 +119,8 @@ export function wordpress(bundle:WordpressBundle):ImportDocument{
  // WordPress lists its posts on an empty page. The export does not say which one.
  const postsPage=(empty.find(({slug})=>postsPageName.test(slug))??(empty.length===1&&!/shop|cart|store/.test(empty[0].slug)?empty[0]:undefined))?.item
 
- const authors=new Map(array(channel['wp:author']).map(author=>[text(author['wp:author_login']),{name:plainLine(text(author['wp:author_display_name'])||text(author['wp:author_login']),120),slug:nativeSlug(text(author['wp:author_login']),'author-'+text(author['wp:author_id']))}]))
+ const authorSlug=(login:string,id:string)=>{const slug=nativeSlug(login,'author-'+id);return reserved.includes(slug)?'author-'+slug:slug}
+ const authors=new Map(array(channel['wp:author']).map(author=>[text(author['wp:author_login']),{name:plainLine(text(author['wp:author_display_name'])||text(author['wp:author_login']),120),slug:authorSlug(text(author['wp:author_login']),text(author['wp:author_id']))}]))
  const prefix=['blog','posts','articles','stories'].find(name=>!pages.some(page=>page.slug===name||page.slug.startsWith(name+'/')))!
  const posts:(Content&{state:'live'|'draft';at?:string;categories:string[];tags:string[]})[]=[],postSlugs=new Set<string>()
  for(const [item,source] of postSources){
@@ -124,7 +128,7 @@ export function wordpress(bundle:WordpressBundle):ImportDocument{
   if(!live&&!['draft','pending','future'].includes(source.status)){item.state=source.status||'unknown';item.reason=source.status?'This post was not public on the old site ('+(source.status==='publish'?'password or no date':source.status)+'). It is left out and stays in the export.':'The export gives no status or date for this post. It is left out and stays in the export.';continue}
   const title=plainLine(item.title==='post'&&!text(entry.title).trim()?'':item.title,120)||'Post '+id
   let slug=nativeSlug(source.slug||title,'post-'+id)
-  if(['category','tag','author','archive'].includes(slug)||postSlugs.has(slug))slug+='-'+id
+  if(['category','tag','author','archive',...reserved].includes(slug)||postSlugs.has(slug))slug+='-'+id
   const body=readable(item,source.html,false)
   if(!htmlFidelity(body.html,item.oldUrl??origin??'https://source.invalid').text){item.reason='This post has no text to bring.'+(body.notes.length?' '+body.notes.join(' '):'');continue}
   const reason=unfit({item,...body});if(reason){item.reason=reason;continue}
@@ -140,7 +144,7 @@ export function wordpress(bundle:WordpressBundle):ImportDocument{
  // Without a front page of its own, WordPress showed the newest posts there.
  if(pages.length)for(const root of ['/',addresses.folder+'/'])addresses.add(root,frontPage||!live.length?'/site':'/site/'+prefix,302)
  if(bundle.filesAt){
-  if(bundle.filesAt===origin)throw Error('The old files need an address of their own. '+origin+' will be this site.')
+  if(sameSite(new URL(bundle.filesAt),origin))throw Error('The old files need an address of their own. '+origin+' will be this site, with and without www.')
   addresses.addOwn('/wp-content/uploads/*',bundle.filesAt+addresses.folder+'/wp-content/uploads/*',302)
  }
  const keep=(content:Content,to:string)=>{const refused=content.item.oldUrl&&addresses.addUrl(content.item.oldUrl,to);if(refused)content.notes.push('Its old address does not lead here: '+refused)}
@@ -189,7 +193,7 @@ export function wordpress(bundle:WordpressBundle):ImportDocument{
   }else{
    post.item.state=text(post.entry['wp:status']).trim()
    post.item.native='private draft'
-   post.item.reason=(post.item.state==='future'?'Due '+post.at+' on the old site. Here it is a private draft: nothing publishes it until the owner schedules it under Posts. Unschedule it on the old site so that only one of them goes out.':'It was unfinished on the old site ('+post.item.state+') and is a private draft here.')+' '+post.item.reason
+   post.item.reason=(post.item.state==='future'?'Due '+post.at+' on the old site. Here it is a private draft: nothing publishes it until the owner schedules it under Posts. Unschedule it on the old site so that only one of them goes out.':'It was unfinished on the old site ('+post.item.state+') and is a private draft here.')+(text(post.entry['wp:post_password'])?' It has a password there. A post here cannot have one, so publishing it shows it to everybody.':'')+' '+post.item.reason
   }
  }
  for(const id of blocks){const item=items.find(item=>item.id===id)!;item.native='the pages that show it';item.reason='A reusable block. Its text stands on each page that showed it.'}
@@ -212,15 +216,17 @@ export function wordpress(bundle:WordpressBundle):ImportDocument{
 /** A whole site is one draft of limited size. The oldest public posts stay behind
  * when it is full, before any address is given out. */
 function leaveOldest(pages:Content[],posts:(Content&{state:'live'|'draft';at?:string})[]){
+ // A site holds 1.75 million characters and 2 million bytes. Other scripts reach the second first.
+ const weight=(value:string)=>Math.max(value.length,Math.ceil(Buffer.byteLength(value)*0.87))
  // One copy: the text twice, once with its markup, then the excerpt, title, names and search words.
- const size=(content:Content)=>{const words=importedText(content.html);return Math.round(1.05*(JSON.stringify(content.html).length+JSON.stringify(words).length))+Math.min(words.length,400)+3*content.title.length+[...metaOf(content.entry)].reduce((sum,[key,value])=>sum+(key.startsWith('_yoast')?value.length:0),0)+350}
- const addresses=300
+ const size=(content:Content)=>{const words=importedText(content.html);return Math.round(1.05*(weight(JSON.stringify(content.html))+weight(JSON.stringify(words))))+weight((text(content.entry['excerpt:encoded'])||words.split(' ').slice(0,55).join(' ')).slice(0,1000))+3*weight(content.title)+[...metaOf(content.entry)].reduce((sum,[key,value])=>sum+(key.startsWith('_yoast')?weight(value):0),0)+350}
+ const addresses=300,most=1000
  let room=1700000-pages.reduce((sum,page)=>sum+size(page)+addresses,0)
  const newest=[...posts].sort((a,b)=>Number(a.state==='live')-Number(b.state==='live')||(b.at??'').localeCompare(a.at??'')),full=new Set<Content>()
- for(const post of newest){
+ for(const [index,post] of newest.entries()){
   // The workspace keeps its own copy of a public post.
   const needed=size(post)*(post.state==='live'?2:1)+addresses
-  if(full.size||needed>room){full.add(post);post.item.reason='There is no room for this post: one site here holds 1.75 MB of text, and newer posts come first. It stays in the export.'}
+  if(full.size||needed>room||index>=most){full.add(post);post.item.reason='There is no room for this post: one site here holds 1.75 MB of text and 1,000 posts, and newer posts come first. It stays in the export.'}
   else room-=needed
  }
  for(let index=posts.length-1;index>=0;index--)if(full.has(posts[index]))posts.splice(index,1)

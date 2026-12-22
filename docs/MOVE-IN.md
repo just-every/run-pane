@@ -27,8 +27,9 @@ The additional documented WXR and capture formats are described below. For anoth
 
 ## Move a WordPress site
 
-An agent with an `imports:write` token does the import. The owner downloads the
-files, publishes and moves the domain. In this section `pane_import` stands for
+An agent with an `imports:write` token does the import, or one your Business
+connected [through its own tools](AGENT.md#move-a-wordpress-site-through-the-business).
+The owner downloads the files, publishes and moves the domain. In this section `pane_import` stands for
 `node scripts/pane.mjs` with `--origin` and a private `--token-file`.
 
 ### What to ask the owner for
@@ -70,13 +71,13 @@ download a fresh export.
 | Main and footer menu | The same menu, without entries for pages that are not public. Other menus are listed |
 | Contact Form 7 form on a page | A form on that page. Its messages come to the inbox here. Checkbox, consent and file fields are listed for the owner |
 | Flamingo messages | Closed enquiries with their date and answers, marked `imported`. Spam stays spam |
-| Redirection rows and every old page, post, category, tag, author, month and feed address | Answered here with a redirect |
+| Redirection rows and every old page, post, category, tag, author, month and feed address | Answered here with a redirect. A row that leads to another website is listed, and the owner decides whether to add it under Sites |
 | Other shortcodes | Taken out of the page and listed with the pages they stood on. Look at those pages before the old site closes |
 | Comments | Listed. The owner can [bring them in per post](#wxr-comment-carrier) from an export of Posts only |
 | Pictures and files | Listed. Their old addresses lead to `--files-at` |
 
 Nobody is written to because of an import. Imported enquiries get no
-acknowledgment or reminder and count in no report. To look one up, use
+acknowledgment or reminder, count in no report and never go to the sales tool. To look one up, use
 `inquiries --find NAME`. To answer one that still waits, use `reply`.
 
 ### Move the domain
@@ -233,7 +234,10 @@ published by guesswork.
 Retained source leaves out Flamingo's messages, address book and sent mail, and the
 camera and thumbnail data of pictures. The report keeps the messages' count, dates, forms and SHA-256, and
 the messages themselves live only in the inbox, where a person can be erased.
-An erased message is never brought back by another import. Details of a page or
+An erased message is never brought back by another import. Comments stay in the
+retained source with the email address of whoever wrote them, and erasing a person
+does not change it. Delete a person's comments in WordPress before you export, if
+they asked for that. Details of a page or
 post that no import reads, such as another plug-in's settings, are left out too.
 After this reduction
 the retained WordPress source may hold 1,000,000 bytes. A direct API call may

@@ -12,7 +12,7 @@ export function wordpressBundle(source:string):WordpressBundle|undefined{
  let raw:any;try{raw=JSON.parse(source)}catch{return undefined}
  if(raw?.format!==wordpressFormat)return undefined
  if(typeof raw.xml!=='string'||raw.redirects!==undefined&&typeof raw.redirects!=='string'||Object.keys(raw).some(key=>!['format','xml','redirects','filesAt','enquiries'].includes(key)))throw Error('A WordPress move needs xml text and, if there is one, redirects CSV text.')
- if(raw.filesAt!==undefined&&!/^https:\/\/[a-z0-9.-]+$/.test(raw.filesAt))throw Error('Say where the old files stay reachable as an https address without a path, such as https://old.example.com.')
+ if(raw.filesAt!==undefined&&!/^https:\/\/(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(raw.filesAt))throw Error('Say where the old files stay reachable as a public https address without a path, such as https://old.example.com.')
  return raw
 }
 function exportItems(xml:string):{start:number;end:number}[]{

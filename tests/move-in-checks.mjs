@@ -12,7 +12,8 @@ export const addresses=[
  {kind:'post',from:'/?p='+posts[10].postId,says:posts[10].title},
  {kind:'list',from:'/category/tips/',says:'Tips for your stove'},{kind:'list',from:'/tag/wood-stoves/',says:'wood stoves'},{kind:'list',from:'/author/rosa/',says:'Rosa Quispe'},{kind:'list',from:posts[51].path.slice(0,9),says:posts[51].title},
  {kind:'feed',from:'/feed/',says:'<rss'},{kind:'feed',from:'/sitemap_index.xml',says:'<urlset'},{kind:'feed',from:'/wp-sitemap.xml',says:'<urlset'},
- ...redirects.filter(row=>row[7]==='active'&&!row[2]&&row[3]<400&&row[6]!=='Jody').map(row=>({kind:'redirect',from:row[0],says:row[1].startsWith('https:')?row[1]:{'/contact-us/':'Contact us','/services/chimney-sweep/':'Chimney sweep','/chimney-cleaning/':'Chimney sweep','/services/stove-installation/#pellet':'Stoves and inserts','/services/prices/':'Prices for property managers'}[row[1]]??'uploads'})),
+ // A row that leads to another website is the owner's to add. Here its address answers 404.
+ ...redirects.filter(row=>row[7]==='active'&&!row[2]&&row[3]<400&&row[6]!=='Jody'&&!row[1].startsWith('https:')).map(row=>({kind:'redirect',from:row[0],says:{'/contact-us/':'Contact us','/services/chimney-sweep/':'Chimney sweep','/chimney-cleaning/':'Chimney sweep','/services/stove-installation/#pellet':'Stoves and inserts','/services/prices/':'Prices for property managers'}[row[1]]??'uploads'})),
  ...pictures.map(file=>({kind:'file',from:file.url.slice(old.length),says:'uploads'})),
 ]
 const plain=html=>html.replace(/&amp;/g,'&').replace(/&#39;|&#x27;/g,"'").replace(/&quot;/g,'"')

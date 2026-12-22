@@ -1,5 +1,14 @@
 const journeys=['autonomous','held','blocked:external','blocked:live','blocked:commitment','blocked:sensitive']
 
+/** A WordPress export of one page and one message that a visitor sent there. */
+const exportOf=mark=>{
+ const item=(id,type,fields,more='')=>`<item><wp:post_id>${id}</wp:post_id><wp:post_type>${type}</wp:post_type><wp:status>publish</wp:status>${Object.entries(fields).map(([name,value])=>`<${name}><![CDATA[${value}]]></${name}>`).join('')}${more}</item>`
+ const meta=Object.entries({_from_name:'Noor Haddad',_from_email:mark+'@example.test','_field_your-message':'Do you clean skylights?'}).map(([key,value])=>`<wp:postmeta><wp:meta_key>${key}</wp:meta_key><wp:meta_value><![CDATA[${value}]]></wp:meta_value></wp:postmeta>`).join('')
+ return JSON.stringify({format:'wordpress-export-v1',xml:`<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:wp="http://wordpress.org/export/1.2/"><channel><title>Imported ${mark}</title><link>https://old.example</link><wp:wxr_version>1.2</wp:wxr_version><wp:base_site_url>https://old.example</wp:base_site_url><wp:base_blog_url>https://old.example</wp:base_blog_url>`+
+  item(1,'page',{title:'Home','wp:post_name':'home','content:encoded':'<p>We clean windows.</p>'})+
+  item(2,'flamingo_inbound',{title:'Skylights','wp:post_name':'skylights','wp:post_date_gmt':'2024-03-01 10:00:00'},'<category domain="flamingo_inbound_channel" nicename="contact"><![CDATA[Contact]]></category>'+meta)+'</channel></rss>'})
+}
+
 /** One company website for the agent door conformance, written and published by its owner through Pane's own commands. */
 export default async function agentDoorFixtures({request,origin,cookie,database,scheduled,tool,phase}){
  const owner=async(path,input)=>{
@@ -51,5 +60,5 @@ export default async function agentDoorFixtures({request,origin,cookie,database,
   await db.prepare('INSERT INTO pane_messages(id,name,email,message,created_at) VALUES(?,?,?,?,?)').bind(id,name,mark+index+'@example.test','How much for 18 windows?',new Date(Date.now()-index*1000).toISOString()).run()
  }
  return {values:{site:{live:posted,site:{...site,name:'Harrow Lane Windows'},later,posted:dated,slug:'offer-'+mark,post:'second-'+mark,inquiries,
-  source:JSON.stringify({...site,name:'Imported '+mark}),from:new Date(Date.now()-86400000).toISOString().slice(0,10),to:new Date().toISOString().slice(0,10)}}}
+  source:exportOf(mark),from:new Date(Date.now()-86400000).toISOString().slice(0,10),to:new Date().toISOString().slice(0,10)}}}
 }

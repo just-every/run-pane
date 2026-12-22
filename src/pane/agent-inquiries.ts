@@ -67,7 +67,7 @@ export async function inquiries(db:D1Database,session:ApiIdentity,query:URLSearc
  const {connection,status:salesTool}=salesToolStatus(tool)
  const items=(page.results.slice(0,limit) as {created_at:string;id:string;status:string;agreed:string|null;imported:string|null;cameFrom:string|null;answers:string|null;salesTool:string|null}[])
   .map(item=>({...item,agreed:item.agreed?JSON.parse(item.agreed):null,imported:importedFrom(item.imported),cameFrom:item.cameFrom?JSON.parse(item.cameFrom):null,answers:item.answers?JSON.parse(item.answers):[],
-   salesTool:deliveryView(item.salesTool?JSON.parse(item.salesTool):null,connection,item.status)}))
+   salesTool:deliveryView(item.salesTool?JSON.parse(item.salesTool):null,connection,item.status,!!item.imported)}))
  const last=items.at(-1)
  return {total:(count.results[0] as {total:number}).total,salesTool,items,next:last&&page.results.length>limit?btoa(JSON.stringify([last.created_at,last.id])):null}
 }

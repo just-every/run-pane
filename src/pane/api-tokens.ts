@@ -2,7 +2,9 @@ import { operatorAuth, type Bindings } from '../auth.server'
 export const tokenScopes=['status:read','reports:read','analytics:read','pages:read','collections:read','draft:write','imports:write','inquiries:read','inquiries:triage','inquiries:reply','inquiries:send'] as const
 export type ApiIdentity={operator:{id:string;displayName:string;role:string;version:number};id?:string;kind?:string;scopes?:string[];tokenId?:string;generation?:number
  /** The person whose approval at the Business door released this exact call. */
- approvedBy?:string}
+ approvedBy?:string
+ /** Runs first in every write of this call and ends it once the Business retired the credential. */
+ fence?:D1PreparedStatement}
 const digest=async(value:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('')
 // An old integration has no issuer metadata and must keep its original deadline.
 // Only a freshly issued grant may explicitly select ongoing access.

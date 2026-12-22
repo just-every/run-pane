@@ -13,6 +13,8 @@ export function wordpressMenus(site:Site,items:InventoryItem[],entries:Map<strin
  for(const item of items)if(item.kind==='menu'){
   const entry=entries.get(item.id),term=array(entry?.category).find(term=>term?.['@_domain']==='nav_menu')
   if(!entry||!term)continue
+  const status=text(entry['wp:status']).trim()
+  if(status&&status!=='publish'){item.reason='This menu entry was not public on the old site ('+status+').';continue}
   const slug=text(term['@_nicename']),menu=menus.get(slug)??{name:plainLine(text(term['#text']),120),rows:[]}
   menu.rows.push({id:item.id.slice(4),item,entry,meta:metaOf(entry)});menus.set(slug,menu)
  }

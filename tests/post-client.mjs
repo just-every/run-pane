@@ -7,7 +7,7 @@ import {createServer} from 'node:http'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {promisify} from 'node:util'
-import {checkPrevious,knownTools,postTools as tools,surface,withChanges} from './agent-discovery.test.mjs'
+import {checkPrevious,checkReleased,knownTools,postTools as tools,surface,withChanges} from './agent-discovery.test.mjs'
 import {migrate,runtime,settings} from './runtime.mjs'
 
 const exec=promisify(execFile)
@@ -16,6 +16,7 @@ export async function postClient(previous,version='0.1.19'){
  assert.ok(previous,'Supply the built '+version+' checkout root')
  assert.equal(JSON.parse(await read(join(previous,'package.json'))).version,version)
  if(version==='0.1.19')await checkPrevious(previous)
+ else if(version==='0.1.24')await checkReleased(previous)
  else{
   assert.equal(version,'0.1.21')
   const prior=JSON.parse((await exec('node',['scripts/pane.mjs','--surface'],{cwd:previous})).stdout)
@@ -95,7 +96,7 @@ export async function postClient(previous,version='0.1.19'){
  const member=crypto.randomUUID()
  try{
   await open(true)
-  await migrate(app.db,name=>version==='0.1.21'||name<'0048')
+  await migrate(app.db,name=>version!=='0.1.19'||name<'0048')
   const start=await request('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Synthetic owner'})
   cookie=start.headers.get('set-cookie').split(';')[0]
   values.push(cookie)

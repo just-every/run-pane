@@ -33,7 +33,7 @@ export async function dashboardData(db:D1Database,name:string,role:string,operat
  const {connection,status:salesTool}=salesToolStatus(messages[2],role==='owner')
  const deliveries=new Map((await db.prepare('SELECT * FROM pane_enquiry_deliveries WHERE message_id IN (SELECT value FROM json_each(?))')
   .bind(JSON.stringify(messages[0].results.map(message=>message.id))).all<import('./sales-tool').DeliveryRow&{message_id:string}>()).results.map(row=>[row.message_id,row]))
- for(const message of messages[0].results)message.salesTool=deliveryView(deliveries.get(message.id as string),connection,message.status as string)
+ for(const message of messages[0].results)message.salesTool=deliveryView(deliveries.get(message.id as string),connection,message.status as string,!!message.submission&&'imported' in JSON.parse(message.submission as string))
  for(const message of messages[0].results)message.files=files.results.filter(file=>file.message_id===message.id).map(({id,name,size})=>({id,name,size}))
  const revisions = revs.results.map(revision)
  const liveRevision = live ? revision(live) : null

@@ -21,10 +21,11 @@ export function auditedDatabase(db: D1Database, actor: string | null, action: st
      AND NOT EXISTS(SELECT 1 FROM pane_anonymized_people WHERE id=o.id))`)
     .bind(actor,action,principal.tokenId,principal.generation,principal.tokenId,actor,Date.now())
     : db.prepare('INSERT INTO pane_audit_context(id,actor,action) VALUES(1,?,?)').bind(actor,action),
+   ...(principal?.fence?[principal.fence]:[]),
    ...statements.map(s=>originals.get(s)??s),
    db.prepare('DELETE FROM pane_audit_context WHERE id=1'),
   ])
-  return results.slice(1,-1)
+  return results.slice(principal?.fence?2:1,-1)
  }
  const wrap = (statement: D1PreparedStatement, sql: string): D1PreparedStatement => {
   const mutation = /^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i.test(sql)

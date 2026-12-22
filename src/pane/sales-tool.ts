@@ -234,13 +234,15 @@ export async function disconnectSalesTool(db:D1Database,input:Record<string,unkn
  await db.batch([check,db.prepare('DELETE FROM pane_sales_tool WHERE id=1'),changed(db)])
  return {disconnected:true}
 }
+/** History of the old website. It never becomes a new lead in another system. */
+const importedMessage="json_type(m.submission,'$.imported') IS NOT NULL"
 /** The owner asks for inquiries that the current connection never started. */
 export async function sendEarlier(db:D1Database,input:Record<string,unknown>,check:D1PreparedStatement){
  const since=String(input.since??'')
  if(!/^\d{4}-\d{2}-\d{2}$/.test(since)||Number.isNaN(Date.parse(since)))throw Error('Choose the first day to send, as a UTC date.')
  const [,result]=await db.batch([check,
   db.prepare(`INSERT INTO pane_enquiry_deliveries(message_id,connection,state) SELECT m.id,t.connection,'waiting'
-   FROM pane_messages m JOIN pane_sales_tool t ON t.id=1 WHERE m.status!='spam' AND m.created_at>=?
+   FROM pane_messages m JOIN pane_sales_tool t ON t.id=1 WHERE m.status!='spam' AND m.created_at>=? AND NOT ${importedMessage}
    ON CONFLICT(message_id) DO UPDATE SET connection=excluded.connection,state='waiting',attempts=0,next_at=0,cause=NULL,http_status=NULL
    WHERE state='failed' OR state!='delivered' AND connection!=excluded.connection`).bind(since),
   changed(db)])
@@ -282,12 +284,13 @@ export const delivery=`(SELECT json_object('connection',d.connection,'state',d.s
  'attempted_at',d.attempted_at,'delivered_at',d.delivered_at,'copies',d.copies,'outcome',d.outcome,'outcome_at',d.outcome_at)
  FROM pane_enquiry_deliveries d WHERE d.message_id=m.id)`
 /** What people and agents see. Null when Pane has nothing to say about this inquiry. */
-export function deliveryView(row:DeliveryRow|null|undefined,connection:string|null,status?:string):DeliveryView|null{
+export function deliveryView(row:DeliveryRow|null|undefined,connection:string|null,status?:string,imported=false):DeliveryView|null{
  if(!row&&!connection)return null
  const attempts=row?.attempts??0,copies=row?JSON.parse(row.copies) as Copies:{}
  const common={attempts,...(Object.keys(copies).length?{copies}:{}),outcome:row?.outcome?{state:row.outcome,at:row.outcome_at}:null}
  if(row?.state==='delivered')return {state:'delivered',at:new Date(row.delivered_at!).toISOString(),...common}
  if(status==='spam')return {state:'not sent',reason:'Marked as spam in Pane.',...common}
+ if(imported)return {state:'not sent',reason:'It came with the import from the old website. Pane sends no imported inquiry.',...common}
  if(!row)return {state:'not sent',reason:'Received before the sales tool was connected.',next:ownerSends,...common}
  const at=row.attempted_at?{at:new Date(row.attempted_at).toISOString()}:{}
  if(row.connection!==connection)return {state:'failed',...at,reason:'The sales tool was changed or disconnected before it accepted this inquiry.',next:ownerSends,...common}
@@ -301,7 +304,7 @@ export const statusStatement=(db:D1Database)=>db.prepare(`SELECT t.connection,t.
  COUNT(*) FILTER(WHERE d.connection=t.connection AND d.state='retrying') AS retrying,
  COUNT(*) FILTER(WHERE d.connection=t.connection AND d.state='failed') AS failed,
  COUNT(*) FILTER(WHERE m.id IS NOT NULL AND (d.message_id IS NULL OR d.connection!=t.connection AND d.state!='delivered')) AS earlier
- FROM pane_sales_tool t LEFT JOIN pane_messages m ON m.status!='spam' AND NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=m.id)
+ FROM pane_sales_tool t LEFT JOIN pane_messages m ON m.status!='spam' AND NOT ${importedMessage} AND NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=m.id)
  LEFT JOIN pane_enquiry_deliveries d ON d.message_id=m.id GROUP BY t.id`)
 export function salesToolStatus(result:D1Result,owner=false):{connection:string|null;status:SalesToolStatus|null}{
  const row=result.results[0] as {connection:string;address:string;connected_at:string;outcomes:string|null;waiting:number;retrying:number;failed:number;earlier:number}|undefined

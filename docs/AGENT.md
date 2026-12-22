@@ -30,22 +30,27 @@ themselves and `tools/list` shows only what this agent was granted.
 | Read, answer and sort inquiries, or send one to the sales tool | `pane:inquiries.read`, `pane:inquiries.reply`, `pane:inquiries.triage`, `pane:inquiries.send` | `pane.inquiries.list` |
 | Read what each page and version brought | `pane:results.read`, `pane:analytics.read` | `pane.results.outcomes` |
 | Read or save a whole-site draft | `pane:workspace.read`, `pane:workspace.draft` | `pane.workspace.status` |
-| Import a site as a draft | `pane:imports.write` | `pane.imports.plan` |
+| Import a site as a draft, [WordPress included](#move-a-wordpress-site-through-the-business) | `pane:imports.write` | `pane.imports.plan` |
 
 The company's policy decides every call. It can allow an action, let it through for
 later review, hold it until a person approves, or block it. Publishing, restoring,
 scheduling and dating count as sending to the public and changing a live service.
 While public pages carry prices, changing the whole site also counts as a commitment,
 with the highest price as its value.
-Answering an inquiry counts as sending outside the company and reading personal data.
+Answering an inquiry counts as sending outside the company and reading personal data,
+and an import that brings past inquiries counts as reading personal data.
 
 On top of that, Pane keeps one rule of its own. If the agent acts for anyone but the
 owner, the owner approves each publication, restore, schedule and date.
 
 ### What people do
 
-- **Approve** at `/agents`. A publication shows its changed pages, its new prices and
-  a private preview. The agent then repeats the same call to carry it out.
+- **Approve** at `/agents`. A publication shows a private preview, its changed pages and
+  new prices, and what a preview cannot show: site name, form texts, link addresses and
+  search results. A date shows the copy itself. Approving carries the call out at once,
+  and the agent repeats the same call to read the result. A request waits only as long
+  as the agent's access token, 15 minutes at most. After that the agent checks that
+  nothing happened and asks again with a new `idempotency_key`.
 - **Pause or Stop** in the Business, or pause at `/agents`. Pause refuses every call
   until it is lifted. A schedule whose time comes during a pause does not publish
   and must be set again. **Stop agents** under
@@ -60,6 +65,26 @@ Business”. Revoking it there, or taking away the person's role, also ends it. 
 the agent again in the Business to restore it. An agent whose permissions change gets new
 access: it prepares its page draft again, and the owner can
 [transfer its private posts](#transfer-one-private-draft).
+
+### Move a WordPress site through the Business
+
+Ask the owner for [the files](MOVE-IN.md#what-to-ask-the-owner-for), then:
+
+1. Call `pane.imports.plan` with `source`
+   `{"format":"wordpress-export-v1","xml":"…","redirects":"…","filesAt":"https://old.example.com"}`.
+   For an export above 1.8 MB and up to 8 MB send `packed` instead: base64 of the
+   gzip of the same JSON text. `summary` counts what comes and what stays behind.
+   `kind`, such as `redirect` or `page`, also lists each item of that kind.
+2. Compare the counts with WordPress, and tell the owner what stays behind and why.
+3. Call `pane.imports.apply` with the same source and the `fingerprint`. This makes a
+   private draft and stores past inquiries, closed. Nobody is written to.
+4. The owner looks at the draft, publishes it in Pane under **Sites** and moves the
+   domain. No tool publishes an imported site. Then open the old addresses and check
+   where they lead.
+
+`pane.imports.undo` takes the import back while it is unpublished. Read
+`pane.imports.plan` with `job` to see its report again. Later, find a past inquiry with
+`find` on `pane.inquiries.list`. Its `imported` field names the old website.
 
 ## Discover calls before requesting access
 

@@ -66,7 +66,7 @@ tool recognizes the same inquiry.
 If the tool refuses the signature, copy its current secret and save the
 connection again. That also sends the refused inquiries again. Inquiries from
 before the connection stay in Pane until you choose **Send earlier inquiries**
-and a start date.
+and a start date. Inquiries imported from an old website are never sent.
 
 With each inquiry goes the sentence the person saw beside the send button and
 the wording of any marketing box they ticked, each named for what it is. Orbit

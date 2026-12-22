@@ -92,6 +92,8 @@ async function publisherCall(request:Request,env:Bindings,session:ApiIdentity,ur
   if(!Number.isSafeInteger(input.version))throw new PublishingError('Read status and send its version.',400)
   if(prepare)return json(await preparePublication(env.DB,publisher,input.version,input.site))
   if(typeof input.revision!=='string'||!input.revision)throw new PublishingError('Choose an exact revision.',400)
+  // The live site commits in its own object, which this fence cannot reach. Look a last time before handing over.
+  if(session.fence)await env.DB.batch([])
   return decision(env,{publisher,action:path.endsWith('/rollback')?'rollback':'publish',version:input.version,revision:input.revision,approvedBy:session.approvedBy})
  }
  return json({error:'Token scope refused.'},403)

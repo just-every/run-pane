@@ -70,8 +70,9 @@ export async function publisherPosts(db:D1Database,publisher:Publisher){
 }
 
 const result=(r:Receipt)=>({id:r.post_id,base:r.revision,version:r.version,state:r.state})
+// Redirect offers belong to the revision, not to the copy, so validation leaves them out.
 function outsidePost(site:Site,id:string){
- const {posts,...rest}=site
+ const {posts,redirectOffers,...rest}=site
  return JSON.stringify([rest,(posts??[]).filter(p=>p.id!==id)])
 }
 
@@ -106,6 +107,8 @@ export async function writePost(db:D1Database,publisher:Publisher,input:Record<s
  if(unchanged)throw new PublishingError('Already submitted. Check posts and dates.')
  if(submit&&!saved.byline)throw new PublishingError('Save an explicit public byline before submitting.',400)
  if(outsidePost(site,saved.id)!==outsidePost(draft.site,saved.id))throw stale()
+ // Addresses a person still has to decide about, such as a deleted post's, stay open.
+ if(draft.site.redirectOffers)site.redirectOffers=draft.site.redirectOffers
  const created_at=new Date(Math.max(Date.now(),Date.parse(draft.created_at)+1)).toISOString()
  // Keep this a private workspace revision. A whole-site publisher must never
  // discard it as a disposable page preparation or redeem it for publication.

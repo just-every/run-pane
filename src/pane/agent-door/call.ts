@@ -1,4 +1,4 @@
-import {ToolRefusal,type ToolContext} from '../../modules/agent-door/index.ts'
+import {prepareBearerWrite,ToolRefusal,type ToolContext} from '../../modules/agent-door/index.ts'
 import type {Bindings} from '../../auth.server'
 import {recordApi} from '../api-tokens'
 import {auditedDatabase} from '../audit'
@@ -16,7 +16,7 @@ const next:Record<number,string>={
 }
 /** One call to the same route, checks and activity record as scripts/pane.mjs.
  * A refusal keeps Pane's own words. */
-export async function callPane(env:Bindings,ctx:ToolContext,route:Route,input:Record<string,unknown>,blog?:string):Promise<Record<string,unknown>>{
+export async function callPane(env:Bindings,ctx:ToolContext,route:Route,input:Record<string,unknown>,writes:boolean,blog?:string):Promise<Record<string,unknown>>{
  const identity=await doorIdentity(env.DB,ctx,route.grant,blog),url=new URL('/api/pane'+route.path,env.AUTH_ORIGIN)
  const headers=new Headers({Origin:url.origin})
  let body:string|undefined
@@ -25,10 +25,16 @@ export async function callPane(env:Bindings,ctx:ToolContext,route:Route,input:Re
   body=JSON.stringify(input)
  }else for(const [key,value] of Object.entries(input))if(value!==undefined)url.searchParams.set(key,String(value))
  const request=new Request(url,{method:route.method,headers,body})
+ // Pause, Stop, withdrawal and roles are read in each commit already. This adds
+ // the one credential the Business retired while the call was running.
+ if(writes)identity.fence=prepareBearerWrite(ctx,'UPDATE pane_audit_context SET valid=0 WHERE id=1 AND NOT')
  const response=await paneResponse(request,{...env,DB:auditedDatabase(env.DB,identity.operator.id,'workspace.change',identity)},identity)
  if(!response)throw Error('Unknown Pane route.')
  await recordApi(env.DB,identity,request,response.status)
  const result=await response.json() as Record<string,unknown>
+ // The commit found access closed: a Pause, Stop, withdrawal or role change while the call ran.
+ if(!response.ok&&/CHECK constraint failed: valid=1/.test(String(result.error)))throw new ToolRefusal('access_changed','Access ended or was paused while this call was running. Nothing was changed.',
+  {next:'Read pane.site.status. If that is refused too, stop and tell the owner.'})
  if(!response.ok)throw new ToolRefusal(codes[response.status]??'refused',String(result.error??'Pane refused this call.'),
   {next:next[response.status]??'Check the current state with the owner before trying again.'})
  return result

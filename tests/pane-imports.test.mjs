@@ -426,7 +426,10 @@ test('a WordPress company keeps its posts, form, menu, search words, old address
  assert.equal((await messages()).length,0,'A preview stores nothing')
  assert.equal(plan.report.counts.page.source,25);assert.equal(plan.report.counts.post.source,60);assert.equal(plan.report.enquiries.new,300)
  assert.ok(plan.report.inventory.every(item=>item.target||item.reason),'Everything left behind has a reason')
+ // A sales tool connected years ago would get every inquiry since. History is not one of them.
+ await f.db.prepare("INSERT INTO pane_sales_tool(id,connection,address,secret,connected_at) VALUES(1,'synthetic','https://crm.example.com/in','{}','2000-01-01T00:00:00.000Z')").run()
  const outside=outboundRequests.length,job=await ok(await packed('apply',{source:envelope,fingerprint:plan.fingerprint}))
+ assert.equal((await f.db.prepare('SELECT COUNT(*) AS n FROM pane_enquiry_deliveries').first()).n,0)
  const {draft}=await data(),{site}=draft
  // Pages that were not public never become so, and nothing planned goes out by itself.
  assert.ok(!site.pages.some(page=>/handbook|property-managers-2032|holiday-hours/.test(page.slug)));assert.doesNotMatch(JSON.stringify(site),/4471|\[contact-form-7|\[season_banner/)
@@ -452,7 +455,7 @@ test('a WordPress company keeps its posts, form, menu, search words, old address
  await ok(await f.request('/api/pane/publish',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({revision:draft.id})}))
  const leads=async path=>{const response=await f.request(path,{redirect:'manual'});return response.headers.get('location')?.replace(origin,'')??response.status}
  const post=posts.find(post=>post.status==='publish')
- for(const [from,to] of [['/contact-us/','/site/contact-us'],['/CONTACT-US?utm_source=card','/site/contact-us?utm_source=card'],['/?page_id=140','/site/contact-us'],[post.path,'/site/blog/'+post.slug],['/?p='+post.postId,'/site/blog/'+post.slug],['/feed/','/site/blog/feed.xml'],['/wp-content/uploads/2024/a-300x200.jpg',filesAt+'/wp-content/uploads/2024/a-300x200.jpg'],['/crew-handbook/',404]])assert.equal(await leads(from),to,from)
+ for(const [from,to] of [['/contact-us/','/site/contact-us'],['/CONTACT-US?utm_source=card','/site/contact-us?utm_source=card'],['/?page_id=140','/site/contact-us'],[post.path,'/site/blog/'+post.slug],['/?p='+post.postId,'/site/blog/'+post.slug],['/feed/','/site/blog/feed.xml'],['/wp-content/uploads/2024/a-300x200.jpg',filesAt+'/wp-content/uploads/2024/a-300x200.jpg'],['/crew-handbook/',404],['/reviews',404],['/mcp',404],['/agents',404]])assert.equal(await leads(from),to,from)
  const services=await (await f.request('/site/prices')).text();assert.match(services,/<title>Prices - Tamarack Hearth &amp; Chimney<\/title>/)
  // An agent changes one price. The list and the links stay.
  const {operators:[{id:operatorId}],generation}=await ok(await f.request('/api/pane/publishers',{headers:{Cookie:owner}}))
@@ -464,4 +467,18 @@ test('a WordPress company keeps its posts, form, menu, search words, old address
  const change=await ok(await agent('prepare',{version:copy.version,site:{pages:[{slug:'prices',body:prices.body.replace('$95','$105 a visit')+'\n\nCash or card.'}]}}))
  await ok(await agent('publish',{version:change.version,revision:change.id}))
  const changed=await (await f.request('/site/prices')).text();assert.match(changed,/<li>Second flue: \$105 a visit<\/li>/);assert.match(changed,/<p>Cash or card\.<\/p>/)
+})
+
+test('a large WordPress site in another script moves with its newest posts, and nothing that was unpublished shows',async()=>{
+ const item=(id,type,fields)=>`<item><wp:post_id>${id}</wp:post_id><wp:post_type>${type}</wp:post_type>${Object.entries({'wp:status':'publish',title:'Запись '+id,'wp:post_name':'n'+id,...fields}).map(([name,value])=>`<${name}><![CDATA[${value}]]></${name}>`).join('')}`
+ const words='<p>'+'Мы чистим трубы по всему городу. '.repeat(90)+'</p>',entry=(...from)=>item(...from)+'</item>'
+ const menu=(id,label,status)=>item(id,'nav_menu_item',{title:label,'wp:status':status})+'<category domain="nav_menu" nicename="main"><![CDATA[Main]]></category>'+
+  Object.entries({_menu_item_type:'custom',_menu_item_url:'https://old.example/'}).map(([key,value])=>`<wp:postmeta><wp:meta_key>${key}</wp:meta_key><wp:meta_value><![CDATA[${value}]]></wp:meta_value></wp:postmeta>`).join('')+'</item>'
+ const source=`<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:wp="http://wordpress.org/export/1.2/"><channel><title>Трубочист</title><link>https://old.example</link><wp:wxr_version>1.2</wp:wxr_version><wp:base_site_url>https://old.example</wp:base_site_url><wp:base_blog_url>https://old.example</wp:base_blog_url>`+
+  entry(1,'page',{title:'Главная','wp:post_name':'home','content:encoded':'<p>Привет.</p>'})+menu(2,'Главная','publish')+menu(3,'Скрытая скидка','draft')+
+  Array.from({length:100},(_,i)=>entry(100+i,'post',{'wp:post_date_gmt':new Date(Date.UTC(2024,0,1+i)).toISOString().slice(0,19).replace('T',' '),'content:encoded':words,...(i===99?{'wp:post_name':'visit'}:{})})).join('')+'</channel></rss>'
+ const plan=await ok(await call('dry-run',{source})),job=await ok(await call('apply',{source,fingerprint:plan.fingerprint})),{site}=(await data()).draft
+ assert.ok(site.blogPosts.length>70&&site.blogPosts.length<100);assert.ok(site.blogPosts.some(post=>post.content.slug==='visit-199'))
+ assert.match(plan.report.inventory.find(row=>row.id==='wxr-100').reason,/no room/);assert.doesNotMatch(JSON.stringify(site),/Скрытая скидка/)
+ await ok(await call('undo',{job:job.id}))
 })

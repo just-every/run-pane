@@ -1,10 +1,11 @@
-// node tests/post-transfer.mjs /path/to/built-0.1.21
+// node tests/post-transfer.mjs /path/to/built-0.1.24 (or built-0.1.21)
 import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {postClient} from './post-client.mjs'
 
-const client=await postClient(process.argv[2],'0.1.21')
+const {version}=JSON.parse(await readFile(process.argv[2]+'/package.json','utf8'))
+const client=await postClient(process.argv[2],version==='0.1.24'?version:'0.1.21')
 const {member,request,owner,asOwner,grant,run,open,bearer}=client
 const controls=()=>owner('publishers')
 const path='publishers/transfer'
@@ -124,7 +125,7 @@ try{
  assert.equal((await run('next','dates',{id:pending.id})).dates[0].state,'scheduled')
  await owner('publishers/date-cancel',decision)
  await hidden()
- console.log('Retained .21 isolated the same draft. Successor edit replayed once and fresh review and approved date stayed intact.')
+ console.log('Retained '+version+' isolated the same draft. Successor edit replayed once and fresh review and approved date stayed intact.')
  const lost=await choose(sibling.id,next)
  await roles(['editor'])
  await roles(['author'])
@@ -190,5 +191,5 @@ try{
  await open()
  assert.equal((await owner()).live,null)
  await hidden()
- console.log('Role retirement, Stop, revoked source, private history and withdrawal survived .21 undo and return.')
+ console.log('Role retirement, Stop, revoked source, private history and withdrawal survived '+version+' undo and return.')
 }finally{await client.close()}
