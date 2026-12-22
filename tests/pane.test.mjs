@@ -1747,11 +1747,11 @@ test('unconfigured contact refuses a direct submission without verification or a
   assert.equal(attempts,0)
   assert.equal((await app.db.prepare('SELECT COUNT(*) AS total FROM pane_messages').first()).total,0)
   // The owner learns it without opening the live page.
-  const {forms}=await (await app.request('/api/pane',{headers:{Cookie:cookie}})).json()
-  assert.deepEqual([forms.state,forms.pages],['closed',['/site/contact']])
-  assert.match(forms.reason,/TURNSTILE_SITE_KEY and TURNSTILE_SECRET/)
+  const {formStatus}=await (await app.request('/api/pane',{headers:{Cookie:cookie}})).json()
+  assert.deepEqual([formStatus.state,formStatus.pages],['closed',['contact']])
+  assert.match(formStatus.reason,/TURNSTILE_SITE_KEY and TURNSTILE_SECRET/)
   const inbox=await (await app.request('/app/inquiries',{headers:{Cookie:cookie}})).text()
-  assert.match(inbox,/data-forms="closed"/);assert.ok(inbox.includes(forms.next));assert.doesNotMatch(inbox,/inbox is clear/)
+  assert.match(inbox,/data-form-status="closed"/);assert.ok(inbox.includes(formStatus.next));assert.doesNotMatch(inbox,/inbox is clear/)
  }finally{await app.mf.dispose()}
 })
 
@@ -3959,9 +3959,9 @@ test('a grant that adds pages cannot take the front page or open a public form',
  }
  const draft=await together(forms);assert.equal(draft.status,200,await draft.clone().text())
  const {id,version}=await draft.json(),published=await (await call('/api/pane/publish',{version,revision:id},forms)).json()
- assert.deepEqual([published.state,published.forms.state,published.forms.pages],['live','unknown',['/site/contact','/site/quote']],'Nothing shows yet that a message gets through')
+ assert.deepEqual([published.state,published.formStatus.state,published.formStatus.pages],['live','unknown',['contact','quote']],'Nothing shows yet that a message gets through')
  assert.match(await (await app.request('/site/quote')).text(),/<option[^>]*>Large/)
- assert.equal((await (await call('/api/pane/verify?revision='+id,undefined,forms)).json()).forms.state,'unknown')
+ assert.equal((await (await call('/api/pane/verify?revision='+id,undefined,forms)).json()).formStatus.state,'unknown')
 })
 
 test('delegated inbox separates reading and triage, fences duplicates and keeps erased inquiries out',async t=>{
@@ -3987,7 +3987,7 @@ test('delegated inbox separates reading and triage, fences duplicates and keeps 
  assert.equal(item.id,id)
  // It reads what it may do, and that its message shows the forms work. Mail is off here.
  const own=await (await reader('')).json()
- assert.deepEqual([own.scopes,own.commands,own.forms.state,own.reminders.email,'draft' in own],[['inquiries:read'],['status','inquiries'],'open',false,false])
+ assert.deepEqual([own.scopes,own.commands,own.formStatus.state,own.reminders.email,'draft' in own],[['inquiries:read'],['status','inquiries'],'open',false,false])
  assert.doesNotMatch(JSON.stringify(item),/private bytes|marketing_consent|provider_id|reminder_to/)
  for(const path of ['pages','files/'+id+'-file','submissions/export','outcomes','tokens'])assert.equal((await reader(path)).status,403)
  for(const path of ['tokens/create','publishers/create','messages/reply','messages/erase','messages/update','inquiries/triage'])assert.equal((await reader(path,{id})).status,403)

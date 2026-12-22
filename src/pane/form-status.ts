@@ -3,17 +3,16 @@ import { revision } from './content'
 import type { FormRejection } from './form-protection'
 import type { Site } from './model'
 import { liveStore } from './outage'
-import { pagePath } from './pages'
 import { editable } from './publisher-content'
 
-/** Whether visitors can send a message. `pages` is null when Pane could not read them. */
+/** Whether visitors can send a message. `pages` are the slugs of live pages with a form, null when Pane could not read them. */
 export type FormStatus = { state: 'closed' | 'open' | 'unknown' | 'none'; pages: string[] | null; reason: string; next: string | null; who: string | null }
 
 // An older message says too little about today.
 const recentDays = 30
 
 const formPages = (site: Site) => site.pages.filter(page => editable(site, page) &&
- (page.formId ? site.forms?.some(form => form.id === page.formId) : page.kind === 'contact' || page.slug === 'contact')).map(page => pagePath(site, page.slug))
+ (page.formId ? site.forms?.some(form => form.id === page.formId) : page.kind === 'contact' || page.slug === 'contact')).map(page => page.slug)
 
 /** The last message a visitor really sent here. Imported ones and rescued
  * refusals never passed the spam check of this website. */
@@ -58,6 +57,6 @@ export async function formStatus(env: Bindings, now = Date.now()): Promise<FormS
   reason: outage && (!message || outage > message) ? `The spam check gave no answer on ${outage.slice(0, 10)} (UTC), so a message was refused. None has come in since.`
    : `The spam check has its keys, but no message has come in during the last ${recentDays} days to show that it works.`,
   next: 'Send one message from the live page in a browser and look for it in Inquiries. It arrives within a minute or two.',
-  who: 'Anyone with a browser.',
+  who: 'A person with a browser. The spam check may ask them to tick a box.',
  }
 }

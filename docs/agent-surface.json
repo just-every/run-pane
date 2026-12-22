@@ -554,7 +554,7 @@
       "classes": ["standard"],
       "clauses": ["API-001"],
       "review": "none",
-      "effect": "Read role, draft/live IDs and whether the forms take messages. An inbox token without status:read reads its own scopes, commands, forms and reminders instead."
+      "effect": "Read role, draft/live IDs and whether the forms take messages. An inbox token without status:read reads its own scopes, commands, form status and reminders instead."
     },
     {
       "name": "pane.integration.pages",

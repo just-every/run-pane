@@ -62,7 +62,7 @@ async function publisherCall(request:Request,env:Bindings,session:ApiIdentity,ur
   if(path==='/api/pane/schedules')return json(await schedules(env.DB,publisher,url.searchParams))
   if(path==='/api/pane'){
    const status=await publisherStatus(env.DB,publisher,url.searchParams)
-   return json(session.scopes?.includes('site:publish')?{...status,forms:await formStatus(env)}:status)
+   return json(session.scopes?.includes('site:publish')?{...status,formStatus:await formStatus(env)}:status)
   }
   if(path==='/api/pane/library')return json(await publisherLibrary(env.DB,publisher))
   if(path==='/api/pane/pages')return json(await publisherPages(env.DB,publisher,url.searchParams.get('revision')))
@@ -75,7 +75,7 @@ async function publisherCall(request:Request,env:Bindings,session:ApiIdentity,ur
    const id=url.searchParams.get('revision')
    if(!id||url.searchParams.getAll('revision').length!==1)throw new PublishingError('Supply one revision to verify.',400)
    const verified=await verifyPublication(env.DB,publisher,id,env.PANE_LIVE?await liveSnapshot(env):undefined)
-   return json(session.scopes?.includes('site:publish')?{...verified,forms:await formStatus(env)}:verified)
+   return json(session.scopes?.includes('site:publish')?{...verified,formStatus:await formStatus(env)}:verified)
   }
  }
  if(request.method==='POST'&&path==='/api/pane/dates'){
@@ -100,7 +100,7 @@ async function publisherCall(request:Request,env:Bindings,session:ApiIdentity,ur
   // The live site commits in its own object, which this fence cannot reach. Look a last time before handing over.
   if(session.fence)await env.DB.batch([])
   const response=await decision(env,{publisher,action:path.endsWith('/rollback')?'rollback':'publish',version:input.version,revision:input.revision,approvedBy:session.approvedBy})
-  return response.ok?json({...await response.json() as object,forms:await formStatus(env)},response.status):response
+  return response.ok?json({...await response.json() as object,formStatus:await formStatus(env)},response.status):response
  }
  return json({error:'Token scope refused.'},403)
 }

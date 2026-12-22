@@ -98,7 +98,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    if(!session.tokenId||!scopes?.includes(reading?'inquiries:read':replying?'inquiries:reply':sending?'inquiries:send':'inquiries:triage')||!caps.includes('inbox:write'))
     return json({error:'Requires an inbox grant and current inbox assignment.'},403)
    if(request.method!==(reading?'GET':'POST'))return json({error:'Method not allowed.'},405)
-   if(reading)return json({...await inquiries(env.DB,session,url.searchParams),forms:await formStatus(env),reminders:reminderStatus(env)})
+   if(reading)return json({...await inquiries(env.DB,session,url.searchParams),formStatus:await formStatus(env),reminders:reminderStatus(env)})
    if(Number(request.headers.get('content-length')??0)>(replying?65536:4096))return json({error:'Input too large.'},413)
    const input=await request.json() as Record<string,unknown>
    const changed=replying?await reply(env,session,input):sending?await sendAgain(env,input.id,session):await triage(env.DB,session,input)
@@ -107,7 +107,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
   const places=await placesPrivateResponse(request,env,session,caps);if(places)return places
   // An inbox token reads what it may do, never the draft or live ids.
   if(scopes&&path==='/api/pane'&&request.method==='GET'&&!scopes.includes('status:read')&&scopes.some(scope=>scope.startsWith('inquiries:')))
-   return json({role:actor.role,scopes,commands:['status',...scopes.flatMap(scope=>inboxCommands[scope]??[])],forms:await formStatus(env),reminders:reminderStatus(env)})
+   return json({role:actor.role,scopes,commands:['status',...scopes.flatMap(scope=>inboxCommands[scope]??[])],formStatus:await formStatus(env),reminders:reminderStatus(env)})
   if(scopes){
    const required=request.method==='GET'?({'/api/pane':'status:read','/api/pane/outcomes':'reports:read','/api/pane/analytics':'analytics:read','/api/pane/pages':'pages:read','/api/pane/collections':'collections:read'} as Record<string,string>)[path]:
     path==='/api/pane/prepare'||path==='/api/pane/autosave'?'draft:write':path.startsWith('/api/pane/import/')?'imports:write':undefined
@@ -215,9 +215,10 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    if(path==='/app/templates'){if(!owner&&actor.role!=='admin')return json({error:'Native owner or admin only.'},403);return document('Templates',shell(data,'sites',templateCatalog(data)))}
    if(path==='/app/canvas')return adobeResponse(await document('Visual canvas',canvasEditor(data,url.searchParams.get('page')??''),'site'),data.draft?.site.styles)
    if(api&&path!=='/api/pane')return json({error:'Not found.'},404)
-   if(api)return json({...(scopes?{role:actor.role,draft:data.draft?{id:data.draft.id}:null,live:data.live?{id:data.live.id}:null}:{...data,activity:undefined}),forms:await formStatus(env)})
+   if(api)return json({...(scopes?{role:actor.role,draft:data.draft?{id:data.draft.id}:null,live:data.live?{id:data.live.id}:null}:{...data,activity:undefined}),formStatus:await formStatus(env)})
    if(!screens[path])return json({error:'Not found.'},404)
-   if(path==='/app/inquiries')Object.assign(data,{submissionForms:await submissionForms(env.DB,(data.live??data.draft)?.site),forms:await formStatus(env),reminders:reminderStatus(env)})
+   if(path==='/app'||path==='/app/inquiries')data.formStatus=await formStatus(env)
+   if(path==='/app/inquiries')Object.assign(data,{submissionForms:await submissionForms(env.DB,(data.live??data.draft)?.site),reminders:reminderStatus(env)})
    data.notice=url.searchParams.get('notice')??undefined
    return adobeResponse(await document(screens[path][1],workspace(data,path,url.searchParams.get('page')??''),'app',undefined,undefined,data.locale),path==='/app'?data.draft?.site.styles:undefined)
   }

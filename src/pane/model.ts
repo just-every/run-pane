@@ -5,7 +5,7 @@ export type Revision = { via?: 'agent'|null; id: string; site: Site; hash: strin
 export type Dashboard = {
  inbox?:{total:number;open:number;overdue:number;recent:number;offset:number}
  submissionForms?:{id:string;name:string}[];
- forms?: import('./form-status').FormStatus;
+ formStatus?: import('./form-status').FormStatus;
  reminders?: import('./followups').ReminderStatus;
  postDestinations?:{id:string;slug:string;title:string}[];
  rejectedContent?: import('./rejected-content').RejectedContent[];

@@ -38,7 +38,7 @@ function markNote(data: Dashboard, empty: boolean): string {
   const newest = data.messages[0]
   const note = empty
     ? '<span class="note"><strong>Start with your five pages</strong><span>or move in a site from Moves.</span></span>'
-    : `<a class="note" href="/app/inquiries"><strong>${recent} message${recent === 1 ? '' : 's'} this week</strong>${newest ? `<span>Newest: ${escape(newest.name)}, ${when(newest.created_at, 'day',data.timeZone,data.locale)}</span>` : '<span>Your inbox is clear.</span>'}</a>`
+    : `<a class="note" href="/app/inquiries"><strong>${recent} message${recent === 1 ? '' : 's'} this week</strong>${newest ? `<span>Newest: ${escape(newest.name)}, ${when(newest.created_at, 'day',data.timeZone,data.locale)}</span>` : data.formStatus?.state === 'closed' ? '' : '<span>Your inbox is clear.</span>'}${data.formStatus?.state === 'closed' ? '<span>Your forms are closed. See why.</span>' : ''}</a>`
   return `<aside class="mark-note" aria-label="Pane"><img src="/brand/mark.svg" alt="" width="120" height="88">${note}</aside>`
 }
 

@@ -54,7 +54,16 @@ try{
   await live.getByLabel('Project PDF',{exact:true}).setInputFiles({name:'wrong.txt',mimeType:'text/plain',buffer:Buffer.from('wrong')});await live.getByRole('button',{name:'Request quote',exact:true}).click();await live.getByText('Choose a PDF file.',{exact:true}).waitFor();await capture(live,'file-type-error',width)
   await live.getByLabel('Project PDF',{exact:true}).setInputFiles({name:'project.pdf',mimeType:'application/pdf',buffer:Buffer.alloc(5*1024*1024+1)});await live.getByRole('button',{name:'Request quote',exact:true}).click();await live.getByText('Choose a file of 5 MB or smaller.',{exact:true}).waitFor();await capture(live,'file-size-error',width)
   const submissionId=await live.locator('.contact-section [name=idempotency]').inputValue()
-  await live.getByLabel('Project PDF',{exact:true}).setInputFiles({name:'project.pdf',mimeType:'application/pdf',buffer:pdf});await live.getByRole('button',{name:'Request quote',exact:true}).click();await live.waitForURL(url=>url.searchParams.has('sent'));await live.getByRole('status').filter({hasText:'Your workshop request has arrived.'}).waitFor();await capture(live,'confirmation',width)
+  await live.getByLabel('Project PDF',{exact:true}).setInputFiles({name:'project.pdf',mimeType:'application/pdf',buffer:pdf})
+  // This visitor gets the provider's box to tick. The page never lets that pass for progress.
+  await live.route('https://challenges.cloudflare.com/turnstile/v0/api.js**',route=>route.fulfill({contentType:'application/javascript',body:`window.turnstile={render(slot,options){
+   options['before-interactive-callback']?.();const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';label.append(box,' Verify you are human');slot.append(label)
+   box.onchange=()=>{options['after-interactive-callback']?.();setTimeout(()=>options.callback('synthetic-pane-3:'+options.cData),500)}}}`}),{times:1})
+  const send=live.getByRole('button',{name:'Request quote',exact:true}),told=live.locator('[data-verification-status]')
+  await send.click();const box=live.getByRole('checkbox',{name:'Verify you are human'});await box.waitFor()
+  assert.match(await told.textContent(),/not sent yet\. Tick the “Verify you are human” box above to send it/);assert.equal(await told.getAttribute('role'),'status');assert.equal(await send.isDisabled(),true)
+  assert.ok((await box.boundingBox()).y<(await told.boundingBox()).y,'The box is above the words that point to it');await capture(live,'box-to-tick',width)
+  await box.check();assert.equal(await told.textContent(),'Verifying your message…');await live.waitForURL(url=>url.searchParams.has('sent'));await live.getByRole('status').filter({hasText:'Your workshop request has arrived.'}).waitFor();await capture(live,'confirmation',width)
   await page.goto(origin+'/app/inquiries')
   // The fixture clock is fixed. A rescued message can have the same timestamp.
   const receipt=(await data()).messages.find(row=>row.id===submissionId)

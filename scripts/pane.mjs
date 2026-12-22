@@ -13,7 +13,7 @@ Use --surface for docs/agent-surface.json. See docs/AGENT.md. Use --origin URL -
 Sites → Agent publishing (site:publish). Check policy before requesting changes.
 Review waits for owner approval. Autonomous publication can go live immediately.
   status [--offset N]                 Read policy, version, draft, live, requests and rollback history
-    forms says whether visitors can send a message, with the reason, next step and who can take it.
+    formStatus says whether visitors can send a message, with the reason, next step and who can take it.
     publish, verify, rollback and inquiries say it too. closed means no form works. unknown is not open.
   pages                               Read public fields allowed by the grant under site
   pages --revision ID                 Read the copy of an earlier live revision (site:rollback).
@@ -54,8 +54,8 @@ With posts:schedule use only this grant’s submissions.
   verify --revision ID                Check the date's resultRevision and get the public post path
 A review date waits for native approval. Autonomous dates run when due.
 Separate integration tokens (owner issues at /api/pane/tokens/create)
-  status                              Role, draft/live IDs and forms (status:read)
-    An inbox token reads its own scopes and commands, forms and reminders instead.
+  status                              Role, draft/live IDs and formStatus (status:read)
+    An inbox token reads its own scopes and commands, formStatus and reminders instead.
   pages                               Draft page inventory (pages:read)
   collections                         Draft collections (collections:read)
   prepare --input FILE [--base ID]    Whole-site draft only (draft:write)

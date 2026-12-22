@@ -222,7 +222,7 @@ same function with the inbox file.
 3. Run `prepare` with the version from `pages`, then look at the draft as below.
 4. Run `publish`, wait for the owner if the policy is `review`, then run
    `verify` and open `/site` signed out. Follow [the exact steps](#publish-and-check-the-exact-version).
-   `forms` in the same answers says whether visitors can send a message. If it is `closed`, tell the owner its `reason`, `next` and `who`.
+   `formStatus` in the same answers says whether visitors can send a message. If it is `closed`, tell the owner its `reason`, `next` and `who`.
 5. Read the first inquiry with `pane_inbox inquiries`. It appears after the
    next minute tick. [`cameFrom`](#handle-inquiries-and-measure-the-next-change)
    names the page and campaign. A campaign has a name there only after the
@@ -296,12 +296,12 @@ pane_agent verify --revision DRAFT_ID
   exact revision with the live selection and, where configured, the durable
   snapshot used by `/site`. Also open `/site` signed out and check the
   changed pages. Verification returns no draft, visitor data or proof secrets.
-- `forms` in `status`, `publish`, `verify`, `rollback` and `inquiries` gives a
-  `state`, the public `pages` with a form, a `reason`, the `next` step and `who`
+- `formStatus` in `status`, `publish`, `verify`, `rollback` and `inquiries` gives a
+  `state`, the slugs of live `pages` with a form, a `reason`, the `next` step and `who`
   can take it. `closed` means the spam check is not set up and every form refuses
   every message. `open` means a visitor's message came in during the last 30
-  days. `unknown` means nothing shows that yet, so send one message from the live
-  page. `none` means no public page has a form.
+  days. `unknown` means nothing shows that yet, so ask a person to send one message
+  from the live page. The spam check may ask them to tick a box. `none` means no public page has a form.
 - **Exit 1** means an error. A refused `prepare` names the rule or the fields
   this grant cannot change. For 409, read status again, compare the latest
   pages, then prepare afresh. Never substitute a newer version into an old
@@ -1041,7 +1041,7 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   `next` is null. Restart at the top for new arrivals. Durable intake appears
   after the scheduled drain. If delayed, check storage and the drain before
   asking anyone to resubmit.
-- `forms` says whether [visitors can send a message](#publish-and-check-the-exact-version).
+- `formStatus` says whether [visitors can send a message](#publish-and-check-the-exact-version).
   While it is `closed`, an empty list does not mean that nobody wanted to write.
 - `reminders.email` is false where mail is off. Pane then reminds nobody about an
   unanswered inquiry, so read the inbox regularly.
@@ -1600,7 +1600,7 @@ Every token call also needs its bound person's current server permissions:
 
 | Scope | Door |
 | --- | --- |
-| `status:read` | `status`: role, draft/live IDs and `forms` only. A token with an `inquiries:*` scope but not this one gets its own `scopes`, `commands`, `forms` and `reminders` instead |
+| `status:read` | `status`: role, draft/live IDs and `formStatus` only. A token with an `inquiries:*` scope but not this one gets its own `scopes`, `commands`, `formStatus` and `reminders` instead |
 | `reports:read` | `outcomes` returns aggregate visits and accepted inquiries by published revision with optional current bookings and device breakdown |
 | `analytics:read` | `analytics` reads aggregate traffic and current goal results |
 | `inquiries:read` | `inquiries` reads private receipt text, sender details, the page and campaign that led to each, the reply sentence agreed to, recorded answers, delivery to the sales tool, status and version |
