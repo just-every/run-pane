@@ -1,0 +1,114 @@
+import type {Bindings} from '../../auth.server'
+import {operatorMail} from '../../mail.server.mjs'
+import {recording} from '../audit'
+import {PlaceChanged} from './change'
+import type {PaneEvent,Payment,Place} from './model'
+import {paymentsOf} from './money'
+import {readEvent,received,refunded} from './queue'
+import {changedFacts,factsOf,letter,type Who} from './message-text'
+import {MailOff,newSince,placeMail,readMessage,readMessages,tally,type MailStatus,type Message} from './messages'
+
+const together=5,longest=40000,pause=[1000,2000,4000]
+
+/** What stops this message as a whole, before anybody is asked or written to. */
+export async function sendable(db:D1Database,id:unknown,now:number):Promise<{refusal:string}|{message:Message;event:PaneEvent;waiting:{id:string;name:string;email:string}[]}>{
+ const message=await readMessage(db,id)
+ if(!message)return {refusal:'No message has this id. Write it with pane.places.prepare_message first.'}
+ if(!message.own)return {refusal:'This message came back from a backup, and it may have been sent after the backup was made. Read who should still get it and prepare a new one.'}
+ if(!message.body)return {refusal:'The text of this message went with a person who was erased. Prepare it again.'}
+ const event=(await readEvent(db,message.event))!,changed=changedFacts(message.facts,factsOf(event,now))
+ if(changed.length)return {refusal:`This event changed since the message was prepared: ${changed.join(', ')}. Nobody was written to. Prepare the message again so that it says what is true now.`}
+ const waiting=(await db.prepare(`SELECT p.id,p.name,p.email FROM pane_place_mail x JOIN pane_places p ON p.id=x.place WHERE x.message=? AND x.status='prepared' ORDER BY p.position,p.id`).bind(message.id).all<{id:string;name:string;email:string}>()).results
+ return {message,event,waiting}
+}
+
+/** Whether the person `p` still belongs to the group, decided in the same transaction that claims the mail. */
+const unpaid=(late:string)=>`p.state='place' AND e.state!='cancelled' AND EXISTS(SELECT 1 FROM pane_place_payments x WHERE x.place=p.id AND x.waived_at IS NULL AND ${refunded}=0 AND ${received}<x.cents${late})`
+const still:Record<Who,string>={place:"p.state='place'",waiting:"p.state='waiting'",offered:"p.state='offered' AND p.offer_until>?1",owing:unpaid(''),late:unpaid(' AND x.due_at<=?1')}
+const needs:Record<Who,string>={place:'place',owing:'place',late:'place',waiting:'waiting',offered:'offered'}
+const current=(who:Who)=>`(SELECT p.event=e.id AND p.email!='' AND ${still[who]} FROM pane_places p JOIN pane_events e ON e.id=?2 WHERE p.id=pane_place_mail.place)`
+
+type Claimed=Place&{mail:string}
+type Answer={status:MailStatus;why:string|null;provider:string|null;receipt:string|null}
+async function deliver(env:Bindings,sender:NonNullable<ReturnType<typeof operatorMail>>,message:Message,event:PaneEvent,person:Claimed,payments:Payment[]):Promise<Answer>{
+ const {to,...content}=letter(message,message.facts,event,person,payments,new URL(env.AUTH_ORIGIN).origin,Date.now())
+ try{
+  const sent=await sender.send({deliveryId:'pane-place-mail:'+person.mail,from:env.MAIL_FROM??'',to:[to],...content,headers:{},kind:'transactional'}),known={provider:sent.provider,receipt:sent.providerMessageId}
+  if(sent.status==='accepted')return {status:'accepted',why:null,...known}
+  if(sent.status==='development')return {status:'skipped',why:'No mail leaves a demo or local installation.',provider:null,receipt:null}
+  // The service took nothing, so this person can still be written to.
+  if(sent.status==='rate_limited')return {status:'prepared',why:'The mail service was too busy to take it.',provider:null,receipt:null}
+  return sent.status==='rejected'?{status:'refused',why:`The mail service refused it${sent.code?` (${sent.code})`:''}.`,...known}:{status:'unknown',why:'The mail service gave no clear answer.',...known}
+ }catch(error){
+  // Only a refusal of what Pane itself was about to send proves that nothing left.
+  const code=error instanceof Error&&error.name==='MailValidationError'&&'code' in error?String(error.code):''
+  return code&&!['invalid_send_result','invalid_provider_message_id','invalid_result_code','invalid_recipient_results','invalid_recipient_status'].includes(code)
+   ?{status:'refused',why:`Pane could not send this mail (${code}).`,provider:null,receipt:null}:{status:'unknown',why:'The mail service gave no clear answer.',provider:null,receipt:null}
+ }
+}
+
+/** Sends a prepared message once. Each person is claimed before their mail leaves and is never claimed twice,
+ * and the group, the event and the agent's access are checked again with every claim. */
+export async function sendMessage(env:Bindings,id:unknown,now:number,actor:string,agent:string|null,checks:D1PreparedStatement[]){
+ const db=env.DB,state=placeMail(env)
+ if(state.state==='off')throw new MailOff(state.note)
+ const ready=await sendable(db,id,now)
+ if('refusal' in ready)throw new PlaceChanged(ready.refusal)
+ const {message}=ready,sender=operatorMail(env),until=Date.now()+longest
+ if(!sender)throw new MailOff('Mail is not set up here.')
+ let event=ready.event,queue=ready.waiting.map(person=>person.id),stopped='',waits=0,without=0,left=false,closed=false
+ while(queue.length&&!stopped){
+  if(Date.now()>until){stopped='This call has run as long as it may.';break}
+  const ids=JSON.stringify(queue.slice(0,together)),at=Date.now(),mine="message=?3 AND status='prepared' AND place IN (SELECT value FROM json_each(?4)) AND EXISTS(SELECT 1 FROM pane_events WHERE id=?2 AND version=?5)"
+  let claimed:Claimed[],settled:number
+  try{
+   const answers=await db.batch([...checks,
+    db.prepare('UPDATE pane_place_messages SET started_at=COALESCE(started_at,?),actor=?,agent=? WHERE id=?').bind(at,actor,agent,message.id),
+    db.prepare(`UPDATE pane_place_mail SET status='skipped',at=?1,why=(SELECT CASE WHEN p.email='' THEN 'This person was erased.' WHEN p.event!=?2 THEN 'Moved to another event since.' WHEN p.state!='${needs[message.who]}' THEN 'Not in this group any more: the state is '||p.state||'.' WHEN p.state='offered' THEN 'The offer has run out.' ELSE 'Has nothing ${message.who==='late'?'overdue':'left'} to pay any more.' END FROM pane_places p WHERE p.id=pane_place_mail.place)
+     WHERE ${mine} AND ${current(message.who)}=0 RETURNING place`).bind(at,event.id,message.id,ids,event.version),
+    db.prepare(`UPDATE pane_place_mail SET status='sending',at=?1,why=NULL WHERE ${mine} AND ${current(message.who)}=1 RETURNING id,place`).bind(at,event.id,message.id,ids,event.version),
+    db.prepare('SELECT * FROM pane_places WHERE id IN (SELECT value FROM json_each(?))').bind(ids)])
+   const [,skipped,taken,people]=answers.slice(checks.length),mails=new Map((taken.results as {id:string;place:string}[]).map(mail=>[mail.place,mail.id]))
+   settled=skipped.results.length+mails.size
+   claimed=(people.results as Place[]).filter(place=>mails.has(place.id)).map(place=>({...place,mail:mails.get(place.id)!}))
+  }catch(error){
+   // Pause, Stop, withdrawal or a lost role. What already left is still told.
+   if(!left||!/CHECK constraint failed: valid=1/.test(String(error)))throw error
+   closed=true;stopped='Access ended or was paused while the message was going out.';break
+  }
+  if(!settled){
+   const fresh=(await readEvent(db,event.id))!,changed=changedFacts(message.facts,factsOf(fresh,Date.now()))
+   if(changed.length){stopped=`The event changed while the message was going out: ${changed.join(', ')}.`;break}
+   // Something else about the event changed, or another call took these people.
+   if(fresh.version===event.version)queue=queue.slice(together)
+   event=fresh
+   continue
+  }
+  const payments=claimed.length?(await paymentsOf(db,'x.place IN (SELECT value FROM json_each(?))',ids).all<Payment>()).results:[]
+  const sent=await Promise.all(claimed.map(async person=>({person,answer:await deliver(env,sender,message,event,person,payments.filter(payment=>payment.place===person.id))})))
+  if(claimed.length)left=true
+  // These mails have left or failed by now, whatever happened to the access meanwhile.
+  const book=recording(db)
+  if(sent.length)await book.batch(sent.map(({person,answer})=>book.prepare("UPDATE pane_place_mail SET status=?,why=?,provider=?,receipt=?,at=? WHERE id=? AND status='sending'")
+   .bind(answer.status,answer.why,answer.provider,answer.receipt,answer.status==='prepared'?null:Date.now(),person.mail)))
+  const busy=sent.filter(({answer})=>answer.status==='prepared').map(({person})=>person.id)
+  queue=[...busy,...queue.slice(together)]
+  if(busy.length){
+   if(waits===pause.length)stopped='The mail service takes no more for now. Go on in a few minutes.'
+   else await new Promise(resolve=>setTimeout(resolve,pause[waits++]))
+  }
+  // One lost answer stops nobody. A service that takes nothing twice in a row would lose the whole list.
+  if(sent.length&&!busy.length)without=sent.some(({answer})=>['accepted','skipped'].includes(answer.status))?0:without+1
+  if(without===2&&queue.length)stopped='The mail service took none of the last mails, so Pane stopped before more were lost.'
+ }
+ // Also after a Stop the answer must name the mails that had left before it.
+ const book=recording(db),report=(await readMessages(book,event.id,message.id))!.messages[0],people=report.people!,rest=people.filter(person=>person.result==='not tried'&&queue.includes(person.id)).length
+ const joined=await newSince(book,message,event,Date.now()),gone=people.filter(person=>person.result==='not tried'&&!queue.includes(person.id))
+ return {id:message.id,event:event.id,subject:message.subject,total:people.length,...tally(people),
+  ...(stopped?{stopped}:{}),changedSincePrepared:{notWrittenTo:gone.map(({id,name,why})=>({id,name,why})),joinedSince:joined},people,
+  next:[...(closed?['Stop and tell the owner how far this message got. After the owner gives access again, the same id goes on with the people not tried.']:rest?[`${rest} not tried yet. Call pane.places.send_message again with the same id and a new idempotency_key: nobody gets it twice.`]:[]),
+   ...(people.some(person=>person.result==='unknown')?['Nobody knows whether the unknown ones went out. Pane does not send them again. Ask the person or look at the mail service before you write once more.']:[]),
+   ...(people.some(person=>person.result==='refused')?['Check the address of each refused person, or reach them another way.']:[]),
+   ...(joined.length?['joinedSince are in this group now and got nothing. Prepare the message for them with their ids in people.']:[]),
+   'Read this again with pane.places.messages.'].join(' ')}
+}

@@ -17,13 +17,18 @@ export async function provider(db:D1Database):Promise<Provider>{
 
 /** A signed event that could be this person’s payment but proves nothing by itself. */
 type Hint={place:string;what:string;detail:string}
-type Person={place:Place;payments:Payment[];hints:Hint[]}
+type Person={place:Place;payments:Payment[];hints:Hint[]
+ /** What became of the mail about the offer that stands now. Undefined when there was none. */
+ told?:string}
 async function people(db:D1Database,event:string):Promise<Person[]>{
- const [places,payments,hints]=await db.batch([db.prepare('SELECT * FROM pane_places WHERE event=? ORDER BY position,id').bind(event),paymentsOf(db,'x.place IN (SELECT id FROM pane_places WHERE event=?)',event),
-  db.prepare("SELECT h.place,h.what,h.detail FROM pane_place_history h JOIN pane_places p ON p.id=h.place WHERE p.event=? AND h.what IN ('payment without reference','payment in another currency') ORDER BY h.sequence").bind(event)])
+ const [places,payments,hints,told]=await db.batch([db.prepare('SELECT * FROM pane_places WHERE event=? ORDER BY position,id').bind(event),paymentsOf(db,'x.place IN (SELECT id FROM pane_places WHERE event=?)',event),
+  db.prepare("SELECT h.place,h.what,h.detail FROM pane_place_history h JOIN pane_places p ON p.id=h.place WHERE p.event=? AND h.what IN ('payment without reference','payment in another currency') ORDER BY h.sequence").bind(event),
+  db.prepare(`SELECT x.place,MIN(x.status) AS status FROM pane_place_mail x JOIN pane_place_messages m ON m.id=x.message JOIN pane_places p ON p.id=x.place
+   WHERE p.event=? AND p.state='offered' AND m.who='offered' AND x.status IN ('accepted','sending','unknown') AND x.at>=p.changed_at GROUP BY x.place`).bind(event)])
  const by=new Map((places.results as Place[]).map(place=>[place.id,{place,payments:[],hints:[]} as Person]))
  for(const payment of payments.results as Payment[])by.get(payment.place)!.payments.push(payment)
  for(const hint of hints.results as Hint[])by.get(hint.place)!.hints.push(hint)
+ for(const {place,status} of told.results as {place:string;status:string}[])by.get(place)!.told=status
  return [...by.values()]
 }
 const sum=(list:Payment[],field:'received'|'refunded')=>list.reduce((total,payment)=>total+payment[field],0)
@@ -40,14 +45,15 @@ function personView(event:PaneEvent,{place,payments}:Person,now:number,line?:num
 function attention(event:PaneEvent,list:Person[],site:Site|undefined,now:number){
  const items:{place?:string;name?:string;what:string;next:string}[]=[],over=event.ends_at<=now
  if(!over&&event.state==='open'&&!pageExists(site,event.page))items.push({what:'The page this event stands on is not public, so nobody can take a place.',next:'Publish the page, or put the event on a page that is live.'})
- for(const {place,payments,hints} of list){
+ for(const {place,payments,hints,told} of list){
   const say=(what:string,next:string)=>items.push({place:place.id,name:place.name,what,next}),kept=sum(payments,'received')-sum(payments,'refunded'),money=(cents:number)=>amount(cents,payments[0]?.currency??event.currency)
   if(event.state==='cancelled'){
    if(place.state==='place'||place.state==='offered'||place.state==='waiting')say('Is on the list of a cancelled event.','Tell this person, and move or cancel the place.')
    if(kept>0&&place.state==='place')say(`${money(kept)} was received for a cancelled event.`,'Refund it at the payment provider and record the refund, or move the person to another date.')
   }
   if(!owes(event,place)&&place.state!=='place'&&kept>0)say(`${money(kept)} was received, but this person has no place (${place.state}).`,place.email?'Refund it at the payment provider and record the refund, or restore the place if one is free.':'This person was erased, so find the payment at the payment provider by amount and date. Refund it there and record the refund.')
-  if(place.state==='offered')say(`Is offered a place until ${local(place.offer_until!,event)}.`,'Pane has told this person nothing. Send them the private page address from pane.places.recipients, unless you already did.')
+  if(place.state==='offered'&&told!=='accepted')say(`Is offered a place until ${local(place.offer_until!,event)}.`,told?'Pane wrote to this person, and nobody knows whether the mail went out. Ask them, or look at the mail service.'
+   :'Pane has told this person nothing. Write to them with pane.places.prepare_message and who offered, or send them the private page address from pane.places.recipients, unless you already did.')
   if(payments.some(payment=>open(payment)>0))for(const {what,detail} of hints){
    const seen=JSON.parse(detail) as {cents:number;currency:string;reference:string}
    // Erasure removes the reference and leaves the amount.
@@ -86,7 +92,7 @@ export async function listEvents(db:D1Database,site:Site|undefined,query:{id?:st
 export async function justOffered(db:D1Database,now:number){
  const rows=(await db.prepare("SELECT p.id,p.event,p.offer_until,e.zone FROM pane_places p JOIN pane_events e ON e.id=p.event WHERE p.state='offered' AND p.changed_at=? ORDER BY p.event,p.position,p.id").bind(now).all<{id:string;event:string;offer_until:number;zone:string}>()).results
  return rows.length?{justOffered:rows.map(row=>({place:row.id,event:row.event,offerUntil:localAt(row.offer_until,row.zone)+' '+row.zone})),
-  justOfferedNext:'Pane has told these people nothing. Read pane.places.recipients with who offered and send each person their own private page. An offer that nobody hears of runs out.'}:{}
+  justOfferedNext:'Pane has told these people nothing. Write to them with pane.places.prepare_message and who offered. Where mail is off, read pane.places.recipients with who offered and send each person their own private page. An offer that nobody hears of runs out.'}:{}
 }
 export async function listPlaces(db:D1Database,site:Site|undefined,id:string,filter:{state?:string;place?:string},now:number){
  const event=await readEvent(db,id)

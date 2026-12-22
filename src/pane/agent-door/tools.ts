@@ -7,6 +7,7 @@ import {publicationClasses} from '../publisher-content'
 import {importKinds} from '../import-report'
 import {callPane,type Route} from './call'
 import {importInput,importResult,importSource,importSummary,pastInquiries} from './import-tools'
+import {messageTools} from './message-tools'
 import {placeTools} from './place-tools'
 import {copySummary,dateSummary,inquiry,liveSite,named,open,publication,publicationSummary,type Args} from './summaries'
 import {everyone,live,text,type Facts,type Schemas,type Tool} from './tool'
@@ -84,7 +85,7 @@ async function publicationFacts(args:Args,ctx:ToolContext):Promise<Facts>{
 const access=(grant:Route['grant'])=>async({publishing:{publishable,rollback},...result}:Args,{offset}:Args,ctx:ToolContext)=>
  ({...result,...(publishable===undefined?{}:{publishable,rollback}),
   // A page of older history carries the site's own state only.
-  ...(offset?{}:await waiting(list.filter(tool=>tool.route.grant===grant),result.version,ctx))})
+  ...(offset?{}:await waiting(list.filter(tool=>tool.route.grant===grant&&!tool.readOnly&&tool.classes?.includes('live')),result.version,ctx))})
 
 const dateable=(result:Args)=>({...result,target:'post:'+result.id})
 
@@ -170,6 +171,7 @@ const list:Tool[]=[
   description:'Send one undelivered inquiry to the company’s connected sales tool now. The same inquiry never arrives there twice. salesTool.state says whether it was delivered.',summary:inquiry('Send this inquiry to the sales tool'),kind:'inquiry'},
 
  ...placeTools,
+ ...messageTools,
 
  {name:'pane.results.outcomes',title:'Read visits and inquiries',scope:'pane:results.read',route:get('workspace','/outcomes'),readOnly:true,clauses:['AGENT-005','API-001'],
   properties:{from:text('First UTC day, YYYY-MM-DD.'),to:text('Last UTC day.'),breakdown:{type:'string',enum:['device']},bookings:{type:'string',enum:['current']}},

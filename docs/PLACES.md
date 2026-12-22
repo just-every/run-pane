@@ -5,8 +5,9 @@ and pay on your own payment page. Pane keeps the list: who has a place, who wait
 what each person still owes and who came. Your agent reads and keeps the same list
 through [your Business](AGENT.md#connect-pane-to-your-business).
 
-Pane never sees a card and moves no money. It also writes to nobody about a place.
-You or your agent send each message from your own mail tool.
+Pane never sees a card and moves no money. It writes to nobody about a place by itself.
+Your agent can [write to the people on a list](#write-to-the-people-on-a-list) from Pane,
+or you send the message from your own mail tool.
 
 ## Offer an event
 
@@ -38,8 +39,9 @@ When every place is taken, the page offers a waiting list. If two people press t
 button for the last place, one gets it. The other keeps their answers and can join the list.
 
 A place that comes free is offered to the next person in line. They accept it on their
-private page. If they do not in time, it goes to the next. **Pane does not tell them**:
-the event shows “Is offered a place”, and you send that person their page.
+private page. If they do not in time, it goes to the next. **Pane does not tell them by itself**:
+the event shows “Is offered a place” until your agent has written to that person, or you
+send them their page.
 
 ## When a payment counts
 
@@ -72,7 +74,49 @@ Make refunds at your payment provider. Stripe reports them, or you record them.
 
 Set it on the event, not on the page. Only people with a place see it, each on their
 private page. When you change it, their pages show the new one at once. Then
-download the people with a place and write to them.
+tell them: nobody hears of it by itself.
+
+## Write to the people on a list
+
+An agent with the permission `pane:places.message` writes one message to everybody on one
+event who **has a place**, still **owes**, is **late** with a payment, **waits**, or was **offered** a place.
+This is for messages about that place: the joining link, a new time, a class called off,
+a payment still open. It is not for newsletters. Nobody on this list asked for those.
+
+1. `pane.places.prepare_message` takes the event, the group, a subject and a text. It sends
+   nothing. It returns exactly who would get the mail and what the first of them would see.
+2. `pane.places.send_message` sends it, once to each person. If your company's policy
+   asks for approval, you see every name and address and the whole text, and one yes covers them.
+3. `pane.places.messages` shows what became of each mail. The owner sees the same under
+   **Messages** on the event's screen.
+
+Each person gets their own mail with their own private page. Pane adds the joining link for
+people with a place, what is still open for people who owe, and the time limit of an offer.
+To put these inside the text, write `{joiningLink}`, `{payments}`, `{offerUntil}` and `{page}`.
+`{name}` is the person's name. Pane refuses the joining link in a text for anybody without a
+place, and refuses a text that holds one person's private page.
+
+**When the list changes** between writing and sending, Pane checks each person again right
+before their mail. Who left the group gets nothing, and the answer names them. Who joined
+is named too, and gets nothing until you write to them. When the title, the dates, the joining link or
+the cancellation changed, nobody is written to and the message is prepared again.
+
+**The result for each person** is one of four:
+
+| Result | Meaning |
+| --- | --- |
+| `accepted` | The mail service took it. That does not prove that anybody read it. |
+| `refused` | The mail service did not take it. |
+| `unknown` | The answer got lost. Nobody knows whether it went out. Pane never sends it again by itself. |
+| `not tried` | Nothing left for this person, with the reason. |
+
+One lost answer does not stop the others. When two rounds in a row, up to ten mails, bring no
+accepted mail, Pane stops and leaves the rest untried. Sending the same message again goes on with the people not
+tried, and nobody gets it twice. A message goes to at most 500 people.
+
+This needs mail on your installation. `mail` in `pane.places.events` says so before anybody
+writes a text. Without it, use `pane.places.recipients` or the CSV file with your own mail tool.
+Answers go to the address your installation sends from.
 
 ## For agents
 
@@ -81,7 +125,10 @@ download the people with a place and write to them.
 | See every event, its numbers and what needs attention | `pane.places.events` |
 | Offer or change an event | `pane.places.save_event` |
 | Read who has a place, waits, owes or came | `pane.places.list` |
-| Get exactly the people for one message, as CSV | `pane.places.recipients` |
+| Write a message to a group and see who would get it | `pane.places.prepare_message` |
+| Send it, once to each person | `pane.places.send_message` |
+| Read what became of each mail | `pane.places.messages` |
+| Get the people for one message as CSV, for another mail tool | `pane.places.recipients` |
 | Cancel, release, restore, move, give time or waive | `pane.places.change` |
 | Add somebody who asked by phone | `pane.places.add` |
 | Record a payment, a refund or a wrong record | `pane.places.record_payment` |
@@ -91,17 +138,19 @@ download the people with a place and write to them.
 
 Read `attention` first. Each entry names the person, what happened and what to do next.
 When a change frees a place, its answer has `justOffered`: who was offered one and until when.
-Pane has told them nothing. Send each of them their page, or the offer runs out unheard.
+Pane has told them nothing. Write to them with `who` `offered`, or the offer runs out unheard.
 Offers can also start without you, when somebody cancels on their page or does not pay in
 time. `attention` lists those.
 Unknown attendance stays `unknown`, and an unproven payment stays `not confirmed`.
 Never record a payment because somebody says they paid.
 
-Read `pane.places.recipients` right before you send, because the list changes. Each
+With another mail tool, read `pane.places.recipients` right before you send, because the list changes. Each
 `privatePage` belongs to one person: put it only in the message to them.
 
 Saving an event counts as sending to the public and changing a live service. With a price it is also a
 commitment. When the agent acts for anyone but the owner, the owner approves it.
+Sending a message counts as sending outside the company to people you know, and as using
+personal data, for as many people as it goes to.
 Whoever the agent acts for needs the inbox role to change events or their lists.
 A request that waits is carried out only if what it showed still holds at the yes.
 
@@ -114,9 +163,16 @@ A request that waits is carried out only if what it showed still holds at the ye
 - Erasing a person under **Inquiries → Person privacy request** removes their name,
   address, answers and private page, and frees their place. The amounts stay, without the person, so the totals
   remain right. Refund first: the references go too, and Stripe's later refund then finds no payment.
+  Results of messages stay without the person. A text that held their full name or address, or went
+  only to them, is erased. A text that uses just a first name stays, so write `{name}` instead.
+- A mail that left cannot be taken back. A message that was only prepared stays unsent.
+- A backup keeps messages and results. A restored message is never sent again, because it may
+  have gone out after the backup was made: its open mails show as `unknown`.
 
 ## Limits
 
+- A person on a list has one name and one email address. When somebody else pays, they are not on the list.
+- What Pane adds to a message is in English. People write messages with their agent: the screen only shows them.
 - No calendar view, repeating events, calendar files or waiting list across events.
 - A refund that Stripe reports before its payment is kept for a week, without a name, and
   counts when Stripe reports the payment or somebody records it with its `pi_` id. If that

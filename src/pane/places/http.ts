@@ -10,6 +10,8 @@ import {shell} from '../ui/shell'
 import {document} from '../views'
 import {addPerson,changePlace,PlaceChanged,recordAttendance,saveEvent,setJoiningLink,sites} from './change'
 import {recordPayment} from './money'
+import {sendMessage} from './message-send'
+import {MailOff,placeMail,prepareMessage,readMessages} from './messages'
 import {eventPages} from './queue'
 import {reads,writes} from './routes'
 import {fromScreen} from './screen-input'
@@ -24,7 +26,7 @@ export async function placesPrivateResponse(request:Request,env:Bindings,session
  if(url.pathname!==prefix&&!url.pathname.startsWith(prefix+'/'))return null
  const route=url.pathname.slice(prefix.length),db=env.DB,now=Date.now(),actor=session.operator,owner=actor.role==='owner'
  const reading=reads.includes(route),connecting=!api&&['/stripe','/stripe/disconnect'].includes(route)
- if(!reading&&!connecting&&!Object.hasOwn(writes,route))return json({error:'Not found.'},404)
+ if(!reading&&!connecting&&!Object.hasOwn(writes,route)||!api&&route.startsWith('/messages/'))return json({error:'Not found.'},404)
  if(request.method!==(reading?'GET':'POST'))return json({error:'Method not allowed.'},405)
  const scope=reading?'places:read':writes[route]
  if(session.tokenId?!session.scopes?.includes(scope)||!caps.includes('inbox:write'):!caps.includes(reading?'inbox:read':'inbox:write'))
@@ -37,10 +39,11 @@ export async function placesPrivateResponse(request:Request,env:Bindings,session
    if(!api&&route==='')return await screen(env,session,caps,url,now)
    if(!api&&route!=='/export')return json({error:'Not found.'},404)
    const {live}=await sites(db),event=query.get('event')??''
-   if(route==='/events')return json(await listEvents(db,live,{id:query.get('id')??undefined,past:query.get('past')==='true'},now))
+   if(route==='/events')return json({mail:placeMail(env),...await listEvents(db,live,{id:query.get('id')??undefined,past:query.get('past')==='true'},now)})
    if(route==='/export'){const file=await placesCsv(db,event,now);return file===null?json({error:'No event has this id.'},404):api?json({file:'places.csv',csv:file}):csvResponse(file,'pane-places.csv')}
+   if(route==='/messages'){const found=await readMessages(db,event,query.get('id')??undefined);return found?json({mail:placeMail(env),...found}):json({error:'No event or message has this id.'},404)}
    const found=route==='/recipients'?await recipients(db,new URL(env.AUTH_ORIGIN).origin,event,query.get('who')??'',now):await listPlaces(db,live,event,{state:query.get('state')??undefined,place:query.get('id')??undefined},now)
-   return found?json(found):json({error:'No event or person has this id.'},404)
+   return found?json(route===''?{mail:placeMail(env),...found}:found):json({error:'No event or person has this id.'},404)
   }
   if(Number(request.headers.get('content-length')??0)>262144)return json({error:'Input too large.'},413)
   const sent=api?await request.json() as Record<string,unknown>:Object.fromEntries(await request.formData())
@@ -52,6 +55,10 @@ export async function placesPrivateResponse(request:Request,env:Bindings,session
    if(!owner||!session.id||!session.kind||['dev','review'].includes(session.kind))return json({error:'Use a native owner sign-in for this.'},403)
    checks.push(ownerCheck(db,{actor:actor.id,session:session.id}))
   }else if(route==='/events/save'&&!owner&&!session.approvedBy)return json({error:'The owner decides what the public can buy.'},403)
+  if(route.startsWith('/messages/')){
+   const made=route==='/messages/prepare'?await prepareMessage(env,input,now,create,session.tokenId??session.id??'',checks):await sendMessage(env,input.id,now,actor.id,session.tokenId??null,checks)
+   return made?json(made):json({error:'No event has this id.'},404)
+  }
   let event=String(body.event??body.id??''),result:Record<string,unknown>,notice='Saved.'
   if(route==='/stripe'){result=await connectStripe(env,input,now,checks[0]);notice='Stripe connected. A payment counts when Stripe’s signed event arrives.';event=''}
   else if(route==='/stripe/disconnect'){result=await disconnectStripe(db,input,checks[0]);notice='Stripe disconnected. From now on somebody records each payment.';event=''}
@@ -59,7 +66,7 @@ export async function placesPrivateResponse(request:Request,env:Bindings,session
    if(env.PANE_LIVE)await liveCall(env,'/event-pages',{pages:await eventPages(db,now)})
    result=(await listEvents(db,(await sites(db)).live,{id:event},now)).events[0];notice='Event saved.'
   }
-  else if(route==='/joining-link'){event=await setJoiningLink(db,input,now,checks);result=(await listEvents(db,(await sites(db)).live,{id:event},now)).events[0];notice='Joining link saved. People with a place see it on their private page now. Pane wrote to nobody.'}
+  else if(route==='/joining-link'){event=await setJoiningLink(db,input,now,checks);result=(await listEvents(db,(await sites(db)).live,{id:event},now)).events[0];notice='Joining link saved. People with a place see it on their private page now. Nobody was written to.'}
   else if(route==='/attendance')result=await recordAttendance(db,input,now,checks)
   else{
    const recorded=route==='/payment'?await recordPayment(db,input,now,checks):null
@@ -72,6 +79,7 @@ export async function placesPrivateResponse(request:Request,env:Bindings,session
   return api?json(result):new Response(null,{status:303,headers:{location:'/app/places?'+new URLSearchParams({...(event?{event}:{}),notice})}})
  }catch(error){
   if(error instanceof PlaceChanged)return json({error:error.message+' Read it again.'},409)
+  if(error instanceof MailOff)return json({error:error.message},503)
   throw error
  }
 }
@@ -80,5 +88,5 @@ async function screen(env:Bindings,session:ApiIdentity,caps:Capability[],url:URL
  const db=env.DB,actor=session.operator,data=permittedDashboard(await dashboardData(db,actor.displayName,actor.role,actor.id),caps,actor)
  data.notice=url.searchParams.get('notice')??undefined
  const known=await sites(db),events=await listEvents(db,known.live,{past:true},now),id=url.searchParams.get('event')
- return document('Places',shell(data,'places',placesScreen({events,selected:id?await listPlaces(db,known.live,id,{},now):null,owner:actor.role==='owner',canChange:caps.includes('inbox:write'),stripeAddress:new URL(stripePath,env.AUTH_ORIGIN).href})),'app',undefined,undefined,data.locale)
+ return document('Places',shell(data,'places',placesScreen({events,selected:id?await listPlaces(db,known.live,id,{},now):null,messages:id?(await readMessages(db,id,undefined,true))?.messages??[]:[],mail:placeMail(env),owner:actor.role==='owner',canChange:caps.includes('inbox:write'),stripeAddress:new URL(stripePath,env.AUTH_ORIGIN).href})),'app',undefined,undefined,data.locale)
 }

@@ -76,7 +76,7 @@ export async function recordApi(db:D1Database,identity:ApiIdentity|null,request:
  // A caller with neither a session nor a stored token has nothing to attribute, so it never grows the log.
  if(!actor&&!agent)return
  known.push(...placeRoutes)
- const classes=route==='places/events/save'?['external','live']:route==='places/joining-link'?['live']:route==='inquiries'||placeRoutes.includes(route)&&route!=='places/events'?['standard','sensitive']:['inquiries/reply','inquiries/send'].includes(route)?['external','sensitive']:route==='dates'&&method==='POST'?['external','live']:
+ const classes=route==='places/events/save'?['external','live']:route==='places/joining-link'?['live']:route==='inquiries'||placeRoutes.includes(route)&&!['places/events','places/messages/send'].includes(route)?['standard','sensitive']:['inquiries/reply','inquiries/send','places/messages/send'].includes(route)?['external','sensitive']:route==='dates'&&method==='POST'?['external','live']:
   route==='dates/cancel'?['live']:['standard']
  const details=agent&&['posts','posts/save','posts/submit','date-copy','dates','dates/cancel','verify','preview',
   'inquiries','inquiries/triage','inquiries/reply','inquiries/send','library','analytics','outcomes',...placeRoutes].includes(route)

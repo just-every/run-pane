@@ -5,11 +5,11 @@ import type {Tool} from './tool'
 type Held={id:string;tool:string;args:string;key:string|null;expires:string;asked:string|null}
 const shown=20
 
-/** The calls of this agent, for the person it acts for, that would change what is public and still wait
- * for a yes. Another agent's or person's requests are left out. A caller that lost its first answer
+/** The calls of this agent to these tools, for the person it acts for, that still wait for a yes.
+ * Another agent's or person's requests are left out. A caller that lost its first answer
  * finds here everything it needs to repeat that call instead of asking a second time. */
 export async function waiting(tools:readonly Tool[],version:unknown,ctx:ToolContext):Promise<Args>{
- const titles=new Map(tools.filter(tool=>!tool.readOnly&&tool.classes?.includes('live')).map(tool=>[tool.name,tool.title]))
+ const titles=new Map(tools.map(tool=>[tool.name,tool.title]))
  const {results}=await ctx.db.prepare(`SELECT a.id,json_extract(a.saved,'$.tool') AS tool,json_extract(a.saved,'$.args') AS args,
    json_extract(a.saved,'$.key') AS key,json_extract(a.saved,'$.expires_at') AS expires,log.at AS asked
   FROM agent_door_approvals a LEFT JOIN agent_door_audit log ON log.id=json_extract(a.saved,'$.decision_id')

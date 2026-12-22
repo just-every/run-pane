@@ -1,0 +1,116 @@
+import type {Bindings} from '../../auth.server'
+import {mailOn} from '../followups'
+import {line,only,type PaneEvent,type Payment,type Place,type PlaceState} from './model'
+import {late,owed,owes,paymentsOf} from './money'
+import {readEvent} from './queue'
+import {added,audiences,checkedText,factsOf,groupWords,letter,linkFor,type EventFacts,type Who} from './message-text'
+
+type Input=Record<string,unknown>
+/** Mail cannot leave this installation. Said before anybody writes a text. */
+export class MailOff extends Error{}
+export type MailState={state:'on';from:string;note:string}|{state:'off'|'suppressed';note:string}
+export function placeMail(env:Bindings):MailState{
+ if(mailOn(env))return {state:'on',from:env.MAIL_FROM!.trim(),note:'Pane can write to the people on a list with pane.places.prepare_message, if this agent has the permission pane:places.message. Answers go to this address.'}
+ if(env.RER_DEMO==='1'||env.AUTH_LOCAL==='true')return {state:'suppressed',note:'This is a demo or local installation. A message can be tried, but no mail leaves it.'}
+ return {state:'off',note:'Mail is not set up here, so Pane can write to nobody. Read pane.places.recipients and send with the company’s own mail tool, or ask the owner to set up mail for this installation.'}
+}
+
+/** At most this many people in one message, so that one call can write to all of them. */
+export const most=500
+type Listed={place:Place;payments:Payment[]}
+export type Message={id:string;event:string;who:Who;chosen:number;subject:string;body:string;facts:EventFacts;written_at:number;written_with:string;started_at:number|null;actor:string|null;agent:string|null;own:number}
+export type MailStatus='prepared'|'sending'|'accepted'|'refused'|'unknown'|'skipped'
+type Mail={message:string;place:string;name:string;email:string;status:MailStatus;why:string|null;receipt:string|null;at:number|null}
+
+export const belongs=(who:Who,event:PaneEvent,{place,payments}:Listed,now:number)=>!!place.email&&(who==='owing'?owed(event,place,payments)>0:who==='late'?owes(event,place)&&payments.some(payment=>late(payment,now)):place.state===who&&(who!=='offered'||place.offer_until!>now))
+async function listed(db:D1Database,event:string):Promise<Listed[]>{
+ const [places,payments]=await db.batch([db.prepare('SELECT * FROM pane_places WHERE event=? ORDER BY position,id').bind(event),paymentsOf(db,'x.place IN (SELECT id FROM pane_places WHERE event=?)',event)])
+ const by=new Map<string,Payment[]>()
+ for(const payment of payments.results as Payment[])by.set(payment.place,[...by.get(payment.place)??[],payment])
+ return (places.results as Place[]).map(place=>({place,payments:by.get(place.id)??[]}))
+}
+const named=({place}:Listed)=>({id:place.id,name:place.name,email:place.email})
+const own='(EXISTS(SELECT 1 FROM pane_api_tokens WHERE id=m.written_with) OR EXISTS(SELECT 1 FROM oa_sessions WHERE id=m.written_with)) AS own'
+const stored=(row:Record<string,unknown>)=>({...row,facts:JSON.parse(String(row.facts))}) as Message
+export async function readMessage(db:D1Database,id:unknown):Promise<Message|null>{
+ const row=typeof id==='string'&&id?await db.prepare(`SELECT m.*,${own} FROM pane_place_messages m WHERE m.id=?`).bind(id).first():null
+ return row?stored(row):null
+}
+/** People who belong to the message's group now and were not on it when it was written. */
+export async function newSince(db:D1Database,message:Message,event:PaneEvent,now:number){
+ if(message.chosen)return []
+ const known=new Set((await db.prepare('SELECT place FROM pane_place_mail WHERE message=?').bind(message.id).all<{place:string}>()).results.map(row=>row.place))
+ return (await listed(db,event.id)).filter(item=>belongs(message.who,event,item,now)&&!known.has(item.place.id)).map(named)
+}
+
+/** Writes the message down for exactly these people and sends nothing. */
+export async function prepareMessage(env:Bindings,input:Input,now:number,id:string,writtenWith:string,checks:D1PreparedStatement[]){
+ only(input,['event','who','people','subject','text'])
+ const db=env.DB,mail=placeMail(env),who=input.who as Who
+ if(mail.state==='off')throw new MailOff(mail.note)
+ if(!audiences.includes(who))throw Error('who is one of '+audiences.join(', ')+'.')
+ const event=await readEvent(db,input.event)
+ if(!event)return null
+ const subject=line(input.subject,'subject'),raw=typeof input.text==='string'?input.text.replace(/\r\n?/g,'\n').trim():''
+ if(!raw||raw.length>10000||/[\u0000-\u0008\u000b-\u001f\u007f]/.test(raw))throw Error('text needs plain text, up to 10,000 characters.')
+ const facts=factsOf(event,now),body=checkedText(subject,raw,who,event,facts)
+ const all=await listed(db,event.id),group=all.filter(item=>belongs(who,event,item,now)),chosen=pick(input.people,all,group,who),people=chosen??group
+ if(!people.length)throw Error(`Nobody on this list ${groupWords[who]}, so there is nobody to write to.`)
+ if(people.length>most)throw Error(`One message goes to at most ${most} people and this group has ${people.length}. Write to them in parts: name the ids in people.`)
+ const places=JSON.stringify(people.map(({place})=>place.id))
+ const results=await db.batch([...checks,
+  db.prepare(`INSERT OR IGNORE INTO pane_place_messages(id,event,who,chosen,subject,body,facts,written_at,written_with) VALUES(?,?,?,?,?,?,?,?,?)`)
+   .bind(id,event.id,who,chosen?1:0,subject,body,JSON.stringify(facts),now,writtenWith),
+  db.prepare(`INSERT OR IGNORE INTO pane_place_mail(id,message,place,status) SELECT ?1||'-'||j.key,?1,j.value,'prepared' FROM json_each(?2) j`).bind(id,places),
+  // The same words once more are often a repeat by mistake. The writer decides, so it is said and not refused.
+  db.prepare(`SELECT m.id,m.started_at,SUM(x.status='accepted') AS accepted,SUM(x.status IN ('sending','unknown')) AS unknown FROM pane_place_messages m JOIN pane_place_mail x ON x.message=m.id
+   WHERE m.event=? AND m.id!=? AND m.started_at IS NOT NULL AND m.subject=? AND m.body=? AND x.place IN (SELECT value FROM json_each(?)) GROUP BY m.id HAVING accepted+unknown>0 ORDER BY m.started_at DESC LIMIT 1`)
+   .bind(event.id,id,subject,body,places)])
+ const same=results.at(-1)!.results[0] as {id:string;started_at:number;accepted:number;unknown:number}|undefined
+ const [first]=people,sample=letter({subject,body,who},facts,event,first.place,first.payments,new URL(env.AUTH_ORIGIN).origin,now),left=new Set(people.map(({place})=>place.id)),others:Partial<Record<PlaceState,number>>={}
+ for(const {place} of all)if(!left.has(place.id))others[place.state]=(others[place.state]??0)+1
+ return {id,state:'prepared',event:{id:event.id,title:event.title},who,total:people.length,recipients:people.map(named),notIncluded:others,
+  sample:{to:sample.to,subject:sample.subject,text:sample.text},added:added(body,facts,who),...(who==='place'&&!linkFor(facts,who)?{joiningLink:'Not in this mail: '+(event.joining_link?'the event is over or cancelled.':'none is set.')}:{}),mail:mail.state==='on'?{state:mail.state,from:mail.from}:mail,
+  ...(same?{alreadySent:{message:same.id,startedAt:new Date(same.started_at).toISOString(),accepted:same.accepted,unknown:same.unknown,note:'The same words went to people in this group before. Send this one only if they should get it again.'}}:{}),
+  next:'Nothing is sent yet. Read recipients and sample. If both are right, call pane.places.send_message with this id. To change anything, prepare it again: this one then stays unsent.'}
+}
+function pick(ids:unknown,all:Listed[],group:Listed[],who:Who){
+ if(ids===undefined)return null
+ if(!Array.isArray(ids)||!ids.length||ids.some(id=>typeof id!=='string'))throw Error('people needs a list of person ids from pane.places.list. Leave it out to write to the whole group.')
+ for(const id of ids)if(!group.some(({place})=>place.id===id)){
+  const known=all.find(({place})=>place.id===id)
+  throw Error(known?`${known.place.name} is not in the group ${who}: the state is ${known.place.state}.`:`${id} is not on the list of this event.`)
+ }
+ return group.filter(({place})=>ids.includes(place.id))
+}
+
+const results:Record<MailStatus,string>={prepared:'not tried',skipped:'not tried',sending:'unknown',unknown:'unknown',accepted:'accepted',refused:'refused'}
+function outcome(message:Message,mail:Mail){
+ // Whether a message from a backup went out after that backup was made cannot be known here.
+ const lost=mail.status==='prepared'&&!message.own
+ const why=lost?'This message came back from a backup. It may have been sent after the backup was made.':mail.status==='sending'?'No answer is recorded. It is being sent right now, or the sending was cut off. Pane never sends it again.':mail.why??(mail.status==='prepared'&&!message.started_at?'The message has not been sent.':null)
+ return {id:mail.place,name:mail.name,email:mail.email,result:lost?'unknown':results[mail.status],...(why?{why}:{}),...(mail.at?{at:new Date(mail.at).toISOString()}:{}),...(mail.receipt?{receipt:mail.receipt}:{})}
+}
+export type Outcome=ReturnType<typeof outcome>
+export const tally=(people:Outcome[])=>{const count=(result:string)=>people.filter(person=>person.result===result).length;return {accepted:count('accepted'),refused:count('refused'),unknown:count('unknown'),notTried:count('not tried')}}
+
+/** Every message about an event with what became of it, the latest first. One message by id names everybody on it. */
+export async function readMessages(db:D1Database,event:string,id?:string,everybody=!!id){
+ if(!await readEvent(db,event))return null
+ const [found,mails]=await db.batch([
+  db.prepare(`SELECT m.*,${own},COALESCE(t.name,o.display_name) AS sender FROM pane_place_messages m LEFT JOIN oa_operators o ON o.id=m.actor LEFT JOIN pane_api_tokens t ON t.id=m.agent
+   WHERE m.event=?1 AND (?2='' OR m.id=?2) ORDER BY m.written_at DESC,m.id LIMIT 51`).bind(event,id??''),
+  db.prepare(`SELECT x.*,p.name,p.email FROM pane_place_mail x JOIN pane_places p ON p.id=x.place JOIN pane_place_messages m ON m.id=x.message
+   WHERE m.id IN (SELECT id FROM pane_place_messages WHERE event=?1 AND (?2='' OR id=?2) ORDER BY written_at DESC,id LIMIT 50) ORDER BY p.position,p.id`).bind(event,id??'')])
+ if(id&&!found.results.length)return null
+ const by=new Map<string,Mail[]>()
+ for(const mail of mails.results as Mail[]){const list=by.get(mail.message);if(list)list.push(mail);else by.set(mail.message,[mail])}
+ return {messages:(found.results.slice(0,50) as Record<string,unknown>[]).map(row=>{
+  const message=stored(row),people=(by.get(message.id)??[]).map(mail=>outcome(message,mail)),rest=people.filter(person=>person.result!=='accepted')
+  return {id:message.id,state:message.started_at?'sent or tried':message.own?'prepared, not sent':'from a backup',who:message.who,subject:message.subject,text:message.body,joiningLink:linkFor(message.facts,message.who),preparedAt:new Date(message.written_at).toISOString(),
+   ...(message.started_at?{startedAt:new Date(message.started_at).toISOString(),by:row.sender??'Former person'}:{}),total:people.length,...tally(people),
+   // An unsent message has no result to look into, so only its size is said.
+   ...((everybody?{people}:message.started_at||!message.own?{notAccepted:rest}:{}) as {people?:Outcome[];notAccepted?:Outcome[]})}
+ }),...(found.results.length>50?{more:'Only the latest 50 messages are here. Read an earlier one by its id.'}:{}),
+ meaning:'accepted: the mail service took it, which does not prove that it was read. refused: it did not take it. unknown: nobody knows whether it went out, and Pane never sends it again by itself. not tried: nothing left for this person.'}
+}
