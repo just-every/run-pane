@@ -75,8 +75,8 @@ Ask the owner for [the files](MOVE-IN.md#what-to-ask-the-owner-for), then:
 
 1. Call `pane.imports.plan` with `source`
    `{"format":"wordpress-export-v1","xml":"…","redirects":"…","filesAt":"https://old.example.com"}`.
-   For an export above 1.8 MB and up to 8 MB send `packed` instead: base64 of the
-   gzip of the same JSON text. `summary` counts what comes and what stays behind.
+   An export can have 8 MB. Above about 7 MB, or above 1.8 MB when a person must approve
+   the import, send `packed` instead: base64 of the gzip of the same JSON text. `summary` counts what comes and what stays behind.
    `kind`, such as `redirect` or `page`, also lists each item of that kind.
 2. Compare the counts with WordPress, and tell the owner what stays behind and why.
 3. Call `pane.imports.apply` with the same source and the `fingerprint`. This makes a

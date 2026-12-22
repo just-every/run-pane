@@ -150,7 +150,13 @@ test('an agent moves a WordPress site through the door, the owner publishes it, 
  assert.equal(plan.enquiries.new,enquiries.length)
  assert.match(plan.items.find(item=>item.title==='/reviews').reason,/another website/)
  assert.ok(JSON.stringify(plan).length<60000,'An agent can read the whole answer')
- await agent.policy({...autonomousPolicy(),rules:[{id:'drafts',class:'standard',do:'approval',approver:['role:owner'],wait:'P1D'},...autonomousPolicy().rules]})
+ // A large export also comes as it is. A page of that size is refused with its size and the limit.
+ const large='x'.repeat(2000000),{summary}=ok(await agent('pane.imports.plan',{source:{...source,xml:xml.replace('</item>','<wp:postmeta><wp:meta_key>_camera</wp:meta_key><wp:meta_value><![CDATA['+large+']]></wp:meta_value></wp:postmeta></item>')}}))
+ assert.deepEqual(summary.brought,plan.summary.brought)
+ const tooLarge=await agent('pane.site.preview',{revision:large})
+ assert.match(JSON.stringify(tooLarge),/too_large.*carries 20\d+ bytes\. This tool takes 1900000/)
+ const asks={...autonomousPolicy(),rules:[{id:'drafts',class:'standard',do:'approval',approver:['role:owner'],wait:'P1D'},...autonomousPolicy().rules]}
+ await agent.policy(asks)
  const apply={packed,fingerprint:plan.fingerprint,idempotency_key:'move'},{pending}=await agent('pane.imports.apply',apply)
  const {approval}=await a.owner('/agents/api/approvals/'+pending)
  const comes=plan.summary.brought.filter(row=>row.kind==='post').reduce((sum,row)=>sum+row.count,0)
@@ -164,8 +170,10 @@ test('an agent moves a WordPress site through the door, the owner publishes it, 
  for(const [from,to] of [['/contact-us/',origin+'/site/contact-us'],['/reviews',null]])assert.equal((await a.request(from)).headers.get('location'),to)
  const asked=enquiries.find(old=>old.email&&!old.spam),found=ok(await agent('pane.inquiries.list',{find:asked.email}))
  assert.ok(found.items.length&&found.items.every(item=>item.email===asked.email&&item.imported))
- // Its approval kept the export. Erasing one person there takes that copy too.
+ // The approval let go of the export when the import had run. One that still waits keeps it, and erasing a person there takes that copy too.
  const held=async()=>(await a.db.prepare("SELECT COUNT(*) AS n FROM agent_door_approvals WHERE json_extract(saved,'$.args.packed') IS NOT NULL").first()).n
+ assert.equal(await held(),0)
+ await agent.policy(asks);assert.ok((await agent('pane.imports.apply',{...apply,idempotency_key:'move-again'})).pending);await agent.policy(autonomousPolicy())
  assert.equal(await held(),1)
  await a.owner('/api/pane/messages/erase',{id:found.items[0].id,confirm:'erase'})
  assert.equal(await held(),0)
@@ -305,9 +313,12 @@ test('an agent of an editor brings publication to the owner, erasure reaches the
  await a.inquire()
  const [asked]=ok(await a.agent('pane.inquiries.list')).items,reply={id:asked.id,version:asked.version,subject:'Your windows',body:'Marta, it is $240.',idempotency_key:'answer'}
  await a.agent.policy({...autonomousPolicy(),rules:[{id:'outside',class:'external',do:'approval',approver:['role:owner'],wait:'P1D'},...autonomousPolicy().rules]})
- await a.approve((await a.agent('pane.inquiries.reply',reply)).pending)
+ const {pending:waiting}=await a.agent('pane.inquiries.reply',reply)
  const kept=async()=>JSON.stringify(await Promise.all(['audit','calls','approvals','reviews','events'].map(async name=>(await a.db.prepare('SELECT * FROM agent_door_'+name).all()).results)))
  assert.match(await kept(),/marta@example\.test/)
+ await a.approve(waiting)
+ assert.doesNotMatch(await kept(),/marta@example\.test/,'A settled call lets go of the address')
+ assert.match(await kept(),new RegExp(asked.id))
  await a.owner('/api/pane/messages/erase',{id:asked.id,confirm:'erase'})
  assert.doesNotMatch(await kept(),new RegExp('Marta|marta@|'+asked.id))
 

@@ -1,3 +1,4 @@
+import {Buffer} from 'node:buffer'
 import {ToolRefusal,type ToolContext,type ToolDefinition} from '../../modules/agent-door/index.ts'
 import type {Bindings} from '../../auth.server'
 import {usDefaults} from '../locale'
@@ -152,13 +153,24 @@ async function chooseBlog(db:D1Database,args:Args){
   {next:blogs.length?'Send blog with one of these ids.':'Ask the owner to create and publish a blog in Pane first.'})
 }
 
+/** A draft or post is one row in the database. Only an export, which Pane stores in parts, may be larger. */
+const most=1_900_000
+function fits(args:Args){
+ const bytes=Buffer.byteLength(JSON.stringify(args))
+ if(bytes>most)throw new ToolRefusal('too_large',`This call carries ${bytes} bytes. This tool takes ${most} at most. Nothing was changed.`,{next:'Send less in one call, such as fewer pages or smaller inline pictures.'})
+}
+
 export function paneTools(env:Bindings):ToolDefinition[]{
  return list.map(({route,properties={},required=[],readOnly=false,classes=['standard'],facts=standard,input,output,blog,summary,kind,untrusted,...tool})=>({
   ...tool,readOnly,classes,
   inputSchema:{type:'object',properties,...(required.length?{required}:{}),additionalProperties:false},
   outputSchema:{type:'object',additionalProperties:true},
   // A finished call is judged by what it did, not by today's draft.
-  classify:async(args,ctx,completed)=>completed?[...completed]:facts(args,ctx),
+  classify:async(args,ctx,completed)=>{
+   if(completed)return [...completed]
+   if(!route.path.startsWith('/import/'))fits(args)
+   return facts(args,ctx)
+  },
   ...(untrusted?{untrusted}:{}),
   ...(readOnly?{}:{summary,target:(args:Args)=>({kind:kind!,id:String(args.id??args.revision??args.target??args.job??args.base??kind)})}),
   async run(args,ctx){
