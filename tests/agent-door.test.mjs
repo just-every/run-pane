@@ -359,7 +359,7 @@ test('a place survives a cancelled date, a double payment is refunded in full an
  assert.deepEqual([received,refunded],[20000,20000])
 
  // A record made by hand is found by Stripe’s later refund, whether it was made before or after Stripe’s own word.
- const byHand=await offer('By hand',25,{places:2,payments:[{label:'Fee',cents:5000,dueHours:48,ifLate:'ask',link:'https://buy.stripe.com/test_1'}]})
+ const byHand=await offer('By hand',25,{places:3,payments:[{label:'Fee',cents:5000,dueHours:48,ifLate:'ask',link:'https://buy.stripe.com/test_1'}]})
  const fay=await add(byHand.id,'Fay'),gil=await add(byHand.id,'Gil')
  const paidAs=(id,extra)=>({id:'cs_'+id,payment_intent:'pi_'+id,payment_status:'paid',amount_total:5000,currency:'usd',...extra}),owing=async id=>(await read(byHand.id,id)).people[0].payments[0]
  const record=async(id,reference)=>ok(await a.act('pane.places.record_payment',{kind:'received',payment:(await owing(id)).id,cents:5000,reference}))
@@ -371,6 +371,11 @@ test('a place survives a cancelled date, a double payment is refunded in full an
  assert.equal(await stripe('checkout.session.completed',paidAs('early',{client_reference_id:gils})),'already received')
  assert.deepEqual([await back('bare',5000),await back('early',5000)],['refunded','refunded'])
  assert.deepEqual([(await owing(fay.id)).state,(await owing(gil.id)).state],['refunded','refunded'])
+ // A refund that Stripe reported before anybody recorded its payment counts with that record.
+ const ivy=await add(byHand.id,'Ivy')
+ assert.equal(await back('gone',5000),'kept until its payment arrives')
+ await record(ivy.id,'pi_gone')
+ assert.equal((await owing(ivy.id)).state,'refunded')
  // What people owe stays in one currency, also across a move.
  assert.match(JSON.stringify((await a.act('pane.places.save_event',{id:byHand.id,version:(await event(byHand.id)).version,currency:'GBP'})).result),/its currency stays/)
  const abroad=await offer('Abroad',26,{currency:'GBP'}),[hal]=(await read(byHand.id,fay.id)).people

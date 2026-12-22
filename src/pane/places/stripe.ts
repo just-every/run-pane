@@ -1,6 +1,6 @@
 import {runtimeBindings,type Bindings} from '../../auth.server'
 import {seal,unseal} from '../sealed'
-import {early,earlyKept,received,refundedOf} from './queue'
+import {countEarlyRefund,early,earlyKept,received,refundedOf} from './queue'
 
 export const stripePath='/api/places/stripe'
 const tolerance=5*60000,utf8=new TextEncoder()
@@ -79,13 +79,8 @@ async function paid(db:D1Database,session:Record<string,any>,live:boolean,at:num
   SELECT ?1,?2,'received',?3,?4,?5,'stripe',?6,?7 WHERE NOT EXISTS(SELECT 1 FROM pane_place_receipts r WHERE ${same})`).bind(crypto.randomUUID(),known.id,cents,reference,intent,at,now),
   // A record made by hand with the session id learns the intent id, so a refund finds it.
   db.prepare(`UPDATE pane_place_receipts SET other_reference=?3 WHERE payment=?1 AND kind='received' AND withdrawn_at IS NULL AND source='recorded' AND reference=?2 AND other_reference IS NULL`).bind(known.id,reference,intent),
-  // A refund that Stripe reported first counts from here on. Its reports carry totals, so the largest one says it all.
-  ...(intent?[db.prepare(`INSERT INTO pane_place_receipts(id,payment,kind,cents,reference,other_reference,source,at,recorded_at)
-   SELECT ?1,x.id,'refunded',h.cents-${refundedOf('x.id','?5')},h.reference,?5,'stripe',h.at,?3
-    FROM pane_place_payments x,(SELECT json_extract(detail,'$.cents') AS cents,json_extract(detail,'$.reference') AS reference,json_extract(detail,'$.at') AS at
-     FROM pane_place_history WHERE event='' AND what='${early}' AND json_extract(detail,'$.intent')=?5 ORDER BY cents DESC LIMIT 1) h
-    WHERE x.id=?2 AND ${refundedOf('x.id','?5')}<h.cents AND EXISTS(SELECT 1 FROM pane_place_receipts r WHERE ${same})`).bind(crypto.randomUUID(),known.id,now,reference,intent),
-   db.prepare(`DELETE FROM pane_place_history WHERE event='' AND what='${early}' AND json_extract(detail,'$.intent')=?`).bind(intent)]:[])])
+  // A refund that Stripe reported first counts from here on.
+  ...(intent?countEarlyRefund(db,known.id,intent,now):[])])
  return result.meta.changes?'received':'already received'
 }
 

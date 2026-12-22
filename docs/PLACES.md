@@ -119,7 +119,8 @@ A request that waits is carried out only if what it showed still holds at the ye
 
 - No calendar view, repeating events, calendar files or waiting list across events.
 - A refund that Stripe reports before its payment is kept for a week, without a name, and
-  counts when the payment arrives. If that payment never arrives, record both by hand.
+  counts when Stripe reports the payment or somebody records it with its `pi_` id. If that
+  payment never comes, record both by hand.
 - The form never says that an email address is on the list already. While places or the waiting
   list are open, it does refuse that address, so somebody who tries one can still guess.
 - Private pages are in English. Dates and amounts follow the site's language.

@@ -1,6 +1,6 @@
 import type {Payment,Place,PaneEvent} from './model'
 import {line,only,reasonOf,whole} from './model'
-import {received,refunded} from './queue'
+import {countEarlyRefund,received,refunded} from './queue'
 
 /** `not confirmed` is all Pane can say without evidence. It is never `not paid`. */
 export type PaymentState='received'|'part received'|'not confirmed'|'refunded'|'part refunded'|'waived'
@@ -60,6 +60,7 @@ export async function recordPayment(db:D1Database,input:Input,now:number,checks:
    SELECT ?1,x.id,?3,?4,?5,'recorded',?6,?7,?8 FROM pane_place_payments x WHERE x.id=?2 AND (?3='received' OR ${received}-${refunded}>=?4)
    AND NOT EXISTS(SELECT 1 FROM pane_place_receipts r WHERE r.kind=?3 AND r.withdrawn_at IS NULL AND (r.payment=x.id AND r.reference=?5 OR r.other_reference=?5))`)
    .bind(id,payment,kind,cents,reference,at,now,reason),
+  ...(kind==='received'?countEarlyRefund(db,payment,reference,now):[]),
   db.prepare(`SELECT r.id,r.payment,r.cents,r.source FROM pane_place_receipts r WHERE r.kind=? AND r.withdrawn_at IS NULL AND (r.payment=? AND r.reference=? OR r.other_reference=?)`)
    .bind(kind,payment,reference,reference)])).at(-1)!.results as {id:string;payment:string;cents:number;source:string}[]
  if(!same)throw Error(`Only ${amount(known.received-known.refunded,known.currency)} is recorded as received for this payment, so ${amount(cents,known.currency)} cannot be refunded from it. Record what was received first.`)

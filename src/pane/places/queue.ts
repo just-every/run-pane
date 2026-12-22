@@ -9,6 +9,19 @@ export const refundedOf=(payment:string,intent:string)=>`(SELECT COALESCE(SUM(f.
 /** A refund whose payment Stripe has not reported yet. It names no person and no event, and goes
  * once its payment arrives or after a week. Stripe repeats an event for three days at most. */
 export const early='refund before payment',earlyKept=7*24*hour
+/** Counts such a refund once a payment carries its intent, whether Stripe or a person recorded that payment.
+ * Stripe reports totals, so the largest one says it all. Until then the report stays where it is. */
+export function countEarlyRefund(db:D1Database,payment:string,intent:string,now:number){
+ const carries="r.kind='received' AND r.withdrawn_at IS NULL AND (r.reference=?1 OR r.other_reference=?1)"
+ return [db.prepare(`INSERT INTO pane_place_receipts(id,payment,kind,cents,reference,other_reference,source,at,recorded_at)
+   SELECT ?2,x.id,'refunded',h.cents-${refundedOf('x.id','?1')},h.reference,?1,'stripe',h.at,?3
+    FROM pane_place_payments x,(SELECT json_extract(detail,'$.cents') AS cents,json_extract(detail,'$.reference') AS reference,json_extract(detail,'$.at') AS at
+     FROM pane_place_history WHERE event='' AND what='${early}' AND json_extract(detail,'$.intent')=?1 ORDER BY cents DESC LIMIT 1) h
+    WHERE x.id=?4 AND ${refundedOf('x.id','?1')}<h.cents AND EXISTS(SELECT 1 FROM pane_place_receipts r WHERE r.payment=x.id AND ${carries})`)
+   .bind(intent,crypto.randomUUID(),now,payment),
+  db.prepare(`DELETE FROM pane_place_history WHERE event='' AND what='${early}' AND json_extract(detail,'$.intent')=?1
+   AND EXISTS(SELECT 1 FROM pane_place_receipts r WHERE ${carries})`).bind(intent)]
+}
 export const held="(SELECT COUNT(*) FROM pane_places h WHERE h.event=e.id AND h.state IN ('place','offered'))"
 
 /** Brings the list up to this moment, first in every batch that reads or changes
