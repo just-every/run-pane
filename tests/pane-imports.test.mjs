@@ -162,7 +162,7 @@ test('native JSON custom home and separately declared links keep their rendering
 
 test('malformed source references stay visible as exceptions without preventing reviewed import and undo',async()=>{
  const captured=JSON.parse(await readFile('fixtures/imports/wix.json','utf8'))
- captured.documents[0].html+='<a href="http://[">Broken link</a><img src="http://[" alt="Broken image"><img alt="Missing source">'
+ captured.documents[0].html+='<a href="http://[">Broken link</a><img src="http://[" alt="Broken image"><img alt="Missing source"><p>Broken \uDC00\uDC00 characters</p>'
  const source=JSON.stringify(captured),before=await data(),plan=await ok(await call('dry-run',{source}))
  assert.deepEqual(await data(),before)
  const exceptions=plan.report.inventory.filter(item=>item.id.startsWith('document-0-reference-'))
@@ -173,6 +173,7 @@ test('malformed source references stay visible as exceptions without preventing 
  assert.ok(exceptions.some(item=>item.reason==='Invalid image URL: http://['))
  assert.ok(exceptions.some(item=>item.reason==='Image has no source URL.'))
  assert.match(plan.report.inventory.find(item=>item.id==='document-0').reason,/Invalid link URL/)
+ assert.ok(plan.site.pages.some(page=>/Broken [^<]+ characters/.test(page.importedHtml)),'Broken characters stay in the page instead of stopping the import')
  const job=await ok(await call('apply',{source,fingerprint:plan.fingerprint}))
  assert.equal(job.report.counts.page.applied,2)
  assert.equal(job.report.failures.filter(issue=>issue.id==='document-0'&&issue.check==='source-reference').length,3)
