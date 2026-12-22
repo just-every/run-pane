@@ -8,6 +8,7 @@ import { dashboardData } from './data'
 import { liveSnapshot, liveStore } from './outage'
 import { onlyFields, PublishingError } from './publisher-content'
 import { changeAccess, issuePublisher, publishingControls } from './publisher-control'
+import { publisherPreview } from './preview'
 import { decidePublication, preparePublication, publisherLibrary, publisherPages, publisherStatus, verifyPublication, type Publication } from './publishing'
 import { publishers } from './ui/publishers'
 import { shell } from './ui/shell'
@@ -61,6 +62,11 @@ async function publisherCall(request:Request,env:Bindings,session:ApiIdentity,ur
   if(path==='/api/pane')return json(await publisherStatus(env.DB,publisher,url.searchParams))
   if(path==='/api/pane/library')return json(await publisherLibrary(env.DB,publisher))
   if(path==='/api/pane/pages')return json(await publisherPages(env.DB,publisher))
+  if(path==='/api/pane/preview'){
+   const id=url.searchParams.get('revision')
+   if(!id||url.searchParams.size!==1)throw new PublishingError('Supply one revision to preview.',400)
+   return json(await publisherPreview(env,publisher,id))
+  }
   if(path==='/api/pane/verify'){
    const id=url.searchParams.get('revision')
    if(!id||url.searchParams.getAll('revision').length!==1)throw new PublishingError('Supply one revision to verify.',400)

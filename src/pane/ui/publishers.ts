@@ -119,7 +119,7 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>&{
  <label>Integration name<input name="name" maxlength="80" autocomplete="off" required></label>
  <label>Act for<select name="operatorId" required><option value="">Choose a person</option>
  ${data.operators.map(person=>`<option value="${escape(person.id)}">${escape(person.display_name)} · ${escape(person.role==='member'&&person.roles?JSON.parse(person.roles).join(', '):person.role)}</option>`).join('')}</select></label>
- <label><input type="checkbox" name="scopes" value="inquiries:read"> Read private inquiry text and contact details</label>
+ <label><input type="checkbox" name="scopes" value="inquiries:read"> Read private inquiry text, contact details and the page or campaign that led to each</label>
  <label><input type="checkbox" name="scopes" value="inquiries:triage"> Mark inquiries booked or closed without review</label>
  <label><input type="checkbox" name="scopes" value="reports:read"> Read aggregate outcomes</label>
  <label><input type="checkbox" name="scopes" value="analytics:read"> Read lifetime traffic, published goals and campaign counts by UTC date</label>

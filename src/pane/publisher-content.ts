@@ -7,7 +7,7 @@ export class PublishingError extends Error {
  constructor(message:string, public status=409){super(message)}
 }
 
-const editable=(site:Site,page:Page)=>!page.deleted&&!page.hidden&&!isProtected(site,page)
+export const editable=(site:Site,page:Page)=>!page.deleted&&!page.hidden&&!isProtected(site,page)
 
 // Forms with any private placement and unused definitions stay entirely owner-managed.
 function publicForm(site:Site,id:string){
@@ -56,8 +56,9 @@ export function publisherCopy(site:Site,scopes:string[]){
 }
 
 export function onlyFields(value:unknown,allowed:string[]){
- if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(field=>!allowed.includes(field)))
-  throw new PublishingError('Unsupported fields for this action.',400)
+ if(!value||typeof value!=='object'||Array.isArray(value))throw new PublishingError('Unsupported fields for this action.',400)
+ const other=Object.keys(value).filter(field=>!allowed.includes(field))
+ if(other.length)throw new PublishingError('Unsupported fields for this action: '+other.join(', ').slice(0,200)+'. Allowed here: '+allowed.join(', ')+'.',400)
 }
 
 /** Overlay only named public pages and forms. All other data stays server-side. */

@@ -25,9 +25,9 @@ assert.deepEqual(JSON.parse(output.stdout),surface)
 assert.equal(output.stderr,'')
 const {stdout:help} = await exec(transport.help[0], transport.help.slice(1))
 const tokenCommands = new Set(tools.map(tool => tool.command))
-assert.equal(tokenCommands.size, 25)
-assert.equal(tools.length, 34)
-assert.equal(journey.length, 37)
+assert.equal(tokenCommands.size, 26)
+assert.equal(tools.length, 35)
+assert.equal(journey.length, 38)
 assert.deepEqual(surface.nativeOnly, ['ai-history','ai-propose','ai-decide','ai-undo','import-crawl-challenge','import-crawl','erase'])
 const commands = [...tokenCommands, ...surface.nativeOnly]
 assert.equal(new Set(commands).size, commands.length)
@@ -60,7 +60,10 @@ export async function checkPrevious(cwd) {
   const previous = JSON.parse(await read(cwd + '/docs/agent-surface.json'))
   const offline = await exec(transport.argv[0],[...transport.argv.slice(1),'--surface'],{cwd})
   assert.deepEqual(JSON.parse(offline.stdout),previous)
-  assert.deepEqual(tools.filter(t => t.grant !== 'post'),previous.tools)
+  // Draft preview is new and inquiries now also name their source. Nothing else moved.
+  const inquiries = tools.find(t => t.command === 'inquiries')
+  assert.deepEqual(tools.filter(t => t.grant !== 'post' && t.command !== 'preview'),
+    previous.tools.map(t => t.command === 'inquiries' ? {...t,effect:inquiries.effect} : t))
   assert.deepEqual(previous.nativeOnly,['posts','post-save','post-submit',...surface.nativeOnly])
 }
 export {surface,help,discovery,postTools}

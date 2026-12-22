@@ -4,9 +4,6 @@ import { goalReports } from './goal-data'
 import { inquiries, triage } from './agent-inquiries'
 import { outcomes } from './outcomes'
 import {adobeResponse} from './adobe-fonts'
-import {siteStyleCss} from './site-styles'
-import {layoutCss} from '../../public/pane-layout.mjs'
-import {fontResponse} from './fonts'
 import {submissionCsv,submissionForms} from './submission-export'
 import {collectionPrivateResponse} from './collection-handlers'
 import {collectionPages} from './collection-page'
@@ -51,7 +48,7 @@ import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
 import { dashboardData } from './data'
 import { prepare, DraftConflict, revokePublication, publish, revision, normalizeSite, siteFromForm } from './content'
 import { document, screens, workspace } from './views'
-import { publicPage } from './public-view'
+import { openPreview, previewPage } from './preview'
 import { shell } from './ui/shell'
 import { moveReview, moveReport } from './ui/moves'
 import { crawlChallenge, crawlSource } from './import-crawl'
@@ -66,6 +63,8 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
  if(url.origin!==canonical || (request.headers.get('Host')&&request.headers.get('Host')!==new URL(canonical).host))return json({error:'Canonical host required.'},403)
  if(request.method==='POST'&&request.headers.get('Origin')!==canonical)return json({error:'Same-origin request required.'},403)
  if(!api&&request.headers.has('authorization'))return json({error:'Use the signed-in workspace.'},403)
+ // A publisher's own draft addresses carry their proof in the path. Revision IDs contain no dot.
+ if(preview&&path.split('/')[2].includes('.'))return openPreview(request,env,url)
  if(!session)return api?json({error:'Sign in required.'},401):new Response(null,{status:303,headers:{location:'/signin?returnTo='+encodeURIComponent(path)}})
  const actor=session.operator,owner=actor.role==='owner',caps=await capabilities(env.DB,actor),editor=caps.includes('pages:write')
  if(!['owner','admin','member'].includes(actor.role))return json({error:'Role has no access.'},403)
@@ -186,12 +185,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    const site=revision(row).site,slug=parts.length ? decodeURIComponent(parts.join('/')) : homeSlug(site)!
    site.pages=[...site.pages,...collectionPages(site)]
    if(!activePages(site).some(page=>page.slug===slug))return json({error:'Preview not found.'},404)
-   if(url.searchParams.has('pane-font'))return fontResponse(site.styles?.fonts,url.searchParams.get('pane-font'),request.method)
-   if(url.searchParams.has('pane-style-css')){
-    const page=site.pages.find(page=>page.slug===slug)
-    return new Response(siteStyleCss(site.styles,url.pathname)+(page?.sections?layoutCss(page.sections):''),{headers:{'content-type':'text/css; charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff'}})
-   }
-   return adobeResponse(await document('Preview',publicPage(site,slug,'preview',false,false,undefined,undefined,url.pathname),'site'),site.styles)
+   return previewPage(site,slug,request,url)
   }
   if(request.method==='GET' && ['/api/pane/activity','/api/pane/activity/export'].includes(path)) {
    if(!owner)return json({error:'Owner only.'},403)

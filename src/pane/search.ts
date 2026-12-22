@@ -124,7 +124,7 @@ export async function searchMetadata(request: Request, response: Response, origi
  let site = live?.site, page = live?.page
  if (preview) {
   const parts = url.pathname.split('/')
-  const row = await env.DB.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(parts[2]).first()
+  const row = await env.DB.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(parts[2].split('.')[0]).first()
   if (!row) return response
   site = revision(row).site
   const slug = decodeURIComponent(parts.slice(3).join('/')) || homeSlug(site)

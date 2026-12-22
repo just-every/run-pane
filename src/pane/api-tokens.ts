@@ -64,14 +64,14 @@ export async function recordApi(db:D1Database,identity:ApiIdentity|null,request:
  const known=['','prepare','autosave','publish','publication-revoke','rollback','review','messages/update','messages/reply','messages/erase','people/erase','import/dry-run','import/apply','import/undo','import/crawl-challenge','import/crawl','activity','activity/export','submissions/export','tokens','tokens/create','tokens/revoke','pages','collections','roles','roles/set','roles/invite']
  known.push(...['/collections/template','/collections/schema','/collections/items/save','/collections/body','/collections/items/publish','/collections/starters','/content/trash','/content/history','/content/delete','/content/restore'].map(path=>path.slice(1)),'posts','posts/publish','posts/schedule','blogs/save',...['/posts/save','/posts/submit','/ai/propose','/ai/decide','/ai/undo','/ai/history'].map(path=>path.slice(1)))
  const path=new URL(request.url).pathname,method=request.method
- known.push('date-copy','dates','dates/cancel','publishers/date-approve','publishers/date-deny','publishers/date-cancel','schedules','schedules/cancel','publishers/schedule-approve','publishers/schedule-deny','publishers/schedule-cancel','analytics','inquiries','inquiries/triage','library','outcomes','verify','publishers',...['create','approve','deny','revoke','stop','resume'].map(verb=>'publishers/'+verb))
+ known.push('date-copy','dates','dates/cancel','publishers/date-approve','publishers/date-deny','publishers/date-cancel','schedules','schedules/cancel','publishers/schedule-approve','publishers/schedule-deny','publishers/schedule-cancel','analytics','inquiries','inquiries/triage','library','outcomes','verify','preview','publishers',...['create','approve','deny','revoke','stop','resume'].map(verb=>'publishers/'+verb))
  const route=path==='/api/pane'?'':path.slice('/api/pane/'.length)
  const actor=identity?.operator.id??null,agent=identity?.tokenId??await presentedTokenId(db,request)
  // A caller with neither a session nor a stored token has nothing to attribute, so it never grows the log.
  if(!actor&&!agent)return
  const classes=route==='inquiries'?['standard','sensitive']:route==='dates'&&method==='POST'?['external','live']:
   route==='dates/cancel'?['live']:['standard']
- const details=agent&&['posts','posts/save','posts/submit','date-copy','dates','dates/cancel','verify',
+ const details=agent&&['posts','posts/save','posts/submit','date-copy','dates','dates/cancel','verify','preview',
   'inquiries','inquiries/triage','library','analytics','outcomes'].includes(route)
   ?JSON.stringify({classes,decision:status===202?'pending':status<400?'allowed':'refused'}):null
  await db.prepare(`INSERT INTO pane_activity(actor,action,subject,created_at,agent,details) VALUES(

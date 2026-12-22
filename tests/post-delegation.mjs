@@ -50,7 +50,9 @@ try{
  const oldCopy=await copy('legacy',foreign)
  assert.equal(oldCopy.copy.content.body,'Native secret')
  await client.upgrade()
- assert.deepEqual((await run('legacy','status')).publishing,oldPolicy)
+ const kept=(await run('legacy','status')).publishing
+ assert.deepEqual(kept.commands.filter(command=>!oldPolicy.commands.includes(command)),['preview'])
+ assert.deepEqual({...kept,commands:kept.commands.filter(command=>command!=='preview')},oldPolicy)
  assert.deepEqual(await copy('legacy',foreign),oldCopy)
  await roles(['editor'])
  await owner('publishers/create',spec,409)

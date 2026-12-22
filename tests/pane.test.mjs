@@ -2216,6 +2216,10 @@ test('booking outcomes follow current triage without changing conversions, conse
  assert.deepEqual(initial.map(goal=>goal.conversions),[1,1])
  assert.deepEqual(raw.totals,{visits:0,inquiries:1,rate:null})
  assert.equal((await read()).totals.booked,0)
+ const received=(await (await inbox.request('inquiries')).json()).items
+ const {campaign,revision:arrived}=received.find(item=>item.id===id).cameFrom
+ assert.deepEqual([campaign,arrived],['winter',revision])
+ assert.ok(received.length>4&&received.every(item=>item.id===id||item.cameFrom===null),'Opted-out visitors have no source')
  const version=async()=> (await (await inbox.request('inquiries')).json()).items.find(item=>item.id===id).version
  const change=(version,status)=>inbox.request('inquiries/triage',{id,version,status})
  const v=await version()
@@ -3458,7 +3462,7 @@ async function publishingFixture(t){
 }
 
 test('publishing grants exclude unrelated doors, self-approval, policy overrides and ungranted rollback',async t=>{
- const {app,cookie,owner,read,issue,grant,draft}=await publishingFixture(t)
+ const {app,cookie,owner,read,issue,grant,draft,site}=await publishingFixture(t)
  assert.equal((await app.request('/api/pane/publishers')).status,401)
  const workspace=await (await app.request('/app/sites',{headers:{Cookie:cookie}})).text()
  assert.match(workspace,/href="\/app\/publishers"/)
@@ -3489,6 +3493,37 @@ test('publishing grants exclude unrelated doors, self-approval, policy overrides
  assert.equal(effects.length,1)
  assert.equal(effects[0].agent,agent.id)
  assert.equal(JSON.parse(effects[0].details).decision,'review')
+ // The agent opens its own draft in a signed-out browser, and nobody else's.
+ const hidden=structuredClone(site)
+ hidden.pages.find(page=>page.slug==='about').hidden=true
+ const base=await (await owner('prepare',{site:hidden,base:edit.revision})).json()
+ assert.equal((await owner('publish',{revision:base.id})).status,200)
+ const own=await agent.prepare('Seen before it is public')
+ const look=(who,revision)=>who.request('/preview?revision='+revision)
+ assert.equal((await look(agent,edit.revision)).status,403)
+ assert.equal((await look(await issue(),own.revision)).status,403)
+ assert.equal((await app.request('/api/pane/preview?revision='+own.revision,{headers:{Cookie:cookie}})).status,404)
+ const {pages}=await (await look(agent,own.revision)).json()
+ assert.ok(!pages.some(page=>page.slug==='about'))
+ const {url}=pages.find(page=>page.slug==='home')
+ const open=url=>app.request(url,{redirect:'manual'})
+ const drafted=await open(url)
+ assert.equal(drafted.status,200)
+ assert.match(drafted.headers.get('x-robots-tag'),/noindex/)
+ assert.match(await drafted.text(),/Seen before it is public/)
+ assert.doesNotMatch(await (await app.request('/site')).text(),/Seen before it is public/)
+ for(const page of ['about','%'])assert.equal((await open(url.replace(/home$/,page))).status,404)
+ assert.equal((await open(url.replace(own.revision,edit.revision))).status,404)
+ assert.equal((await open('/preview/'+own.revision+'/home')).status,303)
+ const control=async verb=>assert.equal((await owner('publishers/'+verb,{generation:(await read('publishers')).generation})).status,200)
+ await control('stop')
+ assert.equal((await open(url)).status,403)
+ await control('resume')
+ assert.equal((await open(url)).status,403)
+ const again=(await (await look(agent,own.revision)).json()).pages[0].url
+ assert.equal((await open(again)).status,200)
+ assert.equal((await owner('publishers/revoke',{id:agent.id})).status,200)
+ assert.equal((await open(again)).status,403)
 })
 
 test('publishing review loses authority on expiry, removal of the editor role and erasure',async t=>{

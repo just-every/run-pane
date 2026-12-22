@@ -1,5 +1,5 @@
 import { blogPostPath } from './post-links'
-import { approvalStatements, contentHash, publicationTarget, revision, revisionForDraft, revisionStatement } from './content'
+import { approvalStatements, contentHash, normalizeSite, publicationTarget, revision, revisionForDraft, revisionStatement } from './content'
 import type { Revision, Site } from './model'
 import { applyCopy, publicGallery, checkPublicationScope, publicationClasses, publisherCopy, PublishingError } from './publisher-content'
 import { ownerCheck, type Action, type OwnerProof, type Policy } from './publisher-control'
@@ -49,7 +49,7 @@ export async function publisherStatus(db:D1Database,publisher:Publisher,query:UR
    commands:[
     ...(scopes.includes('site:schedule')&&scopes.some(s=>s.startsWith('date:'))?['date-copy','date','dates','cancel-date']:[]),
     ...(scopes.includes('site:schedule')?['schedules','schedule','cancel-schedule']:[]),
-    ...(scopes.includes('site:media')?['library']:[]),'pages','prepare','publish','verify',...(history?['rollback']:[])]},
+    ...(scopes.includes('site:media')?['library']:[]),'pages','prepare','preview','publish','verify',...(history?['rollback']:[])]},
   offset,requests:requests.results.slice(0,20),nextRequests:requests.results.length>20?offset+20:null,
   history:history?.results.slice(0,50),nextHistory:history&&history.results.length>50?offset+50:null}
 }
@@ -124,11 +124,20 @@ export async function publisherPages(db:D1Database,publisher:Publisher){
  return {version:current.version,revision:base?.id??null,site:base?publisherCopy(base.site,JSON.parse(current.scopes)):null}
 }
 
+// Say which rule the copy broke. Anything but a written validation message
+// stays behind the caller's general refusal.
+function checkedCopy(site:Site){
+ try{return normalizeSite(site)}catch(error){
+  if(error instanceof Error&&error.name==='Error')throw new PublishingError(error.message,400)
+  throw error
+ }
+}
+
 export async function preparePublication(db:D1Database,publisher:Publisher,version:number,input:Site){
  const current=await publisherState(db,publisher)
  if(version!==current.version)throw stale()
  const {base,live}=await copyBase(db,current)
- const site=applyCopy(base?.site??null,input,JSON.parse(current.scopes))
+ const site=checkedCopy(applyCopy(base?.site??null,input,JSON.parse(current.scopes)))
  const head=await db.prepare('SELECT MAX(created_at) AS at FROM pane_revisions').first<{at:string|null}>()
  const at=new Date(Math.max(Date.now(),head?.at?Date.parse(head.at)+1:0)).toISOString()
  const draft=await revisionForDraft(db,publisher.actor,site,at)

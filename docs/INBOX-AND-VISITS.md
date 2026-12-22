@@ -24,7 +24,9 @@ send a message from the live Contact page when checking your inbox.
 Mark an inquiry **Booked** when confirmed. A reporting agent can
 [compare current bookings by campaign and rendered page](AGENT.md#compare-current-bookings-by-campaign-and-revision)
 without reading your inbox. For measurable forms, Pane keeps a private link
-from the retained message to its reporting group. A later status change
+from the retained message to its reporting group. An agent with the owner's
+inbox permission also sees the page and campaign from that link beside the
+message. A later status change
 updates that group's booked count on the original submission day. Erasing
 the message deletes the link and removes status coverage. The aggregate
 submission count stays intact. Review your privacy notice for this use.

@@ -120,6 +120,21 @@
       "nativeCapability": "pages:write"
     },
     {
+      "name": "pane.publisher.preview",
+      "command": "preview",
+      "usage": "--revision ID",
+      "method": "GET",
+      "path": "/api/pane/preview",
+      "grant": "publisher",
+      "scope": "site:publish",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["API-001"],
+      "review": "none",
+      "effect": "Get private 15-minute browser addresses for each page of this grant’s latest preparation.",
+      "nativeCapability": "pages:write"
+    },
+    {
       "name": "pane.publisher.publish",
       "command": "publish",
       "usage": "--version N --revision ID",
@@ -478,7 +493,7 @@
       "classes": ["standard", "sensitive"],
       "clauses": ["INBOX-001", "API-001"],
       "review": "none",
-      "effect": "Read private sender details, messages, status and version. Protect personal data.",
+      "effect": "Read private sender details, messages, status, version and the page and campaign that led to each. Protect personal data.",
       "nativeCapability": "inbox:write"
     },
     {
@@ -608,6 +623,7 @@
     {"id": "publisher.pages", "tool": "pane.publisher.pages", "args": {}, "expect": [{"class": "standard"}]},
     {"id": "publisher.library", "tool": "pane.publisher.library", "args": {}, "expect": [{"class": "standard"}]},
     {"id": "publisher.prepare", "tool": "pane.publisher.prepare", "args": {"version": 17, "input": "edit.json"}, "expect": [{"class": "standard"}]},
+    {"id": "publisher.preview", "tool": "pane.publisher.preview", "args": {"revision": "REVISION"}, "expect": [{"class": "standard"}]},
     {"id": "publisher.publish", "tool": "pane.publisher.publish", "args": {"version": 17, "revision": "REVISION"}, "expect": [{"class": "external"}, {"class": "live"}, {"class": "commitment"}]},
     {"id": "publisher.verify", "tool": "pane.publisher.verify", "args": {"revision": "LIVE_ID"}, "expect": [{"class": "standard"}]},
     {"id": "publisher.rollback", "tool": "pane.publisher.rollback", "args": {"version": 17, "revision": "REVISION"}, "expect": [{"class": "external"}, {"class": "live"}, {"class": "commitment"}]},

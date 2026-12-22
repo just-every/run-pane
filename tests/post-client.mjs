@@ -20,7 +20,7 @@ export async function postClient(previous,version='0.1.19'){
   assert.equal(version,'0.1.21')
   const prior=JSON.parse((await exec('node',['scripts/pane.mjs','--surface'],{cwd:previous})).stdout)
   const rights=inventory=>inventory.tools.map(({effect,...tool})=>tool)
-  assert.deepEqual(rights(surface),rights(prior))
+  assert.deepEqual(rights(surface).filter(tool=>tool.command!=='preview'),rights(prior))
  }
  const {argv}=surface.transport
  assert.equal(tools.length,9)

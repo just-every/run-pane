@@ -28,6 +28,7 @@ on the command line. Keep `nativeOnly` commands with the signed-in person.
 
 | Manager's job | Ask the owner for | First call |
 | --- | --- | --- |
+| [Create the first website](#create-the-first-website) | Page writer and a `site:publish` grant with links, search and rollback, plus a separate `inquiries:read` token | `status`, then `pages` |
 | [Compare two windows](#compare-campaigns-for-one-published-goal) | Reporting access and `analytics:read` | `analytics --view goals` |
 | Compare accepted inquiries and bookings | Reporting access and `reports:read` | `outcomes --bookings current` |
 | Inspect private receipts | Inbox assignment and `inquiries:read` | `inquiries --limit 10` |
@@ -67,9 +68,8 @@ the native HTTP transport only. Use `node scripts/pane.mjs --surface` to
 read the JSON. The product tests validate it against the pinned schema,
 contract and helper without starting a Worker.
 
-In 0.1.22 the inventory has 34 entries across 25 token commands. The 14
-page publisher and 11 integration entries are unchanged. Nine entries cover
-post grants. Seven other commands still require a native session.
+The inventory has 35 entries across 26 token commands: 15 for page
+publishers, 11 for integrations and nine for post grants. Seven other commands still require a native session.
 
 Build repaired 0.1.19 (`5470cad8c21b99bf3922996e80c3ec86c37ed267`) and
 0.1.20 separately with the pinned frozen install and `pnpm build`. From
@@ -106,6 +106,56 @@ imports, assistance, activity and owner controls. Protect unrelated drafts,
 restricted pages and private data. Choose optional permissions below only
 when the company wants the agent to perform that work.
 
+## Create the first website
+
+Ask the owner for two files before starting. The first is a publishing grant
+with **Edit page links and search settings** and **Allow rollback** checked,
+under the policy the company chooses. The second is an inbox token with
+`inquiries:read`. Ask for `reports:read` too if you will compare campaigns.
+`pane_agent` below is the function in the next section and `pane_inbox` is the
+same function with the inbox file.
+
+1. Run `status` and `pages`. If `site` is null, nothing has been written yet.
+   If it holds pages, the installer already published a first version. Edit
+   those pages instead and go to step 3.
+2. Write `site.json` in the shape of the [example site](../fixtures/static-site.json),
+   using only facts the business gave you. Leave out what you were not told and
+   ask. **Send every page the site needs now.** Later edits can change these
+   pages, but only a person can add, remove or rename one in the workspace.
+   Use the slug `home` for `/site`. The slug `contact` carries a working form
+   for name, email and message without the forms permission. Give other pages a
+   way there, for example
+   `"links":[{"label":"Ask about a repair","url":"/site/contact"}]`.
+3. Run `prepare` with the version from `pages`, then look at the draft as below.
+4. Run `publish`, wait for the owner if the policy is `review`, then run
+   `verify` and open `/site` signed out. Follow [the exact steps](#publish-and-check-the-exact-version).
+5. Read the first inquiry with `pane_inbox inquiries`. It appears after the
+   next minute tick. [`cameFrom`](#handle-inquiries-and-measure-the-next-change)
+   names the page and campaign. A campaign has a name there only after the
+   owner or an admin adds it under **Analytics campaign labels** in the home
+   page editor and the owner publishes. Before that, tagged links still show
+   their page and a known source such as Facebook.
+6. Improve one page with `pages`, `prepare`, `preview` and `publish`. To undo
+   it, run `rollback` with the previous live ID from `history` in `status`.
+
+### See the draft before it is public
+
+```sh
+pane_agent preview --revision DRAFT_ID
+npx playwright screenshot --full-page --viewport-size=390,844 PAGE_URL phone.png
+npx playwright screenshot --full-page --viewport-size=1280,900 PAGE_URL desktop.png
+```
+
+`preview` (`GET /api/pane/preview?revision=DRAFT_ID`) returns one `url` per page
+for the `id` from your latest `prepare`. Open each in any browser at 390 and
+1280 pixels wide and read every page. The addresses need no token or sign-in,
+so keep them private. They last until `expiresAt`, 15 minutes. Preparing
+again, Stop, revocation or lost page access ends them sooner. Run `preview`
+again for new ones. Links between the pages work, the contact form is
+disabled and nothing counts as a visit. If you have no browser, say so and
+ask the owner to check **Preview exact revision** at both widths. Never ask
+for a person's session.
+
 ## Publish and check the exact version
 
 Run `node scripts/pane.mjs --help` for the command list. Supply the installation
@@ -120,6 +170,7 @@ pane_agent() {
 pane_agent status
 pane_agent pages
 pane_agent prepare --version 17 --input /private/path/edit.json
+pane_agent preview --revision DRAFT_ID
 pane_agent publish --version 18 --revision DRAFT_ID
 pane_agent status
 pane_agent verify --revision DRAFT_ID
@@ -148,7 +199,8 @@ pane_agent verify --revision DRAFT_ID
   exact revision with the live selection and, where configured, the durable
   snapshot used by `/site`. Also open `/site` signed out and check the
   changed pages. Verification returns no draft, visitor data or proof secrets.
-- **Exit 1** means an error. For 409, read status again, compare the latest
+- **Exit 1** means an error. A refused `prepare` names the rule or the fields
+  this grant cannot change. For 409, read status again, compare the latest
   pages, then prepare afresh. Never substitute a newer version into an old
   publication. For 401 or 403 ask the owner to check Stop, expiry, revocation
   and current page permissions. After an uncertain response verify before
@@ -818,6 +870,15 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   `next` is null. Restart at the top for new arrivals. Durable intake appears
   after the scheduled drain. If delayed, check storage and the drain before
   asking anyone to resubmit.
+- `cameFrom` on each item says what brought the inquiry. `page` and `revision`
+  are the page the visitor arrived on, `formPage` the page they sent the form
+  from, and `campaign`, `source`, `campaignSource` and `medium` match the
+  [outcomes](#compare-published-pages-by-inquiries-per-visit) rows. Only a tagged
+  landing or a service page carries over to the form. Otherwise `page` is the
+  form page itself. An untagged value is null and an unapproved one reads
+  `Unapproved campaign tag`. The whole field is null when the visitor opted out
+  of measurement (DNT or GPC) or an older Worker stored the receipt. Never
+  guess it. This ties a campaign to a person, so protect it like the message.
 - `POST /api/pane/inquiries/triage` takes the same JSON as the input file,
   for example `{"id":"RECEIPT_ID","version":0,"status":"booked"}`. Use the
   actual item version. Choose booked or closed only when established. A 409
@@ -840,6 +901,7 @@ calls use the authenticated owner session. Do not combine the two.
 | `GET /api/pane` | Status, version, permitted commands and up to 20 requests |
 | `GET /api/pane/pages` | Public copy from live or this agent's current draft |
 | `POST /api/pane/prepare` | `{"version":17,"site":{"pages":[{"slug":"home","title":"Open late"}]}}` |
+| `GET /api/pane/preview?revision=DRAFT_ID` | Private browser addresses for your latest preparation |
 | `POST /api/pane/publish` | `{"version":18,"revision":"DRAFT_ID"}` |
 | `GET /api/pane/verify?revision=DRAFT_ID` | Expect `verified: true` with exactly that revision |
 | `POST /api/pane/rollback` | `{"version":19,"revision":"PREVIOUS_ID"}` |
@@ -1217,7 +1279,7 @@ Every token call also needs its bound person's current server permissions:
 | `status:read` | `status`: role and draft/live IDs only |
 | `reports:read` | `outcomes` returns aggregate visits and accepted inquiries by published revision with optional current bookings and device breakdown |
 | `analytics:read` | `analytics` reads aggregate traffic and current goal results |
-| `inquiries:read` | `inquiries` reads private receipt text, sender details, status and version |
+| `inquiries:read` | `inquiries` reads private receipt text, sender details, the page and campaign that led to each, status and version |
 | `inquiries:triage` | `triage` marks a current receipt booked or closed |
 | `pages:read` | `pages`: current draft page inventory |
 | `collections:read` | `collections` reads the collection draft for authorized writers |
