@@ -12,7 +12,9 @@ Paid entitlements remain a future Stall or Nectar connection. Pane neither sells
 
 ## Reusable forms
 
-Create a form in Form settings. Add fields with text, email, US phone, address, choice, date, PDF or consent types. Set each label, help text, placeholder, required flag and optional validation message. Choice options are entered one per line. Set the submit label and a confirmation message or a local site redirect. In each page editor, choose the saved form under Form placement. The same form can appear on multiple pages.
+Create a form in Form settings. Add fields with text, email, phone, address, choice, date, PDF or consent types. Set each label, help text, placeholder, required flag and optional validation message. Choice options are entered one per line. Set the submit label and a confirmation message or a local site redirect. In each page editor, choose the saved form under Form placement. The same form can appear on multiple pages.
+
+A phone field takes a number as people write it where they live, such as `03 5550 1234`, `020 7946 0018`, `(312) 555-0123` or `+61 3 5550 1234`, with an extension if there is one. The inbox keeps it exactly as written.
 
 Both browser and server validate answers. Errors appear beside fields and are linked as accessible descriptions; other textual answers remain filled. For security, choose an upload again after an error. Each form permits one PDF of at most 5 MB. Pane checks its declared type, file extension and PDF signature; download is forced as an attachment with nosniff and a sandbox policy. This is a format check, not a malware-scanning claim.
 

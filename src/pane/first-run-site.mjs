@@ -1,3 +1,5 @@
+import { phoneNumber } from './phone.mjs'
+
 const days = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 // Pane keeps one opening range per day; a split day shows its first opening to its last closing.
 const span = ranges => {
@@ -5,8 +7,6 @@ const span = ranges => {
   return list.length ? `${list[0].split('-')[0]}-${list[list.length - 1].split('-')[1]}` : ''
 }
 const money = (amount, currency, locale) => new Intl.NumberFormat(locale, { style: 'currency', currency }).format(amount)
-// Ten US digits or + and international digits, as Pane's business details take them.
-const phoneDigits = phone => { const digits = (phone ?? '').replace(/[^\d+]/g, '').replace(/^1(\d{10})$/, '$1'); return /^(?:\d{10}|\+[1-9]\d{7,14})$/.test(digits) ? digits : '' }
 
 // First-run links accept safe http(s) URLs only (no credentials, control chars, or non-http schemes).
 export function safeHttpUrl(value) {
@@ -42,7 +42,7 @@ export function buildFirstSite(content, { supportedLocales, supportedCurrencies,
   const offerLine = offer => [offer.name, offer.minutes ? `${offer.minutes} minutes` : '', offer.price !== undefined ? money(offer.price, currency, locale) : ''].filter(Boolean).join(' · ') + (offer.description ? `\n${offer.description}` : '')
   const reach = [content.phone && `Phone: ${content.phone}`, content.email && `Email: ${content.email}`, content.address && `Address: ${content.address}`].filter(Boolean).join('\n')
   const business = { hours, prices: offers.filter(offer => offer.price !== undefined).slice(0, 30).map(offer => ({ label: offer.name.slice(0, 120), cents: Math.round(offer.price * 100) })),
-    phone: phoneDigits(content.phone), street: (content.address ?? '').slice(0, 200), city: '', region: '', postal: '', country: '' }
+    phone: phoneNumber(content.phone ?? '') ? content.phone : '', street: (content.address ?? '').slice(0, 200), city: '', region: '', postal: '', country: '' }
   const bookingUrl = safeHttpUrl(content.bookingUrl)
   const websiteUrl = safeHttpUrl(content.website)
   const pageLinks = new Map()

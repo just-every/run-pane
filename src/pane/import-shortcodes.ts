@@ -45,8 +45,8 @@ export function storedBlocks(html:string,entries:Map<string,Record<string,any>>,
 const reserved=new Set(['website','idempotency','attribution','cf-turnstile-response','consent_schema'])
 const plain=(value:string)=>value.replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim()
 /** Contact Form 7 keeps each form as a template: `[text* your-name]` inside a label. */
-export function contactForm(id:string,name:string,template:string,messages:string,american:boolean):{form?:SiteForm;notes:string[]}{
- const notes:string[]=[],fields:SiteForm['fields']=[],types:Record<string,SiteForm['fields'][number]['type']>={text:'text',textarea:'text',url:'text',number:'text',range:'text',email:'email',tel:american?'phone':'text',date:'date',select:'choice',radio:'choice'}
+export function contactForm(id:string,name:string,template:string,messages:string):{form?:SiteForm;notes:string[]}{
+ const notes:string[]=[],fields:SiteForm['fields']=[],types:Record<string,SiteForm['fields'][number]['type']>={text:'text',textarea:'text',url:'text',number:'text',range:'text',email:'email',tel:'phone',date:'date',select:'choice',radio:'choice'}
  let submit='Send',from=0
  for(const match of template.matchAll(/\[([a-z]+)(\*?)((?:\s+(?:"[^"]*"|'[^']*'|[^[\]"'])*)?)\]/gi)){
   const before=plain(template.slice(from,match.index)),values=[...match[3].matchAll(/"([^"]*)"|'([^']*)'/g)].map(value=>value[1]??value[2]),kind=match[1].toLowerCase()
