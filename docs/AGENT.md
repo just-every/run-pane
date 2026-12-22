@@ -381,16 +381,22 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.22 use the [switch checklist](../CHANGELOG.md). Pause and drain
+For 0.1.23 use the [switch checklist](../CHANGELOG.md). Pause and drain
 before each switch. Keep both stores, the full ledger through 0048, audit,
-receipts and access controls. Restore the complete 0.1.21 bundle to undo
-the software change. Completed transfers remain effective. Check both
-writers’ lists, live delivery, dates, Stop and revoked grants on each side.
-On return to 0.1.22 refresh discovery. To reverse a handoff, explicitly
-transfer the current eligible draft to an active grant. Never revive one.
+receipts and access controls. Restore the complete 0.1.22 bundle to undo
+the software change, and use its helper. Pages already added stay live, and
+replies and statuses stay recorded. That Worker refuses `preview`, `reply` and
+new pages, counts spam in `outcomes`, and answers `pages?revision=` with the
+current copy. On return to 0.1.23 refresh discovery.
 
-Build 0.1.21 (`9e508b1fada04ec4855f42a87278da9c6bff04d7`) and 0.1.22
-separately with the pinned frozen install and `pnpm build`. From 0.1.22 run
+**Earlier 0.1.22 switch.** Restore the complete 0.1.21 bundle to undo it.
+Completed transfers remain effective. Check both writers’ lists, live
+delivery, dates, Stop and revoked grants on each side. To reverse a handoff,
+explicitly transfer the current eligible draft to an active grant. Never
+revive one.
+
+Build 0.1.21 (`9e508b1fada04ec4855f42a87278da9c6bff04d7`) and this version
+separately with the pinned frozen install and `pnpm build`. From this version run
 `node tests/post-transfer.mjs /path/to/built-0.1.21`. This exercises the
 native form, owner HTTP decisions, helper, lost responses, competing edits,
 review, retirement and both switches on one synthetic installation.
