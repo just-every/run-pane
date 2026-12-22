@@ -24,7 +24,7 @@ export async function assignRoles(db:D1Database,actorId:string,input:Record<stri
  const save=db.prepare('INSERT INTO pane_roles(operator_id,roles,changed_by,changed_at) VALUES(?,?,?,?) ON CONFLICT(operator_id) DO UPDATE SET roles=excluded.roles,changed_by=excluded.changed_by,changed_at=excluded.changed_at').bind(id,JSON.stringify(roles),actorId,Date.now())
  if(roles.includes('inbox'))await save.run()
  else await db.batch([save,db.prepare(`UPDATE pane_api_tokens SET revoked_at=? WHERE operator_id=? AND revoked_at IS NULL
-  AND EXISTS(SELECT 1 FROM json_each(scopes) WHERE value IN ('inquiries:read','inquiries:triage','inquiries:reply'))`).bind(Date.now(),id)])
+  AND EXISTS(SELECT 1 FROM json_each(scopes) WHERE value IN ('inquiries:read','inquiries:triage','inquiries:reply','inquiries:send'))`).bind(Date.now(),id)])
  return {operatorId:id,roles}
 }
 export const can=(data:Dashboard,capability:Capability)=>data.capabilities?.includes(capability)??(data.role.toLowerCase()==='owner'||data.role.toLowerCase()==='admin')
@@ -40,7 +40,7 @@ export function permittedDashboard(data:Dashboard,caps:Capability[],actor:{id:st
  return {...data,capabilities:caps,...(data.role==='owner'?{}:{rejectedContent:undefined,spamRetention:undefined,formRejections:[]}),
   ...(caps.includes('team')?{}:{ownershipPeople:undefined,privacyRequest:undefined}),
   ...(caps.includes('pages:read')?{}:{pageRequests:[],draft:null,live:null,revisions:[],approvals:[],schedules:undefined}),
-  ...(caps.includes('inbox:read')?{}:{formRejectionCount:0,formRejections:[],inbox:undefined,messages:[],replies:[],assignees:[],replyWindow:{zone:'America/New_York',days:1}}),
+  ...(caps.includes('inbox:read')?{}:{formRejectionCount:0,formRejections:[],inbox:undefined,salesTool:null,messages:[],replies:[],assignees:[],replyWindow:{zone:'America/New_York',days:1}}),
   ...(caps.includes('reports:read')?{}:{visits:[],traffic:{day:[],source:[],referrer:[],device:[],location:[],campaign:[],campaignSource:[],medium:[]},goals:[]}),
   ...(caps.includes('imports:read')?{}:{imports:[]}),
   ...(caps.includes('audit')?{}:{activity:undefined}),
@@ -61,7 +61,7 @@ export function routeCapability(path:string,method:string):Capability|undefined{
  if(['/api/pane/posts/save','/api/pane/posts/submit','/app/posts/save','/app/posts/submit'].includes(path))return 'posts:write'
  if(['/api/pane/posts/publish','/app/posts/publish','/api/pane/posts/schedule','/app/posts/schedule'].includes(path))return 'publish'
  if(['/api/pane/blogs/save','/app/blogs/save','/api/pane/library/upload','/app/library/upload'].includes(path))return 'settings:write'
- return ({'templates/start':'settings:write','templates/guided':'settings:write','component-create':'pages:write',forms:'settings:write',access:'settings:write','privacy/find':'erase','privacy/export':'erase','privacy/erase':'erase','policies/generate':'settings:write','ownership/transfer':'team','team/revoke':'team',prepare:'pages:write',autosave:'pages:write',publish:'publish','publication-revoke':'publish','page-request-review':'pages:write','page-schedule':'publish','page-schedule-approve':'publish','page-publish':'publish',rollback:'publish',review:'pages:write','import/dry-run':'imports:write','import/apply':'imports:write','import/undo':'imports:write','import/crawl-challenge':'imports:write','import/crawl':'imports:write','messages/update':'inbox:write','messages/reply':'inbox:write','messages/erase':'erase','people/erase':'erase','tokens/create':'tokens','tokens/revoke':'tokens','roles/set':'team','roles/invite':'team'} as Record<string,Capability>)[action]
+ return ({'templates/start':'settings:write','templates/guided':'settings:write','component-create':'pages:write',forms:'settings:write',access:'settings:write','privacy/find':'erase','privacy/export':'erase','privacy/erase':'erase','policies/generate':'settings:write','ownership/transfer':'team','team/revoke':'team',prepare:'pages:write',autosave:'pages:write',publish:'publish','publication-revoke':'publish','page-request-review':'pages:write','page-schedule':'publish','page-schedule-approve':'publish','page-publish':'publish',rollback:'publish',review:'pages:write','import/dry-run':'imports:write','import/apply':'imports:write','import/undo':'imports:write','import/crawl-challenge':'imports:write','import/crawl':'imports:write','messages/update':'inbox:write','messages/reply':'inbox:write','messages/send':'inbox:write','sales-tool':'tokens','sales-tool/disconnect':'tokens','sales-tool/send':'tokens','messages/erase':'erase','people/erase':'erase','tokens/create':'tokens','tokens/revoke':'tokens','roles/set':'team','roles/invite':'team'} as Record<string,Capability>)[action]
 }
 
 /** Hold native invitation delivery until its Pane grants are saved. No alternate

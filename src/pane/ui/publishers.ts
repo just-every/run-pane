@@ -123,6 +123,7 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>&{
  <label><input type="checkbox" name="scopes" value="inquiries:read"> Read private inquiry text, contact details and the page or campaign that led to each</label>
  <label><input type="checkbox" name="scopes" value="inquiries:triage"> Mark inquiries booked or closed without review</label>
  <label><input type="checkbox" name="scopes" value="inquiries:reply"> Email replies to people who inquired, without review</label>
+ <label><input type="checkbox" name="scopes" value="inquiries:send"> Send an undelivered inquiry to the connected sales tool again</label>
  <label><input type="checkbox" name="scopes" value="reports:read"> Read aggregate outcomes</label>
  <label><input type="checkbox" name="scopes" value="analytics:read"> Read lifetime traffic, published goals and campaign counts by UTC date</label>
  ${lifetime}

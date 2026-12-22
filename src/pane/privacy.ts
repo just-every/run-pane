@@ -2,6 +2,7 @@ import { expireRejected } from './rejected-content'
 import { wireDatabase } from '@runeditrun/rer/internal/modules/d1-transport/index.mjs'
 import { erasureStatements,invalidateTransfersStatements } from '@runeditrun/rer/internal/modules/portability/journal.mjs'
 import type { QueuedEnquiry } from './outage'
+import { copiesElsewhere } from './sales-tool'
 export const personEmail=(value:unknown)=>{
  const email=typeof value==='string'?value.trim().toLowerCase():''
  if(email.length>254||!/^\S+@\S+\.\S+$/.test(email))throw Error('Enter the person’s complete email address.')
@@ -26,8 +27,10 @@ export async function findPersonData(db:D1Database,email:string,queued:QueuedEnq
  const nativeCredentials=(await db.prepare('SELECT id,operator_id,kind,expires_at,revoked_at FROM oa_credentials WHERE operator_id IN (SELECT value FROM json_each(?))').bind(people).all()).results
  const pending=queued.filter(message=>message.email.trim().toLowerCase()===email)
  const marketingConsents=[...messages.filter(message=>message.marketing_consent).map(message=>JSON.parse(message.marketing_consent) as import('./marketing-consent').MarketingConsent),...pending.flatMap(message=>message.consent?[message.consent]:[])]
- const downstream=messages.flatMap(message=>message.acknowledgment_provider?[{service:String(message.acknowledgment_provider),kind:'acknowledgment',messageId:message.id,status:message.acknowledgment_status,receipt:message.acknowledgment_provider_id??null}]:[])
- return {version:1,email,comments,rejected,messages,marketingConsents,files,fileChunks,replies,queued:pending,accounts,roles,externalIdentities,credentials,sessions,signInLinks,nativeCredentials,activity,downstream,crmDeliveries:[],notHeld:['Analytics and embed choices are browser-local and are not associated with an email address.','Marketing choices are recorded locally; no subscription or CRM delivery is initiated.'],retainedAfterErasure:['Value-free message replay receipts and portability tombstones.','Anonymized account placeholder and activity metadata.'],canErase:!accounts.some(account=>account.role==='owner')}
+ const deliveries=(await db.prepare('SELECT message_id,copies FROM pane_enquiry_deliveries WHERE message_id IN (SELECT value FROM json_each(?)) ORDER BY message_id').bind(ids).all<{message_id:string;copies:string}>()).results
+ const crmDeliveries=copiesElsewhere(deliveries)
+ const downstream=[...crmDeliveries.map(copy=>({service:copy.service,kind:'sales tool',messageId:copy.messageId,status:copy.status,receipt:null})),...messages.flatMap(message=>message.acknowledgment_provider?[{service:String(message.acknowledgment_provider),kind:'acknowledgment',messageId:message.id,status:message.acknowledgment_status,receipt:message.acknowledgment_provider_id??null}]:[])]
+ return {version:1,email,comments,rejected,messages,marketingConsents,files,fileChunks,replies,queued:pending,accounts,roles,externalIdentities,credentials,sessions,signInLinks,nativeCredentials,activity,downstream,crmDeliveries,notHeld:['Analytics and embed choices are browser-local and are not associated with an email address.','Marketing choices are recorded locally; no subscription is initiated.'+(crmDeliveries.length?' Agreed wording went with the inquiry to the listed sales tool.':' No CRM delivery is recorded.')],retainedAfterErasure:['Value-free message replay receipts and portability tombstones.','Anonymized account placeholder and activity metadata.'],canErase:!accounts.some(account=>account.role==='owner')}
 }
 export type PersonPrivacy=Awaited<ReturnType<typeof findPersonData>>
 /** All current rows are one guarded D1 batch. A concurrent new record aborts the
@@ -53,8 +56,10 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
    AND (SELECT COUNT(*) FROM oa_operators WHERE lower(trim(email))=?)=?
    AND NOT EXISTS(SELECT 1 FROM oa_operators o JOIN json_each(?) j ON o.id=json_extract(j.value,'$.id') WHERE o.version!=json_extract(j.value,'$.version') OR o.role='owner')
    THEN 1 ELSE 0 END WHERE id=1`).bind(actor.id,actor.version,actor.sessionId??'',actor.id,Date.now(),email,email,found.rejected.length,email,JSON.stringify(found.rejected.map(row=>row.id)),email,found.comments.length,email,JSON.stringify(found.comments.map(row=>row.id)),email,found.messages.length,email,ids,ids,found.replies.length,email,found.accounts.length,JSON.stringify(found.accounts)),
+  // Read with the erasure, so a delivery that started since the search is named too.
+  wire.prepare('DELETE FROM pane_enquiry_deliveries WHERE message_id IN (SELECT value FROM json_each(?)) RETURNING message_id,copies').bind(ids),
  ]
- for(const id of messageIds)statements.push(...await erasureStatements(wire,'pane_messages',{id}),wire.prepare('INSERT OR IGNORE INTO pane_erased_messages(id,created_at) VALUES(?,?)').bind(id,new Date(now).toISOString()))
+ for(const id of messageIds)statements.push(...await erasureStatements(wire,'pane_messages',{id}),...await erasureStatements(wire,'pane_enquiry_deliveries',{message_id:id}),wire.prepare('INSERT OR IGNORE INTO pane_erased_messages(id,created_at) VALUES(?,?)').bind(id,new Date(now).toISOString()))
  for(const comment of found.comments)statements.push(...await erasureStatements(wire,'pane_comments',{id:comment.id}),wire.prepare('INSERT OR IGNORE INTO pane_erased_comments(id) VALUES(?)').bind(comment.id))
  for(const file of found.files)statements.push(...await erasureStatements(wire,'pane_files',{id:file.id}))
  for(const chunk of found.fileChunks)statements.push(...await erasureStatements(wire,'pane_file_chunks',{id:chunk.id}))
@@ -80,6 +85,6 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
   wire.prepare('UPDATE oa_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id IN (SELECT value FROM json_each(?))').bind(now,people),
   wire.prepare('UPDATE oa_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id IN (SELECT value FROM json_each(?)) OR issuer_id IN (SELECT value FROM json_each(?))').bind(now,people,people),
  )
- await wire.batch(statements)
- return {erasedComments:found.comments.length,erasedMessages:messageIds.length,erasedReplies:found.replies.length,anonymizedAccounts:found.accounts.length,downstream:found.downstream,crmDeliveries:found.crmDeliveries,backupFence:true,retained:found.retainedAfterErasure}
+ const crmDeliveries=copiesElsewhere((await wire.batch(statements))[1].results as {message_id:string;copies:string}[])
+ return {erasedComments:found.comments.length,erasedMessages:messageIds.length,erasedReplies:found.replies.length,anonymizedAccounts:found.accounts.length,downstream:found.downstream,crmDeliveries,backupFence:true,retained:found.retainedAfterErasure}
 }

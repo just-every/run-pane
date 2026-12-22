@@ -1,11 +1,12 @@
 import type { Bindings } from '../auth.server'
 import type { ApiIdentity } from './api-tokens'
 import { replyToInquiry } from './inquiry-replies'
+import { delivery,deliveryView,salesToolStatus,statusStatement } from './sales-tool'
 
 // Run inside the audited batch. Its transaction already checks token, native
 // version, Stop generation and expiry. Require an explicit inbox assignment
 // even for legacy members who can still view the read-only workspace.
-function inboxCheck(db:D1Database,session:ApiIdentity,scope:string){
+export function inboxCheck(db:D1Database,session:ApiIdentity,scope:string){
  return db.prepare(`UPDATE pane_audit_context SET valid=EXISTS(
   SELECT 1 FROM pane_api_tokens t JOIN oa_operators o ON o.id=t.operator_id
   WHERE t.id=? AND t.publication IS NULL
@@ -17,10 +18,10 @@ function inboxCheck(db:D1Database,session:ApiIdentity,scope:string){
 
 // The last recorded workflow change fences retries, including a native
 // close/reopen between the agent's read and write.
-const version="COALESCE((SELECT MAX(sequence) FROM pane_activity WHERE subject='enquiry:'||m.id),0)"
+export const version="COALESCE((SELECT MAX(sequence) FROM pane_activity WHERE subject='enquiry:'||m.id),0)"
 // The private link to the measured submission. Do Not Track, Global Privacy
 // Control and receipts from older Workers have none and read as null.
-const origin=`(SELECT json_object('page',b.path,'revision',NULLIF(b.revision_id,''),'campaign',NULLIF(b.campaign,''),
+export const origin=`(SELECT json_object('page',b.path,'revision',NULLIF(b.revision_id,''),'campaign',NULLIF(b.campaign,''),
   'source',NULLIF(b.source,''),'campaignSource',NULLIF(b.campaign_source,''),'medium',NULLIF(b.medium,''),'formPage',b.form_path)
  FROM pane_booking_links l JOIN pane_device_inquiries b ON b.booking_bucket=l.booking_bucket WHERE l.message_id=m.id)`
 // Delivery of the latest saved reply. Its text stays with native people.
@@ -40,17 +41,19 @@ export async function inquiries(db:D1Database,session:ApiIdentity,query:URLSearc
   date=mark[0]
   id=mark[1]
  }
- const [,count,page]=await db.batch([inboxCheck(db,session,'inquiries:read'),
+ const [,tool,count,page]=await db.batch([inboxCheck(db,session,'inquiries:read'),statusStatement(db),
   db.prepare(`SELECT COUNT(*) AS total FROM pane_messages m WHERE ${retained}`),
   db.prepare(`WITH receipts AS MATERIALIZED (
     SELECT id,name,email,message,created_at,form_id,status,follow_up_at
     FROM pane_messages m WHERE ${retained} AND (?='' OR (created_at,id)<(?,?))
     ORDER BY created_at DESC,id DESC LIMIT ?)
-   SELECT m.*,${version} AS version,${origin} AS cameFrom,${lastReply} AS lastReply FROM receipts m ORDER BY created_at DESC,id DESC`).bind(date,date,id,limit+1)])
- const items=(page.results.slice(0,limit) as {created_at:string;id:string;cameFrom:string|null;lastReply:string|null}[])
-  .map(item=>({...item,cameFrom:item.cameFrom?JSON.parse(item.cameFrom):null,lastReply:item.lastReply?JSON.parse(item.lastReply):null}))
+   SELECT m.*,${version} AS version,${origin} AS cameFrom,${lastReply} AS lastReply,${delivery} AS salesTool FROM receipts m ORDER BY created_at DESC,id DESC`).bind(date,date,id,limit+1)])
+ const {connection,status:salesTool}=salesToolStatus(tool)
+ const items=(page.results.slice(0,limit) as {created_at:string;id:string;status:string;cameFrom:string|null;lastReply:string|null;salesTool:string|null}[])
+  .map(item=>({...item,cameFrom:item.cameFrom?JSON.parse(item.cameFrom):null,lastReply:item.lastReply?JSON.parse(item.lastReply):null,
+   salesTool:deliveryView(item.salesTool?JSON.parse(item.salesTool):null,connection,item.status)}))
  const last=items.at(-1)
- return {total:(count.results[0] as {total:number}).total,items,next:last&&page.results.length>limit?btoa(JSON.stringify([last.created_at,last.id])):null}
+ return {total:(count.results[0] as {total:number}).total,salesTool,items,next:last&&page.results.length>limit?btoa(JSON.stringify([last.created_at,last.id])):null}
 }
 
 export async function triage(db:D1Database,session:ApiIdentity,input:Record<string,unknown>){

@@ -11,6 +11,7 @@ import { auditedDatabase } from './pane/audit'
 import { operatorAuth } from './auth.server'
 import { runSchedules } from './pane/schedules'
 import { runFollowUps } from './pane/followups'
+import { collectOutcomes,deliverEnquiries } from './pane/sales-tool'
 import { documentPermissions } from './pane/document-security'
 import { withDemo } from './modules/demo/index.mjs'
 import { searchResponse, searchMetadata } from './pane/search'
@@ -52,11 +53,14 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>(withFirstRun<Bindin
     const postSweep=await Promise.allSettled([env.PANE_LIVE?liveCall(bindings,'/post-schedules',{now:controller.scheduledTime}):runPostSchedules(bindings.DB,controller.scheduledTime)])
     const pageSweep=await Promise.allSettled([env.PANE_LIVE?liveCall(bindings,'/page-schedules',{now:controller.scheduledTime}):runPageSchedules(bindings.DB,controller.scheduledTime,'page:'+controller.scheduledTime)])
     const itemSweep=await Promise.allSettled([env.PANE_LIVE?liveCall(bindings,'/item-schedules',{now:controller.scheduledTime}):runItemSchedules(bindings.DB,controller.scheduledTime)])
-    // One failing sweep must not stop the other.
-    const sweeps=await Promise.allSettled([sendCommentDigests(bindings,controller.scheduledTime),expireRejected(bindings.DB,controller.scheduledTime),runSchedules(bindings.DB,controller.scheduledTime),runFollowUps(bindings,controller.scheduledTime),...(env.PANE_LIVE?[liveCall(bindings,'/drain',{})]:[])])
+    const sales={...bindings,DB:auditedDatabase(env.DB,null,'enquiry.outcome')}
+    // One failing sweep must not stop the other. Outcomes come first, so nobody is reminded of an inquiry already answered elsewhere.
+    const sweeps=await Promise.allSettled([sendCommentDigests(bindings,controller.scheduledTime),expireRejected(bindings.DB,controller.scheduledTime),runSchedules(bindings.DB,controller.scheduledTime),collectOutcomes(sales,controller.scheduledTime).finally(()=>runFollowUps(bindings,controller.scheduledTime)),...(env.PANE_LIVE?[liveCall(bindings,'/drain',{})]:[])])
     // Reconcile banners before surfacing failures from any independent sweep.
     const bannerSweep=await Promise.allSettled([...(env.PANE_LIVE?[(async()=>{const row=await env.DB.prepare('SELECT live FROM pane_state WHERE id=1').first<{live:string}>();await liveCall(bindings,'/banners',{banners:row?await activeBanners(env.DB,row.live):[]})})()]:[])])
-    for(const sweep of [...postSweep,...pageSweep,...itemSweep,...sweeps,...bannerSweep]) if(sweep.status==='rejected') throw sweep.reason
+    // Last, so that it takes what was just drained and a slow receiver holds nothing else up.
+    const deliverySweep=await Promise.allSettled([deliverEnquiries(sales,controller.scheduledTime)])
+    for(const sweep of [...postSweep,...pageSweep,...itemSweep,...sweeps,...bannerSweep,...deliverySweep]) if(sweep.status==='rejected') throw sweep.reason
   },
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)

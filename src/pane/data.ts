@@ -4,6 +4,7 @@ import { scheduleOverview } from './schedules'
 import { trafficBreakdowns } from './visit-data'
 import { goalReports } from './goal-data'
 import { responseWindow } from './followups'
+import { deliveryView,salesToolStatus,statusStatement } from './sales-tool'
 import type { Dashboard } from './model'
 import { revision } from './content'
 export async function dashboardData(db:D1Database,name:string,role:string,operatorId?:string,offset=0):Promise<Dashboard> {
@@ -15,6 +16,7 @@ export async function dashboardData(db:D1Database,name:string,role:string,operat
    db.prepare(`SELECT COUNT(*) AS total,COUNT(*) FILTER(WHERE status='new') AS open,
     COUNT(*) FILTER(WHERE status='new' AND follow_up_at<?) AS overdue,
     COUNT(*) FILTER(WHERE created_at>?) AS recent FROM pane_messages`).bind(Date.now(),new Date(Date.now()-7*86400000).toISOString()),
+   statusStatement(db),
   ]),
   db.prepare('SELECT path,SUM(count) AS count FROM pane_visits GROUP BY path ORDER BY path').all(),
   db.prepare('SELECT * FROM pane_approvals ORDER BY created_at DESC LIMIT 100').all(),
@@ -26,6 +28,10 @@ export async function dashboardData(db:D1Database,name:string,role:string,operat
  const inbox={...messages[1].results[0],offset} as Dashboard['inbox']
  const files=await db.prepare('SELECT id,name,size,message_id FROM pane_files WHERE message_id IN (SELECT value FROM json_each(?)) ORDER BY id')
   .bind(JSON.stringify(messages[0].results.map(message=>message.id))).all()
+ const {connection,status:salesTool}=salesToolStatus(messages[2],role==='owner')
+ const deliveries=new Map((await db.prepare('SELECT * FROM pane_enquiry_deliveries WHERE message_id IN (SELECT value FROM json_each(?))')
+  .bind(JSON.stringify(messages[0].results.map(message=>message.id))).all<import('./sales-tool').DeliveryRow&{message_id:string}>()).results.map(row=>[row.message_id,row]))
+ for(const message of messages[0].results)message.salesTool=deliveryView(deliveries.get(message.id as string),connection,message.status as string)
  for(const message of messages[0].results)message.files=files.results.filter(file=>file.message_id===message.id).map(({id,name,size})=>({id,name,size}))
  const revisions = revs.results.map(revision)
  const liveRevision = live ? revision(live) : null
@@ -38,5 +44,5 @@ export async function dashboardData(db:D1Database,name:string,role:string,operat
  const spamRetention=role==='owner'?Boolean((await db.prepare('SELECT enabled FROM pane_spam_settings WHERE id=1').first<{enabled:number}>())?.enabled):undefined
  const formRejections=role==='owner'?(await db.prepare('SELECT * FROM pane_form_rejections ORDER BY created_at DESC,id DESC LIMIT 100').all<import('./form-protection').FormRejection>()).results:[]
  const formRejectionCount=(await db.prepare('SELECT COUNT(*) AS total FROM pane_form_rejections').first<{total:number}>())?.total??0
-  return {rejectedContent,spamRetention,ownershipPeople:role==='owner'?operators.results.filter(o=>o.role!=='owner'&&o.status==='active').map(o=>({id:o.id,name:o.display_name,email:o.email})):undefined,pageRequests,formRejectionCount,formRejections,locale:(liveRevision??revisions[0])?.site.locale?.locale??'en-US',timeZone:responseWindow((liveRevision??revisions[0])?.site).zone,roleLabel:current?roleLabel(current):role,replies:replies.results,activity:role==='owner'?await activity(db):undefined,name,role,traffic,goals,schedules,revisions,draft:revisions[0]??null,live:live?revision(live):null,inbox,messages:messages[0].results as any,visits:visits.results as any,approvals:approvals.results.map(({via,...approval})=>via?{...approval,via}:approval) as Dashboard['approvals'],imports:imports.results as any,people:Object.fromEntries(operators.results.map(o=>[o.id,o.display_name])),assignees:operators.results.filter(o=>o.status==='active'&&o.role!=='member').map(o=>({id:o.id,name:o.display_name,role:o.role})),replyWindow:responseWindow((liveRevision??revisions[0])?.site),team:operators.results.filter(o=>o.status==='active').map(o=>({name:o.display_name,role:roleLabel(o)}))}
+  return {rejectedContent,spamRetention,ownershipPeople:role==='owner'?operators.results.filter(o=>o.role!=='owner'&&o.status==='active').map(o=>({id:o.id,name:o.display_name,email:o.email})):undefined,pageRequests,formRejectionCount,formRejections,locale:(liveRevision??revisions[0])?.site.locale?.locale??'en-US',timeZone:responseWindow((liveRevision??revisions[0])?.site).zone,roleLabel:current?roleLabel(current):role,replies:replies.results,salesTool,activity:role==='owner'?await activity(db):undefined,name,role,traffic,goals,schedules,revisions,draft:revisions[0]??null,live:live?revision(live):null,inbox,messages:messages[0].results as any,visits:visits.results as any,approvals:approvals.results.map(({via,...approval})=>via?{...approval,via}:approval) as Dashboard['approvals'],imports:imports.results as any,people:Object.fromEntries(operators.results.map(o=>[o.id,o.display_name])),assignees:operators.results.filter(o=>o.status==='active'&&o.role!=='member').map(o=>({id:o.id,name:o.display_name,role:o.role})),replyWindow:responseWindow((liveRevision??revisions[0])?.site),team:operators.results.filter(o=>o.status==='active').map(o=>({name:o.display_name,role:roleLabel(o)}))}
 }

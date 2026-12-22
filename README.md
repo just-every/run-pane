@@ -112,7 +112,7 @@ In **Sites → Agent publishing**, the owner can require review of each revision
 or allow autonomous publication, choose expiry or ongoing access, and authorize
 rollback separately. Optional permissions cover public forms, gallery and inline
 images, links, search settings and new pages. Issue a separate token for private inbox
-reading, triage, replies or aggregate reporting. Each agent uses its own revocable token file. Keep owner
+reading, triage, replies, sending again to a connected sales tool or aggregate reporting. Each agent uses its own revocable token file. Keep owner
 sessions private. Existing integrations retain their original permissions.
 
 ```sh

@@ -25,9 +25,9 @@ assert.deepEqual(JSON.parse(output.stdout),surface)
 assert.equal(output.stderr,'')
 const {stdout:help} = await exec(transport.help[0], transport.help.slice(1))
 const tokenCommands = new Set(tools.map(tool => tool.command))
-assert.equal(tokenCommands.size, 27)
-assert.equal(tools.length, 36)
-assert.equal(journey.length, 39)
+assert.equal(tokenCommands.size, 28)
+assert.equal(tools.length, 37)
+assert.equal(journey.length, 40)
 assert.deepEqual(surface.nativeOnly, ['ai-history','ai-propose','ai-decide','ai-undo','import-crawl-challenge','import-crawl','erase'])
 const commands = [...tokenCommands, ...surface.nativeOnly]
 assert.equal(new Set(commands).size, commands.length)
@@ -69,7 +69,7 @@ export async function checkPrevious(cwd) {
     'pane.publisher.pages':{usage,effect,optionalScopes},
     'pane.publisher.prepare':{optionalScopes:['site:upkeep','site:media','site:forms','site:pages']},
   }
-  assert.deepEqual(tools.filter(t => t.grant !== 'post' && !['preview','reply'].includes(t.command)),
+  assert.deepEqual(tools.filter(t => t.grant !== 'post' && !['preview','reply','send-again'].includes(t.command)),
     previous.tools.map(t => ({...t,...changed[t.name]})))
   assert.deepEqual(previous.nativeOnly,['posts','post-save','post-submit',...surface.nativeOnly])
 }

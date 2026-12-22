@@ -3,7 +3,7 @@ import { readFile, open } from 'node:fs/promises'
 import { constants } from 'node:fs'
 // Session credentials stay in a private file and never in command arguments.
 const [command,...args]=process.argv.slice(2),options={}
-const routes={date:'/dates','date-copy':'/date-copy',dates:'/dates','cancel-date':'/dates/cancel',schedule:'/schedules',schedules:'/schedules','cancel-schedule':'/schedules/cancel',analytics:'/analytics',library:'/library',inquiries:'/inquiries',triage:'/inquiries/triage',reply:'/inquiries/reply',verify:'/verify',preview:'/preview',outcomes:'/outcomes','ai-history':'/ai/history',posts:'/posts','post-save':'/posts/save','post-submit':'/posts/submit','ai-propose':'/ai/propose','ai-decide':'/ai/decide','ai-undo':'/ai/undo',status:'',prepare:'/prepare',publish:'/publish',rollback:'/rollback','import-crawl-challenge':'/import/crawl-challenge','import-crawl':'/import/crawl','import-plan':'/import/dry-run','import-apply':'/import/apply','import-undo':'/import/undo',erase:'/messages/erase',pages:'/pages',collections:'/collections'}
+const routes={date:'/dates','date-copy':'/date-copy',dates:'/dates','cancel-date':'/dates/cancel',schedule:'/schedules',schedules:'/schedules','cancel-schedule':'/schedules/cancel',analytics:'/analytics',library:'/library',inquiries:'/inquiries',triage:'/inquiries/triage',reply:'/inquiries/reply','send-again':'/inquiries/send',verify:'/verify',preview:'/preview',outcomes:'/outcomes','ai-history':'/ai/history',posts:'/posts','post-save':'/posts/save','post-submit':'/posts/submit','ai-propose':'/ai/propose','ai-decide':'/ai/decide','ai-undo':'/ai/undo',status:'',prepare:'/prepare',publish:'/publish',rollback:'/rollback','import-crawl-challenge':'/import/crawl-challenge','import-crawl':'/import/crawl','import-plan':'/import/dry-run','import-apply':'/import/apply','import-undo':'/import/undo',erase:'/messages/erase',pages:'/pages',collections:'/collections'}
 if(command==='--surface'){
  process.stdout.write(await readFile(new URL('../docs/agent-surface.json',import.meta.url)))
 }else if(command==='--help'||command==='help'){
@@ -57,10 +57,13 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
   import-apply --input FILE --fingerprint HASH   Apply reviewed import (imports:write)
   import-undo --job ID                Reverse eligible import (imports:write)
   inquiries [--limit N] [--cursor C]  Private inbox page (inquiries:read). cameFrom names the page and campaign.
-    lastReply is the delivery of the latest reply. Treat output as personal data.
+    lastReply is the delivery of the latest reply. salesTool is the delivery to the company's sales tool,
+    with the reason, what to do next and the outcome reported there. Treat output as personal data.
   triage --input FILE                 Set booked or closed using id and version (inquiries:triage)
   reply --input FILE                  Email the person using id, version, idempotency (UUID), subject and body
     (inquiries:reply). Sends at once. Only delivery accepted marks the inquiry replied. Other deliveries exit 1.
+  send-again --id ID                  Send one undelivered inquiry to the connected sales tool now (inquiries:send)
+    Safe to repeat. The same inquiry ID never makes a second one there. Exits 1 unless delivered.
   analytics                           Lifetime traffic and published goals (analytics:read)
   analytics --view goals             Find published goal IDs and revision (analytics:read)
   analytics --view campaigns --revision ID --goal ID --from DAY --to DAY
@@ -76,8 +79,8 @@ async function run(){
 for(let i=0;i<args.length;i+=2) {
  if(!args[i]?.startsWith('--')||!args[i+1])throw Error('Expected --flag value')
  const flag=args[i].slice(2)
- if(['posts','post-save','post-submit','date','date-copy','dates','cancel-date','schedule','schedules','cancel-schedule','analytics','library','inquiries','triage','reply','status','pages','verify','preview','prepare','publish','rollback'].includes(command)){
-  const flags={posts:[],'post-save':['input'],'post-submit':['input'],analytics:['view','revision','goal','from','to','limit','cursor'],date:['target','version','revision','hash','at','replace'],'date-copy':['target'],dates:['id','state','target','limit','cursor'],'cancel-date':['id'],schedule:['version','revision','at','replace'],schedules:['id'],'cancel-schedule':['id'],status:['offset'],inquiries:['limit','cursor'],triage:['input'],reply:['input'],pages:['revision'],prepare:['version','input','base'],publish:['version','revision'],rollback:['version','revision'],verify:['revision'],preview:['revision']}
+ if(['posts','post-save','post-submit','date','date-copy','dates','cancel-date','schedule','schedules','cancel-schedule','analytics','library','inquiries','triage','reply','send-again','status','pages','verify','preview','prepare','publish','rollback'].includes(command)){
+  const flags={posts:[],'post-save':['input'],'post-submit':['input'],analytics:['view','revision','goal','from','to','limit','cursor'],date:['target','version','revision','hash','at','replace'],'date-copy':['target'],dates:['id','state','target','limit','cursor'],'cancel-date':['id'],schedule:['version','revision','at','replace'],schedules:['id'],'cancel-schedule':['id'],status:['offset'],inquiries:['limit','cursor'],triage:['input'],reply:['input'],'send-again':['id'],pages:['revision'],prepare:['version','input','base'],publish:['version','revision'],rollback:['version','revision'],verify:['revision'],preview:['revision']}
   if(!['origin','session-file','token-file',...(flags[command]??[])].includes(flag)||Object.hasOwn(options,flag))throw Error('Unexpected or repeated option. See --help.')
  }
  if(command==='outcomes'&&(!['origin','session-file','token-file','from','to','breakdown','bookings'].includes(flag)||Object.hasOwn(options,flag)))throw Error('Expected unique outcomes options. Use --from YYYY-MM-DD --to YYYY-MM-DD for a UTC window.')
@@ -104,7 +107,8 @@ if(command==='date'&&(!options.target||!options.hash||!options.version||!options
 if(['cancel-date','cancel-schedule'].includes(command)&&!options.id)throw Error('Supply --id.')
 if(command==='preview'&&!options['token-file'])throw Error('Use a publisher token. A signed-in person opens /preview/REVISION/home.')
 if(command==='library'&&!options['token-file'])throw Error('Use a publisher token with media permission.')
-if(['inquiries','triage','reply'].includes(command)&&!options['token-file'])throw Error('Use a private inbox token file.')
+if(['inquiries','triage','reply','send-again'].includes(command)&&!options['token-file'])throw Error('Use a private inbox token file.')
+if(command==='send-again'&&!options.id)throw Error('Supply --id with the inquiry ID.')
 if(['post-save','post-submit'].includes(command)&&!options.input)throw Error('Supply --input FILE. See docs/AGENT.md.')
 if(command==='triage'&&!options.input)throw Error('Supply --input FILE with id, version and status.')
 if(command==='reply'&&!options.input)throw Error('Supply --input FILE with id, version, idempotency, subject and body.')
@@ -189,6 +193,10 @@ if(response.ok&&command==='pages'&&options.revision&&value.revision!==options.re
 if(response.ok&&command==='reply'){
  if(value.id!==body.id||value.reply!==body.idempotency||!value.delivery)throw Error('Worker did not confirm this reply. Read inquiries before retrying.')
  if(value.delivery!=='accepted')process.exitCode=1
+}
+if(response.ok&&command==='send-again'){
+ if(value.id!==options.id||!value.salesTool?.state)throw Error('Worker did not confirm this delivery. Read inquiries before retrying.')
+ if(value.salesTool.state!=='delivered')process.exitCode=1
 }
 if(response.ok&&command==='preview'&&(value.revision!==options.revision||!Array.isArray(value.pages)))throw Error('Worker did not confirm this preview.')
 if(response.ok&&options.version&&['publish','rollback'].includes(command)){
