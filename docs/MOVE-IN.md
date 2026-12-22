@@ -98,7 +98,7 @@ The old website goes on answering until step 6, and its form with it.
    the form refuses every message.
 5. **Owner:** deploy with `PUBLIC_ORIGIN=https://www.example.com`. Sign-in,
    forms and links then belong to that address. After step 6 sign in
-   again at `/app` there, because the bare address now shows the website.
+   again at `/app` there, because the bare address shows the published website.
 6. **Owner:** delete the website's own `A`, `AAAA` or `CNAME` records for `www`
    and the bare domain. Right after that, add both names under **Workers & Pages →
    this Worker → Settings → Domains & Routes → Add → Custom Domain**. Cloudflare

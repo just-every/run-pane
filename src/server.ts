@@ -18,7 +18,7 @@ import { documentPermissions } from './pane/document-security'
 import { withDemo } from './modules/demo/index.mjs'
 import { searchResponse, searchMetadata } from './pane/search'
 import { paneResponse } from './pane/handler'
-import { publicResponse } from './pane/public'
+import { bareAddressResponse, publicResponse } from './pane/public'
 import { placeResponse } from './pane/places/public'
 import { eventPages, runPlaces } from './pane/places/queue'
 import { stripeResponse } from './pane/places/stripe'
@@ -109,7 +109,9 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>(withFirstRun<Bindin
     if (place) return place
     const moved = await oldAddressResponse(request, runtimeBindings(env))
     if (moved) return moved
-    // The installed variant: the Lobby at / and the public claim state it reads.
+    const home = await bareAddressResponse(request, runtimeBindings(env))
+    if (home) return home
+    // The installed variant: the Lobby at / until a website is live, and the public claim state it reads.
     // Local dev serves the saved origin's data at its own port (RER_DEV_ORIGIN).
     const state = await setupStateResponse(request, runtimeBindings(env))
     if (state) return state

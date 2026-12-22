@@ -1808,6 +1808,35 @@ test('form protection refuses and separately counts honeypot, per-form bursts an
  }finally{await app.mf.dispose()}
 })
 
+for(const isolatedLive of [true,false])test(`the bare address leads a visitor to the published website and staff still sign in and publish, ${isolatedLive?'with':'without'} separate live storage`,async t=>{
+ const app=await runtime({isolatedLive});t.after(()=>app.mf.dispose())
+ const visit=(path,init)=>app.request(path,{redirect:'manual',...init})
+ const lobby=async(words,init)=>{const response=await visit('/',init);assert.equal(response.status,200);assert.match(await response.text(),words)}
+ await lobby(/Finish setup/)
+ const boot=await app.request('/auth/bootstrap',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({token:settings.SETUP_TOKEN,displayName:'Synthetic owner'})})
+ const cookie=boot.headers.get('set-cookie').split(';')[0]
+ const post=(path,body)=>app.request(path,{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body)})
+ const publish=async site=>{const {id}=await(await post('/api/pane/prepare',{site})).json();const response=await post('/api/pane/publish',{revision:id});assert.equal(response.status,200,await response.clone().text())}
+ // Nothing is live yet, so the address still offers staff the way in.
+ await lobby(/Sign in/)
+ await publish(fixture)
+ for(const init of [undefined,{method:'HEAD'},{headers:{Cookie:cookie}}]){
+  const response=await visit('/?utm_source=van',init)
+  assert.equal(response.status,302);assert.equal(response.headers.get('location'),origin+'/site?utm_source=van');assert.equal(response.headers.get('cache-control'),'no-store')
+ }
+ assert.match(await(await visit('/site?utm_source=van')).text(),new RegExp(fixture.pages[0].title))
+ assert.equal((await visit('/',{method:'POST'})).status,405)
+ // Staff open the workspace or the sign-in page as before, and what they publish is what the address leads to.
+ assert.equal((await visit('/signin')).status,200)
+ assert.equal((await visit('/app',{headers:{Cookie:cookie}})).status,200)
+ const next=structuredClone(fixture);next.pages[0].title='Open again from Monday'
+ await publish(next)
+ assert.match(await(await visit(new URL((await visit('/')).headers.get('location')).pathname)).text(),/Open again from Monday/)
+ if(!isolatedLive)return
+ await app.db.prepare('ALTER TABLE oa_bootstrap RENAME TO synthetic_unavailable').run()
+ assert.equal((await visit('/')).headers.get('location'),origin+'/site','The website stays reachable while the workspace database is away')
+})
+
 test('published snapshot and queued forms survive missing workspace tables and drain once after recovery',async()=>{
  const app=await runtime({isolatedLive:true})
  try{

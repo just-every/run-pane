@@ -89,7 +89,8 @@ Setup prints what it applied and what it assumed; tell the owner those in one li
    accepts the **whole fixture**. Page bodies are plain text;
    HTML is escaped.
 2. Prepare a draft, follow its preview link, and inspect all five pages. The
-   owner chooses **Approve & publish**. Open `/site` to see the live version. Admins may
+   owner chooses **Approve & publish**. Open `/site` to see the live version. From then on
+   the bare address leads there too, so staff sign in at `/app` or `/signin`. Admins may
    prepare and preview. Members may read the workspace. Owners publish and
    restore by default. They can delegate public copy updates under **Sites →
    Agent publishing**. Only owners erase inbox messages. `/auth/operators`

@@ -27,6 +27,7 @@ import { followUpDue } from './followups'
 import { deliverAcknowledgment } from './acknowledgment'
 import { pageEmbedOrigins } from './embeds'
 import { runtimeBindings, type Bindings } from '../auth.server'
+import { baseOwnerClaim } from '../base/setup-state'
 import { slugs, revision } from './content'
 import { document } from './views'
 import { publicPage } from './public-view'
@@ -35,6 +36,17 @@ import { searchMetadata } from './search'
 const json = (v:unknown,status=200) => Response.json(v,{status,headers:{'cache-control':'no-store'}})
 const notFound = () => document('Not found','<div class="public-site"><div class="public-shell"><main class="public-main" id="main"><h1>Page not found</h1><p><a href="/site">Back to the home page</a></p></main></div></div>','site').then(r=>new Response(r.body,{status:404,headers:r.headers}))
 const optedOut=(request:Request)=>request.headers.get('DNT')==='1'||request.headers.get('Sec-GPC')==='1'
+/** The bare address leads to the published website, on the site's own origin, whose forms accept messages.
+ * It stays the Lobby while nothing is live or the owner has not claimed Pane yet. Staff sign in at /signin or /app. */
+export async function bareAddressResponse(request:Request,env:Bindings):Promise<Response|null>{
+ const url=new URL(request.url)
+ if(url.pathname!=='/'||!['GET','HEAD'].includes(request.method))return null
+ const live=env.PANE_LIVE?await liveSnapshot(env):await env.DB.prepare('SELECT r.id FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()
+ if(!live)return null
+ // The published copy is kept apart from the database, so visitors reach it while the database is away.
+ if(!await baseOwnerClaim(env.DB).catch(error=>{if(env.PANE_LIVE)return true;throw error}))return null
+ return new Response(null,{status:302,headers:{location:new URL(env.AUTH_ORIGIN).origin+'/site'+url.search,'cache-control':'no-store'}})
+}
 export async function publicResponse(request:Request,original:Bindings):Promise<Response|null> {
  const url=new URL(request.url),path=url.pathname
  if(path !== '/site' && !path.startsWith('/site/')) return null
