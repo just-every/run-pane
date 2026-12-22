@@ -6,8 +6,8 @@ export type LocaleSettings={locale:string;currency:string;phoneFormat:'US'|'inte
 export type BusinessContent={hours:string[];showHours?:boolean;prices:{label:string;cents:number}[];phone:string;street:string;city:string;region:string;postal:string;country:string}
 export const businessWeekdays=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'] as const
 const businessContactFields=['phone','street','city','region','postal','country'] as const
-export const supportedLocales = ['en-US', 'en-GB', 'en-AU', 'es-US', 'fr-CA']
-export const supportedCurrencies = ['USD', 'CAD', 'GBP', 'EUR', 'AUD']
+export const supportedLocales = ['en-US', 'en-GB', 'en-AU', 'en-NZ', 'es-US', 'fr-CA']
+export const supportedCurrencies = ['USD', 'CAD', 'GBP', 'EUR', 'AUD', 'NZD']
 export const usDefaults:LocaleSettings={locale:'en-US',currency:'USD',phoneFormat:'US',addressFormat:'US',weekStart:0}
 export function normalizeLocale(value:unknown):LocaleSettings {
  if(value===undefined)return {...usDefaults}
@@ -18,13 +18,30 @@ export function normalizeLocale(value:unknown):LocaleSettings {
 }
 export function normalizeBusiness(value:unknown):BusinessContent|undefined {
  if(value===undefined)return undefined
- const input=value as BusinessContent
- if(!input||!Array.isArray(input.hours)||input.hours.length!==7||input.hours.some(time=>typeof time!=='string'||time!==''&&!/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(time)||time!==''&&time.slice(0,5)>=time.slice(6)))throw Error('Opening hours need seven days, each closed or an opening and later closing time, such as 09:00-17:00.')
- if(input.showHours!==undefined&&typeof input.showHours!=='boolean')throw Error('Opening hours visibility must be on or off.')
- const text=(key:keyof BusinessContent)=>{const value=input[key];if(typeof value!=='string'||value.length>200||/[\u0000-\u001f]/.test(value))throw Error(`Business ${key} needs plain text up to 200 characters. Send an empty text when there is none.`);return value.trim()}
- const phone=text('phone');if(phone&&!phoneNumber(phone))throw Error('Business phone needs a number as people dial it, with its area code or starting with + and the country code.')
- if(!Array.isArray(input.prices)||input.prices.length>30||input.prices.some(price=>!price||typeof price.label!=='string'||!price.label.trim()||price.label.length>120||!Number.isSafeInteger(price.cents)||price.cents<0||price.cents>100000000))throw Error('Provide up to 30 named prices with nonnegative amounts.')
- return {hours:input.hours,...(input.showHours?{showHours:true}:{}),prices:input.prices.map(price=>({label:price.label.trim(),cents:price.cents})),phone,street:text('street'),city:text('city'),region:text('region'),postal:text('postal'),country:text('country')}
+ if(!value||typeof value!=='object'||Array.isArray(value))throw Error('business must be an object with hours, prices, phone, street, city, region, postal and country.')
+ const input=value as Record<string,unknown>,problems:string[]=[],say=(field:string,problem:string)=>{problems.push('business.'+field+' '+problem)}
+ const state=(value:unknown)=>value===undefined?'is missing.':'is not valid.'
+ const week=Array.isArray(input.hours)?input.hours as unknown[]:[]
+ if(week.length!==7)say('hours',state(input.hours)+' Opening hours need seven days, Sunday first: an empty text for a closed day, or times such as 09:00-17:00.')
+ else for(const [day,time] of week.entries())if(typeof time!=='string'||time!==''&&(!/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(time)||time.slice(0,5)>=time.slice(6)))
+  say(`hours[${day}]`,`is not valid. It is ${businessWeekdays[day]}: an empty text for closed, or an opening and later closing time in 24 hours, such as 09:00-17:00.`)
+ if(input.showHours!==undefined&&typeof input.showHours!=='boolean')say('showHours','must be true or false.')
+ const text=(key:typeof businessContactFields[number])=>{
+  const value=input[key]
+  if(typeof value==='string'&&value.length<=200&&!/[\u0000-\u001f]/.test(value))return value.trim()
+  say(key,state(value)+' It is plain text on one line, up to 200 characters. Send an empty text when there is none.')
+  return ''
+ }
+ const contact=Object.fromEntries(businessContactFields.map(key=>[key,text(key)])) as Pick<BusinessContent,typeof businessContactFields[number]>
+ if(contact.phone&&!phoneNumber(contact.phone))say('phone','is not valid. Use the number as people dial it, with its area code or starting with + and the country code.')
+ const list=Array.isArray(input.prices)?input.prices as {label?:unknown;cents?:unknown}[]:[]
+ if(!Array.isArray(input.prices)||list.length>30)say('prices',state(input.prices)+' It is a list of up to 30 prices, such as [{"label":"First visit","cents":4500}]. Send an empty list when there are none.')
+ else for(const [index,price] of list.entries()){
+  if(typeof price?.label!=='string'||!price.label.trim()||price.label.length>120)say(`prices[${index}].label`,state(price?.label)+' It is what the price is for, up to 120 characters.')
+  if(!Number.isSafeInteger(price?.cents)||(price.cents as number)<0||(price.cents as number)>100000000)say(`prices[${index}].cents`,state(price?.cents)+' It is a whole number of cents from 0 to 100000000, such as 4500 for 45.00.')
+ }
+ if(problems.length)throw Error(problems.slice(0,10).join('\n')+(problems.length>10?`\nAnd ${problems.length-10} more. Correct these first.`:''))
+ return {hours:week as string[],...(input.showHours?{showHours:true}:{}),prices:(list as BusinessContent['prices']).map(price=>({label:price.label.trim(),cents:price.cents})),...contact}
 }
 export function localeFromForm(input:Record<string,unknown>,site:Site):Partial<Site> {
  const locale=input['locale.locale']===undefined?site.locale:normalizeLocale({locale:input['locale.locale'],currency:input['locale.currency'],phoneFormat:input['locale.phoneFormat'],addressFormat:input['locale.addressFormat'],weekStart:Number(input['locale.weekStart'])})

@@ -58,7 +58,11 @@ owner, the owner approves each publication, restore, schedule, date and event of
   ended. Where Pane's own owner rule holds the call, there are at most 30 days. **No**,
   **Stop**, unpairing, and a revoked token, agent or consent end a waiting request at
   once. After a request has expired, the agent checks that nothing happened and asks
-  again with a new `idempotency_key`. The yes is judged on the state at that moment.
+  again with a new `idempotency_key`. An agent that lost its first answer reads
+  `waiting` in `pane.site.status`, or for its post dates in `pane.posts.status`. It lists
+  what the agent asked for, when, until when it waits, the approval address and the exact
+  arguments to repeat. It shows only this agent's own requests for the same person.
+  `current` is false once the draft or the live site has changed. The yes is judged on the state at that moment.
   Where the site, a place, an offer or a payment has changed since the agent asked,
   nothing happens: the agent reads again and asks again.
 - **Pause or Stop** in the Business, or pause at `/agents`. Pause refuses every call
@@ -221,6 +225,13 @@ same function with the inbox file.
    ask. **Send every page the site needs now.** Later edits can change these
    pages. Adding one needs [`site:pages`](#maintain-a-live-site), and only a
    person can remove or rename one in the workspace.
+   `business` on a page holds its opening hours, prices and contact facts: seven
+   `hours` from Sunday, each like `09:00-17:00` or empty for closed, `prices` with
+   `label` and `cents`, and `phone`, `street`, `city`, `region`, `postal` and
+   `country`, each a text that may be empty. Send all of them together. A refusal
+   names the page, the part and the rule. `pages` returns the `currency` prices are
+   shown in. If it is not the company's, ask the owner to choose it in the page
+   editor under **Language and formats** and publish before you write prices.
    Use the slug `home` for `/site`. The slug `contact` carries a working form
    for name, email and message without the forms permission. Give other pages a
    way there, for example

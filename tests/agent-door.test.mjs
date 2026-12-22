@@ -81,7 +81,13 @@ test('a company connects Pane to its Business and its agent runs the website und
  // A first website, drafted, looked at, approved by the owner and published.
  const empty=ok(await agent('pane.site.status'))
  assert.deepEqual([empty.live,empty.draft],[null,null])
- const {version}=ok(await agent('pane.site.pages')),site={name:'Harrow Lane Window Care',description:'Window cleaning in Madison.',pages:[
+ // The shape of the business facts is in the tool, and a refusal names each fact and its rule.
+ const {version,currency}=ok(await agent('pane.site.pages')),shape=(await (await agent.connect()).rpc('tools/list')).tools.find(tool=>tool.name==='pane.site.prepare').inputSchema.properties.site.properties.pages.items.properties.business
+ assert.equal(currency,'USD')
+ const facts=business=>act('pane.site.prepare',{version,site:{name:'Harrow Lane',description:'Windows.',pages:[{slug:'home',title:'Windows',body:'Clean.',business}]}})
+ const wrong=(await facts({...shape.examples[0],hours:['closed',...shape.examples[0].hours.slice(1)],phone:'call us',postal:undefined})).result.content[0].text
+ for(const rule of [/Page \\"home\\" \(pages\[0\]\)/,/business\.hours\[0\] is not valid\. It is Sunday/,/business\.phone is not valid/,/business\.postal is missing/])assert.match(wrong,rule)
+ const site={name:'Harrow Lane Window Care',description:'Window cleaning in Madison.',pages:[
   {slug:'home',title:'Clear windows',body:'We clean windows for homes across Madison.',links:[{label:'Ask for a price',url:'/site/contact'}]},
   {slug:'contact',title:'Contact us',body:'Tell us about your home.'}]}
  const draft=ok(await act('pane.site.prepare',{version,site})),{pages:looks}=ok(await agent('pane.site.preview',{revision:draft.id}))
@@ -90,6 +96,12 @@ test('a company connects Pane to its Business and its agent runs the website und
  const first={version:draft.version,revision:draft.id,idempotency_key:'publish-first'}
  const {pending}=await agent('pane.site.publish',first)
  assert.ok(pending)
+ // An agent that lost this answer finds its request in the status, and nobody else's agent does.
+ const {waiting:[held,...others]}=ok(await agent('pane.site.status'))
+ assert.deepEqual([others,held.tool,held.arguments,held.approval.url,held.current],[[],'pane.site.publish',first,origin+'/agents/approvals/'+pending,true])
+ assert.equal(held.approval.expires_at,(await a.view(pending)).expires_at)
+ assert.ok(Math.abs(Date.parse(held.askedAt)-Date.now())<60000)
+ assert.equal((await agent('pane.site.publish',held.arguments)).pending,pending,'Repeating what the status shows asks nobody again')
  assert.doesNotMatch((await publicPage('/site')).html,/Clear windows|for homes across/,'Nothing is public before the owner approves')
  const {approval}=await a.owner('/agents/api/approvals/'+pending)
  assert.ok(Math.abs(Date.parse(approval.expires_at)-Date.now()-86400000)<60000,'A shorter wait the company chose still wins')
@@ -99,6 +111,7 @@ test('a company connects Pane to its Business and its agent runs the website und
  await a.approve(pending)
  const published=ok(await agent('pane.site.publish',first))
  assert.equal(published.state,'live')
+ assert.deepEqual(ok(await agent('pane.site.status')).waiting,[])
  assert.equal(ok(await agent('pane.site.verify',{revision:draft.id})).verified,true)
  assert.match((await publicPage('/site')).html,/We clean windows for homes across Madison/)
  const sites=await (await a.request('/app/sites',{headers:{Cookie:a.cookie}})).text()
@@ -445,6 +458,8 @@ test('an agent of an editor brings publication to the owner, erasure reaches the
  const publish={version:draft.version,revision:draft.id,idempotency_key:'theo-publishes'},{pending}=await theo('pane.site.publish',publish)
  assert.ok(pending,'The company allows it, but only the owner publishes')
  assert.ok(Math.abs(Date.parse((await a.view(pending)).expires_at)-Date.now()-30*86400000)<60000,'Pane’s own owner rule waits 30 days')
+ assert.deepEqual(ok(await theo('pane.site.status')).waiting.map(item=>item.arguments),[publish])
+ assert.deepEqual(ok(await a.agent('pane.site.status')).waiting,[],'Another person’s agent is not shown this request')
  await a.approve(pending)
  assert.equal(ok(await theo('pane.site.publish',publish)).state,'live')
  assert.equal((await theo('pane.inquiries.list')).error,'not_permitted')

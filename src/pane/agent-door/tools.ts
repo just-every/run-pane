@@ -1,7 +1,7 @@
 import {Buffer} from 'node:buffer'
 import {ToolRefusal,type ToolContext,type ToolDefinition} from '../../modules/agent-door/index.ts'
 import type {Bindings} from '../../auth.server'
-import {usDefaults} from '../locale'
+import {businessWeekdays,usDefaults} from '../locale'
 import {fieldTypes,openFieldTypes} from '../form-rules'
 import {publicationClasses} from '../publisher-content'
 import {importKinds} from '../import-report'
@@ -10,6 +10,7 @@ import {importInput,importResult,importSource,importSummary,pastInquiries} from 
 import {placeTools} from './place-tools'
 import {copySummary,dateSummary,inquiry,liveSite,named,open,publication,publicationSummary,type Args} from './summaries'
 import {everyone,live,text,type Facts,type Schemas,type Tool} from './tool'
+import {waiting} from './waiting'
 
 const version={type:'integer',description:'The version from the latest status, pages, prepare or posts result. Any change to the draft or live site makes it stale.'}
 const revision=text('Exact revision id returned by an earlier call.')
@@ -19,11 +20,25 @@ const target=text('post:POST_ID or item:COLLECTION_ID:ITEM_ID.')
 const standard=():Facts=>[{class:'standard',facts:{measure:1}}]
 const sensitive=(measure=1):Facts[number]=>({class:'sensitive',facts:{measure,kind:'inquiries'}})
 
+// As for forms below: Pane checks the rules and its refusals name the field. null is allowed, so business states no type.
+const contactFact=(description:string)=>({type:'string',description:description+' Up to 200 characters. Send an empty text when there is none.'})
+const business={description:'Opening hours, prices and contact facts shown on this page. Send it whole, with every part except showHours: it replaces what the page has. Leave it out to keep that, or send null to remove it. Use only facts the company gave you.',
+ properties:{
+  hours:{type:'array',items:{type:'string'},description:`Seven texts, one for each day in this order: ${businessWeekdays.join(', ')}. Opening and later closing time in 24 hours, such as 09:00-17:00. An empty text means closed. If you do not know the hours, send seven empty texts and nothing is shown.`},
+  showHours:{type:'boolean',description:'true shows the hours even when every day is closed.'},
+  prices:{type:'array',description:'Up to 30 prices, or an empty list.',items:{type:'object',properties:{
+   label:{type:'string',description:'What the price is for, up to 120 characters.'},
+   cents:{type:'integer',description:'The price in cents: 4500 is 45.00. It is shown in the website’s currency, which pane.site.pages returns as currency. Only a person changes that, in Pane under Language and formats.'}}}},
+  phone:contactFact('The number as people dial it in any country, with its area code or starting with + and the country code.'),
+  street:contactFact('Street and number.'),city:contactFact('City or town.'),region:contactFact('State, province or region.'),
+  postal:contactFact('Postal code.'),country:contactFact('Country.')},
+ examples:[{hours:['','09:00-17:00','09:00-17:00','09:00-17:00','09:00-17:00','09:00-15:30',''],prices:[{label:'First visit',cents:4500}],
+  phone:'+61 3 5550 1234',street:'12 Example Street',city:'Melbourne',region:'VIC',postal:'3000',country:'Australia'}]}
 const site={type:'object',description:'Page copy: {name, description, pages:[{slug, title, body, business?}]}. Send only pages you change; unnamed pages stay as they are. '+
  'For the first website send every page it needs: slug home is the front page, contact carries a working inquiry form. '+
- 'business holds hours, prices, phone and address: read a page that has it for the shape. Links, search, forms, images and new pages each need their own permission.',
+ 'business holds hours, prices, phone and address: its schema has every part and an example. Links, search, forms, images and new pages each need their own permission.',
  required:['pages'],properties:{schemaVersion:{type:'integer'},name:{type:'string'},description:{type:'string'},
-  pages:{type:'array',minItems:1,items:{type:'object',required:['slug'],properties:{slug:{type:'string'},title:{type:'string'},body:{type:'string'}}}},forms:{type:'array',description:'pane.site.prepare_forms describes a form.',items:{type:'object'}}}}
+  pages:{type:'array',minItems:1,items:{type:'object',required:['slug'],properties:{slug:{type:'string'},title:{type:'string'},body:{type:'string'},business}}},forms:{type:'array',description:'pane.site.prepare_forms describes a form.',items:{type:'object'}}}}
 
 // Say the rules in words and leave the checking to Pane, whose refusals name the form, the field and the rule.
 const formsShape={type:'array',description:'Forms to add or change, each complete. A form you leave out stays as it is. Each form needs one field with type email and required true, and a public page that names its id in formId.',
@@ -66,7 +81,8 @@ async function publicationFacts(args:Args,ctx:ToolContext):Promise<Facts>{
 }
 
 // Company policy and tools/list say what this agent may do, never the grant's own command names.
-const access=({publishing:{publishable,rollback},...result}:Args)=>({...result,...(publishable===undefined?{}:{publishable,rollback})})
+const access=(grant:Route['grant'])=>async({publishing:{publishable,rollback},...result}:Args,_:Args,ctx:ToolContext)=>
+ ({...result,...(publishable===undefined?{}:{publishable,rollback}),...await waiting(list.filter(tool=>tool.route.grant===grant),result.version,ctx)})
 
 const dateable=(result:Args)=>({...result,target:'post:'+result.id})
 
@@ -92,10 +108,10 @@ const dateTools=(prefix:string,grant:'site'|'post',scope:string,clauses:string[]
 }
 
 const list:Tool[]=[
- {name:'pane.site.status',title:'Read website status',scope:'pane:site.read',route:get('site',''),readOnly:true,output:access,clauses:['API-001'],properties:{offset:{type:'integer',minimum:0}},
-  description:'Start here. Read the current version, draft, live revision and earlier live revisions. A null live means the website is not published yet. publishable is your draft that can go live now. formStatus says whether visitors can send a message: when state is closed no form works, and reason, next and who say what to do. unknown is not open.'},
+ {name:'pane.site.status',title:'Read website status',scope:'pane:site.read',route:get('site',''),readOnly:true,output:access('site'),clauses:['API-001'],properties:{offset:{type:'integer',minimum:0}},
+  description:'Start here. Read the current version, draft, live revision and earlier live revisions. A null live means the website is not published yet. publishable is your draft that can go live now. waiting lists what you already asked for and a person has not answered, such as a publication: tool, arguments, askedAt and approval with its url and expires_at. Never ask for it a second time. Give the person the url, and repeat the call with exactly those arguments to read its result. Where current is false, the draft or live site changed since, so a yes will not carry it out: prepare and ask again. formStatus says whether visitors can send a message: when state is closed no form works, and reason, next and who say what to do. unknown is not open.'},
  {name:'pane.site.pages',title:'Read page copy',scope:'pane:site.read',route:get('site','/pages'),readOnly:true,clauses:['API-001'],properties:{revision:text('An earlier live revision from history, to read its copy. Needs the rollback permission.')},
-  description:'Read the public pages you can change, with the version to send to pane.site.prepare. A null site means nothing has been written yet.'},
+  description:'Read the public pages you can change, with the version to send to pane.site.prepare and the currency prices are shown in. A null site means nothing has been written yet.'},
  {name:'pane.site.library',title:'List public images',scope:'pane:site.media',route:get('site','/library'),readOnly:true,clauses:['API-001'],
   description:'List images already shown in public galleries, to reuse in sections. With this permission pane.site.prepare also accepts inline images, galleries and text sections.'},
  prepare('pane.site.prepare','Draft page copy','pane:site.draft','Write the first website or change titles, text, hours, prices and contact facts on public pages. Use only facts the company gave you.'),
@@ -120,7 +136,7 @@ const list:Tool[]=[
   description:'Withdraw one open website schedule.',summary:named('Cancel this schedule'),kind:'schedule'},
  ...dateTools('pane.dates.','site','pane:dates.write',['API-001']),
 
- {name:'pane.posts.status',title:'Read post access',scope:'pane:posts.write',route:get('post',''),readOnly:true,blog:true,output:access,clauses:['API-001','ROLE-002'],properties:{blog},description:'Read what you can do with posts in this blog.'},
+ {name:'pane.posts.status',title:'Read post access',scope:'pane:posts.write',route:get('post',''),readOnly:true,blog:true,output:access('post'),clauses:['API-001','ROLE-002'],properties:{blog},description:'Read what you can do with posts in this blog. waiting lists the post dates you asked for that a person has not answered, as in pane.site.status.'},
  {name:'pane.posts.list',title:'Read your posts',scope:'pane:posts.write',route:get('post','/posts'),readOnly:true,blog:true,clauses:['API-001','ROLE-002'],properties:{blog},
   description:'Read the blog, the base and version for saving, and your own text posts. Posts by people stay private to them.'},
  {name:'pane.posts.save',title:'Save a post draft',scope:'pane:posts.write',route:post('post','/posts/save'),blog:true,output:dateable,clauses:['API-001','ROLE-002'],
@@ -208,7 +224,7 @@ export function paneTools(env:Bindings):ToolDefinition[]{
    const {blog:_,...own}=args,native:Args=input?await input(args,ctx):own
    if(chosen&&route.path.startsWith('/posts/'))native.blog=chosen
    const result=await callPane(env,ctx,route,native,!readOnly,chosen)
-   return {result:output?output(result,args):result}
+   return {result:output?await output(result,args,ctx):result}
   },
  }))
 }

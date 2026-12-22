@@ -1734,6 +1734,12 @@ test('US business defaults render Denver hours, currency, phone, address and Sun
   assert.equal((await json('/api/pane/publish',{revision:draft.id})).status,200)
   assert.ok((await (await f.request('/site/hours')).text()).includes(`<a href="${link}">${phone}</a>`),phone)
  }
+ // A New Zealand company has its own language and money.
+ draft=await (await json('/api/pane/prepare',{site:{...changed,locale:{...changed.locale,locale:'en-NZ',currency:'NZD'}}})).json()
+ assert.equal((await json('/api/pane/publish',{revision:draft.id})).status,200)
+ html=await (await f.request('/site/hours')).text()
+ for(const value of ['$125.50','lang="en-NZ"'])assert.ok(html.includes(value),value)
+ assert.equal((await data()).live.site.locale.currency,'NZD')
  for(const bad of [{locale:{...changed.locale,currency:'invalid'}},{pages:site.pages.map(page=>page.business?{...page,business:{...page.business,hours:['bad']}}:page)}])assert.equal((await json('/api/pane/prepare',{site:{...site,...bad}})).status,400)
 })
 
@@ -4171,7 +4177,7 @@ test('publishing says what is wrong with the caller’s own input and keeps its 
  const {version}=await agent.status(),edit=(...pages)=>agent.request('/prepare',{version,site:{pages}})
  await answer(400,agent.request('/prepare',{version}),'site is missing')
  await answer(400,edit({slug:'home',title:'Home'},{slug:'about',sections:'text'}),'Page "about" (pages[1])','sections')
- await answer(400,edit({slug:'home',title:'Home'},{slug:'hours',business:{hours:[]}}),'Page "hours" (pages[1])','Opening hours need seven days')
+ await answer(400,edit({slug:'home',title:'Home'},{slug:'hours',business:{hours:[]}}),'Page "hours" (pages[1])','Opening hours need seven days','business.phone is missing')
  await answer(400,edit({slug:'about',links:[{label:'Ask',url:'contact'}]}),'Page "about" (pages[0])','/site paths')
  await answer(400,edit({slug:'about'},{slug:'about'}),'Page "about" (pages[1]) is in the list twice')
  await answer(400,agent.request('/publish',{version,revision:5}),'exact revision')

@@ -1,5 +1,6 @@
 import {ToolRefusal,type ToolContext} from '../../modules/agent-door/index.ts'
 import {nextEvent} from '../places/change'
+import {supportedCurrencies} from '../locale'
 import type {Price} from '../places/model'
 import {readEvent} from '../places/queue'
 import {groups} from '../places/views'
@@ -48,7 +49,7 @@ export const placeTools:Tool[]=[
  {name:'pane.places.save_event',title:'Offer or change an event',scope:'pane:places.offer',route:post('/events/save'),clauses,classes:['external','live','commitment'],facts:eventFacts,input:keyed,summary:eventSummary,kind:'event',
   properties:{id:text('Event id, to change one. Leave it out for a new event.'),version:eventVersion,page:text('Slug of the website page it stands on, or COLLECTION/ITEM.'),title:text('What people take a place on.',{maxLength:200}),zone:text('IANA time zone, such as America/Chicago.'),
    dates:{type:'array',minItems:1,maxItems:60,description:'Every session of this event. One place is for all of them.',items:{type:'object',required:['start','end'],properties:{start:{type:'string',description:localTime},end:{type:'string',description:localTime}}}},
-   places:{type:'integer',minimum:1,maximum:10000},currency:text('USD, CAD, GBP, EUR or AUD. The website’s own when left out. It cannot change once somebody has a payment.'),payments:{type:'array',maxItems:12,description:'What a place costs, one entry per payment. [] when it is free.',items:payment},closes:text('Until when places can be taken. '+localTime+' The start when left out.'),
+   places:{type:'integer',minimum:1,maximum:10000},currency:text(supportedCurrencies.slice(0,-1).join(', ')+' or '+supportedCurrencies.at(-1)+'. The website’s own when left out. It cannot change once somebody has a payment.'),payments:{type:'array',maxItems:12,description:'What a place costs, one entry per payment. [] when it is free.',items:payment},closes:text('Until when places can be taken. '+localTime+' The start when left out.'),
    offerHours:{type:'integer',minimum:1,maximum:720,description:'How long a freed place stays offered to one person on the waiting list. 48 when left out.'},questions:{type:'array',maxItems:20,description:'More to ask than name and email: {label, type, required, options}, type text, address, choice, date, consent or phone.',items:{type:'object'}},state:{type:'string',enum:['open','closed','cancelled']}},
   description:'Put places for a dated event on a public page, or change them. A new event needs page, title, zone, dates, places and payments. It shows at once when the page is live. A changed price or time to pay counts for people who take a place from then on: move an existing due time with pane.places.change and set_due. More places go to the waiting list first: justOffered names who was offered one, and Pane has told them nothing. Never put the joining link here: it is private and has pane.places.set_link.'},
  {name:'pane.places.set_link',title:'Set the joining link',scope:write,route:post('/joining-link'),clauses,classes:['live'],facts:()=>[live],input:keyed,kind:'event',

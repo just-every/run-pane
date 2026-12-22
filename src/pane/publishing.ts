@@ -1,5 +1,6 @@
 import { blogPostPath } from './post-links'
 import { approvalStatements, contentHash, publicationTarget, revision, revisionForDraft, revisionStatement } from './content'
+import { usDefaults } from './locale'
 import type { Page, Revision, Site } from './model'
 import { withReplySentences } from './reply-sentence'
 import { applyCopy, checkedCopy, earlierCopy, explained, onlyPostWork, publicGallery, checkPublicationScope, publicationClasses, publisherCopy, PublishingError, written } from './publisher-content'
@@ -135,6 +136,8 @@ export async function publisherLibrary(db:D1Database,publisher:Publisher){
  return {version:current.version,revision:current.live,assets:live?[...publicGallery(live.site).values()]:[]}
 }
 
+const currency=(site:Site|undefined)=>site?.locale?.currency??usDefaults.currency
+
 /** Current copy, or with a rollback grant the copy of an earlier live revision.
  * That copy goes back through prepare, so posts published since stay live. */
 export async function publisherPages(db:D1Database,publisher:Publisher,revision:string|null=null){
@@ -146,9 +149,9 @@ export async function publisherPages(db:D1Database,publisher:Publisher,revision:
    throw explained(error,400,'Choose a revision from history in status. ')
   })
   if(!base)throw stale()
-  return {version:current.version,revision:earlier.id,site:earlierCopy(earlier.site,base.site,JSON.parse(current.scopes))}
+  return {version:current.version,revision:earlier.id,currency:currency(base.site),site:earlierCopy(earlier.site,base.site,JSON.parse(current.scopes))}
  }
- return {version:current.version,revision:base?.id??null,site:base?publisherCopy(base.site,JSON.parse(current.scopes)):null}
+ return {version:current.version,revision:base?.id??null,currency:currency(base?.site),site:base?publisherCopy(base.site,JSON.parse(current.scopes)):null}
 }
 
 export async function preparePublication(db:D1Database,publisher:Publisher,version:number,input:Site){
