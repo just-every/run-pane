@@ -377,7 +377,8 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    if(!api){
     if(!formData||!input.operatorId||!input.generation)throw Error('Reload agent controls.')
     input.scopes=formData.getAll('scopes')
-    if(input.scopes.some((scope:string)=>!['inquiries:read','inquiries:triage','inquiries:reply','inquiries:send','reports:read','analytics:read'].includes(scope)))throw Error('Choose inbox or reporting permissions.')
+    const movingIn=input.scopes.length===2&&['imports:write','status:read'].every(scope=>input.scopes.includes(scope))
+    if(!movingIn&&input.scopes.some((scope:string)=>!['inquiries:read','inquiries:triage','inquiries:reply','inquiries:send','reports:read','analytics:read'].includes(scope)))throw Error('Choose inbox or reporting permissions.')
     input.generation=Number(input.generation)
     if(input.days!=='until-revoked')input.days=Number(input.days)
    }

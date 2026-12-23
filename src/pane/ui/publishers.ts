@@ -128,6 +128,16 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>&{
  <label><input type="checkbox" name="scopes" value="analytics:read"> Read lifetime traffic, published goals and campaign counts by UTC date</label>
  ${lifetime}
  <p>Store the download privately with mode 0600. Reload to see the grant.</p>
- <button type="submit" class="primary">Grant and download integration token</button></form>`}
+ <button type="submit" class="primary">Grant and download integration token</button></form>
+ <form class="card edit-form" action="/app/tokens/create" method="post">
+ <h2>Delegate moving in</h2>${generation}
+ <p>For the agent that brings your old website here. This separate token checks an export, makes an unpublished draft of it, keeps past enquiries closed in the inbox and can undo that. It cannot publish, send anything or read the inbox. Moves has the same steps for you.</p>
+ <input type="hidden" name="scopes" value="imports:write"><input type="hidden" name="scopes" value="status:read">
+ <label>Agent name<input name="name" maxlength="80" autocomplete="off" required></label>
+ <label>Act for<select name="operatorId" required><option value="">Choose an owner or admin</option>
+ ${data.operators.filter(person=>person.role!=='member').map(person=>`<option value="${escape(person.id)}">${escape(person.display_name)} · ${escape(person.role)}</option>`).join('')}</select></label>
+ ${lifetime}
+ <p>Store the download privately with mode 0600. Revoke it when the old website is closed.</p>
+ <button type="submit" class="primary">Grant and download move-in token</button></form>`}
  </div></div>`
 }
