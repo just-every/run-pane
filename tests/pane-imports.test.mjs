@@ -475,6 +475,27 @@ test('a WordPress company keeps its posts, form, menu, search words, old address
  const changed=await (await f.request('/site/prices')).text();assert.match(changed,/<li>Second flue: \$105 a visit<\/li>/);assert.match(changed,/<p>Cash or card\.<\/p>/)
 })
 
+test('a Squarespace studio keeps its front page, journal and old addresses, and hears what its export leaves out',async()=>{
+ const old='https://www.driftwoodstudio.example',block=html=>`<div class="sqs-layout sqs-grid-12"><div class="sqs-block html-block sqs-block-html"><div class="sqs-html-content">${html}</div></div></div>`
+ const item=(id,type,link,title,html,more='')=>`<item><title>${title}</title><link>${link}</link><content:encoded><![CDATA[${block(html)}]]></content:encoded><wp:post_id>${id}</wp:post_id><wp:post_type>${type}</wp:post_type><wp:post_name>${link.split('/').at(-1)}</wp:post_name><wp:status>publish</wp:status><pubDate>Tue, 03 Sep 2030 16:00:00 +0000</pubDate><dc:creator>ana@driftwoodstudio.example</dc:creator>${more}</item>`
+ const xml=`<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/"><channel><title>Driftwood Studio</title><link>${old}</link><wp:wxr_version>1.2</wp:wxr_version><wp:base_site_url>${old}</wp:base_site_url><wp:author><wp:author_id>1</wp:author_id><wp:author_login>ana@driftwoodstudio.example</wp:author_login><wp:author_display_name>Ana Reyes</wp:author_display_name></wp:author>`+
+  item(1,'page','/classes','Classes','<h1>Classes</h1><p>Every class is for every body [bring socks]. Come ten minutes early and wear what you would nap in.</p>')+
+  item(2,'page','/home','Home','<h1>Breathe out</h1><p>A small studio by the river with twelve mats, five teachers and a kettle that is always on.</p>')+
+  item(3,'page','/contact','Contact','<h1>Say hello</h1>')+
+  item(4,'post','/journal/2030/9/3/first-class','Your first class','<p>Bring nothing.</p>','<category domain="category" nicename="studio-life"><![CDATA[Studio life]]></category><category domain="post_tag" nicename="home-practice"><![CDATA[home practice]]></category>')+'</channel></rss>'
+ const before=await data(),source=JSON.stringify({format:'wordpress-export-v1',xml,filesAt:'https://heron-tulip.squarespace.example'})
+ const plan=await ok(await call('dry-run',{source})),reason=text=>plan.report.inventory.find(item=>item.title===text)?.reason??''
+ assert.match(reason('What Squarespace leaves out of its export'),/forms and the messages they received, calendar events/);assert.match(reason('Contact'),/only a few words/)
+ const job=await ok(await call('apply',{source,fingerprint:plan.fingerprint})),{draft}=await data(),{site}=draft
+ assert.equal(site.home,'home');assert.match(site.pages.find(page=>page.slug==='classes').body,/\[bring socks\]/)
+ assert.equal(site.blogs[0].title,'Journal');assert.equal(site.posts[0].publishAt?.slice(0,10)??site.blogPosts[0].publishedAt?.slice(0,10),'2030-09-03')
+ assert.doesNotMatch(JSON.stringify(site),/ana@|ana-driftwoodstudio/,'A login never becomes a public address')
+ await ok(await f.request('/api/pane/publish',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({revision:draft.id})}))
+ const leads=async path=>(await f.request(path,{redirect:'manual'})).headers.get('location')?.replace(origin,'')
+ for(const [from,to] of [['/','/site'],['/home','/site'],['/classes','/site/classes'],['/journal','/site/blog'],['/journal?format=rss','/site/blog/feed.xml'],['/journal/2030/9/3/first-class','/site/blog/first-class'],['/journal/category/Studio+life','/site/blog/category/Studio%20life'],['/journal/tag/home%20practice','/site/blog/tag/home%20practice'],['/s/Prices.pdf','https://heron-tulip.squarespace.example/s/Prices.pdf']])assert.equal(await leads(from),to,from)
+ assert.match(await (await f.request('/site')).text(),/Breathe out/);assert.ok(job.id&&before)
+})
+
 test('a large WordPress site in another script moves with its newest posts, and nothing that was unpublished shows',async()=>{
  const item=(id,type,fields)=>`<item><wp:post_id>${id}</wp:post_id><wp:post_type>${type}</wp:post_type>${Object.entries({'wp:status':'publish',title:'Запись '+id,'wp:post_name':'n'+id,...fields}).map(([name,value])=>`<${name}><![CDATA[${value}]]></${name}>`).join('')}`
  const words='<p>'+'Мы чистим трубы по всему городу. '.repeat(90)+'</p>',entry=(...from)=>item(...from)+'</item>'

@@ -10,6 +10,7 @@ import { contactForm, savedMarkup, searchText, storedBlocks, takeShortcodes, typ
 import { array, originUrl, text, wxrChannel, wxrHome, wxrInventory, type WxrSource } from './import-wxr'
 import { oldAddresses, postsFolder, type OldAddresses } from './import-old-addresses'
 import { wordpressMenus } from './import-menus'
+import { blogAddresses, fromSquarespace, notInTheExport } from './import-squarespace'
 import type { WordpressBundle } from './import-wordpress-source'
 import type { ImportDocument, InventoryItem } from './import-report'
 import type { Page, Site } from './model'
@@ -51,7 +52,10 @@ export function wordpress(bundle:WordpressBundle):ImportDocument{
  const items=inventory.items.filter(item=>!converted.has(item.id))
  for(const item of items)item.title=plainLine(item.title,500)
  const entries=new Map<string,Entry>(array(channel.item).map((entry:Entry)=>['wxr-'+text(entry['wp:post_id']).trim(),entry]))
- const siteName=plainLine(text(channel.title),120)||'Imported WordPress site',tagline=text(channel.description).slice(0,500)
+ const squarespace=fromSquarespace(bundle.xml),builder=squarespace?'Squarespace':'WordPress'
+ // Squarespace names its front page /home and gives no page the address /.
+ const frontPath=squarespace&&![...pageSources.keys()].some(item=>oldPath(item,home)==='/')?'/home':'/'
+ const siteName=plainLine(text(channel.title),120)||'Imported '+builder+' site',tagline=text(channel.description).slice(0,500)
  const forms=new Map([...entries].filter(([,entry])=>entry['wp:post_type']==='wpcf7_contact_form').map(([id,entry])=>[id,{entry,meta:metaOf(entry)}]))
  const site:Site={name:siteName,description:tagline,pages:[]},placed=new Map<string,string[]>(),shortcodes=new Map<string,Set<string>>()
 
@@ -64,6 +68,8 @@ export function wordpress(bundle:WordpressBundle):ImportDocument{
  /** Take the shortcodes out of what visitors read, and say what each one was. */
  const blocks=new Set<string>()
  const readable=(item:InventoryItem,markup:string,place:boolean):{html:string;notes:string[];formId?:string}=>{
+  // Squarespace has no shortcodes: words in brackets are the writer's own.
+  if(squarespace)return {html:markup,notes:[]}
   const stored=storedBlocks(markup,entries,blocks),taken=takeShortcodes(savedMarkup(stored.html)),notes:string[]=[];let formId:string|undefined
   const lost=[...stored.lost,...taken.found].filter(code=>{
    // Only a page can hold a form here.
@@ -104,14 +110,15 @@ export function wordpress(bundle:WordpressBundle):ImportDocument{
    item.reason=(item.state==='password'?'Visitors needed a password for this page':'This page was not public on the old site ('+item.state+')')+'. It is left out so that nobody can open it by its address, and stays in the export.'
    continue
   }
-  const path=oldPath(item,home),front=path==='/',slug=front?'home':pageSlug(source,path),title=plainLine(item.title,120)
+  const path=oldPath(item,home),front=path?.replace(/(.)\/$/,'$1')===frontPath,slug=front?'home':pageSlug(source,path),title=plainLine(item.title,120)
   if(!title||taken.has(slug)){item.reason=title?'Duplicate page address.':'A page needs a title and visible text.';continue}
   if(!source.html.trim()&&!front){item.reason='This page is empty in the export.';empty.push({item,slug});continue}
   const body=readable(item,source.html,true)
   if(!htmlFidelity(body.html,item.oldUrl??origin??'https://source.invalid').text){
    body.html='<p>'+title.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</p>'+body.html
-   body.notes.push(source.html.trim()?'The page held nothing but plug-in output, so its title stands in for the text.':'The theme drew the front page, and the export holds no text for it. Its title stands in; write this page before you publish.')
+   body.notes.push(squarespace?'The export holds no words for this page, so its title stands in for them. Copy what is missing from the published page.':source.html.trim()?'The page held nothing but plug-in output, so its title stands in for the text.':'The theme drew the front page, and the export holds no text for it. Its title stands in; write this page before you publish.')
   }
+  else if(squarespace&&htmlFidelity(body.html,'https://source.invalid').text.split(' ').length<15)body.notes.push('The export holds only a few words for this page. Compare it with the published page: Squarespace leaves forms, accordions and other special blocks out.')
   const reason=unfit({item,...body});if(reason){item.reason=reason;continue}
   taken.add(slug)
   pages.push({item,entry,slug,title,...body})
@@ -120,11 +127,13 @@ export function wordpress(bundle:WordpressBundle):ImportDocument{
  const postsPage=(empty.find(({slug})=>postsPageName.test(slug))??(empty.length===1&&!/shop|cart|store/.test(empty[0].slug)?empty[0]:undefined))?.item
 
  const authorSlug=(login:string,id:string)=>{const slug=nativeSlug(login,'author-'+id);return reserved.includes(slug)?'author-'+slug:slug}
- const authors=new Map(array(channel['wp:author']).map(author=>[text(author['wp:author_login']),{name:plainLine(text(author['wp:author_display_name'])||text(author['wp:author_login']),120),slug:authorSlug(text(author['wp:author_login']),text(author['wp:author_id']))}]))
+ // A login can be an email address, which has no place in a public one.
+ const authorName=(author:Entry)=>{const login=text(author['wp:author_login']);return login.includes('@')?text(author['wp:author_display_name']).replace(/@.*/,'')||login.split('@')[0]:login}
+ const authors=new Map(array(channel['wp:author']).map(author=>[text(author['wp:author_login']),{name:plainLine(text(author['wp:author_display_name'])||text(author['wp:author_login']),120),slug:authorSlug(authorName(author),text(author['wp:author_id']))}]))
  const prefix=['blog','posts','articles','stories'].find(name=>!pages.some(page=>page.slug===name||page.slug.startsWith(name+'/')))!
  const posts:(Content&{state:'live'|'draft';at?:string;categories:string[];tags:string[]})[]=[],postSlugs=new Set<string>()
  for(const [item,source] of postSources){
-  const entry=source.entry as Entry,id=text(entry['wp:post_id']).trim(),at=instant(entry['wp:post_date_gmt']),live=source.status==='publish'&&!!at&&!text(entry['wp:post_password'])
+  const entry=source.entry as Entry,id=text(entry['wp:post_id']).trim(),at=instant(entry['wp:post_date_gmt'])??(squarespace&&Date.parse(text(entry.pubDate))?new Date(text(entry.pubDate)).toISOString():undefined),live=source.status==='publish'&&!!at&&!text(entry['wp:post_password'])
   if(!live&&!['draft','pending','future'].includes(source.status)){item.state=source.status||'unknown';item.reason=source.status?'This post was not public on the old site ('+(source.status==='publish'?'password or no date':source.status)+'). It is left out and stays in the export.':'The export gives no status or date for this post. It is left out and stays in the export.';continue}
   const title=plainLine(item.title==='post'&&!text(entry.title).trim()?'':item.title,120)||'Post '+id
   let slug=nativeSlug(source.slug||title,'post-'+id)
@@ -142,18 +151,21 @@ export function wordpress(bundle:WordpressBundle):ImportDocument{
  const live=posts.filter(post=>post.state==='live'),addresses:OldAddresses=oldAddresses(origin,home?.pathname.replace(/\/+$/,'')??'')
  const frontPage=pages.find(page=>page.slug==='home'),route=(slug:string)=>slug===(frontPage??pages[0])?.slug?'/site':pagePath({name:'',description:'',home:'',pages:[]},slug)
  // Without a front page of its own, WordPress showed the newest posts there.
- if(pages.length)for(const root of ['/',addresses.folder+'/'])addresses.add(root,frontPage||!live.length?'/site':'/site/'+prefix,302)
+ if(pages.length)for(const root of ['/',addresses.folder+'/'])addresses.add(root,frontPage||squarespace||!live.length?'/site':'/site/'+prefix,302)
+ const folder=postsFolder(live.map(post=>oldPath(post.item,home)))
  if(bundle.filesAt){
   if(sameSite(new URL(bundle.filesAt),origin))throw Error('The old files need an address of their own. '+origin+' will be this site, with and without www.')
-  addresses.addOwn('/wp-content/uploads/*',bundle.filesAt+addresses.folder+'/wp-content/uploads/*',302)
+  // Squarespace keeps pictures on a host of its own, and files such as PDFs under /s.
+  const files=squarespace?'/s/*':'/wp-content/uploads/*';addresses.addOwn(files,bundle.filesAt+addresses.folder+files,302)
  }
  const keep=(content:Content,to:string)=>{const refused=content.item.oldUrl&&addresses.addUrl(content.item.oldUrl,to);if(refused)content.notes.push('Its old address does not lead here: '+refused)}
  for(const page of pages){keep(page,route(page.slug));const id=text(page.entry['wp:post_id']).trim();addresses.addOwn('/?page_id='+id,route(page.slug));addresses.addOwn('/?p='+id,route(page.slug))}
  if(live.length&&pages.length){
   for(const post of live){keep(post,'/site/'+prefix+'/'+post.slug);addresses.addOwn('/?p='+text(post.entry['wp:post_id']).trim(),'/site/'+prefix+'/'+post.slug)}
-  if(postsPage?.oldUrl){addresses.addUrl(postsPage.oldUrl,'/site/'+prefix);postsPage.native='/site/'+prefix;postsPage.reason='This page is empty in the export, as the page WordPress shows its posts on is. Its address leads to the posts.'}
-  addresses.addOwn('/feed/','/site/'+prefix+'/feed.xml')
-  addresses.addArchives(prefix,postsFolder(live.map(post=>oldPath(post.item,home))),live.map(post=>({...post,published:localAt(Date.parse(post.at!),'America/New_York').slice(0,7),local:text(post.entry['wp:post_date']).slice(0,7).split('-'),author:authors.get(text(post.entry['dc:creator']))?.slug??'',login:text(post.entry['dc:creator'])})),channel,value=>plainLine(value,80))
+  if(postsPage?.oldUrl){addresses.addUrl(postsPage.oldUrl,'/site/'+prefix);postsPage.native='/site/'+prefix;postsPage.reason='This page is empty in the export, as the page '+builder+' shows its posts on is. Its address leads to the posts.'}
+  if(squarespace)blogAddresses(addresses,folder,'/site/'+prefix,live)
+  else addresses.addOwn('/feed/','/site/'+prefix+'/feed.xml')
+  if(!squarespace)addresses.addArchives(prefix,folder,live.map(post=>({...post,published:localAt(Date.parse(post.at!),'America/New_York').slice(0,7),local:text(post.entry['wp:post_date']).slice(0,7).split('-'),author:authors.get(text(post.entry['dc:creator']))?.slug??'',login:text(post.entry['dc:creator'])})),channel,value=>plainLine(value,80))
  }
  // The plug-in's own redirects come before links are rewritten, because pages use them.
  const redirected=bundle.redirects===undefined?[]:addresses.addRedirectionCsv(bundle.redirects)
@@ -177,7 +189,8 @@ export function wordpress(bundle:WordpressBundle):ImportDocument{
   return {site:null,items,format:'wordpress-wxr',...(origin?{origin}:{}),...(bundle.enquiries?{enquiries:bundle.enquiries}:{})}
  }
  if(frontPage)site.home='home'
- if(posts.length)site.blogs=[{id:prefix,prefix,title:plainLine(postsPage?.title??'',120)||'Blog',comments:false,pageSize:10}]
+ else if(squarespace)items.push({id:'front-page',kind:'unsupported',title:'Front page',reason:'No page in the export has the address /home, so the first one, '+pages[0].title+', stands on the front now. Choose the right one before you publish.'})
+ if(posts.length)site.blogs=[{id:prefix,prefix,title:plainLine(postsPage?.title??'',120)||squarespace&&folder.split('/').at(-1)!.replace(/-/g,' ').replace(/^./,letter=>letter.toUpperCase())||'Blog',comments:false,pageSize:10}]
  for(const post of posts){
   const plainText=htmlFidelity(post.html,'https://source.invalid').text,words=plainText.split(' '),excerpt=plainLine(htmlFidelity(text(post.entry['excerpt:encoded']),'https://source.invalid').text||words.slice(0,55).join(' ')+(words.length>55?'…':''),1000)
   const seo=search(post.entry,post.title,post.categories[0],excerpt);post.notes.push(...seo.notes)
@@ -207,7 +220,7 @@ export function wordpress(bundle:WordpressBundle):ImportDocument{
  }
  wordpressMenus(site,items,entries,addresses,channel)
  for(const [name,titles] of shortcodes)items.push({id:'shortcode-'+name,kind:'unsupported',title:'['+name+']',reason:'A WordPress plug-in or theme printed this. The export does not say what. It stood on: '+[...titles].slice(0,8).join('; ')+(titles.size>8?' and '+(titles.size-8)+' more':'')+'.'})
- items.push(...redirected)
+ items.push(...redirected,...(squarespace?[notInTheExport(origin)]:[]))
  site.redirects=addresses.list()
  describeRest(items,site,live.map(post=>post.item),bundle.filesAt)
  return {site:normalizeSite(site),items,format:'wordpress-wxr',...(origin?{origin}:{}),...(bundle.enquiries?{enquiries:bundle.enquiries}:{})}
