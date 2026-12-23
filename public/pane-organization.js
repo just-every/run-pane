@@ -27,11 +27,26 @@ for (const organizer of document.querySelectorAll('[data-page-organization]')) {
   folderList.innerHTML = state.folders.length ? state.folders.map(folder => `<li>${text(folder)}</li>`).join('') : '<li>No folders yet.</li>'
  }
 
+ // The address somebody asked for on a page, and the one a page in the trash gave up, while this screen is open.
+ const wanted = new Map(), freed = new Map()
+ const named = page => `“${page.title || page.slug}”`
+ function unused(address, ending = '') {
+  const fit = end => end ? address.slice(0, 240 - end.length).replace(/[-/]+$/g, '') + end : address
+  let slug = fit(ending), suffix = 2
+  while (state.pages.some(page => page.slug === slug)) slug = fit(`${ending}-${suffix++}`)
+  return slug
+ }
+ const holder = (slug, id) => state.pages.find(page => page.deleted && page.id !== id && page.slug === slug)
+
  function validateSlugs() {
   for (const field of list.querySelectorAll('[data-page-field="slug"]')) {
-   const id = field.closest('[data-page-id]').dataset.pageId
-   const duplicate = state.pages.some(page => page.id !== id && page.slug === field.value)
-   field.setCustomValidity(duplicate ? 'Choose a unique page address, including deleted pages.' : '')
+   const row = field.closest('[data-page-id]'), id = row.dataset.pageId, note = row.querySelector('[data-address-held]')
+   const other = activePages().find(page => page.id !== id && page.slug === field.value), trashed = holder(field.value, id)
+   field.setCustomValidity(other ? `The page ${named(other)} already has this address.` : trashed ? `The page ${named(trashed)} in the trash holds this address. Free it below or choose another.` : '')
+   if (!note) continue
+   const address = trashed ? field.value : wanted.get(id), held = !other && address && holder(address, id)
+   note.hidden = !held
+   note.innerHTML = held ? `<p class="help">The page ${text(named(held))} in the trash holds the address ${text(address)}. If you free it, that page stays in the trash and can come back only while no other page uses its old address.</p><button type="button" class="secondary small" data-page-action="free" data-address="${text(address)}">Free this address</button>` : ''
   }
  }
 
@@ -60,7 +75,7 @@ for (const organizer of document.querySelectorAll('[data-page-organization]')) {
    <label>Title<input data-page-field="title" value="${text(page.title)}" maxlength="120"${page.deleted ? ' disabled' : ' required'}></label>
    <label>Address<input data-page-field="slug" value="${text(page.slug)}" pattern="[a-z0-9]+(-[a-z0-9]+)*(\\x2f[a-z0-9]+(-[a-z0-9]+)*)*" maxlength="240" autocomplete="off" autocapitalize="none" spellcheck="false"${page.deleted ? ' disabled' : ' required'}></label>
    <label>Folder<input data-page-field="folder" value="${text(page.folder)}" list="${text(folderOptions.id)}" maxlength="120" autocomplete="off"${page.deleted ? ' disabled' : ''}></label>
-   </div>
+   </div>${page.deleted ? '' : '<div data-address-held role="status" hidden></div>'}
    <div class="page-organization-row-actions">${page.deleted ? `<button type="button" class="secondary small" data-page-action="restore" aria-label="Restore page: ${text(pageLabel)}">Restore page</button>` : `<label class="page-organization-check"><input type="checkbox" data-page-field="hidden"${page.hidden ? ' checked' : ''}>Hidden from menus</label>
    <button type="button" class="secondary small" data-page-action="up" aria-label="Move up: ${text(pageLabel)}"${index === 0 ? ' disabled' : ''}>Move up</button>
    <button type="button" class="secondary small" data-page-action="down" aria-label="Move down: ${text(pageLabel)}"${index === active.length - 1 ? ' disabled' : ''}>Move down</button>
@@ -79,20 +94,17 @@ for (const organizer of document.querySelectorAll('[data-page-organization]')) {
   const address = cleanSlug(slugField.value || title)
   if (!title) { announce('Enter a title for the new page.'); titleField.focus(); return }
   if (!address) { announce('Enter a page address using letters or numbers.'); slugField.focus(); return }
-  let slug = address, suffix = 2
-  while (state.pages.some(page => page.slug === slug)) {
-   const ending = `-${suffix++}`
-   slug = address.slice(0, 240 - ending.length).replace(/[-/]+$/g, '') + ending
-  }
+  const slug = unused(address), held = holder(address)
   const layout = organizer.querySelector('[data-new-page-layout]').value
   const page = { id: crypto.randomUUID(), slug, title, ...(layout ? {layout} : {}) }
   state.pages.push(page)
+  if (held) wanted.set(page.id, address)
   if (!state.home) state.home = page.id
   titleField.value = ''; slugField.value = ''
   render(); commit()
   const row = [...list.querySelectorAll('[data-page-id]')].find(item => item.dataset.pageId === page.id)
   row.querySelector('[data-page-field="title"]').focus()
-  announce(`Added ${title}. Save and reload to edit its text.`)
+  announce(`Added ${title}${held ? ` at ${slug}, because the page ${named(held)} in the trash holds ${address}. You can free that address on the new page` : ''}. Save and reload to edit its text.`)
  }
 
  function addFolder() {
@@ -147,12 +159,25 @@ for (const organizer of document.querySelectorAll('[data-page-organization]')) {
    let slug = address, suffix = 2
    while (state.pages.some(item=>item.slug === slug)) slug = address + '-' + suffix++
    state.pages.push({id:crypto.randomUUID(),slug,title,sourceId:page.sourceId ?? page.id, ...(page.folder ? {folder:page.folder} : {})})
+  } else if (action === 'free') {
+   // The page in the trash only gives up its address. Its text, its history and its place in the trash stay.
+   const address = button.dataset.address, held = holder(address, page.id)
+   if (!held) return
+   freed.set(held.id, address)
+   held.slug = unused(address, '-old')
+   page.slug = address
+   wanted.delete(page.id)
+   render(); commit()
+   list.querySelector(`[data-page-id="${CSS.escape(page.id)}"] [data-page-field="slug"]`).focus()
+   announce(`${page.title} now has the address ${address}. The page ${named(held)} stays in the trash.`)
+   return
   } else if (action === 'delete') {
    page.deleted = true
    if (state.home === page.id) state.home = activePages()[0]?.id ?? ''
    if (state.notFound === page.id) state.notFound = ''
   } else if (action === 'restore') {
    delete page.deleted
+   if (freed.has(page.id) && !state.pages.some(other => other !== page && other.slug === freed.get(page.id))) page.slug = freed.get(page.id)
    if (!state.home) state.home = page.id
   } else {
    const active = activePages()

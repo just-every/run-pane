@@ -126,6 +126,9 @@ export function withoutDrafted(base:Site|null,live:Site|null,slugs:unknown,scope
  return {...base,pages,...(base.forms?{forms:base.forms.filter(form=>!gone.has(form.id)||placed.has(form.id)||live.forms?.some(old=>old.id===form.id))}:{})}
 }
 
+/** Who can free an address that a page in the trash holds. A page that was closed to visitors is not named to an agent. */
+const inTrash=(site:Site,page:Page)=>` A page in the trash${editable(site,{...page,deleted:false})?`, “${page.title}”,`:''} holds it, and only a person can free it. Choose another address, or ask an owner, admin or editor: in Pane under Pages, in “Pages and folders”, they add a page with this address and choose “Free this address” there. Once the owner has published that, read the pages again and write the page.`
+
 /** Overlay only named public pages, forms and what the website counts. All other data stays server-side. */
 export function applyCopy(base:Site|null, supplied:Site&Measured, scopes:string[], website:string, unchanged=false):Site{
  const forms=scopes.includes('site:forms'),measuring=measures(scopes)
@@ -170,7 +173,8 @@ export function applyCopy(base:Site|null, supplied:Site&Measured, scopes:string[
  // A new address only. A hidden, deleted or restricted page is still taken.
  for(const page of edits.values()){
   if(!adding)throw new PublishingError(label('Page','under pages',page.slug)+' is not one you can change. Choose existing public pages. A new page needs a grant that can add pages.',403)
-  if(base.pages.some(old=>old.slug===page.slug||pageId(old)===page.slug))throw new PublishingError('This page address is not available: '+page.slug.slice(0,100)+'.',403)
+  const holders=base.pages.filter(old=>old.slug===page.slug||pageId(old)===page.slug)
+  if(holders.length)throw new PublishingError('This page address is not available: '+page.slug.slice(0,100)+'.'+(holders.every(old=>old.deleted)?inTrash(base,holders[0]):''),403)
   if(page.slug==='contact'&&!forms)throw new PublishingError('A page at contact opens a public form. That needs a grant that can also manage forms.',403)
   pages.push(page)
  }

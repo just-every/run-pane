@@ -4208,6 +4208,32 @@ test('the copy of an earlier version says how many of its pages are missing and 
  assert.deepEqual(Object.keys(await (await agent.request('/pages')).json()),['version','revision','currency','site'])
 })
 
+test('an address that a page in the trash holds is refused by its name, and only a person frees it',async t=>{
+ const {app,cookie,issue,owner,read,site}=await publishingFixture(t),agent=await issue({policy:'autonomous',pages:true})
+ const add=async slug=>{const reply=await agent.request('/prepare',{version:(await agent.status()).version,site:{pages:[{slug,title:'Our story',body:'Since 1998.'}]}});return {status:reply.status,...await reply.json()}}
+ const draft=async()=>(await read('')).draft,publish=async()=>assert.equal((await owner('publish',{revision:(await draft()).id})).status,200)
+ const trash=async id=>{assert.equal((await owner('content/delete',{kind:'page',id,base:(await draft()).id})).status,200);await publish()}
+ const title=site.pages.find(page=>page.slug==='about').title
+ await trash('about')
+ const held=await add('about');assert.equal(held.status,403);assert.ok(held.error.includes(`This page address is not available: about. A page in the trash, “${title}”, holds it, and only a person can free it.`),held.error);assert.match(held.error,/ask an owner, admin or editor: in Pane under Pages, .*“Free this address”/)
+ // A page that visitors could not open keeps its name to itself, and a page in use is no matter for the trash.
+ const hidden=await draft();assert.equal((await owner('prepare',{base:hidden.id,site:{...hidden.site,pages:hidden.site.pages.map(page=>page.slug==='hours'?{...page,title:'Not for everybody',hidden:true}:page)}})).status,200);await publish()
+ assert.doesNotMatch((await add('hours')).error,/trash/)
+ await trash('hours');const closed=(await add('hours')).error;assert.match(closed,/A page in the trash holds it/);assert.doesNotMatch(closed,/Not for everybody/)
+ // What the button in the editor saves: the page in the trash gives its address to the new one and keeps the rest.
+ const {id:base,site:{pages}}=await draft(),fresh='0f8fad5b-d9cb-469f-a165-70867728950e'
+ const structure={pages:[...pages.map(page=>({id:page.id??page.slug,slug:page.slug==='about'?'about-old':page.slug,title:page.title,...(page.hidden?{hidden:true}:{}),...(page.deleted?{deleted:true}:{})})),{id:fresh,slug:'about',title:'Our story'}],folders:[],home:'home'}
+ const saved=await app.request('/app/autosave',{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({base,structure:JSON.stringify(structure)})});assert.equal(saved.status,200,await saved.clone().text())
+ const after=(await saved.json()).site,old=after.pages.find(page=>(page.id??page.slug)==='about')
+ assert.deepEqual([old.slug,old.deleted,old.body],['about-old',true,pages.find(page=>page.slug==='about').body]);assert.equal(after.pages.find(page=>page.slug==='about').id,fresh)
+ assert.match(await (await app.request('/app/content/trash?kind=page',{headers:{Cookie:cookie}})).text(),new RegExp(title))
+ // The agent writes the page the person made there, and the old one does not come back over it.
+ await publish()
+ const written=await add('about');assert.equal(written.status,200,written.error);assert.equal((await agent.request('/publish',{version:written.version,revision:written.id})).status,200)
+ assert.match(await (await app.request('/site/about')).text(),/Since 1998/)
+ const refused=await owner('content/restore',{kind:'page',id:'about',base:(await draft()).id});assert.equal(refused.status,400);assert.match((await refused.json()).error,/Another page uses the original URL/)
+})
+
 test('an older backup is refused before anything is written when a person was erased since',async t=>{
  const {app,owner}=await publishingFixture(t),directory=await mkdtemp(join(tmpdir(),'pane-backups-'));t.after(()=>rm(directory,{recursive:true}))
  const {withLaterErasures}=await import('../scripts/installer/older-restore.mjs')
