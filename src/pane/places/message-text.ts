@@ -1,5 +1,6 @@
 import {localAt} from '../schedule-time'
 import {escape} from '../ui/kit'
+import {mailName} from '../visitor-text'
 import type {PaneEvent,Payment,Place} from './model'
 import {amount,late,linkWait,open,owes,payAddress,type LinkWait} from './money'
 
@@ -73,7 +74,7 @@ export function added(text:string,facts:EventFacts,who:Who){
 }
 
 // A visitor types this name with any email address. A name that carries an address of a website is not repeated to anybody.
-const greeting=(name:string)=>/:\/\/|@|www\.|\.\p{L}{2,}(?![\p{L}\p{N}])/iu.test(name)?'there':name
+const greeting=(name:string)=>mailName(name,'there')
 
 /** Exactly the mail one person gets. */
 export function letter(message:{subject:string;body:string;who:Who},facts:EventFacts,event:PaneEvent,place:Place,payments:Payment[],origin:string,now:number){

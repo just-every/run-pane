@@ -2,6 +2,7 @@ import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
 import { addBusinessDays, localInstant } from './schedule-time'
 import type { Site } from './model'
+import { mailName } from './visitor-text'
 
 export const inquiryStatuses = ['new', 'replied', 'booked', 'closed', 'spam'] as const
 export type InquiryStatus = typeof inquiryStatuses[number]
@@ -69,7 +70,7 @@ async function notify(env: Bindings, to: Operator, id: string, kind: 'reminder' 
  try { sender = operatorMail(env) } catch { return 'failed' }
  if (!sender || !env.MAIL_FROM?.trim()) return 'failed'
  // Internal mail names the enquirer but never carries their message or contact details.
- const text = `${kind === 'escalation' ? 'Escalation: an' : 'Reminder: an'} enquiry from ${name} (received ${receivedAt}) has had no reply within the response window.\n\nOpen the inbox: ${new URL('/app/inquiries', env.AUTH_ORIGIN).href}`
+ const text = `${kind === 'escalation' ? 'Escalation: an' : 'Reminder: an'} enquiry from ${mailName(name, 'a visitor')} (received ${receivedAt}) has had no reply within the response window.\n\nOpen the inbox: ${new URL('/app/inquiries', env.AUTH_ORIGIN).href}`
  const html = `<p>${text.replace(/[&<>"']/g, char => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[char]!)).replace(/\n/g, '<br>')}</p>`
  try {
   const result = await sender.send({deliveryId: `pane-followup:${id}:${kind}`, from: env.MAIL_FROM, to: [to.email], subject: kind === 'escalation' ? 'Unanswered enquiry escalated' : 'Enquiry needs a reply', text, html, headers: {}})
