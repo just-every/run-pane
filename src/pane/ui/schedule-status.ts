@@ -3,7 +3,7 @@ import { stoppedJob, type ScheduleOverview } from '../schedules'
 import { escape, form, hidden, short } from './kit'
 
 /** Keep scheduler timestamps in the business zone, rather than the viewer's zone. */
-function businessTime(timestamp: number, timeZone: string, locale = 'en-US'): string {
+export function businessTime(timestamp: number, timeZone: string, locale = 'en-US'): string {
  const date = new Date(timestamp)
  const label = new Intl.DateTimeFormat(locale, {
   dateStyle: 'medium', timeStyle: 'short', timeZone,

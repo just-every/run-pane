@@ -362,6 +362,7 @@ test('an agent moves a WordPress site through the door, the owner publishes it, 
  ok(await act('pane.posts.date',{target:again.target,version:again.version,revision:again.revision,hash:again.hash,at}))
  let shown=await sites();assert.match(shown,/Planned by agents<\/h3><ul><li>First frost · Goes public </);assert.doesNotMatch(shown,/not published<\/strong>/)
  assert.match(await (await a.request('/app',{headers:{Cookie:a.cookie}})).text(),/First frost · Goes public [\s\S]*?a plan is dropped and not published/,'The page editor says it too, where a change would drop the plan')
+ const written=await (await a.request('/app/posts?id='+saved.id,{headers:{Cookie:a.cookie}})).text();assert.equal(written.match(/Goes public <time/g)?.length,2);assert.doesNotMatch(written,/Needs review|Submitted for owner review/)
  const standing=(await a.owner('/api/pane')).draft;await a.owner('/api/pane/prepare',{base:standing.id,site:{...standing.site,description:standing.site.description+' Since 1998.'}})
  shown=await sites();assert.match(shown,/Planned by an agent, but not published<\/strong><ul><li>First frost, planned for [\s\S]*?was changed after this was planned/);assert.doesNotMatch(shown,/Planned by agents</)
  // Once the owner published the post another way, nothing is missing any more.

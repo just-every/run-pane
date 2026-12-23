@@ -3,7 +3,7 @@ import type {Revision,Site} from './model'
 import {draftChanges} from './ui/draft-changes'
 
 /** What an agent planned, by its name: still ahead, or dropped without going public. */
-export type AgentPlan={title:string;due:number;state:'pending'|'scheduled'|'dropped';why?:string}
+export type AgentPlan={title:string;target:string|null;due:number;state:'pending'|'scheduled'|'dropped';why?:string}
 const why:Record<string,string>={
  stale:'The website or its draft was changed after this was planned, so it was dropped.',
  missed:'Nobody approved it in time.',
@@ -42,6 +42,6 @@ export async function agentPlans(db:D1Database,live?:Site,now=Date.now()):Promis
   ) p JOIN pane_revisions r ON r.id=p.revision WHERE p.state IN ('pending','scheduled') OR p.due>? ORDER BY p.due LIMIT 50`)
   .bind(now-14*86_400_000).all<{target:string|null;due:number;state:string;reason:string|null;site:string}>()
  return results.map(({site,...plan})=>({...plan,site:JSON.parse(site) as Site})).filter(({state,site,target})=>state==='pending'||state==='scheduled'||!outAnyway(site,live,target))
-  .map(({target,due,state,reason,site})=>({title:name(site,target)??'A deleted entry',due,
+  .map(({target,due,state,reason,site})=>({title:name(site,target)??'A deleted entry',target,due,
   ...(state==='pending'||state==='scheduled'?{state}:{state:'dropped' as const,why:state==='missed'&&reason==='Publication window passed'?'The website could not publish it at its time.':why[state]})}))
 }
