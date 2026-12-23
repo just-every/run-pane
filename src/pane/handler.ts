@@ -37,6 +37,7 @@ import { unsealedAccess } from './access-view'
 import { changeRejected } from './rejected-content'
 import { requestPageReview, publishPage } from './page-review'
 import { findPersonData,erasePersonData,inquiryErasure,personEmail } from './privacy'
+import { tellBeforeErasure } from './stops/stops'
 import { policyStarters } from './policies'
 import { transferOwnership,revokeContributor } from './ownership'
 import { liveCall } from './outage'
@@ -364,6 +365,8 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    const email=personEmail(input.email)
    const privacyActor:{id:string;version:number;sessionId?:string}={id:actor.id,version:actor.version}
    if(action!=='privacy/find'){const proof=await operatorAuth(env).requireStepUp(request,action==='privacy/export'?'export':'delete');privacyActor.sessionId=proof.id}
+   const waits=action==='privacy/erase'?await tellBeforeErasure(env,email):undefined
+   if(waits)throw Error(waits)
    result=env.PANE_LIVE?await liveCall(env,action==='privacy/erase'?'/privacy/erase':'/privacy/find',{email,confirm:input.confirm,actor:privacyActor}):action==='privacy/erase'?await erasePersonData(env.DB,email,input.confirm,privacyActor,[],env.SESSION_SECRET):await findPersonData(env.DB,email)
    if(action==='privacy/export')return new Response(JSON.stringify(result,null,2),{headers:{'content-type':'application/json','content-disposition':'attachment; filename="pane-person.json"','cache-control':'no-store'}})
    if(action==='privacy/find'&&!api){const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id),caps,actor);data.privacyRequest=result as import('./privacy').PersonPrivacy;return document('Person privacy request',workspace(data,'/app/inquiries',''))}

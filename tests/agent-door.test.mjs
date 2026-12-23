@@ -1113,6 +1113,9 @@ test('Pane tells the company’s mail relay each stop and asks it before a lette
  assert.deepEqual((await read()).stops.map(row=>[row.email,row.said_to]),[['ola@example.test','The company’s mail relay'],['uma@example.test','The company’s mail relay']])
  // A stop taken while the relay is down is told later, once.
  up=false;const stop={email:'ned@example.test',at:ago(1),said_to:'Phone'};assert.equal(ok(await take([stop])).taken,1);assert.deepEqual(told,[])
+ // The address goes with an erasure, so that waits until the relay has heard the stop.
+ const erase=async()=>a.post('/api/pane/privacy/erase',{email:stop.email,confirm:'erase-person-data'},{Cookie:await a.signIn()})
+ const waits=await erase();assert.notEqual(waits.status,200);assert.match(await waits.text(),/relay has not heard it yet.*Nothing was erased/)
  up=true;await sweep();await sweep();assert.deepEqual(told,[{email:stop.email,at:stop.at}])
 })
 
