@@ -171,6 +171,12 @@ export async function archiveTransportJourney({browser=false,folder}={}){
   assert.ok(JSON.parse((await copy('prepare',copies[0],copies[1])).stdout).splitRows>0)
   await d1(hosted,'execute','foundation','--yes','--file',copies[1]);await d1(hosted,'export','foundation','--output',copies[2])
   assert.equal(JSON.parse((await copy('compare',copies[0],copies[2])).stdout).same,true)
+  // The same again over an installation that already has its tables and an owner, as after a new hosted deployment.
+  const over=join(scratch,'over.sql'),cut=join(scratch,'cut.sql'),whole=await readFile(copies[0],'utf8')
+  await copy('prepare',copies[0],over,'--replace');await d1(hosted,'execute','foundation','--yes','--file',over);await d1(hosted,'export','foundation','--output',copies[2])
+  assert.equal(JSON.parse((await copy('compare',copies[0],copies[2])).stdout).same,true)
+  await writeFile(cut,whole.slice(0,whole.lastIndexOf('CREATE TRIGGER')))
+  await assert.rejects(copy('prepare',cut,join(scratch,'never.sql')),/not whole/,'An export that broke off is no backup')
   await writeFile(copies[2],(await readFile(copies[2],'utf8')).replace('synthetic-pane-second','synthetic-pane-altered'))
   await assert.rejects(copy('compare',copies[0],copies[2]),error=>error.code===1&&/pane_revisions/.test(error.stdout),'One changed row is found')
   console.log('PROBE BACKUP-001 transport: rer export and rer import -> live revision, every immutable snapshot and hash and actor and timestamp, approvals, completed and undone import custody reconcile; fresh native owner sign-in and retained reports reopen.')
