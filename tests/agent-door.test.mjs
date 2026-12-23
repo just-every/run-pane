@@ -787,10 +787,26 @@ test('the owner says yes once to a new joining link and the mail about it, sees 
  await act('pane.places.send_message',{id:last.id});assert.equal(a.mail.length,before)
  assert.match(said(await lost('Hi.')),/nobody to write to/)
 
+ // The relay takes a mail first and decides about it again before each attempt. Pane has no way to read that, so its
+ // answers are the same whether a mail then goes out or not, and carry what finds the outcome in the Business.
+ const outcomes=new Map(),decide={'rae@example.test':'refused','sam@example.test':'sent','tom@example.test':'sent'}
+ answer=(email,sent)=>{outcomes.set(email+' '+sent.messageKey,decide[email]);return email==='tom@example.test'?new Response(null,{status:503}):undefined}
+ const {id:wheel}=ok(await act('pane.places.save_event',{page:'home',title:'Wheel class',zone:'Etc/UTC',dates,places:3,payments:[]}))
+ for(const name of ['Rae','Sam','Tom'])ok(await act('pane.places.add',{event:wheel,name,email:name.toLowerCase()+'@example.test',reason:'Phoned'}))
+ const news=ok(await act('pane.places.prepare_message',{event:wheel,who:'place',subject:'Wheel class',text:'We start at nine.'}))
+ assert.match(news.mail.footer,/unsubscribe link/);assert.doesNotMatch(news.sample.text,/unsubscribe/i)
+ const count=a.mail.length,gone=ok(await act('pane.places.send_message',{id:news.id})),read=ok(await agent('pane.places.messages',{event:wheel,id:news.id}))
+ assert.deepEqual(gone.people.map(({name,result,email,messageKey})=>[name,result,outcomes.get(email+' '+messageKey)]),[['Rae','accepted','refused'],['Sam','accepted','sent'],['Tom','unknown','sent']])
+ assert.deepEqual(read.messages[0].people,gone.people)
+ for(const words of [gone.next,read.meaning])assert.match(words,/not that it was sent[^]*outside\/status with the email address and the messageKey/)
+ assert.equal((await act('pane.places.send_message',{id:news.id})).error,'already_sent')
+ assert.equal(a.mail.length,count+3,'A lost answer is never followed by a second mail')
+ assert.match(await (await a.request('/app/places?event='+wheel,{headers:{Cookie:await a.signIn()}})).text(),/Accepted means the mail service took it, not that it was sent or read/)
+
  // Lea, Ned and Pia opted out of the company's mail, and the relay lets only a named kind through to them.
  // They hear about a place they hold and money they owe for it, and nothing else. The others get everything.
- const out=new Set(['lea','ned','pia'].map(name=>name+'@example.test')),kinds={}
- answer=(email,sent)=>{kinds[email.split('@')[0]]=sent.kind??'none';return out.has(email)&&!sent.kind?new Response(null,{status:403}):undefined}
+ const out=new Set(['lea','ned','pia'].map(name=>name+'@example.test')),kinds={};let cause=null
+ answer=(email,sent)=>{kinds[email.split('@')[0]]=sent.kind??'none';return out.has(email)&&!sent.kind?new Response(cause,{status:403}):undefined}
  const {id:glaze}=ok(await act('pane.places.save_event',{page:'home',title:'Glaze class',zone:'Etc/UTC',dates,places:2,payments:[{label:'Fee',cents:5000,dueHours:72,ifLate:'ask'}]}))
  const join=async(name,extra={})=>ok(await act('pane.places.add',{event:glaze,name,email:name.toLowerCase()+'@example.test',reason:'Phoned',...extra})).id
  const leave=async(id,action)=>{const {version}=ok(await agent('pane.places.list',{event:glaze,id})).people[0];ok(await act('pane.places.change',{id,version,action,reason:'Phoned'}))}
@@ -804,16 +820,45 @@ test('the owner says yes once to a new joining link and the mail about it, sees 
  const held=async(who,[gone,other],people)=>{
   const {done,got}=await tell(who,people)
   assert.deepEqual(got,{[gone]:['none','refused'],[other]:['none','accepted']},who)
-  assert.match(done.people.find(person=>person.name===gone).why,/may have opted out/);assert.match(done.next,/no copy from another mail tool/)
+  assert.match(done.people.find(person=>person.name===gone).why,cause?/^This person opted out of the company’s mail\. [^]*sent nothing\.$/:/may have opted out/);assert.match(done.next,/no copy from another mail tool/)
  }
  const lea=await join('Lea'),moe=await join('Moe'),ned=await join('Ned',{waiting:true}),ola=await join('Ola',{waiting:true})
  await reached('place',['Lea','Moe']);await reached('owing',['Lea'],[lea])
  await a.db.prepare('UPDATE pane_place_payments SET due_at=? WHERE place IN (?,?)').bind(Date.now()-day,lea,moe).run();await reached('late',['Lea','Moe'])
  await held('waiting',['Ned','Ola'],[ned,ola])
- await leave(lea,'cancel');await leave(moe,'cancel');await held('cancelled',['Lea','Moe']);await held('offered',['Ned','Ola'])
+ await leave(lea,'cancel');await leave(moe,'cancel');await held('cancelled',['Lea','Moe'])
+ // The relay names the cause, so Pane says it plainly.
+ cause=JSON.stringify({error:'business_mail_recipient_opted_out'});await held('offered',['Ned','Ola'])
  await a.db.prepare('UPDATE pane_places SET offer_until=? WHERE id IN (?,?)').bind(Date.now()-1,ned,ola).run()
  const pia=await join('Pia'),quin=await join('Quin');await held('lapsed',['Ned','Ola'])
  await leave(pia,'release');await leave(quin,'release');await held('released',['Pia','Quin'])
+})
+
+test('an answer to an inquiry through the Business is called accepted, never sent, and a refused one says why',async t=>{
+ let answer=()=>undefined
+ const a=await company(t,{relay:true,mailAnswer:(email,sent)=>answer(sent)}),{agent,act}=a,keys=[]
+ await agent.policy(autonomousPolicy())
+ const item=async name=>ok(await agent('pane.inquiries.list',{find:name+'@example.test'})).items[0]
+ const write=async name=>{
+  await a.db.prepare('INSERT INTO pane_messages(id,name,email,message,created_at) VALUES(?,?,?,?,?)').bind(name+'-inquiry',name,name+'@example.test',question,new Date().toISOString()).run()
+  return ok(await act('pane.inquiries.reply',{id:name+'-inquiry',version:(await item(name)).version,subject:'Your windows',body:'It is $240.'}))
+ }
+ answer=sent=>{keys.push([sent.to,sent.messageKey,sent.text]);return undefined}
+ const taken=await write('rae')
+ assert.deepEqual([taken.delivery,taken.status,taken.messageKey],['accepted','replied','pane-reply:'+taken.reply])
+ assert.deepEqual(keys,[['rae@example.test',taken.messageKey,'It is $240.']],'Pane adds no footer of its own');assert.match(taken.next,/not that it was sent/)
+ answer=()=>new Response(null,{status:503})
+ const lost=await write('tom');assert.deepEqual([lost.delivery,lost.status,lost.messageKey],['uncertain','new','pane-reply:'+lost.reply])
+ answer=()=>Response.json({error:'business_mail_recipient_opted_out'},{status:403})
+ const refused=await write('lea')
+ assert.deepEqual([refused.delivery,refused.status,refused.messageKey,refused.next],['failed','new',undefined,undefined]);assert.match(refused.why,/^This person opted out/)
+ assert.equal(a.mail.length,3,'Nobody is written to twice')
+ assert.deepEqual((await item('tom')).answers.map(reply=>reply.delivery),['uncertain'])
+ // The owner reads the same in the inbox.
+ const page=await (await a.request('/app/inquiries',{headers:{Cookie:a.cookie}})).text()
+ assert.match(page,/Accepted means that the mail service took it, not that it was sent or read/)
+ const own=await a.request('/app/messages/reply',{method:'POST',headers:{Cookie:a.cookie,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({id:'lea-inquiry',confirm:'send-reply',subject:'Your windows',body:'It is $240.',idempotency:randomUUID()}).toString()})
+ assert.equal(own.status,303);assert.match(new URL(own.headers.get('location'),origin).searchParams.get('notice'),/^This person opted out/)
 })
 
 // Every request below is one reply that mails one person. Only the clock moves: nothing waits.

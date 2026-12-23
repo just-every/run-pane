@@ -177,10 +177,13 @@ This applies when Pane sends through your Business. With your own mail provider,
 | `waiting`, `offered`, `cancelled`, `released`, `lapsed` | Does not get it. It goes as ordinary mail and shows as `refused`. |
 
 So a message to the first three groups carries no offer and no news, not even one line. The same holds when
-you choose people one by one: what counts is the state each person is in when their mail goes out. The mail service
-does not tell Pane why it refused a mail, so the result says that the person may have opted out, or that
-the address may be wrong. Do not send them the same from another mail tool. Phone them, for example
+you choose people one by one: what counts is the state each person is in when their mail goes out. When your
+Business says that the person opted out, the result says so. When it refuses a mail without a reason, the result
+says that the person may have opted out, or that the address may be wrong. Do not send them the same from another mail tool. Phone them, for example
 about an offered place, which otherwise runs out.
+
+**Your Business adds the footer** to each mail that goes through it: the company, its postal address and an
+unsubscribe link. Pane adds none of its own, so write none in the text.
 
 **When the list changes** between writing and sending, Pane checks each person again right
 before their mail. Who left the group gets nothing, and the answer names them. Who joined
@@ -191,10 +194,16 @@ the cancellation changed, nobody is written to and the message is prepared again
 
 | Result | Meaning |
 | --- | --- |
-| `accepted` | The mail service took it. That does not prove that anybody read it. |
-| `refused` | The mail service did not take it. The reason says when an opt-out may be the cause. |
+| `accepted` | The mail service took it. That proves neither that it was sent nor that anybody read it. |
+| `refused` | The mail service did not take it. The reason says when an opt-out is the cause, or may be. |
 | `unknown` | The answer got lost. Nobody knows whether it went out. Pane never sends it again by itself. Ask this person before you write the same to them again. |
 | `not tried` | Nothing left for this person, with the reason. |
+
+**Accepted is not yet sent.** Before each attempt your Business checks its mail switch, Stop and opt-outs again,
+so it can still refuse a mail that it accepted. Pane cannot read that outcome. Each accepted or unknown mail
+through your Business therefore has a `messageKey`. Your agent looks up the email address and that key in your Business under
+`outside/status`, as the [mail relay page](https://app.runeditrun.com/agents/mail-relay.md) describes, before it
+tells anybody that the mail was sent. Mail from before Pane gave each one a key is not found there.
 
 One lost answer does not stop the others. When two rounds in a row, up to ten mails, bring no
 accepted mail, Pane stops and leaves the rest untried. Sending the same message again goes on with the people not

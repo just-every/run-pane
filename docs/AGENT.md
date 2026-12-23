@@ -1178,8 +1178,20 @@ The address always comes from the inquiry. The result holds the `reply` ID,
 `delivery`, and the inquiry's `status` and new `version` for a following `triage`.
 
 - `delivery: "accepted"` means the mail provider took the message. Only then
-  does the inquiry become `replied`. It does not prove that a person read it.
+  does the inquiry become `replied`. It proves neither that the mail was sent nor
+  that a person read it.
   A booked inquiry stays booked.
+- Mail through the company's Business can still be refused after `accepted`: the
+  Business checks its mail switch, Stop and opt-outs again before each attempt.
+  The answer then holds a `messageKey`, which is `pane-reply:` and the reply `id`.
+  Read the outcome in the Business under `outside/status` with the email address
+  and that key, as its [mail relay page](https://app.runeditrun.com/agents/mail-relay.md)
+  describes, before you say that the mail was sent. It also shows what became of
+  an `uncertain` one.
+- The Business adds a footer with the company, its postal address and an
+  unsubscribe link. Write none of these in `body`.
+- `why` says it when the person opted out of the company's mail. Nothing was sent.
+  Do not write to them from another mail tool.
 - Every other `delivery` exits 1 and leaves the status alone. `failed` was not
   sent, and `why` says what to correct. Then read the new version and use a fresh
   UUID. If every answer fails, see [When something stopped working](../OPERATIONS.md#when-something-stopped-working).

@@ -15,7 +15,7 @@ import { escape, icon, initials, key, hidden, form, when } from './kit'
 const tints = ['gallery', 'contact', 'booking', 'map', 'blog']
 
 const statusNames: Record<string, string> = {new: 'Needs reply', replied: 'Replied', booked: 'Booked', closed: 'Closed', spam: 'Spam'}
-const delivery = (status?: string | null) => status === 'accepted' ? 'sent' : status === 'suppressed' ? 'not sent in development or demo' : status === 'failed' ? 'could not be sent' : status === 'uncertain' ? 'outcome unconfirmed' : 'sending'
+const delivery = (status?: string | null) => status === 'accepted' ? 'accepted by the mail service' : status === 'suppressed' ? 'not sent in development or demo' : status === 'failed' ? 'could not be sent' : status === 'uncertain' ? 'outcome unconfirmed' : 'sending'
 
 /** Who owns an enquiry, when a reply is due and what the reminders did. */
 function followUp(data: Dashboard, message: Dashboard['messages'][number], manager: boolean): string {
@@ -43,7 +43,7 @@ function agreedDetails(data: Dashboard, message: Dashboard['messages'][number]):
 
 function replies(data:Dashboard,message:Dashboard['messages'][number],manager:boolean):string {
  const history=data.replies.filter(reply=>reply.message_id===message.id)
- return `${history.length?`<h3>Replies</h3><ul>${history.map(reply=>`<li><strong>${escape(reply.subject)}</strong> · ${escape(reply.status)} · ${when(reply.created_at,'short',data.timeZone,data.locale)}<p class="plain-text">${escape(reply.body)}</p>${reply.status==='failed'?`<p class="help">${escape(refusedMail)}</p>`:''}</li>`).join('')}</ul>`:''}${manager?`<details><summary>Reply to enquiry</summary><form method="post" action="/app/messages/reply" class="edit-form">${key()}${hidden('id',message.id)}${hidden('confirm','send-reply')}<label>Reply subject<input name="subject" required maxlength="200" value="Re: Your enquiry"></label><label>Reply text<textarea name="body" rows="3" required maxlength="10000"></textarea></label><p class="help">Send this text to the enquirer. Development and demo mail is suppressed; failed or unconfirmed sends are retained without automatic retries.</p><button type="submit" class="secondary small">Send reply</button></form></details>`:''}`
+ return `${history.length?`<h3>Replies</h3><ul>${history.map(reply=>`<li><strong>${escape(reply.subject)}</strong> · ${escape(reply.status)} · ${when(reply.created_at,'short',data.timeZone,data.locale)}<p class="plain-text">${escape(reply.body)}</p>${reply.status==='failed'?`<p class="help">${escape(refusedMail)}</p>`:''}</li>`).join('')}</ul>`:''}${manager?`<details><summary>Reply to enquiry</summary><form method="post" action="/app/messages/reply" class="edit-form">${key()}${hidden('id',message.id)}${hidden('confirm','send-reply')}<label>Reply subject<input name="subject" required maxlength="200" value="Re: Your enquiry"></label><label>Reply text<textarea name="body" rows="3" required maxlength="10000"></textarea></label><p class="help">Send this text to the enquirer. Accepted means that the mail service took it, not that it was sent or read. Development and demo mail is suppressed; failed or unconfirmed sends are retained without automatic retries.</p><button type="submit" class="secondary small">Send reply</button></form></details>`:''}`
 }
 
 export function inquiries(data: Dashboard): string {

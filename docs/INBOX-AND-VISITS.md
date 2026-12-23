@@ -43,6 +43,7 @@ from **Schedules**, or US Eastern when none is set.
 Nobody gets more than these two emails about one inquiry unless it is reopened.
 They name the sender and link to the inbox, without the message or contact
 details. The inquiry lists each reminder and whether the mail service accepted it.
+Accepted means that the service took the mail, not that it was sent or read.
 
 To stop them for one inquiry, answer it from Pane or set any status other than
 **New**. To delay them, choose a later **Follow up by**. For all new inquiries,

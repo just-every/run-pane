@@ -221,3 +221,11 @@ A backup of the database does not hold the live snapshot and the accepted
 messages that wait in `PANE_LIVE`. The minute job empties those into the database,
 so before you move an installation, wait for it after the last message. Never
 discard messages that still wait.
+
+The RER mail relay answers 202 when it accepts a mail. It checks the company's
+mail switch, Stop and opt-outs again before each attempt, so accepted mail can
+still be refused. Pane therefore says accepted and never sent. It gives each of
+its own mails a `messageKey`, and the Business shows the outcome under
+`outside/status` by email address and that key. After an unconfirmed answer Pane
+never sends again. The relay adds one-click unsubscribe and the footer with the
+company, its postal address and the link. Pane adds none of its own.

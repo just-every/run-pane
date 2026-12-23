@@ -33,15 +33,16 @@ test('operator mail submits to the configured managed relay and suppresses devel
 
 test('a message says what it is, and none is lost where a relay or provider does not know that', async () => {
  const original = globalThis.fetch;
- let sent = [], answer = () => 202;
+ let sent = [], answer = () => 202, refusal = {messageId:'synthetic-pane-1',id:'synthetic-pane-1'};
  globalThis.fetch = async (url, init) => {
   const body = JSON.parse(init.body);
   sent.push(body);
-  return new Response(JSON.stringify({messageId:'synthetic-pane-1',id:'synthetic-pane-1'}), {status: answer(body)});
+  return new Response(JSON.stringify(refusal), {status: answer(body)});
  };
+ let last;
  const send = async (provider, kind) => {
   sent = [];
-  const result = await operatorMail({MAIL_PROVIDER:provider, MAIL_API_KEY:'synthetic-pane-3', MAIL_RELAY_URL:'https://relay.example.test/send'})
+  const result = last = await operatorMail({MAIL_PROVIDER:provider, MAIL_API_KEY:'synthetic-pane-3', MAIL_RELAY_URL:'https://relay.example.test/send'})
    .send({deliveryId:'synthetic-pane-2', from:'sender@example.test', to:['recipient@example.test'], subject:'Thank you', text:'We have your request.', headers:{}, ...(kind ? {kind} : {})});
   return [result.status, ...sent.map(body => body.kind ?? 'none')];
  };
@@ -53,7 +54,14 @@ test('a message says what it is, and none is lost where a relay or provider does
   // A message that may have left is never sent twice.
   answer = () => 503;
   assert.deepEqual(await send('rer', 'auth'), ['uncertain', 'auth']);
-  answer = () => 200;
+  // Told that the person opted out, Pane passes that on and does not ask again without the kind.
+  answer = () => 403; refusal = {error:'business_mail_recipient_opted_out'};
+  assert.deepEqual(await send('rer', 'transactional'), ['rejected', 'transactional']);
+  assert.equal(last.code, 'business_mail_recipient_opted_out');
+  refusal = {error:'business_mail_off', detail:'synthetic-pane-9'};
+  assert.deepEqual(await send('rer'), ['rejected', 'none']);
+  assert.equal(last.code, 'provider_rejected', 'Nothing else of a refusal is passed on');
+  answer = () => 200; refusal = {messageId:'synthetic-pane-1',id:'synthetic-pane-1'};
   assert.deepEqual(await send('resend', 'transactional'), ['accepted', 'none']);
   answer = () => 202;
   assert.deepEqual(await send('sendgrid', 'transactional'), ['accepted', 'none']);
