@@ -466,7 +466,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
   } else if(action==='import/undo') {
    result=await undoMoveIn(env.DB,actor,String(input.job));notice='Import undone. The journal is retained.';back='/app/moves'
   } else if(action==='messages/reply') {
-   const sent=await replyToInquiry(env,actor.id,input);result=sent;notice=sent&&'why' in sent&&sent.why||'Reply recorded. Check its delivery status below.';back='/app/inquiries'
+   const sent=await replyToInquiry(env,actor.id,input);result=sent;notice=sent&&'why' in sent&&sent.why?'Not sent. '+sent.why:'Reply recorded. Check its delivery status below.';back='/app/inquiries'
   } else if(action==='messages/send') {
    const sent=await sendAgain(env,input.id)
    if(!sent)throw Error('Nothing was sent. The inquiry is gone, marked as spam, or only the owner can send it.')

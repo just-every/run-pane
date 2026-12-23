@@ -8,7 +8,7 @@ import { can } from '../roles'
 import type { Dashboard } from '../model'
 import type { Submission } from '../submission-export'
 import { inquiryStatuses } from '../followups'
-import { refusedMail } from '../inquiry-replies'
+import { refusedMail } from '../company-mail'
 import { localAt } from '../schedule-time'
 import { escape, icon, initials, key, hidden, form, when } from './kit'
 

@@ -819,6 +819,11 @@ test('the owner says yes once to a new joining link and the mail about it, sees 
  // They hear about a place they hold and money they owe for it, and nothing else. The others get everything.
  const out=new Set(['lea','ned','pia'].map(name=>name+'@example.test')),kinds={};let cause=null
  answer=(email,sent)=>{kinds[email.split('@')[0]]=sent.kind??'none';return out.has(email)&&!sent.kind?new Response(cause,{status:403}):undefined}
+ // Marta opted out too. The agent hears why its answer was refused, and to send no copy from another tool.
+ out.add('marta@example.test');await a.inquire()
+ const [letter]=ok(await agent('pane.inquiries.list',{limit:5})).items,unsent=ok(await act('pane.inquiries.reply',{id:letter.id,version:letter.version,subject:'Your windows',body:'It is $240.'}))
+ assert.deepEqual([unsent.delivery,unsent.status],['failed','new']);assert.match(unsent.why,/may have opted out .* another mail tool/)
+ out.delete('marta@example.test')
  const {id:glaze}=ok(await act('pane.places.save_event',{page:'home',title:'Glaze class',zone:'Etc/UTC',dates,places:2,payments:[{label:'Fee',cents:5000,dueHours:72,ifLate:'ask'}]}))
  const join=async(name,extra={})=>ok(await act('pane.places.add',{event:glaze,name,email:name.toLowerCase()+'@example.test',reason:'Phoned',...extra})).id
  const leave=async(id,action)=>{const {version}=ok(await agent('pane.places.list',{event:glaze,id})).people[0];ok(await act('pane.places.change',{id,version,action,reason:'Phoned'}))}
