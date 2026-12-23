@@ -6,6 +6,7 @@ import { pagePath, cleanSlug } from './pages'
 import { array, csvRows, formInventory, htmlReferences, originUrl, reasons, sourceUrl, text, wxrChannel, wxrInventory, xml } from './import-wxr'
 import { wordpress } from './import-wordpress'
 import { wordpressBundle, wordpressFormat } from './import-wordpress-source'
+import { inquiriesFormat, inquiriesShape } from './import-inquiries-csv'
 import { importKinds, sourcePageKey, squarespaceFormat, type ImportDocument, type InventoryItem, type ImportKind } from './import-report'
 import type { Site, Page } from './model'
 
@@ -236,7 +237,7 @@ function squarespace(raw:any,origin:string,documents:CapturedDocument[],sitemap:
 
 /** Exported HTML/sitemap/RSS captures are data, never authority to crawl a host. */
 function snapshot(raw:any):ImportDocument {
- if(![squarespaceFormat,'wix-snapshot-v1','webflow-snapshot-v1','framer-snapshot-v1','durable-snapshot-v1'].includes(raw.format))throw Error('Unsupported import snapshot format.')
+ if(![squarespaceFormat,'wix-snapshot-v1','webflow-snapshot-v1','framer-snapshot-v1','durable-snapshot-v1'].includes(raw.format))throw Error('Unsupported import snapshot format. Pages come as static-site-json-v1, wordpress-export-v1 or a snapshot of Squarespace, Wix, Webflow, Framer or Durable. Answers that a form service exported as CSV come as '+inquiriesShape+'.')
  const origin=originUrl(raw.origin)
  if(!origin||!Array.isArray(raw.documents)||raw.documents.length>1000)throw Error('A snapshot needs its source origin and at most 1,000 captured documents.')
  const sitemap=sitemapUrls(raw.sitemap,origin),documents=capturedDocuments(raw,origin)
@@ -279,6 +280,7 @@ export function parseImportDocument(source:string):ImportDocument{
  let raw:any;try{raw=JSON.parse(source)}catch{throw Error(exportAdvice(source))}
  assertNoCredentials(raw)
  if(raw?.format===wordpressFormat)return wordpress(raw)
+ if(raw?.format===inquiriesFormat)return {site:null,items:[],format:inquiriesFormat,origin:originUrl(raw.site),enquiries:raw.enquiries}
  if(raw?.format)return snapshot(raw)
  if(raw?.schemaVersion!==1)throw Error('Expected static-site-json-v1 with schemaVersion 1.')
  return staticJson(raw)
@@ -287,7 +289,9 @@ export function parseImportDocument(source:string):ImportDocument{
 function exportAdvice(source:string):string{
  if(/^\uFEFF?"?source"?,"?target"?,"?regex/.test(source))return 'This is the Redirection plug-in’s CSV. Send it with the WordPress XML export: import-plan --input EXPORT.xml --redirects REDIRECTS.csv.'
  if(/^\uFEFF?"[^\r\n]*,"Date"\r?\n/.test(source))return 'This looks like Flamingo’s CSV of messages. It leaves out the answers given on older forms. In WordPress choose Tools, Export, All content or Flamingo Inbound Messages, and send that XML file.'
- return 'Move-in expects the XML export of WordPress or Squarespace, or a JSON site object. docs/MOVE-IN.md describes each.'
+ const [head]=source.trimStart().split(/\r?\n/,1)
+ if(!/^[{[]/.test(head)&&head.includes(','))return 'This looks like a CSV. If it holds the answers people gave on forms, send it as '+inquiriesShape+'. The guide is “Bring past form answers” in docs/MOVE-IN.md.'
+ return 'Move-in expects the XML export of WordPress or Squarespace, a JSON site object, or past form answers as '+inquiriesShape+'. docs/MOVE-IN.md describes each.'
 }
 
 export async function squarespaceUpload(form:FormData):Promise<string>{

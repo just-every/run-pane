@@ -26,6 +26,7 @@ after an hour and sends nothing to anyone. `rer demo` runs the same copy on your
 - [Places on classes and events](docs/PLACES.md): offer places, keep the waiting list and know who still owes what.
 - [Move in a website](docs/MOVE-IN.md): bring your pages, posts, forms, messages and old addresses from WordPress or another service as a draft.
 - [Move from Squarespace](docs/MOVE-FROM-SQUARESPACE.md): what to download, what comes across, how to keep the mail working and when to cancel.
+- [Bring past form answers](docs/MOVE-IN.md#bring-past-form-answers) from HubSpot forms or another form service, whatever the website was made with.
 - [Back up and restore](docs/BACKUP-RESTORE.md): keep a private copy of your site and inbox.
 - [Native agent inventory](docs/agent-surface.json) lists commands, permissions and effects. Read it offline with `node scripts/pane.mjs --surface`.
 - [Work with your agent](docs/AGENT.md): [connect Pane to your Business](docs/AGENT.md#connect-pane-to-your-business), delegate publishing, review drafts and verify exact revisions.

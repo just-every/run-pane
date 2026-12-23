@@ -33,6 +33,7 @@ themselves and `tools/list` shows only what this agent was granted.
 | Read what each page and version brought | `pane:results.read`, `pane:analytics.read` | `pane.results.outcomes` |
 | Read or save a whole-site draft | `pane:workspace.read`, `pane:workspace.draft` | `pane.workspace.status` |
 | Move a whole website in from WordPress, [Squarespace](MOVE-FROM-SQUARESPACE.md) or an export, as a draft: [the steps](#move-a-website-through-the-business) | `pane:imports.write` | `pane.imports.plan` |
+| Bring [past form answers](MOVE-IN.md#bring-past-form-answers) into the inbox from HubSpot forms, Squarespace or another service | `pane:imports.write` | `pane.imports.plan` |
 
 The company's policy decides every call. It can allow an action, let it through for
 later review, hold it until a person approves, or block it. Publishing, restoring,
@@ -164,6 +165,9 @@ Ask the owner for the files, [from WordPress](MOVE-IN.md#what-to-ask-the-owner-f
 4. The owner looks at the draft, publishes it in Pane under **Sites** and moves the
    domain. No tool publishes an imported site. Then open the old addresses and check
    where they lead.
+
+Past answers from HubSpot forms or another form service come through the same two
+tools, whatever the old website was: [Bring past form answers](MOVE-IN.md#bring-past-form-answers).
 
 After the owner has looked, `pane.imports.files` lists the old pictures and PDFs and `pane.imports.place_files`
 puts copies in their places. Before that, `pane.imports.undo` takes the import back while it is unpublished. Read

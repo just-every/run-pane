@@ -4,6 +4,7 @@
 | --- | --- |
 | WordPress | [Move a WordPress site](#move-a-wordpress-site) |
 | Squarespace | [Move from Squarespace](MOVE-FROM-SQUARESPACE.md) |
+| HubSpot forms or another form service, on any website | [Past form answers](#bring-past-form-answers) |
 | Wix, Webflow, Framer or Durable | [Offline published-site captures](#offline-published-site-captures), or a [controlled crawl](#controlled-published-site-crawls) |
 | Another service | [One JSON file](#export-format) with your pages |
 
@@ -145,6 +146,75 @@ and [widget hostnames](https://developers.cloudflare.com/turnstile/additional-co
 **When WordPress can go.** After the late import shows nothing new, no scheduled
 post is left there, comments are in, and the pictures, PDFs and shortcode pages
 are dealt with. Closing it ends the `--files-at` addresses.
+
+## Bring past form answers
+
+For a company whose forms came from HubSpot forms or another form service,
+whatever its old website was made with. The answers come into the inbox with
+their dates, closed and marked `imported`. This import does not touch the website,
+so it can run before, after and more than once around the move.
+
+### Files the owner downloads
+
+- **One CSV for each form.** In HubSpot open **Marketing → Forms**, choose
+  **Export submissions** for a form, then CSV. HubSpot emails a link to the file.
+  Its page [Export form submissions](https://knowledge.hubspot.com/forms/export-form-submissions)
+  says that the file holds the form's fields, the conversion date and the conversion page.
+- **The contacts, with their opt-outs,** when a form signed people up for a
+  newsletter. Pane keeps no mailing list, so this file goes to the newsletter tool.
+- The time zone the account is set to, the names of people who still wait for an
+  answer, and who got an email from each form. No export says these.
+
+### Check and bring them
+
+Send this as `source` to `pane.imports.plan`, or save it as a file for
+`import-plan --input ANSWERS.json`:
+
+```json
+{
+  "format": "inquiries-csv-v1",
+  "from": "HubSpot forms",
+  "site": "https://www.example.com",
+  "timeZone": "America/New_York",
+  "files": [
+    {"form": "Contact us", "csv": "First name,Email,Message,Conversion Date,Conversion Page\n…"},
+    {"form": "Request a quote", "csv": "…"}
+  ]
+}
+```
+
+- `from` and `form` are the names people see in the inbox later. `csv` is the text
+  of the file as it was exported.
+- `Conversion Date`, `Conversion Page`, `Email`, `First name` and `Last name` are found
+  by themselves. Another service's file names its columns:
+  `{"form":"…","csv":"…","date":"Submitted at","page":"Page","email":"Your email","name":["Your name"]}`.
+- HubSpot does not publish how it writes dates. Pane reads `2026-03-17 16:40`,
+  `3/17/2026 4:40 PM`, `17.03.2026 16:40` and times with their own offset. It asks for `timeZone` when a date
+  has none, and for `dateOrder`, `month-first` or `day-first`, when every date can be read both ways.
+- All other columns with an answer are kept as answers. A tick for a newsletter
+  stays an answer: it is not a consent given to this site.
+
+The plan's `enquiries` counts what is new, and `first` and `last` are the oldest and newest
+date. Compare them with the files. Then apply with the `fingerprint`. Nobody is
+written to. `import-undo --job ID` takes back what nobody has worked on.
+
+The people who still wait arrive closed too. The owner sets them to **Needs reply** under
+**Inquiries**, or somebody answers them from the usual mailbox.
+
+### The last days of the old service
+
+1. Bring the answers so far, before anything changes.
+2. Publish the new site, send a test through each form and move the domain.
+3. A day or more later export every form again and send the files in the same way. Only
+   answers that are not here yet are added. If the plan says that many have the words of one that is here
+   under another date, the time zone or `dateOrder` differs from the first time: do not apply.
+4. Close the old service only when a last export brings nothing new, each form's
+   test message reached the person who answers it, and the newsletter tool has
+   the opt-outs. HubSpot can no longer export the submissions of a form that was deleted.
+
+**Going back.** Under **Inquiries → Download submissions** the owner gets a CSV for each form,
+the imported ones included. HubSpot takes such people back as contacts. We found no
+page that says it takes past submissions.
 
 ## Export format
 

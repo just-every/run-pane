@@ -3,6 +3,7 @@ import {ToolRefusal} from '../../modules/agent-door/index.ts'
 import {parseImportDocument} from '../import-formats'
 import {migrationReport,type MigrationReport} from '../import-report'
 import {reviewedSource} from '../import-wordpress-source'
+import {inquiriesShape} from '../import-inquiries-csv'
 import {unpacked} from '../packed-json'
 
 type Args=Record<string,any>
@@ -10,7 +11,9 @@ type Args=Record<string,any>
 export const importSource={
  source:{type:['string','object'],description:'The export itself: the text of the file, or for WordPress and Squarespace {"format":"wordpress-export-v1","xml":"…","redirects":"…","filesAt":"https://old.example.com","submissions":{"timeZone":"America/New_York","files":[{"form":"Contact","csv":"…"}]}}. '+
   'xml is WordPress’s Tools → Export → All content, or the XML file Squarespace exports. redirects is the Redirection plug-in’s CSV or the text of Squarespace’s URL mappings, and filesAt the address where the old pictures and files stay reachable. '+
-  'submissions are the CSV files of messages past visitors sent through each form, with the time zone of their dates. They can come without xml, and a later file adds only what is new. Leave out what the company does not have. docs/MOVE-IN.md, and docs/MOVE-FROM-SQUARESPACE.md for Squarespace, say what to ask the owner for and what does not come.'},
+  'submissions are the CSV files of messages past visitors sent through each form, with the time zone of their dates. They can come without xml, and a later file adds only what is new. Leave out what the company does not have. docs/MOVE-IN.md, and docs/MOVE-FROM-SQUARESPACE.md for Squarespace, say what to ask the owner for and what does not come. '+
+  'For past answers from a form service such as HubSpot forms, whatever the old website was made with: '+inquiriesShape+'. csv is the exported text unchanged, one file for each form. timeZone is the zone of the old account. '+
+  'If a file names its columns differently, add date, page, email and name:[…] with its column names, and dateOrder when days and months can be mistaken.'},
  packed:{type:'string',minLength:1,description:'Instead of source: base64 of the gzip of the same source text. Use it for an export above about 7 MB, or above 1.8 MB when a person must approve the import. An export can have 8 MB.'},
 }
 /** The native source. A whole WordPress export packs to about a tenth. */
@@ -34,7 +37,7 @@ export const pastInquiries=async(args:Args)=>(await reviewed(args)).enquiries.le
 export async function importSummary(args:Args){
  const document=parseImportDocument((await reviewed(args)).source)
  const past=document.enquiries,{brought,left,settings=[]}=migrationReport(document).summary
- return {...(document.site?{target:{name:document.site.name}}:{}),items:['Import as an unpublished draft. Nothing becomes public.',
+ return {...(document.site?{target:{name:document.site.name}}:{}),items:[document.site?'Import as an unpublished draft. Nothing becomes public.':'The website does not change.',
   ...[...new Set(brought.map(row=>row.kind))].map(kind=>'Brings '+kind+': '+sum(brought.filter(row=>row.kind===kind))),
   ...settings.map(line=>'Sets for the whole website: '+line),
   ...(past?['Brings past inquiries into the inbox, closed: up to '+past.count+'. Nobody is written to.']:[]),

@@ -3,6 +3,7 @@ import { planD1Import, createD1ImportJob, applyD1ImportBatches, undoD1Import, re
 import { sha256 } from '../modules/import-kit/src/provenance/identity.ts'
 import { importTarget, moveInSource } from './import-source'
 import { wordpressBundle } from './import-wordpress-source'
+import { inquiriesBundle } from './import-inquiries-csv'
 import { moveInContext, type ImportActor } from './import-authority'
 import { migrationReport } from './import-report'
 import { countPastEnquiries, removePastEnquiries, storePastEnquiries } from './import-enquiries'
@@ -62,7 +63,7 @@ export async function undoMoveIn(db: D1Database, actor: ImportActor, job: string
   // A later release may read the same export differently, or not at all. Undo needs only its bytes.
   const source = await retainedSource(job, context)
   const undone = await undoD1Import(job, context)
-  return wordpressBundle(source)?.enquiries ? {...undone, enquiries: await removePastEnquiries(db as any, importTarget(source, actor.id).targetId)} : undone
+  return (wordpressBundle(source) ?? inquiriesBundle(source))?.enquiries ? {...undone, enquiries: await removePastEnquiries(db as any, importTarget(source, actor.id).targetId)} : undone
 }
 const pastCounts = async (db: D1Database, input: Awaited<ReturnType<typeof moveInSource>>) =>
   input.document.enquiries && countPastEnquiries(db as any, input.document.enquiries, input.targetId, input.enquiries)

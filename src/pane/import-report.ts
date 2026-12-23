@@ -149,10 +149,10 @@ function migrationSummary(inventory:MigrationReport['inventory'],past?:PastEnqui
  }
  const brought=[...groups.brought.values()],left=[...groups.left.values()]
  if(past){
-  brought.push({kind:'enquiry',count:past.new||past.stored,reason:'Kept closed in the inbox, marked as imported'+(past.spam?', '+past.spam+' of them spam as on the old site':'')+'. '+(past.fromEarlierMove?past.fromEarlierMove+' more are here from an earlier move. ':past.elsewhere?past.elsewhere+' more came with an earlier move or were erased here. ':'')+'The export does not say which still wait for an answer; ask the people who answered them.',examples:Object.entries(past.forms).map(([form,count])=>form+': '+count)})
+  brought.push({kind:'enquiry',count:past.new||past.stored,reason:'Kept closed in the inbox, marked as imported'+(past.spam?', '+past.spam+' of them spam as on the old site':'')+(past.from&&past.first?', dated '+past.first.slice(0,10)+' to '+past.last?.slice(0,10):'')+'. '+(past.fromEarlierMove?past.fromEarlierMove+' more are here from an earlier move. ':past.elsewhere?past.elsewhere+' more came with an earlier move or were erased here. ':'')+(past.otherDate?past.otherDate+' of them have the words and sender of one that is here under another date. If that is most of them, the time zone or the order of day and month is not the one used before: do not apply. ':'')+(past.changed?past.changed+' are here with other answers than this file has. They stay as they are. ':'')+'The export does not say which still wait for an answer; ask the people who answered them.',examples:Object.entries(past.forms).map(([form,count])=>form+': '+count)})
   if(past.erased)left.push({kind:'enquiry',count:past.erased,reason:'These people were erased here, so their enquiries are not brought back.',examples:[]})
   if(past.people)left.push({kind:'enquiry',count:past.people,reason:'Flamingo’s address book and sent mail. The people who wrote are on their own enquiries.',examples:[]})
-  if(past.unreadable)left.push({kind:'enquiry',count:past.unreadable,reason:'In the trash, or without a date or answers.',examples:[]})
+  if(past.unreadable)left.push({kind:'enquiry',count:past.unreadable,reason:past.from?'Rows without a date or without any answer.':'In the trash, or without a date or answers.',examples:[]})
  }
  return {brought,left}
 }
