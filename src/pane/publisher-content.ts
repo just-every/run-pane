@@ -8,6 +8,7 @@ import { normalizeSite } from './content'
 import { formLabel, label, normalizeForms, ownerOnly } from './form-rules'
 import { normalizeSections } from './sections'
 import type { Page, Site } from './model'
+import { normalizeCampaigns } from './visit-dimensions'
 
 export class PublishingError extends Error {
  constructor(message:string, public status=409){super(message)}
@@ -66,6 +67,7 @@ export function publisherCopy(site:Site,scopes:string[]){
  const gallery=publicGallery(site)
  return {name:site.name,description:site.description,
   ...(scopes.includes('site:forms')?{forms:site.forms?.filter(form=>publicForm(site,form.id))}:{}),
+  ...(scopes.includes('site:upkeep')?{campaigns:site.analyticsCampaigns??[]}:{}),
   pages:site.pages.filter(page=>editable(site,page)).map(page=>{
    const {slug,title,body,business,search,searchBox,links,sections,formId,kind}=page
    return {slug,title,...(kind==='service'?{kind}:{}),body:page.importedHtml===undefined?body:importedParagraphs(page.importedHtml),business,
@@ -99,10 +101,18 @@ export function onlyFields(value:unknown,allowed:string[],place='The input'){
  if(other.length)throw new PublishingError((place==='The input'?'':place+': ')+'Unsupported fields for this action: '+other.join(', ').slice(0,200)+'. Allowed here: '+allowed.join(', ')+'.',400)
 }
 
-/** Overlay only named public pages and forms. All other data stays server-side. */
-export function applyCopy(base:Site|null, input:Site, scopes:string[]){
- const forms=scopes.includes('site:forms')
- onlyFields(input,['schemaVersion','name','description','pages',...(forms?['forms']:[])],'site')
+/** The labels a site has and the supplied ones after them. A publisher adds a label and never removes one. */
+function withCampaigns(base:Site|null,campaigns:unknown){
+ if(!Array.isArray(campaigns))throw new PublishingError('site.campaigns must be a list of campaign labels, such as ["spring-sale"].',400)
+ return written(()=>normalizeCampaigns([...(base?.analyticsCampaigns??[]),...campaigns]),'site.campaigns: ')
+}
+
+/** Overlay only named public pages, forms and added campaign labels. All other data stays server-side. */
+export function applyCopy(base:Site|null, supplied:Site&{campaigns?:unknown}, scopes:string[]){
+ const forms=scopes.includes('site:forms'),upkeep=scopes.includes('site:upkeep')
+ onlyFields(supplied,['schemaVersion','name','description','pages',...(forms?['forms']:[]),...(upkeep?['campaigns']:[])],'site')
+ const {campaigns,...copy}=supplied
+ const input:Site=campaigns===undefined?copy:{...copy,analyticsCampaigns:withCampaigns(base,campaigns)}
  if(!Array.isArray(input.pages)||!input.pages.length)throw new PublishingError('site.pages must be a list with at least one page, such as [{slug, title, body}].',400)
  const gallery=base?publicGallery(base):new Map()
  const adding=scopes.includes('site:pages')
@@ -240,7 +250,10 @@ function withoutAdded(target:Site,live:Site,forms:boolean){
 }
 export function checkPublicationScope(target:Site,live:Site|null,scopes:string[],action?:'publish'|'rollback'){
  const gallery=live?publicGallery(live):new Map()
- const compared=live&&scopes.includes('site:pages')?withoutAdded(target,live,scopes.includes('site:forms')):target
+ const paged=live&&scopes.includes('site:pages')?withoutAdded(target,live,scopes.includes('site:forms')):target
+ // Labels this grant may add. Losing one that is live stays a protected change.
+ const labelled=live&&scopes.includes('site:upkeep')&&(live.analyticsCampaigns??[]).every(label=>target.analyticsCampaigns?.includes(label))
+ const compared=labelled?{...paged,analyticsCampaigns:live.analyticsCampaigns}:paged
  if(isProtected(target)||live&&outsideCopy(compared,scopes,gallery,target)!==outsideCopy(live,scopes,gallery)
     ||!live&&target.forms?.some(form=>!ordinary(form)||!publicForm(target,form.id)))
   throw new PublishingError('This revision changes protected content or settings outside the publishing grant.'+

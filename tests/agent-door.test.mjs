@@ -156,6 +156,17 @@ test('a company connects Pane to its Business and its agent runs the website und
  const outcomes=ok(await agent('pane.results.outcomes'))
  assert.ok(JSON.stringify(outcomes).includes(draft.id))
 
+ // The agent names a campaign before its links go out. The names already public stay, and no person's address becomes one.
+ const label=async campaigns=>act('pane.site.prepare_links',{version:ok(await agent('pane.site.pages')).version,site:{pages:[{slug:'home'}],campaigns}})
+ for(const campaigns of [['spring-offer'],['June newsletter','SPRING-OFFER']]){
+  const {version,id}=ok(await label(campaigns))
+  assert.equal(ok(await act('pane.site.publish',{version,revision:id})).state,'live')
+ }
+ assert.match((await label(['marta@example.test'])).result.content[0].text,/site\.campaigns: Campaign names must be/)
+ assert.deepEqual(ok(await agent('pane.site.pages')).site.campaigns,['spring-offer','June newsletter'])
+ for(const campaign of ['spring-offer','someone-elses'])assert.equal((await a.post('/site/visit',{path:'home',campaign,utm_source:'bluesky',utm_medium:'social'})).status,204)
+ assert.deepEqual((await a.owner('/api/pane')).traffic.campaign,[{label:'Unapproved campaign tag',count:1},{label:'spring-offer',count:1}])
+
  // Pause holds everything, in Pane's own grants too. Lifting it resumes the same work.
  const plan=ok(await agent('pane.site.pages')),next=ok(await act('pane.site.prepare',{version:plan.version,site:{pages:[{slug:'home',title:'Spring windows'}]}}))
  const at=new Date(Date.now()+3600000).toISOString(),scheduled=ok(await act('pane.site.schedule',{version:next.version,revision:next.id,at}))

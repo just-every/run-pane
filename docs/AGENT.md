@@ -899,7 +899,7 @@ A publisher can never add a permission or read an inquiry.
 
 | Permission | Fields in the existing `pages` and `prepare` commands |
 | --- | --- |
-| `site:upkeep` | Page `links`, `searchBox` and `search` (title, description, canonical, noindex). Supply complete replacements for changed lists or settings. |
+| `site:upkeep` | Page `links`, `searchBox` and `search` (title, description, canonical, noindex). Supply complete replacements for changed lists or settings. Site `campaigns`: `utm_campaign` names to add to the ones `pages` returns. Only a person removes one. |
 | `site:forms` | Site `forms` merged by ID and public page `formId`. Supply the whole definition of each changed form. |
 | `site:media` | Simple text, inline PNG and public gallery `sections` with matching page `body`. Run `library` for reusable IDs. |
 | `site:pages` | A page with a new `slug`, title, body, and optional prices, links and search under `site:upkeep`, and `formId` under `site:forms`. `"kind":"service"` makes a service page, which passes its campaign and source on to the contact form. |
@@ -982,6 +982,11 @@ In the home page editor, open **Site name and description**. The owner or
 admin can add one line per conversion goal and one business label per line
 under **Analytics campaign labels**. Keep existing entries you still want.
 Have the owner review and publish the whole draft.
+
+An agent with `site:upkeep` can add labels itself, before the links go out in a
+newsletter or a post: prepare `{"pages":[{"slug":"home"}],"campaigns":["spring-fair"]}`
+and publish under the same policy as any other draft. The labels already there
+stay.
 
 For example, add these goals and approve the label `Spring Fair`.
 
