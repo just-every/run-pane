@@ -90,7 +90,7 @@ const relayWhy:Record<RelayProblem['problem'],string>={
  unreachable:'it does not answer just now. Nothing was sent. Try again in a few minutes.',
  wait:'it is too busy just now. Nothing was sent. Try again in a few minutes.',
  key:'it does not accept the mail key of this installation (MAIL_API_KEY). Nothing was sent. The owner has to renew the key, then try again.',
- absent:'it gives no answer at the address of this installation (MAIL_RELAY_URL). Nothing was sent. The owner has to check the mail settings, then try again.'}
+ absent:'it gives no answer that Pane can read. Nothing was sent. The owner has to check the mail settings (MAIL_RELAY_URL), then try again.'}
 /** Keep what the relay knows of these people. Its problem, in words, when it did not say: then no letter to them may leave,
  * because nobody can tell whether they said stop to another tool. */
 export async function askRelay(env:Bindings,emails:readonly string[]):Promise<string|undefined>{

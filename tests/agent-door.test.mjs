@@ -1071,8 +1071,9 @@ test('no letter leaves while the company’s mail relay cannot say who stopped, 
   const {version}=ok(await agent('pane.inquiries.list',{find:'ned@example.test'})).items[0]
   return ok(await act('pane.inquiries.reply',{id,version,subject:'Your windows',body:'It is $240.'}))
  }
- for(const [status,why] of [[503,/does not answer/],[429,/too busy/],[401,/MAIL_API_KEY/],[404,/MAIL_RELAY_URL/]]){
-  answer=()=>new Response(null,{status})
+ // The last answer says that somebody stopped and not who.
+ for(const [status,why] of [[503,/does not answer/],[429,/too busy/],[401,/MAIL_API_KEY/],[404,/MAIL_RELAY_URL/],[200,/no answer that Pane can read/]]){
+  answer=()=>status===200?Response.json({opted_out:['ned at example.test'],opt_outs:[]}):new Response(null,{status})
   const sent=ok(await send(message));assert.match(sent.stopped,why);assert.match(sent.next,/1 not tried yet/)
   const [result,said_why]=(await results(message)).Ned;assert.equal(result,'not tried');assert.match(said_why,why)
   const held=await reply();assert.deepEqual([held.delivery,held.status],['failed','new']);assert.match(held.why,why)
