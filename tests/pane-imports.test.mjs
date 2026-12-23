@@ -501,6 +501,9 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
   if(path==='/site')assert.equal((await f.request('/site/classes?pane-image='+image[1].match(/old-\w+/)[0]+'&width=0')).status,404,'Only where it stood')
  }
  const file=await leads('/prices.pdf');assert.match(file,/^\/site\/files\//);assert.equal(await leads('/s/Prices.pdf'),file);assert.match(await (await f.request('/site/classes')).text(),new RegExp(file));assert.match(await (await f.request(file)).text(),/^%PDF-/)
+ // A later export is a whole site again. The review names what its draft would take away.
+ const {note,...taken}=(await ok(await call('dry-run',{source:JSON.stringify({...JSON.parse(source),xml:xml.replace('Bring nothing.','Bring a friend.')})}))).report.summary.replaces
+ assert.match(note,/takes the site that is here now away/);assert.deepEqual(taken,{pages:[],changed:[],posts:[],pictures:2,pdfs:1,forms:[],menu:false})
 })
 
 test('past form submissions arrive closed at the hour they were sent, and a later file adds only what is new',async()=>{

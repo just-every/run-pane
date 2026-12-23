@@ -21,7 +21,7 @@ export type MigrationReport = {
  history: string[]; ok: boolean; revision?: string; crawl?: {origin:string;verifiedAt:string}
 }
 type SummaryRow={kind:ImportKind;count:number;reason?:string;examples:string[]}
-export type MigrationSummary={brought:SummaryRow[];left:SummaryRow[]}
+export type MigrationSummary={replaces?:import('./import-replaces').Replaces;brought:SummaryRow[];left:SummaryRow[]}
 const anchorName=(hash:string)=>{try{return decodeURIComponent(hash.slice(1))}catch{return ''}}
 const normalizeText = (value: string) => value.normalize('NFC').replace(/\s+/g,' ').trim()
 
