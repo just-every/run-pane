@@ -12,16 +12,6 @@ export function operatorAuthMail(env) {
  return mailOff(env) ? undefined : operatorMail(env)
 }
 
-/** Tell the Business's mail service that a person wants no more mail from the company, whichever tool writes.
- * It keeps the address for good. True only when it said so. */
-export async function stopMail(env, email) {
- const url = new URL('/api/managed-mail/outside/opt-outs', env.MAIL_RELAY_URL)
- const answer = await fetch(url, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(15000),
-  headers: { Authorization: 'Bearer ' + env.MAIL_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ emails: [email] }) }).catch(() => null)
- const said = answer?.status === 200 ? await answer.json().catch(() => null) : null
- return !!said && !said.invalid?.length
-}
-
 export function operatorMail(env) {
  if (mailOff(env)) return disabledSender
  if (env.RER_DEMO === '1' || env.AUTH_LOCAL === 'true') {

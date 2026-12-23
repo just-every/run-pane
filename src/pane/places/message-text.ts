@@ -9,6 +9,8 @@ export const ended=['cancelled','released','lapsed'] as const
 /** Whom a message can be for. */
 export const audiences=['place','owing','late','waiting','offered',...ended] as const
 export type Who=typeof audiences[number]
+/** Mail about a place somebody holds, or money owed for it. It still goes to a person who said stop. */
+export const aboutPlace=(who:Who)=>who==='place'||who==='owing'||who==='late'
 export const hasLeft=(who:Who)=>(ended as readonly string[]).includes(who)
 /** How long after the end somebody can still be written to about it. Money that Pane still counts as theirs has no such end. */
 export const endedDays=30

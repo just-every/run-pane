@@ -6,6 +6,7 @@ import {selectedCopy} from '../date-targets'
 import {usDefaults} from '../locale'
 import type {Page,Revision,Site} from '../model'
 import {noticeChanges} from '../form-notices'
+import {stopSince} from '../inquiry-replies'
 import {editable} from '../publisher-content'
 import {newButtons,newForm,newPrices,pageChanges,siteChanges} from './differences'
 import {measurementChanges} from './measurement-changes'
@@ -81,6 +82,8 @@ export const answerable=async(db:D1Database,{id,version}:Args)=>!!await db.prepa
 export const replySummary:Summary=async(args,ctx)=>{
  const row=await from(ctx.db,args.id)
  if(!row||!await answerable(ctx.db,args))throw new ToolRefusal('changed','Inquiry unavailable or changed, or its status does not allow this. Read again.',{next:'Read pane.inquiries.list again before you decide what to do. Nothing was sent.'})
+ const stop=await stopSince(ctx.db,String(args.id))
+ if(stop)throw new ToolRefusal('said_stop',stop,{next:'Do not answer this inquiry by mail. Close it, or ask somebody at the company to phone.'})
  return {target:{id:String(args.id),...row},recipients:[row.email],text:args.body,items:['Email this answer','Subject: '+args.subject]}
 }
 export const named=(verb:string):Summary=>args=>({items:[verb,...['id','target','at','revision'].flatMap(key=>args[key]?[key+': '+args[key]]:[])]})
