@@ -3,11 +3,13 @@
 ![Pane](public/brand/mark.svg)
 
 Your website, finally yours. Pane is the free, open source website builder a
-small business runs on its own account. Today it runs a five-page website
-(Home, About, Services, Hours and Contact) with a contact inbox: prepare a
-draft, preview every page, publish, and roll back in one step. Pane is free and
-open source under the MIT license. Your installation stores the site and inbox
-in Cloudflare D1. [CONTRACT.md](CONTRACT.md) is the product Pane is being built
+small business runs on its own account. Today it runs your pages, posts and
+forms with one inbox for every inquiry: prepare a draft, preview every page,
+publish, and roll back in one step. It can bring in a WordPress or Squarespace
+export, and keep the list of places on your classes. Pane is free and
+open source under the MIT license. It runs on your computer or in your own
+Cloudflare account, and needs a mail service of yours only to send email. Your
+installation stores the site and inbox in Cloudflare D1. [CONTRACT.md](CONTRACT.md) is the product Pane is being built
 toward, clause by clause, with how close the code is today.
 
 ## Let the agent on your computer in

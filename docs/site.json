@@ -30,7 +30,7 @@
           "slug": "inbox-and-visits",
           "source": "docs/INBOX-AND-VISITS.md",
           "label": "Inbox and visits",
-          "summary": "Read contact messages and understand the cookie-free page counts."
+          "summary": "Read and answer inquiries, choose who gets an email, and understand the cookie-free page counts."
         },
         {
           "slug": "places",
@@ -54,7 +54,7 @@
           "slug": "agent",
           "source": "docs/AGENT.md",
           "label": "Work with your agent",
-          "summary": "Delegate publishing, choose when to review revisions and verify or roll back the live site."
+          "summary": "Give your own agent a key, choose whether it asks before it publishes, and stop it at any time."
         }
       ]
     },
