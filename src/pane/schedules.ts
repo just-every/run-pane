@@ -33,7 +33,13 @@ export function normalizeAutomations(value: unknown): Automations | undefined {
 }
 const settings = (site?: Site) => site ? normalizeAutomations((site as Site & {automations?:unknown}).automations) : undefined
 const trustedTime = (now:number) => { if (!Number.isSafeInteger(now) || now < 0 || !Number.isFinite(new Date(now).getTime())) throw Error('The scheduler needs a valid trusted event timestamp.'); return now }
-async function clock(db:D1Database) { return (await db.prepare('SELECT scheduled_at FROM pane_schedule_clock WHERE id=1').first<{scheduled_at:number}>())?.scheduled_at ?? null }
+export async function clock(db:D1Database) { return (await db.prepare('SELECT scheduled_at FROM pane_schedule_clock WHERE id=1').first<{scheduled_at:number}>())?.scheduled_at ?? null }
+/** Set when the job that should run each minute has not run for ten. Before its first run nothing is known. */
+export const stoppedJob = (lastTick:number|null, now:number) => lastTick === null || now - lastTick < 600_000 ? null : {
+ reason: `The job that runs every minute last ran on ${new Date(lastTick).toISOString().slice(0,16).replace('T',' ')} (UTC). While it stands still, new messages are kept but do not reach Inquiries, and no planned publication, reminder or delivery to the sales tool happens.`,
+ next: 'If the site was started just now, look again in two minutes. Otherwise check that crons in deploy.json and triggers.crons in wrangler.jsonc both hold "* * * * *" and deploy again. What the owner had approved then happens late, once, and waiting messages arrive.',
+ who: 'The person who runs this website’s hosting. No Pane tool or screen can do it.',
+}
 async function liveRevision(db:D1Database):Promise<Revision|null> {
  const row = await db.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1 AND EXISTS(SELECT 1 FROM pane_approvals a WHERE a.revision=r.id)').first<Record<string,string>>()
  return row ? {...row,site:JSON.parse(row.site)} as Revision : null

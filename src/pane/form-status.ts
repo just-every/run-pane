@@ -4,6 +4,7 @@ import type { FormRejection } from './form-protection'
 import type { Site } from './model'
 import { liveStore } from './outage'
 import { editable } from './publisher-content'
+import { clock, stoppedJob } from './schedules'
 
 /** Whether visitors can send a message. `pages` are the slugs of live pages with a form, null when Pane could not read them. */
 export type FormStatus = { state: 'closed' | 'open' | 'unknown' | 'none'; pages: string[] | null; reason: string; next: string | null; who: string | null }
@@ -39,9 +40,9 @@ export async function formStatus(env: Bindings, now = Date.now()): Promise<FormS
  const known = await (async () => {
   const row = await env.DB.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()
   const pages = row ? formPages(revision(row).site) : []
-  if (missing.length || !pages.length) return { pages, message: null, outage: null }
-  const [message, outage] = await Promise.all([lastMessage(env.DB, new Date(now - recentDays * 86_400_000).toISOString()), lastOutage(env)])
-  return { pages, message, outage }
+  if (missing.length || !pages.length) return { pages, message: null, outage: null, stopped: null }
+  const [message, outage, lastTick] = await Promise.all([lastMessage(env.DB, new Date(now - recentDays * 86_400_000).toISOString()), lastOutage(env), clock(env.DB)])
+  return { pages, message, outage, stopped: stoppedJob(lastTick, now) }
  })().catch(() => null)
  const pages = known?.pages ?? null
  if (missing.length) return {
@@ -52,7 +53,8 @@ export async function formStatus(env: Bindings, now = Date.now()): Promise<FormS
  }
  if (!known) return { state: 'unknown', pages, reason: 'Pane could not read whether messages come in.', next: 'Ask again in a few minutes.', who: null }
  if (!known.pages.length) return { state: 'none', pages, reason: 'No public page has a form.', next: null, who: null }
- const { message, outage } = known
+ const { message, outage, stopped } = known
+ if (stopped) return { state: 'unknown', pages, ...stopped }
  if (message && !(outage && outage > message)) return { state: 'open', pages, reason: `A visitor’s message came in on ${message.slice(0, 10)} (UTC).`, next: null, who: null }
  return {
   state: 'unknown', pages,
