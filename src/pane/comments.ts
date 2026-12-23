@@ -111,7 +111,7 @@ export async function sendCommentDigests(env:Bindings,now:number){
  for(const {recipient} of pending){
   const person=await env.DB.prepare("SELECT o.email FROM oa_operators o LEFT JOIN pane_roles r ON r.operator_id=o.id WHERE o.id=? AND o.status='active' AND (o.role IN ('owner','admin') OR (o.role='member' AND EXISTS(SELECT 1 FROM json_each(r.roles) WHERE value='comment-moderator')))").bind(recipient).first<{email:string}>()
   if(!person){await env.DB.prepare("UPDATE pane_comment_notifications SET status='revoked' WHERE recipient=? AND status='pending'").bind(recipient).run();continue}
-  const claimed=(await env.DB.prepare("UPDATE pane_comment_notifications SET status='sending' WHERE recipient=? AND status='pending' AND comment IN (SELECT id FROM pane_comments WHERE created_at<=? ORDER BY created_at,id LIMIT 100) RETURNING comment").bind(recipient,new Date(now-86400000).toISOString()).all<{comment:string}>()).results
+  const claimed=(await env.DB.prepare("UPDATE pane_comment_notifications SET status='sending' WHERE recipient=? AND status='pending' AND comment IN (SELECT c.id FROM pane_comments c JOIN pane_comment_notifications n ON n.comment=c.id WHERE n.recipient=? AND n.status='pending' AND c.created_at<=? ORDER BY c.created_at,c.id LIMIT 100) RETURNING comment").bind(recipient,recipient,new Date(now-86400000).toISOString()).all<{comment:string}>()).results
   if(!claimed.length)continue
   let status='failed'
   const batchKey=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(claimed.map(row=>row.comment).sort().join(':')))),byte=>byte.toString(16).padStart(2,'0')).join('')
