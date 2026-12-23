@@ -129,22 +129,24 @@ restore, stop access and recover after an interrupted publication.
 
 ## Backup, restore and deploy
 
+- [Back up and restore](docs/BACKUP-RESTORE.md): local and hosted copies, how to
+  prove one, what an archive leaves out, and an older backup with an erased person.
+- [Run, update and recover](OPERATIONS.md): an update in order, the way back, an update that
+  stopped half way, and what to look at when something stopped working.
+
 ```sh
+# After the last message has arrived, that is after RER_SCHEDULED with ok:
 rer dev --stop
-rer export --output /private/path/pane.rer
+rer export --output exports/pane.rer
 # In an empty destination with the same code and dependencies:
 rer import --input /private/path/pane.rer --yes
+rer setup --owner-email THE_OWNER
 rer dev
 ```
 
-Archives contain customer data: keep them private. Local restore retains owner records;
-`rer dev` opens a fresh local session and may ask you to confirm the owner again. Active sessions, local dev
-identities, secrets and transient runtime state are excluded. To fence a backup
-made before an erasure, supply the later archive from the same installation:
-`rer import --input OLD --journal LATER --yes`. A backup containing erased rows
-is refused. A fresh destination cannot know about an erasure without that later
-journal. Do not reset the only copy of your data. `rer reset --yes` deletes local
-state and settings.
+Backups contain customer data: keep them private. An archive leaves out settings, secrets,
+sign-ins, agent access and connected services, so keep `.dev.vars` beside it. Do not reset the only
+copy of your data. `rer reset --yes` deletes local state and settings.
 
 Deployment uses your own **RunEditRun Cloudflare account** and the Base owner-account
 kit, never this repository's author credentials:

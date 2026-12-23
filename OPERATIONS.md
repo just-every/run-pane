@@ -1,12 +1,154 @@
-# Foundation operations
+# Run, update and recover Pane
 
-Run all first-party operations from the composed, runnable edition checkout
-with `rer`. Without it, start with
-`npx -y @runeditrun/rer dev just-every/run-pane` (set up only:
-`npx -y @runeditrun/rer setup just-every/run-pane`; without Node:
-`curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-pane`). `rer dev` alone launches
-a fresh checkout for review. The detailed flags and effects are in
-`RUN-LOCALLY.md` and `SEED-COMMAND-CONTRACT.md`.
+For the person or agent that keeps one company's Pane working. Every command
+runs in the Pane checkout. All flags are in [RUN-LOCALLY.md](RUN-LOCALLY.md).
+
+| You want to | Go to |
+|---|---|
+| Save everything, prove the copy, put it back | [Back up and restore](docs/BACKUP-RESTORE.md) |
+| Move to a newer release | [Update](#update) |
+| Undo an update | [Go back](#go-back) |
+| Finish an update that stopped half way | [An update that stopped](#an-update-that-stopped) |
+| Find out why something stopped working | [When something stopped working](#when-something-stopped-working) |
+| Restore a backup from before a deletion | [An older backup with an erased person](docs/BACKUP-RESTORE.md#an-older-backup-with-an-erased-person) |
+
+Two kinds of installation need different commands. **Local** runs with
+`rer dev` or `rer preview` and keeps its data in `.wrangler/state`. **Hosted**
+runs on Cloudflare and has `.rer/deploy/production.json` in the checkout that
+deployed it. That checkout is part of the installation: only it holds the
+deployment record and the installation key.
+
+## Update
+
+An update needs these steps, in this order. `RELEASE.json` of the new release
+says in `agentUpdateInstructions` what differs for places, prices, permissions
+and connected agents: search it for the parts this company uses. Where it asks to
+settle or cancel dated work, that is for work due during the switch. Work the
+owner approved for later stays approved and happens once on the new release.
+
+### Local
+
+1. Let the last messages arrive. Start `rer dev`, wait until it prints
+   `RER_SCHEDULED` with `ok` after the last visitor, then `rer dev --stop`.
+2. Copy the stopped installation, as in
+   [A full copy](docs/BACKUP-RESTORE.md#a-full-copy). This copy is the way back.
+3. Write down the numbers on the Inquiries and Sites pages, and the planned dates.
+4. Switch and start:
+
+   ```sh
+   git fetch --tags origin
+   git checkout v0.1.28
+   rer install
+   rer dev
+   ```
+
+   Use the tag of the release you want. `rer dev` applies the new migrations by
+   itself, each once, before it starts. Nothing else is needed for them.
+5. Compare the numbers and dates, open the live pages signed out, and wait for
+   one more `RER_SCHEDULED` with `ok`.
+
+You may skip releases: the migrations of all releases between are applied in order.
+
+### Hosted
+
+1. Make a [hosted backup](docs/BACKUP-RESTORE.md#back-up-a-hosted-installation)
+   and prove it. Keep `.rer/deploy` with it.
+2. Write down the numbers, the planned dates and the Worker version that serves
+   (`pnpm exec wrangler deployments list --name WORKER`).
+3. In the checkout that deployed Pane, with the new release committed there
+   beside the company's own changes:
+
+   ```sh
+   rer install
+   rer deploy --dry-run
+   rer deploy
+   ```
+
+   The dry run names the Worker, the database and every migration without
+   contacting Cloudflare. `rer deploy` applies new migrations, switches the Worker
+   and checks its health. It keeps all settings and secrets that the Worker has.
+4. Compare the numbers and dates, open the live site signed out, and see under
+   Sites that **Last checked** moves on within two minutes.
+
+Visitors can write during the switch. Accepted messages wait in the Worker's own
+storage, which an update leaves alone, and reach Inquiries with the next minute.
+
+## Go back
+
+Applied migrations stay. Never delete their tables or their records: the
+earlier release runs beside them unless its notes say otherwise. Read what
+`agentUpdateInstructions` says after "To undo".
+
+- **Local:** stop, make another full copy, `git checkout` the earlier tag,
+  `rer install`, `rer dev`. The earlier release starts on the newer database.
+  What came in since the update is kept.
+- **Hosted, no new migrations in the update:** `rer deploy --put-back VERSION_ID`
+  with the version you wrote down.
+- **Hosted, with new migrations:** the earlier `rer deploy` refuses the newer
+  database, and `--put-back` refuses too. Bring the earlier Worker version back with
+  `pnpm exec wrangler rollback VERSION_ID --name WORKER`. Before the next
+  `rer deploy`, bring the newer version back the same way: rer refuses a Worker
+  whose serving version is not the one in its record. If it still refuses, keep
+  the site as it serves and ask for help. Do not delete the record in `.rer/deploy`.
+
+Go back to the copy from before the update only when data was damaged. Everything
+that came in since then is missing from it, so save the present state first.
+
+## An update that stopped
+
+Nothing is lost by stopping. Do not edit or delete tables in your only copy.
+
+1. Make a [full copy](docs/BACKUP-RESTORE.md#a-full-copy) of the present state, or
+   a hosted backup.
+2. Run the same command again: `rer setup --owner-email THE_OWNER` locally,
+   `rer deploy` when hosted. It continues after the last recorded migration.
+   Use `rer setup`, not `rer dev`, because it names the migration that fails.
+3. See what is recorded and what is open. `rer doctor` does not check this.
+
+   ```sh
+   pnpm exec wrangler d1 migrations list foundation --local --persist-to .wrangler/state
+   ```
+
+   Hosted: `pnpm exec wrangler d1 execute DATABASE --remote --command "SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 5"`.
+4. If it stops with `already exists` or `duplicate column`, a migration ran in part
+   without being recorded. Local: put back the full copy from before the update
+   and update again. Messages that arrived since are only in the copy from step 1.
+   Hosted: use [Time Travel](docs/BACKUP-RESTORE.md#undo-damage-in-a-hosted-database)
+   to the moment before the update, then `rer deploy`.
+5. Without a copy from before: rehearse on a duplicate. Read the failing file in
+   `migrations/core`. Only a table that this file creates and that holds no row
+   may be dropped there, and then step 2 runs the whole file. Compare the
+   counts of all other tables before you do the same to the original.
+
+## When something stopped working
+
+Copy first, then look. `/health` and `rer doctor` can be fine in every one of these cases.
+
+| What you see | Look at | Mend |
+|---|---|---|
+| Planned publications, reminders or new messages do not appear. Sites says **Planned work stands still**, or **Last checked** is older than ten minutes | The job that runs every minute: `crons` in `deploy.json` and `triggers.crons` in `wrangler.jsonc` must both hold `* * * * *` | Put it back, commit, `rer deploy`. Locally `rer dev` runs it, and nothing runs while Pane is stopped |
+| Answers show **failed**, sign-in links do not arrive | `why` beside the answer, or under it in Inquiries. The mail service refused the key or the sender | Ask the owner for a new key from the mail service. `rer deploy --set-secret MAIL_API_KEY` with the value in a private `--env-file`. Test with a sign-in link to the owner. Send each failed answer again; the ones marked accepted went out |
+| The sales tool or Stripe no longer works, and Pane names `INSTALLATION_KEY` | The key that seals stored secrets is missing or was replaced | Put the earlier key back: `.rer/deploy/production.secrets.env` or your backup has it, locally `.dev.vars`. Then `rer deploy --set-secret INSTALLATION_KEY`. Waiting inquiries go out by themselves |
+| The same, and the earlier key is lost | Nothing can open those two secrets again | Set a new key first. Then the owner enters the secret again under Inquiries → Sales tool, and connects Stripe again. Connections to other services that Pane holds a key for are made again too. The website, inbox, places and payment records do not depend on this key |
+| The form tells visitors it cannot take messages | `formStatus` names what is missing | Usually Cloudflare Turnstile: `rer deploy` makes the widget and names what it lacks |
+| Pane does not start after an update | `rer setup --owner-email THE_OWNER` names the failing step | [An update that stopped](#an-update-that-stopped) |
+| `This action requires a native owner sign-in` | You used the link of `rer dev` | Stop it and use the link that `rer preview` prints |
+
+When the minute job returns, everything that the owner had approved happens late,
+once, within a minute or two. So look at the planned work under Sites first.
+Cancel a post in Posts and an item in its Publication settings when it should no
+longer appear. A page cannot be cancelled: approve a later time for it. Dates that an agent set do not run
+when they are more than fifteen minutes late: the agent asks again. Reminders
+go out once.
+
+Do not use `rer deploy --rotate-secret INSTALLATION_KEY` while a sales tool or
+Stripe is connected. It does not carry those two secrets over, so the owner
+would have to enter them again.
+
+Tell the owner what was wrong, since when, what happened late, and what you could not
+check. An accepted mail is not a read one.
+
+## Set up and check a checkout
 
 ```sh
 rer install
@@ -14,58 +156,27 @@ rer setup --owner-email you@example.com
 rer dev
 ```
 
-Use the setup prompt instead of the owner-email flag when entering the real
-mailbox. Open the printed `RER_OPEN` link to sign in as the owner. Development
-and demo mail is silently suppressed. Stop `dev` with
-`rer dev --stop` or Ctrl-C, and stop `preview` with
-`rer preview --stop` before build or verification.
+Without `rer`, start with `npx -y @runeditrun/rer dev just-every/run-pane`
+(without Node: `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-pane`).
+Use the owner's real mailbox. Development mail is not sent. Private settings are in
+`.dev.vars` with mode 0600; keep `RER_OPEN` links private. `rer verify` builds and
+tests, `rer describe` lists what the checkout can do, and
+`rer check --profile first-party` checks the command contract. `rer reset --yes`
+deletes all local data and settings except files in `exports/`.
 
-```sh
-rer verify
-rer reset --yes
-rer export --output exports/installation.rer
-rer import --input exports/installation.rer --yes
-rer deploy
-rer describe
-```
-
-Use `rer describe` to inspect the checkout's actual
-capabilities. `rer check --profile first-party` validates the
-declared command contract; it does not run application journeys or contact a
-provider.
-
-## Local data and recovery
-
-Setup and development use explicit owner identity and real local migrations.
-Dev and preview use the same owner and canonical `.wrangler/state`. Local dev
-sign-in uses the checkout’s private key; keep `RER_OPEN` private. Private
-settings are kept in `.dev.vars` with mode 0600 and are not copied into build output.
-
-Local export creates a private archive with an integrity receipt and explicit
-exclusions. The foundation has no product-domain tables or background jobs; an
-edition's archive contains the supported domain tables and resources that its
-adapter declares. Owner/auth, outbox, bookkeeping, private settings and
-transient runtime state are excluded. Import validates and restores atomically
-into an empty destination; confirmed reset preserves export archives. Run setup
-after restore to establish a fresh owner. Each first-party seed verifies local
-export/import/export equivalence across its supported resources. Remote transfer
-is available only when the adapter declares complete resource coverage.
-
-Preserve ambiguous state and applied migration history. Never place a remote
-credential, owner secret or local resource ID in source. A schema change needs
-a forward migration and verified transition/recovery.
+Never put a credential, owner secret or local resource ID in source. A schema
+change needs a forward migration; applied migration files never change.
 
 ## Deployment
 
-`rer deploy --dry-run` validates the real owner-account
-deployment declaration and builds locally without provider requests. Real
-deployment requires privately supplied `CLOUDFLARE_ACCOUNT_ID` and
-`CLOUDFLARE_API_TOKEN`, the declared owner/session/setup secrets, and a real
-verified mail sender in `deploy.json`. Follow the owner-account deploy-kit
-instructions under `node_modules/@runeditrun/rer/modules/deploy-kit`; account scope,
-resource ownership, migrations, receipt and health checks are defined there.
-Local validation does not prove hosted acceptance, provider delivery or remote
-health.
+`rer deploy --dry-run` checks the declaration and builds without contacting
+Cloudflare. A real deployment needs `CLOUDFLARE_ACCOUNT_ID` and
+`CLOUDFLARE_API_TOKEN` and, unless `MAIL_PROVIDER=none`, a mail service and a verified
+sender. rer makes the session secret and `INSTALLATION_KEY` itself and keeps
+them in `.rer/deploy/production.secrets.env`. Git ignores that folder, so back it
+up. Account scope, ownership, migrations and health checks are described under
+`node_modules/@runeditrun/rer/modules/deploy-kit`. A local check does not prove
+that a hosted installation or its mail works.
 
 ## Business schedules
 
@@ -92,8 +203,7 @@ credential. Assisted hosting exposes the selected RER, Resend, SendGrid or
 Cloudflare provider setup fields. Development and demo delivery stay suppressed.
 Configure production mail through setup; keep private values outside source.
 
-The native archive covers the resources declared by the portability adapter.
-The independent live snapshot and pending enquiry receipts in `PANE_LIVE` are
-not covered by that archive. Preserve their storage separately before recovery;
-never discard pending receipts during a cutover. See the descriptor recovery
-operation for the empty-target restore and verification sequence.
+A backup of the database does not hold the live snapshot and the accepted
+messages that wait in `PANE_LIVE`. The minute job empties those into the database,
+so before you move an installation, wait for it after the last message. Never
+discard messages that still wait.

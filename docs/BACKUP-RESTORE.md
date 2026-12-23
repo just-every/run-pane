@@ -1,75 +1,188 @@
 # Back up and restore
 
-A Pane archive saves your local site and inbox, with an integrity receipt.
-Keep it private: it contains customer data. Export and import are local
-operations; remote transfer is unsupported.
+A backup is done when a copy of it has been opened somewhere else and compared.
+Copies hold customer data and, some of them, keys: keep them private, outside
+`public/`, source and build folders, and one of them on another device.
 
-## Make a backup
+| Installation | Copy | Holds |
+|---|---|---|
+| Local | [A full copy](#a-full-copy) of the stopped folder | Everything, settings and keys too. The best one before an update |
+| Local | [An archive](#an-archive) from `rer export` | Site, inbox, files, places, approvals and history in one checked file. Not the settings and connections [listed below](#what-an-archive-leaves-out) |
+| Hosted | [A database file](#back-up-a-hosted-installation) from Cloudflare | Every table. Not the key that opens its stored secrets: copy `.rer/deploy` too |
 
-Stop development or preview so nothing writes while you export:
+## A full copy
+
+Messages that visitors sent in the last minute wait outside the inbox. Let them
+arrive first, then stop Pane and copy four folders and files:
 
 ```sh
+rer dev            # wait for a line RER_SCHEDULED with ok, then stop it
 rer dev --stop
 rer preview --stop
+mkdir -m 700 /private/path/pane-copy
+cp -a .wrangler .rer .seed .dev.vars /private/path/pane-copy/
+git rev-parse HEAD > /private/path/pane-copy/commit.txt
+```
+
+A name that does not exist in your checkout can be left out. To put it back:
+take a checkout of the commit in `commit.txt`, run `rer install`, and copy the same names into
+it before the first `rer dev`. It then is the same installation, with its agents, dates
+and connections. Never run both at once: planned publications, reminders and
+deliveries to the sales tool would happen twice.
+
+## An archive
+
+Let the last messages arrive and stop Pane as above, then:
+
+```sh
 rer export --output exports/pane.rer
 ```
 
 Choose a new filename for each backup. `exports/` is protected from the app's
-public listener. An absolute path outside the checkout is also accepted, such
-as a private backup directory. Do not put archives in `public/`, source or
-build folders. Copy a verified backup somewhere safe before deleting or
-resetting your installation.
+public listener. An absolute path outside the checkout is also accepted.
 
-The archive includes site revisions, the live selection, messages, visits,
-approvals, import records and durable owner records. Active sessions, local
-development identities, secrets and transient runtime state are excluded.
-Agent tokens, pending publication requests and the installation's Stop state
-are excluded, and so is the connection to your Business. A fresh restore has no
-delegated publishing authority. Connect it again in the Business if you use one. Check
-the live revision and [issue new grants deliberately](AGENT.md#stop-upgrade-and-recover).
-Keep your source and dependencies available separately.
+If the output says `NOT IN THIS ARCHIVE`, accepted messages are still waiting.
+Start `rer dev`, wait for `RER_SCHEDULED` with `ok`, stop it and export again to a new
+name. Keep `.dev.vars` beside the archive: it holds the settings and the
+`INSTALLATION_KEY`.
 
-## Restore into an empty installation
+### What an archive leaves out
 
-Use a destination with the same code and dependencies and no existing local
-data. Do not import over an installation you still need.
+- The connections to a sales tool and to Stripe, and to your Business.
+- Agent tokens, grants, planned dates that agents set, pending publication
+  requests, and whether agents are stopped. A restored Pane has no agent access.
+- Sign-in sessions. Team members come back without sign-in: the owner
+  [invites each again](AGENT.md#composable-team-roles).
+- The settings for keeping rejected messages and suspected spam. They come back off.
+- The record of which comment notifications were sent.
+- Messages that had not reached the inbox when you exported.
+
+Everything else comes back, including what the owner approved for a later date,
+each person's marketing choice, closed and refused states, and erasure marks.
+
+### Restore an archive
+
+Use an empty destination with the same commit. Do not import over an
+installation you still need.
 
 ```sh
-rer import --input /absolute/private/path/pane.rer --yes
+git clone https://github.com/just-every/run-pane.git pane-restored
+cd pane-restored
+git checkout COMMIT_OF_THE_BACKUP
+rer install
+rer import --input /private/path/pane.rer --yes
+rer setup --owner-email THE_OWNER
 rer dev
 ```
 
-Import validates the archive and refuses a nonempty destination. `rer dev`
-establishes any missing local setup and opens a fresh owner session. Open its
-private `RER_OPEN` link and confirm the owner again if requested. Saved domain
-and owner records are retained; active sessions and private local settings
-are not restored.
+`THE_OWNER` is the owner's address in the backup. Without that setup step
+`rer dev` makes up a local owner and is refused, because the data belongs to somebody else.
+Import checks the archive and refuses a destination that holds data.
 
-To deliberately empty an existing destination, first stop it and export any
-data you need. `rer reset --yes` deletes its declared local state and private
-settings. It keeps source, dependencies and files in `exports/`. Never reset
-the only copy of your site or inbox.
+Then:
 
-## Restore with erasure history
+1. Approved work whose date has passed is published within the first minutes. Compare
+   the live pages with what the owner expects before visitors see them.
+2. Events appear on the website after the first `RER_SCHEDULED` with `ok`.
+3. Let the owner invite the team, connect the sales tool and Stripe again, set the two spam
+   settings, and [issue new grants deliberately](AGENT.md#stop-upgrade-and-recover).
 
-An archive made before a message was erased may still contain that message.
-Supply a later archive from the same installation as an erasure journal:
+### Prove it
+
+Export the restored installation and compare the counts that both exports print:
+tables and rows. A few rows more are normal, from setup and your own sign-in. Then open in the
+copy, against the original: the live pages signed out, the number of inquiries
+and the newest one with its attachment, an event with its list, the posts, and the planned
+dates under Sites. Say which of these you compared. An import without an error is not a proof.
+
+To deliberately empty a destination, stop it and export what you need.
+`rer reset --yes` deletes its local state and private settings. It keeps source,
+dependencies and files in `exports/`. Never reset the only copy.
+
+## Back up a hosted installation
+
+`rer export` does not read a hosted database. Cloudflare's own export does. It
+needs `CLOUDFLARE_ACCOUNT_ID` and a `CLOUDFLARE_API_TOKEN` with `D1: Edit`. `DATABASE` is the
+name that `rer deploy --dry-run` prints, usually `pane-production-db`.
 
 ```sh
-rer import --input /private/path/older.rer --journal /private/path/later.rer --yes
+pnpm exec wrangler d1 export DATABASE --remote --output /private/path/pane.sql
+node scripts/hosted-copy.mjs prepare /private/path/pane.sql /private/path/pane-restore.sql
+cp -a .rer/deploy /private/path/deploy-record
+git rev-parse HEAD > /private/path/commit.txt
 ```
 
-If the older archive contains rows that the later journal marks erased, the
-restore is refused. This is a refusal, not automatic removal from the archive.
-A fresh destination cannot know about an erasure without that later journal.
-Keep an up-to-date backup after erasing data, and manage older copies accordingly.
+The second line matters. The exported file alone cannot be loaded again: D1 refuses
+SQL statements over 100 KB, and one saved website version is often longer. `prepare` writes
+a file with the same rows that D1 accepts, and checks that they are the same.
+D1 answers no requests while it exports, so choose a quiet minute.
+Messages of the last minute may not be in it yet.
 
-For all supported flags and the exact reset inventory, read the
-[local command reference](../RUN-LOCALLY.md).
+Prove it in an empty checkout of the same commit on your own computer:
+
+```sh
+rer install
+pnpm exec wrangler d1 execute foundation --local --persist-to .wrangler/state --yes --file /private/path/pane-restore.sql
+pnpm exec wrangler d1 export foundation --local --output /private/path/again.sql
+node scripts/hosted-copy.mjs compare /private/path/pane.sql /private/path/again.sql
+rer setup --owner-email THE_OWNER
+rer dev
+```
+
+`compare` checks every row of every table and answers `"same": true`, or names the tables that differ.
+Do it before setup, which adds rows. This gives you a working Pane that sends no mail.
+A connected sales tool stays closed, because the copy has another `INSTALLATION_KEY`. Leave it so:
+with the real key, both would deliver the same inquiries.
+
+### Undo damage in a hosted database
+
+Cloudflare keeps the last days of a D1 database: 30 on a paid plan, 7 on a free one.
+Make a backup of the present state first, because everything written since that moment is undone.
+
+```sh
+pnpm exec wrangler d1 time-travel info DATABASE --timestamp 2026-12-01T08:00:00Z
+pnpm exec wrangler d1 time-travel restore DATABASE --timestamp 2026-12-01T08:00:00Z
+```
+
+Afterwards [repeat every erasure](#an-older-backup-with-an-erased-person) made since. If the
+database itself is gone, do not deploy over it: `rer deploy` refuses a missing database so that it
+does not start an empty one. Load `pane-restore.sql` into a local checkout as above, so
+that the company can read its data, and then plan the new hosted installation.
+
+These hosted commands were checked with a local D1 and the pinned tools. They have
+not been run against a real Cloudflare account.
+
+## An older backup with an erased person
+
+A backup made before an erasure still contains that person. Keep a list of
+erasures outside Pane: the date and the inquiry's ID, not the name. After each erasure make
+a new backup and, once it is proven, destroy the older ones.
+
+- **You have a backup from after the erasure:** use that one. The person is not in it.
+- **You have both and need the older one:** Pane can check it for you. Copy the later
+  archive into `exports/` of the destination; `--journal` takes a path inside the checkout.
+
+  ```sh
+  rer import --input /private/path/older.rer --journal exports/later.rer --yes
+  ```
+
+  If the older archive holds anything that was erased later, the whole import is refused
+  with `erasure_epoch`. It does not take the person out for you. After a refusal run
+  `rer reset --yes` before you import anything else.
+- **You have only the older one, or need something from it:** a fresh destination
+  cannot know about the erasure, so the person comes back. Restore it on your own computer
+  without `--journal` and sign in with the link that `rer preview` prints. Before
+  anybody uses it, erase everybody on your list again under Inquiries → Person
+  privacy request, and search for them once more. Repeat what else people asked
+  for since that backup: withdrawn marketing agreement, cancelled places, closed grants.
+  Then export it, and destroy the older file.
+
+Pane erases its own copy only. Its answer names a sales tool that has one too, and the mail
+service may keep sent mail.
 
 ## Check archive transport
 
-The restore journey in `scripts/archive-transport-journey.mjs` creates three
+The restore journey in `scripts/archive-transport-journey.mjs` creates
 isolated local installations from the current checkout and its dependencies.
 It prepares published revisions, a rollback, an unpublished draft and completed
 and undone imports through native authenticated routes, then runs the documented
@@ -78,7 +191,9 @@ identity, snapshot, hash, actor and timestamp, the live selection, approvals and
 all import journal and original-custody records. A fresh native owner sign-in
 reopens the restored workspace and retained import reports; the source session
 cannot sign in at the destination. A separate populated installation refuses
-import and retains all its existing product and owner records.
+import and retains all its existing product and owner records. A database file with a
+saved version over 100 KB is prepared, loaded into an empty database and compared,
+and one changed row is found.
 
 Run it after building the application:
 
@@ -92,7 +207,8 @@ Verify and retains the later-erasure-journal refusal assertion. Optional
 1440 and 390 pixels. The journey deletes its isolated installations on exit.
 It never resets or exports your checkout's local data.
 
-This is installation-archive proof. Open-format exports and remote transfer are
-separate capabilities. Durable live snapshots and pending enquiry receipts need
-separate custody; they are not covered by this local archive. Restoring content
-supplies neither outbound-work replay permission nor restored credentials.
+Restoring content supplies neither permission to repeat outbound work nor the
+credentials for it.
+
+For all supported flags and the exact reset inventory, read the
+[local command reference](../RUN-LOCALLY.md).

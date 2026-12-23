@@ -144,9 +144,10 @@ to. In Orbit, delete the contact. An agent there finds it by the inquiry ID, whi
 `orbit.enquiries.list` calls `enquiry_id`.
 
 Pane retains a replay fence so the erased message cannot be submitted again
-with the same identifier. Old backup files are separate copies: protect or
-retire them, and use a later erasure journal when restoring an older archive.
-See [Back up and restore](BACKUP-RESTORE.md#restore-with-erasure-history).
+with the same identifier. Old backup files still contain the person: make a new
+backup after an erasure, destroy the older ones, and follow
+[An older backup with an erased person](BACKUP-RESTORE.md#an-older-backup-with-an-erased-person)
+if you ever have to restore one.
 
 ## Understand visit totals
 
