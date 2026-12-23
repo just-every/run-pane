@@ -483,7 +483,7 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
   item(2,'page','/home','Home','<h1>Breathe out</h1><p>A small studio by the river with twelve mats, five teachers and a kettle that is always on.</p>')+
   item(3,'page','/contact','Contact','<h1>Say hello</h1>')+
   item(4,'post','/journal/2030/9/3/first-class','Your first class','<p>Bring nothing.</p>','<category domain="category" nicename="studio-life"><![CDATA[Studio life]]></category><category domain="post_tag" nicename="home-practice"><![CDATA[home practice]]></category>')+'</channel></rss>'
- const before=await data(),source=JSON.stringify({format:'wordpress-export-v1',xml,filesAt:'https://heron-tulip.squarespace.example'})
+ const before=await data(),source=JSON.stringify({format:'wordpress-export-v1',xml,filesAt:'https://heron-tulip.squarespace.example',redirects:'/new -> /classes 301\n/blog/[name] -> /journal/[name] 301\n/prices.pdf -> /s/Prices.pdf 302\n/instagram -> https://social.example/driftwood 302\n'})
  const plan=await ok(await call('dry-run',{source})),reason=text=>plan.report.inventory.find(item=>item.title===text)?.reason??''
  assert.match(reason('What Squarespace leaves out of its export'),/forms and the messages they received, calendar events/);assert.match(reason('Contact'),/only a few words/)
  const job=await ok(await call('apply',{source,fingerprint:plan.fingerprint})),{draft}=await data(),{site}=draft
@@ -492,7 +492,7 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
  assert.doesNotMatch(JSON.stringify(site),/ana@|ana-driftwoodstudio/,'A login never becomes a public address')
  await ok(await f.request('/api/pane/publish',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({revision:draft.id})}))
  const leads=async path=>(await f.request(path,{redirect:'manual'})).headers.get('location')?.replace(origin,'')
- for(const [from,to] of [['/','/site'],['/home','/site'],['/classes','/site/classes'],['/journal','/site/blog'],['/journal?format=rss','/site/blog/feed.xml'],['/journal/2030/9/3/first-class','/site/blog/first-class'],['/journal/category/Studio+life','/site/blog/category/Studio%20life'],['/journal/tag/home%20practice','/site/blog/tag/home%20practice'],['/s/Prices.pdf','https://heron-tulip.squarespace.example/s/Prices.pdf']])assert.equal(await leads(from),to,from)
+ for(const [from,to] of [['/','/site'],['/home','/site'],['/classes','/site/classes'],['/journal','/site/blog'],['/journal?format=rss','/site/blog/feed.xml'],['/journal/2030/9/3/first-class','/site/blog/first-class'],['/journal/category/Studio+life','/site/blog/category/Studio%20life'],['/journal/tag/home%20practice','/site/blog/tag/home%20practice'],['/s/Prices.pdf','https://heron-tulip.squarespace.example/s/Prices.pdf'],['/new','/site/classes'],['/blog/2030/9/3/first-class','/site/blog/first-class'],['/prices.pdf','https://heron-tulip.squarespace.example/s/Prices.pdf'],['/instagram',undefined]])assert.equal(await leads(from),to,from)
  assert.match(await (await f.request('/site')).text(),/Breathe out/);assert.ok(job.id&&before)
 })
 
