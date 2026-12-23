@@ -34,9 +34,11 @@ function thanks() {
  thankGoals.forEach(toGoogle)
  dropMarker()
 }
-// Vane needs no consent, so it hears of the stored message at once. The marker stays only while Google or
-// custom code may still wait for the visitor's choice; this view then remembers that Vane already heard.
+// Vane needs no consent, so it hears of the stored message at once. Vane drops an event that comes before its first
+// page load, so this view asks for the load first; Vane counts the same address only once. The marker stays only while
+// Google or custom code may still wait for the visitor's choice; this view then remembers that Vane already heard.
 if (thankGoals.length && window.vane && !quiet && !history.state?.vaneGoals) {
+ toVane('pageview')
  thankGoals.forEach(toVane)
  history.replaceState({...history.state, vaneGoals: true}, '')
  if (!ga4 && !document.querySelector('[data-custom-code]')) dropMarker()
