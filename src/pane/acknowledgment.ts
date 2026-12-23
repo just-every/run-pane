@@ -21,6 +21,18 @@ export function normalizeAcknowledgment(value: unknown): Acknowledgment | undefi
  return { subject: field('subject', 200), text: field('text', 5000, true), responseTime: field('responseTime', 200) }
 }
 
+/** Sends what the last drain stored, after it let go of the public site: a slow mail service holds up no page.
+ * Whatever this run does not reach stays pending for the next one. An answer a day late, or from a restored archive, is not sent. */
+export async function sendAcknowledgments(env: Bindings): Promise<void> {
+ const started = Date.now()
+ const waiting = (await env.DB.prepare(`SELECT id FROM pane_messages WHERE acknowledgment_status='pending' AND created_at>? ORDER BY created_at,id LIMIT 100`)
+  .bind(new Date(started - 86400000).toISOString()).all<{ id: string }>()).results
+ for (const { id } of waiting) {
+  if (Date.now() - started > 45000) return
+  await deliverAcknowledgment(env, id)
+ }
+}
+
 /** One durable claim, one provider attempt. A stranded sending claim is never replayed. */
 export async function deliverAcknowledgment(env: Bindings, id: string): Promise<DeliveryResult> {
  const row = await env.DB.prepare(`UPDATE pane_messages SET acknowledgment_status='sending'
