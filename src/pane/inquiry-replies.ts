@@ -2,6 +2,9 @@ import { recording } from './audit'
 import { escape } from './ui/kit'
 import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
+/** A provider answers an expired key and an unknown sender alike, so this names both. */
+export const refusedMail='The mail service did not take this mail, so nothing was sent. When every mail fails, the mail key (MAIL_API_KEY) has expired or been withdrawn, or the sender (MAIL_FROM) is not verified there. Once that is mended, send the answer again as a new reply.'
+const outcome=(id:string,status:string)=>({id,status,...(status==='failed'?{why:refusedMail}:{})})
 /** Set with a status that records an answer. Unlike a status someone chooses, it
  * never outranks what the sales tool reports about the time before it. */
 export const answered='decided_at=COALESCE(decided_at,-1)+1'
@@ -17,7 +20,7 @@ export async function replyToInquiry(env:Bindings,actor:string,input:Record<stri
  const existing=await env.DB.prepare('SELECT id,message_id,actor,subject,body,status FROM pane_inquiry_replies WHERE id=?').bind(replyId).first<{id:string;message_id:string;actor:string;subject:string;body:string;status:string}>()
  if(existing){
   if(existing.message_id!==id||existing.actor!==actor||existing.subject!==input.subject.trim()||existing.body!==input.body.trim())throw Error('This reply key already belongs to a different reply.')
-  return {id:replyId,status:existing.status}
+  return outcome(replyId,existing.status)
  }
  // An agent's authority, inquiry version and saved reply commit together,
  // before any mail leaves.
@@ -31,7 +34,7 @@ export async function replyToInquiry(env:Bindings,actor:string,input:Record<stri
   const winner=await env.DB.prepare('SELECT message_id,actor,subject,body,status FROM pane_inquiry_replies WHERE id=?').bind(replyId).first<{message_id:string;actor:string;subject:string;body:string;status:string}>()
   if(delegated&&!winner)return null
   if(!winner||winner.message_id!==id||winner.actor!==actor||winner.subject!==input.subject.trim()||winner.body!==input.body.trim())throw Error('This reply key already belongs to a different reply.')
-  return {id:replyId,status:winner.status}
+  return outcome(replyId,winner.status)
  }
  let status:'accepted'|'suppressed'|'failed'|'uncertain'='failed'
  try{
@@ -51,5 +54,5 @@ export async function replyToInquiry(env:Bindings,actor:string,input:Record<stri
   ...(delegated?[db.prepare(`UPDATE pane_activity SET agent=? WHERE changes()=1 AND agent IS NULL
    AND sequence=(SELECT MAX(sequence) FROM pane_activity) AND subject='enquiry:'||?`).bind(delegated.agent,id)]:[]),
  ])
- return {id:replyId,status}
+ return outcome(replyId,status)
 }

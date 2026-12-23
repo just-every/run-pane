@@ -1311,7 +1311,8 @@ test('explicit enquiry replies are retained, delivered once at the provider edge
   assert.equal((await call('/api/pane/messages/reply',{...input,body:'Changed'})).status,400)
   for(const [code,status] of [[400,'failed'],[503,'uncertain']]){
    providerStatus=code;const failed={...input,idempotency:crypto.randomUUID()}
-   assert.equal((await (await call('/api/pane/messages/reply',failed)).json()).status,status)
+   const answer=await (await call('/api/pane/messages/reply',failed)).json()
+   assert.equal(answer.status,status);assert.equal(/MAIL_API_KEY/.test(answer.why??''),status==='failed')
    const before=deliveries.length;await call('/api/pane/messages/reply',failed);assert.equal(deliveries.length,before)
   }
   // An agent answers under its own scope. Only provider acceptance counts, and a booking survives a second reply.

@@ -111,5 +111,5 @@ export async function reply(env:Bindings,session:ApiIdentity,input:Record<string
    AND action='enquiry.reply' AND agent IS NULL AND EXISTS(SELECT 1 FROM pane_inquiry_replies r WHERE r.id=? AND r.status='sending' AND pane_activity.subject='enquiry:'||r.message_id)`)
    .bind(session.tokenId,JSON.stringify({classes:['external','sensitive'],decision:'authorized',items:1}),input.idempotency)]})
  const row=sent&&await db.prepare(`SELECT m.status,${version} AS version FROM pane_messages m WHERE m.id=?`).bind(id).first<{status:string;version:number}>()
- return row?{id,reply:sent.id,delivery:sent.status,status:row.status,version:row.version}:null
+ return row?{id,reply:sent.id,delivery:sent.status,...(sent.why?{why:sent.why}:{}),status:row.status,version:row.version}:null
 }
