@@ -4,7 +4,8 @@ import {businessFooter,notYetSent,throughBusiness} from '../company-mail'
 import {hour,httpsLink,line,only,type PaneEvent,type Payment,type Place,type PlaceState} from './model'
 import {late,linkWait,linkWaitWords,owed,owes,paymentsOf} from './money'
 import {promised,reachable,readEvent} from './queue'
-import {added,audiences,changedFacts,checkedText,endedDays,factsOf,groupWords,hasLeft,letter,linkFor,withoutLink,type EventFacts,type Who} from './message-text'
+import {askRelay,stopsOf,stopWhy} from '../stops/stops'
+import {aboutPlace,added,audiences,changedFacts,checkedText,endedDays,factsOf,groupWords,hasLeft,letter,linkFor,withoutLink,type EventFacts,type Who} from './message-text'
 
 type Input=Record<string,unknown>
 /** Mail cannot leave this installation. Said before anybody writes a text. */
@@ -52,7 +53,9 @@ export async function newSince(db:D1Database,message:Message,event:PaneEvent,now
  const [mails,came]=await db.batch([db.prepare('SELECT place FROM pane_place_mail WHERE message=?').bind(message.id),
   db.prepare("SELECT DISTINCT place FROM pane_place_history WHERE event=? AND at>? AND what IN (?,'moved')").bind(event.id,message.written_at,['owing','late'].includes(message.who)?'place':message.who)])
  const ids=(rows:D1Result)=>new Set((rows.results as {place:string}[]).map(row=>row.place)),known=ids(mails),since=ids(came)
- return (await listed(db,event.id,now)).filter(({place})=>!known.has(place.id)&&(!message.chosen||since.has(place.id))).filter(item=>belongs(message.who,event,item,now)).map(named)
+ const joined=(await listed(db,event.id,now)).filter(({place})=>!known.has(place.id)&&(!message.chosen||since.has(place.id))).filter(item=>belongs(message.who,event,item,now)).map(named)
+ const stopped=aboutPlace(message.who)?new Map():await stopsOf(db,joined.map(person=>person.email))
+ return joined.filter(person=>!stopped.has(person.email))
 }
 
 /** Writes the message down for exactly these people and sends nothing. */
@@ -73,8 +76,13 @@ export async function prepareMessage(env:Bindings,input:Input,now:number,id:stri
   if(link!==facts.link)Object.assign(facts,{link,sets:{from:facts.link}})
  }
  const body=checkedText(subject,raw,who,facts)
- const all=await listed(db,event.id,now),group=all.filter(item=>belongs(who,event,item,now)),chosen=pick(input.people,all,group,who),people=chosen??group
- if(!people.length)throw Error(`Nobody on this list ${groupWords[who]}${hasLeft(who)?`, with an end in the last ${endedDays} days or money still to settle`:''}, so there is nobody to write to.`)
+ const all=await listed(db,event.id,now),group=all.filter(item=>belongs(who,event,item,now)),chosen=pick(input.people,all,group,who),asked=chosen??group
+ if(!asked.length)throw Error(`Nobody on this list ${groupWords[who]}${hasLeft(who)?`, with an end in the last ${endedDays} days or money still to settle`:''}, so there is nobody to write to.`)
+ const addresses=aboutPlace(who)?[]:asked.map(({place})=>place.email)
+ await askRelay(env,addresses)
+ const stops=await stopsOf(db,addresses),people=asked.filter(({place})=>!stops.has(place.email))
+ const saidStop=asked.flatMap(({place})=>{const stop=stops.get(place.email);return stop?[{id:place.id,name:place.name,why:stopWhy(stop)}]:[]})
+ if(saidStop.length&&(chosen||!people.length))throw Error((chosen?'Leave out of people whoever said stop. ':'Everybody in this group said stop. ')+saidStop.slice(0,5).map(({id,why})=>`${id}: ${why}`).join(' ')+(saidStop.length>5?` And ${saidStop.length-5} more.`:''))
  if(people.length>most)throw Error(`One message goes to at most ${most} people and this group has ${people.length}. Write to them in parts: name the ids in people.`)
  const places=JSON.stringify(people.map(({place})=>place.id)),before=await readMessage(db,id)
  if(before){
@@ -100,6 +108,7 @@ export async function prepareMessage(env:Bindings,input:Input,now:number,id:stri
  for(const {place} of all)if(!left.has(place.id))others[place.state]=(others[place.state]??0)+1
  const earlier=hasLeft(who)&&!chosen?all.filter(({place})=>place.state===who&&place.email&&!place.reachable):[]
  return {id,state:'prepared',event:{id:event.id,title:event.title},who,total:people.length,recipients:people.map(named),notIncluded:others,
+  ...(saidStop.length?{saidStop}:{}),
   ...(earlier.length?{leftOut:{people:earlier.map(({place})=>({id:place.id,name:place.name})),why:endedWhy}}:{}),
   ...(facts.sets?{setsJoiningLink:{now:facts.sets.from,to:facts.link,note:'Not set yet, and nobody sees it. pane.places.send_message sets it first and then sends this mail, with one approval for both. If it cannot be set, nothing is sent.'+(others.place?` ${others.place} more with a place see it on their own page and get no mail.`:'')}}:{}),
   sample:show(people[0]),...(waits.length?{withoutJoiningLink:waits.map(({item,wait})=>({id:item.place.id,name:item.place.name,why:linkWaitWords[wait]})),...(other?{otherSample:show(other)}:{})}:{}),added:added(body,facts,who),...(who==='place'&&!linkFor(facts,who)?{joiningLink:'Not in this mail: '+(event.joining_link?'the event is over or cancelled.':'none is set.')}:{}),mail:mail.state==='on'?{state:mail.state,from:mail.from,...(throughBusiness(env)?{footer:businessFooter}:{})}:mail,

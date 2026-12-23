@@ -3,6 +3,7 @@ import { escape } from './ui/kit'
 import type { Bindings } from '../auth.server'
 import { operatorMail,optedOut } from '../mail.server.mjs'
 import { optedOutWhy,refusedMail } from './company-mail'
+import { askRelay,stopsOf,stopWhy } from './stops/stops'
 const outcome=(id:string,status:string,why=refusedMail)=>({id,status,...(status==='failed'?{why}:{})})
 /** Set with a status that records an answer. Unlike a status someone chooses, it
  * never outranks what the sales tool reports about the time before it. */
@@ -10,6 +11,12 @@ export const answered='decided_at=COALESCE(decided_at,-1)+1'
 type Delegated={agent:string;checks:D1PreparedStatement[];condition:string;values:unknown[];after:D1PreparedStatement[]}
 /** Explicit, idempotent user send. A crash after provider acceptance remains
  * sending/uncertain and is never automatically replayed. */
+/** Somebody who inquires asks for an answer. A stop they said since then ends that, and one from before does not. */
+export async function stopSince(db:D1Database,id:string){
+ const inquiry=(await db.prepare('SELECT email,created_at FROM pane_messages WHERE id=?').bind(id).first<{email:string;created_at:string}>())!
+ const stop=(await stopsOf(db,[inquiry.email])).get(inquiry.email)
+ return stop&&stop.at>=inquiry.created_at?stopWhy(stop):undefined
+}
 export async function replyToInquiry(env:Bindings,actor:string,input:Record<string,unknown>,delegated?:Delegated){
  const id=String(input.id??''),replyId=String(input.idempotency??'')
  if(!/^[0-9a-f-]{36}$/i.test(replyId)||input.confirm!=='send-reply')throw Error('Confirm this reply explicitly with a unique idempotency key.')
@@ -35,13 +42,13 @@ export async function replyToInquiry(env:Bindings,actor:string,input:Record<stri
   if(!winner||winner.message_id!==id||winner.actor!==actor||winner.subject!==input.subject.trim()||winner.body!==input.body.trim())throw Error('This reply key already belongs to a different reply.')
   return outcome(replyId,winner.status)
  }
- let status:'accepted'|'suppressed'|'failed'|'uncertain'='failed',why:string|undefined
- try{
+ let status:'accepted'|'suppressed'|'failed'|'uncertain'='failed',why=await stopSince(env.DB,id),refused=false
+ if(!why)try{
   const sender=operatorMail(env)
   if(!sender)throw Object.assign(Error('Mail is not configured.'),{name:'MailValidationError'})
   const sent=await sender.send({deliveryId:'pane-reply:'+replyId,from:env.MAIL_FROM??'',to:[message.email],subject:input.subject.trim(),text:input.body.trim(),html:'<p>'+escape(input.body.trim()).replaceAll('\n','<br>')+'</p>',headers:{}})
   status=sent.status==='accepted'?'accepted':sent.status==='development'?'suppressed':sent.status==='uncertain'?'uncertain':'failed'
-  if(sent.code===optedOut)why=optedOutWhy
+  refused=sent.code===optedOut
  }catch(error){
   const uncertainResults=['invalid_send_result','invalid_provider_message_id','invalid_result_code','invalid_recipient_results','invalid_recipient_status']
   status=error instanceof Error&&error.name==='MailValidationError'&&(!('code' in error)||!uncertainResults.includes(String(error.code)))?'failed':'uncertain'
@@ -54,5 +61,9 @@ export async function replyToInquiry(env:Bindings,actor:string,input:Record<stri
   ...(delegated?[db.prepare(`UPDATE pane_activity SET agent=? WHERE changes()=1 AND agent IS NULL
    AND sequence=(SELECT MAX(sequence) FROM pane_activity) AND subject='enquiry:'||?`).bind(delegated.agent,id)]:[]),
  ])
+ if(refused){
+  // The relay names no day with its refusal, so ask it for one.
+  why=await askRelay({...env,DB:db},[message.email]).then(()=>stopsOf(db,[message.email])).then(stops=>{const stop=stops.get(message.email);return stop&&stopWhy(stop)}).catch(()=>undefined)??optedOutWhy
+ }
  return outcome(replyId,status,why)
 }

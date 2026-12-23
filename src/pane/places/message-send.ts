@@ -5,7 +5,9 @@ import {linkStatements,PlaceChanged} from './change'
 import type {PaneEvent,Payment,Place} from './model'
 import {paymentsOf} from './money'
 import {readEvent,received,refunded,wholeOffers} from './queue'
-import {changedFacts,ended,endedDays,factsOf,letter,withoutLink,type Who} from './message-text'
+import {askRelay,stopsOf,stopWhy} from '../stops/stops'
+import type {Stop} from '../stops/company-stops'
+import {aboutPlace,changedFacts,ended,endedDays,factsOf,letter,withoutLink,type Who} from './message-text'
 import {notYetSent,optedOutWhy} from '../company-mail'
 import {canReach,MailOff,newSince,placeMail,readMessage,readMessages,tally,type MailStatus,type Message} from './messages'
 
@@ -38,10 +40,12 @@ const current=(who:Who)=>`(SELECT p.event=e.id AND p.email!='' AND ${still[who]}
 const maybeOptedOut='The mail service refused it and gives Pane no cause. Mail to this group does not pass an opt-out, so this person may have opted out of the company’s mail. The address may also be wrong.'
 type Claimed=Place&{mail:string}
 type Answer={status:MailStatus;why:string|null;provider:string|null;receipt:string|null}
-async function deliver(env:Bindings,sender:NonNullable<ReturnType<typeof operatorMail>>,message:Message,event:PaneEvent,person:Claimed,payments:Payment[]):Promise<Answer>{
+async function deliver(env:Bindings,sender:NonNullable<ReturnType<typeof operatorMail>>,message:Message,event:PaneEvent,person:Claimed,payments:Payment[],stops:Map<string,Pick<Stop,'at'|'said_to'>>|null):Promise<Answer>{
  const {to,wait,...content}=letter(message,message.facts,event,person,payments,new URL(env.AUTH_ORIGIN).origin,Date.now()),bare=wait?withoutLink:null,lost=['The mail service gave no clear answer.',bare].filter(Boolean).join(' ')
  // Only mail about a place this person holds, or money owed for it, passes an opt-out. Any other goes as ordinary mail.
- const holds=person.state==='place'
+ const holds=person.state==='place',stop=stops?.get(person.email)
+ if(!holds&&!stops)return {status:'prepared',why:'Pane could not read who said stop, so nothing was sent.',provider:null,receipt:null}
+ if(!holds&&stop)return {status:'skipped',why:stopWhy(stop),provider:null,receipt:null}
  try{
   const sent=await sender.send({deliveryId:'pane-place-mail:'+person.mail,from:env.MAIL_FROM??'',to:[to],...content,headers:{},...(holds?{kind:'transactional' as const}:{})}),known={provider:sent.provider,receipt:sent.providerMessageId}
   if(sent.status==='accepted')return {status:'accepted',why:bare,...known}
@@ -68,6 +72,7 @@ export async function sendMessage(env:Bindings,id:unknown,now:number,actor:strin
  if('refusal' in ready)throw new PlaceChanged(ready.refusal)
  const {message}=ready,sender=operatorMail(env),book=recording(db),until=Date.now()+longest
  if(!sender)throw new MailOff('Mail is not set up here.')
+ if(!aboutPlace(message.who))await askRelay(env,ready.waiting.map(person=>person.email))
  // The link first, on the same event that was approved. If it cannot be set, this throws and nobody is written to.
  // The message counts as started in the same step, so a repeat goes on from here and never sets it again.
  let event=ready.event
@@ -105,7 +110,9 @@ export async function sendMessage(env:Bindings,id:unknown,now:number,actor:strin
    continue
   }
   if(claimed.length)left=true
-  const sent=await Promise.all(claimed.map(async person=>({person,answer:await deliver(env,sender,message,event,person,payments.filter(payment=>payment.place===person.id))})))
+  // Read after the claim, so that a stop heard since the message was written or approved holds the mail back.
+  const stops=await stopsOf(db,claimed.filter(person=>person.state!=='place').map(person=>person.email)).catch(()=>null)
+  const sent=await Promise.all(claimed.map(async person=>({person,answer:await deliver(env,sender,message,event,person,payments.filter(payment=>payment.place===person.id),stops)})))
   // These mails have left or failed by now, whatever happened to the access meanwhile.
   if(sent.length)await book.batch(sent.flatMap(({person,answer})=>[book.prepare("UPDATE pane_place_mail SET status=?1,why=?2,provider=?3,receipt=(SELECT CASE WHEN email!='' THEN ?4 END FROM pane_places WHERE id=place),at=?5 WHERE id=?6 AND status='sending'")
    .bind(answer.status,answer.why,answer.provider,answer.receipt,answer.status==='prepared'?null:Date.now(),person.mail),

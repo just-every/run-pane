@@ -165,16 +165,16 @@ under the rule above. This needs `pane:places.write` beside `pane:places.message
 **People who lost their place** can be written to for 30 days after it ended, and longer while money that
 Pane counts as theirs is not refunded in full, or for 30 days after a refund. Only their latest entry counts, and
 nobody who is on the list again is in the group. An erased person never is. `leftOut` names the others.
-These people never get the joining link. Pane does not record that somebody asked for no more mail
-about their place. Leave that person out: name the ids of the others in `people`.
+These people never get the joining link.
 
-**People who opted out of your company's mail** still get what they need to know about a place they hold.
-This applies when Pane sends through your Business. With your own mail provider, that provider's rules apply.
+**People who told your company to stop writing** still get what they need to know about a place they hold.
+Pane keeps [each stop](AGENT.md#people-who-said-stop), whichever tool heard it. When Pane sends through your
+Business, it also asks there before it writes.
 
-| Group | Somebody who opted out |
+| Group | Somebody who said stop |
 | --- | --- |
 | `place`, `owing`, `late` | Gets the mail. It is about a place this person holds, or money they owe for it. |
-| `waiting`, `offered`, `cancelled`, `released`, `lapsed` | Does not get it. It goes as ordinary mail and shows as `refused`. |
+| `waiting`, `offered`, `cancelled`, `released`, `lapsed` | Does not get it. `saidStop` in the prepared message names them, with when and where they said it. Whoever says it later, also after your yes, shows as `not tried` with that reason. If only your Business knows of it, the mail shows as `refused`. |
 
 So a message to the first three groups carries no offer and no news, not even one line. The same holds when
 you choose people one by one: what counts is the state each person is in when their mail goes out. When your
