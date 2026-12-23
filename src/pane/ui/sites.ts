@@ -12,6 +12,7 @@ import { goalsView } from './goals'
 import type { Dashboard, Revision } from '../model'
 import { slugs } from '../content'
 import { siteChanges } from './changes'
+import { siteSettings } from '../site-settings'
 import { searchCheckView } from '../search-checks'
 import { accessibilityWarnings } from '../accessibility'
 import { siteStatus } from './shell'
@@ -36,7 +37,8 @@ function stateCards(data: Dashboard): string {
   const pending = data.draft && data.draft.id !== data.live?.id ? data.draft : null
   const changes = pending ? siteChanges(pending.site, data.live?.site, false) : {}
   const changed = pending?.site.pages.filter(page => changes[page.slug]?.changed) ?? []
-  return `<div class="state-cards">${card('Live now', data.live, 'Your site will appear here after the owner approves a revision.')}${card('Draft · awaiting approval', pending, 'No draft prepared. Edit a page to prepare one.', data.live && changed.length ? `<p class="state-changes">Changes ${changed.map(page => `<a href="/app?page=${page.slug}">${escape(page.title)}</a>`).join(', ')}</p>` : '')}</div>`
+  const settings = pending && data.live ? siteSettings(pending.site, data.live.site) : []
+  return `<div class="state-cards">${card('Live now', data.live, 'Your site will appear here after the owner approves a revision.')}${card('Draft · awaiting approval', pending, 'No draft prepared. Edit a page to prepare one.', (data.live && changed.length ? `<p class="state-changes">Changes ${changed.map(page => `<a href="/app?page=${page.slug}">${escape(page.title)}</a>`).join(', ')}</p>` : '') + (settings.length ? `<p>Also changes for the whole website:</p><ul>${settings.map(line => `<li>${escape(line)}</li>`).join('')}</ul>` : ''))}</div>`
 }
 
 function ribbon(data: Dashboard, owner: boolean, canPreview: boolean): string {
