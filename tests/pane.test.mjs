@@ -3543,7 +3543,12 @@ test('owner style drafts retain self-hosted fonts through preview, conflict, pub
  assert.deepEqual(draft.site.styles,styles)
  const reopened=await f.request('/app?page=services',{headers:{Cookie:owner}}),reopenedHtml=await reopened.text();assert.ok(reopenedHtml.includes('site styles'));assert.ok(reopenedHtml.includes(fixture.pages.length+' of '+fixture.pages.length+' pages changed'),'A shared style draft marks every page as changed')
  assert.equal((await json('/app/autosave',{base:draft.id,'styles.primary':'#064e3b'},admin)).status,403,'Form writes obey the owner boundary')
- assert.equal((await json('/api/pane/import/dry-run',{source:JSON.stringify(fixture)},admin)).status,403,'Import cannot discard owner styles')
+ // A source that names no styles leaves the owner's in place, so an admin can move it in. One that brings others is refused.
+ const planned=await json('/api/pane/import/dry-run',{source:JSON.stringify(fixture)},admin);assert.equal(planned.status,200,await planned.clone().text())
+ const applied=await json('/api/pane/import/apply',{source:JSON.stringify(fixture),fingerprint:(await planned.json()).fingerprint},admin);assert.equal(applied.status,200,await applied.clone().text())
+ assert.deepEqual((await data()).draft.site.styles,styles,'Import cannot discard owner styles')
+ assert.equal((await json('/api/pane/import/dry-run',{source:JSON.stringify({...fixture,styles:{...styles,primary:'#064e3b'}})},admin)).status,403,'Import cannot change owner styles')
+ const again=await json('/api/pane/autosave',{base:(await data()).draft.id,site});assert.equal(again.status,200,await again.clone().text());Object.assign(draft,await again.json())
  const token=await(await json('/api/pane/tokens/create',{name:'synthetic-pane-42',scopes:['draft:write'],days:1})).json()
  assert.ok(token.token)
  assert.equal((await json('/api/pane/autosave',{base:draft.id,site:{...site,styles:{...styles,primary:'#064e3b'}}},'',{Authorization:'Bearer '+token.token})).status,403,'An owner-scoped agent credential cannot write styles')
