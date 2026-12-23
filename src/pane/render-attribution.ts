@@ -77,10 +77,11 @@ export function liveRender(secret: string, request: Request, revisionId: string,
   if (proof.length > proofLimit) {
     proof = sign(secret, 'view', {...render, formGoals: [], clickGoals: [], goalsByRevision: true})
   }
-  // Carry just one hop to an actual form. Leave explicitly tagged links,
+  // Carry just one hop to an actual form, also for a visitor who came from a
+  // search or another website without a tag. Leave explicitly tagged links,
   // fragments, other sites, and unrelated destinations alone.
   function links(response: Response) {
-    if (!tags || (!tagged(url) && page.kind !== 'service' && page.layout !== 'service')) return response
+    if (!tags || (!tagged(url) && page.kind !== 'service' && page.layout !== 'service' && ['Direct', 'Unknown'].includes(tags.source))) return response
     const destinations = new Map(activePages(site)
       .filter(target => target !== page && (target.formId || target.kind === 'contact' || target.slug === 'contact'))
       .map(target => [pagePath(site, target.slug), pageId(target)]))

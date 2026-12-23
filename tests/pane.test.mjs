@@ -2581,6 +2581,11 @@ test('rendered outcomes credit delayed service and Contact receipts once across 
  const link=first[0].html.match(/href="(\/site\/contact\?pane-from=[^"]+)"/)?.[1]
  assert.ok(link)
  assert.doesNotMatch(first[0].html,/discard-me|example\.org\/\?pane-from/)
+ // Someone from a search reads an ordinary page first. The form still knows the search, and a direct visitor passes nothing on.
+ const about=async headers=>(await (await app.request('/site/about',{headers})).text()).match(/href="(\/site\/contact\?pane-from=[^"]+)"/)?.[1]
+ const searched=await view(await about({Referer:'https://www.google.com/'})),render=JSON.parse(Buffer.from(searched.fields['pane-render'].split('.')[0],'base64url'))
+ assert.deepEqual([render.tags.source,render.entry.path],['Search','about'])
+ assert.equal(await about(),undefined);assert.equal(await about({Referer:origin+'/site'}),undefined)
  site.pages[2].title='A second repair offer'
  site.goals=[];site.analyticsCampaigns=['spring']
  const b=await publish(a)

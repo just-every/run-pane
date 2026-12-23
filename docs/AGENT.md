@@ -1127,9 +1127,9 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
 - `cameFrom` on each item says what brought the inquiry. `page` and `revision`
   are the page the visitor arrived on, `formPage` the page they sent the form
   from, and `campaign`, `source`, `campaignSource` and `medium` match the
-  [outcomes](#compare-published-pages-by-inquiries-per-visit) rows. Only a tagged
-  landing or a service page carries over to the form. Otherwise `page` is the
-  form page itself. An untagged value is null and an unapproved one reads
+  [outcomes](#compare-published-pages-by-inquiries-per-visit) rows. A tagged
+  landing, a service page, and a page reached from a search or another website
+  carry over to the form one link away. Otherwise `page` is the form page itself. An untagged value is null and an unapproved one reads
   `Unapproved campaign tag`. The whole field is null when the visitor opted out
   of measurement (DNT or GPC) or an older Worker stored the receipt. Never
   guess it. This ties a campaign to a person, so protect it like the message.
@@ -1458,8 +1458,9 @@ next. These are event counts, so the ratio can exceed one.
 - `totals.inquiries` counts each accepted, measurable receipt once, even with
   overlapping goals or no goals. Retries, rejections and clicks add nothing.
   Outage receipts appear after the queue drains.
-- A tagged landing or service page can pass its approved campaign and signed
-  page reference through one internal link to a form. A link with its own
+- A tagged landing, a service page, or a page reached from a search or another
+  website can pass its approved campaign, its source and a signed page reference
+  through one internal link to a form. A link with its own
   campaign tags starts a new attribution. The entry row gets the inquiry.
   Its `forms` list shows the actual submitting pages, revisions and form IDs.
   Those counts are already included in the row. Each view counts on the page
