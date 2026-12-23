@@ -13,7 +13,12 @@ export type PastEnquiryCounts={inExport:number;stored:number;new?:number;fromEar
 const label=(key:string)=>key.replace(/^your[-_]/,'').replace(/[-_]+/g,' ').trim().replace(/^./,letter=>letter.toUpperCase())||key
 /** One stable identity per old message, so a later export adds only what is new.
  * The site's address is left out: the old site gets another one when its domain moves. */
-const identity=(id:string,received:string)=>sha256('flamingo:'+id+':'+received).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/,'$1-$2-$3-$4-$5')
+const identity=(id:string,received:string)=>enquiryId('flamingo:'+id+':'+received)
+export const enquiryId=(record:string)=>sha256(record).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/,'$1-$2-$3-$4-$5')
+export function enquirySummary(rows:PastEnquiry[],forms:Record<string,number>,unreadable:number,people:number):PastEnquirySummary{
+ const dates=rows.map(row=>row.received).sort()
+ return {count:rows.length,spam:rows.filter(row=>row.status==='spam').length,unreadable,people,sha256:sha256(JSON.stringify(rows)),...(dates.length?{first:dates[0],last:dates.at(-1)}:{}),forms}
+}
 
 export function pastEnquiries(items:string,origin:string,people:number):{rows:PastEnquiry[];summary:PastEnquirySummary}{
  const source='<items>'+items+'</items>'
@@ -36,8 +41,7 @@ export function pastEnquiries(items:string,origin:string,people:number):{rows:Pa
    message:form+' (from the old website)\n'+shown.map(field=>label(field.key)+': '+field.value).join('\n'),
    submission:JSON.stringify({formId:'imported-'+slug,formName:form+' (from the old website)',page:'',fields:shown.map(field=>({key:field.key,label:label(field.key),type:'text',value:field.value})),imported:{from:'WordPress, Contact Form 7 with Flamingo',site:origin,record:id}})})
  }
- const dates=rows.map(row=>row.received).sort()
- return {rows,summary:{count:rows.length,spam:rows.filter(row=>row.status==='spam').length,unreadable,people,sha256:sha256(JSON.stringify(rows)),...(dates.length?{first:dates[0],last:dates.at(-1)}:{}),forms}}
+ return {rows,summary:enquirySummary(rows,forms,unreadable,people)}
 }
 
 const imported="json_extract(m.submission,'$.imported.import')"

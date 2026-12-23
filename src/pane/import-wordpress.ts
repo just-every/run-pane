@@ -46,6 +46,8 @@ function pageSlug(source:WxrSource,path:string|undefined):string{
 const postsPageName=/(?:^|\/)(?:blog|news|posts?|articles?|journal|stories|updates|aktuelles|actualites|noticias)$/
 
 export function wordpress(bundle:WordpressBundle):ImportDocument{
+ // Past submissions alone make no draft.
+ if(bundle.xml===undefined)return {site:null,items:[],format:'wordpress-wxr',...(bundle.enquiries?{enquiries:bundle.enquiries}:{})}
  const channel=wxrChannel(bundle.xml),home=originUrl(wxrHome(channel))?new URL(wxrHome(channel)):undefined,origin=home?.origin
  const inventory=wxrInventory(channel,origin),{pageSources,postSources}=inventory
  const converted=new Set(inventory.items.filter(item=>pageSources.has(item)||postSources.has(item)||item.oldUrl?.includes('post_type=wpcf7_contact_form')).map(item=>item.id+'-shortcodes'))

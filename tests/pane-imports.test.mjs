@@ -490,6 +490,24 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
  assert.match(await (await f.request('/site')).text(),/Breathe out/);assert.ok(job.id&&before)
 })
 
+test('past form submissions arrive closed at the hour they were sent, and a later file adds only what is new',async()=>{
+ const header='Submitted On,Name,Email,Message\n',first=header+'"04/17/2031 09:30:00",Bea Lund,bea@example.test,"My left shoulder, frozen since March"\n"04/17/2031 09:30:00",Bea Lund,bea@example.test,"My left shoulder, frozen since March"\n"11/09/2031 01:30:00",Ivo Prat,ivo@example.test,Two mats?\n'
+ const send=(csv,timeZone='America/Los_Angeles')=>JSON.stringify({format:'wordpress-export-v1',submissions:{timeZone,files:[{form:'Contact',csv}]}})
+ const kept=async()=>(await f.db.prepare("SELECT name,email,message,status,created_at,acknowledgment_status,follow_up_at FROM pane_messages WHERE json_extract(submission,'$.imported.from')='Submissions CSV' ORDER BY created_at").all()).results
+ const refusal=async source=>{const response=await call('dry-run',{source});assert.equal(response.status,400);return (await response.json()).error}
+ assert.match(await refusal(JSON.stringify({format:'wordpress-export-v1',submissions:{files:[{form:'Contact',csv:first}]}})),/no time zone/)
+ assert.match(await refusal(send(header+'04/05/2031 09:30,A,a@example.test,Hi\n')),/month\/day or day\/month/);assert.match(await refusal(send('When,Name\n2031-04-17,A\n')),/no column with the date/)
+ const before=(await data()).draft?.id??null,mail=outboundRequests.length,plan=await ok(await call('dry-run',{source:send(first)}));assert.equal(plan.report.enquiries.new,3);assert.equal((await kept()).length,0)
+ await ok(await call('apply',{source:send(first),fingerprint:plan.fingerprint}))
+ const rows=await kept();assert.deepEqual(rows.map(row=>[row.name,row.created_at,row.status,row.acknowledgment_status,row.follow_up_at]),[['Bea Lund','2031-04-17T16:30:00.000Z','closed','not_requested',null],['Bea Lund','2031-04-17T16:30:00.000Z','closed','not_requested',null],['Ivo Prat','2031-11-09T09:30:00.000Z','closed','not_requested',null]])
+ assert.match(rows[0].message,/Message: My left shoulder, frozen since March/);assert.equal((await data()).draft?.id??null,before);assert.equal(outboundRequests.length,mail)
+ // Newest first, with a question the form gained since: still the same three people.
+ const [head,...old]=first.trim().split('\n'),later=head+',Phone\n"03/02/2032 08:00:00",Wren Cole,wren@example.test,Is Friday on?,555\n'+old.reverse().map(row=>row+',\n').join('')
+ const next=await ok(await call('dry-run',{source:send(later)}));assert.deepEqual([next.report.enquiries.new,next.report.enquiries.fromEarlierMove],[1,3])
+ const job=await ok(await call('apply',{source:send(later),fingerprint:next.fingerprint}));assert.equal((await kept()).length,4)
+ assert.equal((await ok(await call('undo',{job:job.id}))).enquiries.removed,1);assert.equal((await kept()).length,3)
+})
+
 test('a large WordPress site in another script moves with its newest posts, and nothing that was unpublished shows',async()=>{
  const item=(id,type,fields)=>`<item><wp:post_id>${id}</wp:post_id><wp:post_type>${type}</wp:post_type>${Object.entries({'wp:status':'publish',title:'Запись '+id,'wp:post_name':'n'+id,...fields}).map(([name,value])=>`<${name}><![CDATA[${value}]]></${name}>`).join('')}`
  const words='<p>'+'Мы чистим трубы по всему городу. '.repeat(90)+'</p>',entry=(...from)=>item(...from)+'</item>'
