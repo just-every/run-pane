@@ -1773,8 +1773,11 @@ test('page review binds the exact content and selective owner approval keeps oth
  await json('/api/pane/publish',{revision:base.id})
  const site=structuredClone(fixture);site.pages[1].body='Reviewed studio change.';site.pages[2].body='Unfinished service draft.'
  const draft=await (await json('/api/pane/prepare',{site,base:base.id})).json()
+ const card=async()=>(await f.request('/app?page=about',{headers:{Cookie:owner}})).text()
+ assert.match(await card(),/To publish this page alone, at once or at a set time, choose “Send page for review” first\./)
  const request=await json('/api/pane/page-request-review',{base:draft.id,page:'about'})
  assert.equal(request.status,200,await request.clone().text());const review=await request.json()
+ assert.match(await card(),/“Approve this page” publishes this page alone, at once\./)
  assert.equal((await json('/api/pane/page-publish',{base:draft.id,page:'about',request:review.id},member)).status,403)
  const publish=await json('/api/pane/page-publish',{base:draft.id,page:'about',request:review.id})
  assert.equal(publish.status,200,await publish.clone().text());const live=await publish.json(),after=await data()

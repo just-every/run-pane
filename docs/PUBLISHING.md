@@ -43,7 +43,9 @@ website at `/site` now serves that revision.
 
 ## Publish a page at a set time
 
-After a page was reviewed, the owner can approve a time for it under
+To publish one changed page without the rest of the draft, open it under **Pages**
+and choose **Send page for review**. After that **Approve this page** publishes this
+page alone, at once. For a later time the owner approves it under
 **Page publication schedule** in the page editor. Until then its **Cancel page
 schedule** button takes the date back. At that time Pane publishes the approved
 version, but a page that was closed or thrown away in the meantime stays that
