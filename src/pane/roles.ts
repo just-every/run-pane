@@ -56,6 +56,7 @@ export function routeCapability(path:string,method:string):Capability|undefined{
  if(path==='/app/collections'||path.startsWith('/app/collections/')||path==='/api/pane/collections'||path.startsWith('/api/pane/collections/'))return 'collections:write'
  if(method==='GET'&&['/api/pane/analytics','/api/pane/outcomes'].includes(path))return 'reports:read'
  if(method==='GET'&&['/app/submissions/export','/api/pane/submissions/export'].includes(path))return 'inbox:read'
+ if(method==='GET'&&['/app/site/export','/api/pane/site/export'].includes(path))return 'erase'
  if(['/app/comments','/api/pane/comments'].includes(path)&&method==='GET')return 'comments:moderate'
  if(path.startsWith('/app/comments/')||path.startsWith('/api/pane/comments/'))return ['export','import-review','import-apply','release-import'].includes(path.split('/').at(-1)!)?'erase':path.endsWith('/reply')?'posts:write':path.endsWith('/settings')||path.endsWith('/close')?'settings:write':'comments:moderate'
  if(method==='GET'&&(path.startsWith('/app/files/')||path.startsWith('/api/pane/files/')))return 'inbox:read'

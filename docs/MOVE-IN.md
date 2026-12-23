@@ -454,6 +454,24 @@ protection; this reader does not claim those editors or native post/item/comment
 targets are complete. Standard native JSON plain-text pages remain editable.
 
 
+## Take your website with you
+
+The owner can leave with everything at any time. These are on screen, for the owner.
+
+| What | Where | Format |
+| --- | --- | --- |
+| Published pages and posts with dates, authors, categories and tags, your drafts, comments, and the address of every picture and PDF | **Moves → Download the website** | One XML file in WordPress's export format, WXR 1.2 |
+| Messages from each form, those from before a move included | **Inbox → Download submissions** | One CSV file per form |
+| Old addresses that lead somewhere | **Sites → Redirects**, copy the field **Redirect map (CSV)** | `from,to,status` |
+| Everything, as the database has it | [A backup](BACKUP-RESTORE.md) by whoever runs the installation | SQL |
+
+WordPress reads the XML under **Tools → Import → WordPress**. Choose **Download and import file attachments**: it fetches
+pictures and PDFs from this website, so keep this website running until that is done. Squarespace takes the same format under its
+import from WordPress. Hidden and password-protected pages are marked private. Look at them after the import.
+
+The file has no design, menu, form, booking or collection, because the format has no place for them. A picture has the size
+it has here, so keep your originals. Move the domain last, with [the same care for its mail records](#move-the-domain).
+
 ## WXR comment carrier
 
 The native owner's post Settings includes Comment portability. This is a comment
