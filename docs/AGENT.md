@@ -1168,7 +1168,8 @@ The address always comes from the inquiry. The result holds the `reply` ID,
   does the inquiry become `replied`. It does not prove that a person read it.
   A booked inquiry stays booked.
 - Every other `delivery` exits 1 and leaves the status alone. `failed` was not
-  sent. Correct the cause, read the new version and use a fresh UUID.
+  sent, and `why` says what to correct. Then read the new version and use a fresh
+  UUID. If every answer fails, see [When something stopped working](../OPERATIONS.md#when-something-stopped-working).
   `suppressed` means development mail. For `uncertain` or `sending`, ask a
   person to check the provider before writing again.
 - After a lost response repeat the exact file. The same UUID returns the first
@@ -1316,6 +1317,10 @@ author role retires the corresponding grant. Deactivating the writer or
 changing the issuing owner's native authority also invalidates the grant. The
 owner can take the site offline separately with **Revoke publication approval**.
 Only the owner can bring a withdrawn site back online.
+
+To update Pane, go back a release or mend an installation, follow
+[Run, update and recover Pane](../OPERATIONS.md). The section below is about one
+earlier build only.
 
 ### Returning to the policy build
 
