@@ -356,6 +356,9 @@ test('an agent moves a WordPress site through the door, the owner publishes it, 
  assert.match(await (await a.request('/app',{headers:{Cookie:a.cookie}})).text(),/First frost · Goes public [\s\S]*?a plan is dropped and not published/,'The page editor says it too, where a change would drop the plan')
  const standing=(await a.owner('/api/pane')).draft;await a.owner('/api/pane/prepare',{base:standing.id,site:{...standing.site,description:standing.site.description+' Since 1998.'}})
  shown=await sites();assert.match(shown,/Planned by an agent, but not published<\/strong><ul><li>First frost, planned for [\s\S]*?was changed after this was planned/);assert.doesNotMatch(shown,/Planned by agents</)
+ // Once the owner published the post another way, nothing is missing any more.
+ const kept=(await a.owner('/api/pane')).draft,post=kept.site.posts.find(post=>post.content.title==='First frost');await a.owner('/api/pane/posts/publish',{base:kept.id,id:post.id,review:post.review})
+ assert.doesNotMatch(await sites(),/Planned by an agent, but not published/)
 
  // A credential the Business retires while a call runs ends that call at its write.
  const claims={jti:'retired-while-running',exp:Math.floor(Date.now()/1000)+300},late=await agent.issue(claims),{installationId,issuer}=a.signer

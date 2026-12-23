@@ -23,8 +23,13 @@ export async function declinedChanges(db:D1Database,draft:Revision|null,live:Rev
  const declined=new Set(results.flatMap(row=>draftChanges(revision(row).site,live.site)))
  return declined.size?draftChanges(draft.site,live.site).filter(line=>declined.has(line)):[]
 }
-/** Plans of agents that are ahead, and those dropped in the last two weeks unless the same was planned anew. */
-export async function agentPlans(db:D1Database,now=Date.now()):Promise<AgentPlan[]>{
+/** Whether the post of a dropped plan is public after all, because somebody published these words another way. */
+const outAnyway=(site:Site,live:Site|undefined,target:string|null)=>{
+ const id=target?.startsWith('post:')?target.slice(5):undefined,planned=site.posts?.find(post=>post.id===id)?.content,now=live?.blogPosts?.find(post=>post.id===id)?.content
+ return !!planned&&!!now&&planned.title===now.title&&planned.body===now.body
+}
+/** Plans of agents that are ahead, and those dropped in the last two weeks unless the same was planned anew or is public. */
+export async function agentPlans(db:D1Database,live?:Site,now=Date.now()):Promise<AgentPlan[]>{
  const {results}=await db.prepare(`SELECT p.target,p.due,p.state,p.reason,r.site FROM (
    SELECT target,revision,due,state,reason FROM pane_publisher_dates d WHERE state IN ('pending','scheduled','stale','missed','refused')
     AND NOT EXISTS(SELECT 1 FROM pane_publisher_dates n WHERE n.target=d.target AND n.rowid>d.rowid)
@@ -32,6 +37,7 @@ export async function agentPlans(db:D1Database,now=Date.now()):Promise<AgentPlan
     AND NOT EXISTS(SELECT 1 FROM pane_publisher_schedules n WHERE n.rowid>s.rowid)
   ) p JOIN pane_revisions r ON r.id=p.revision WHERE p.state IN ('pending','scheduled') OR p.due>? ORDER BY p.due LIMIT 50`)
   .bind(now-14*86_400_000).all<{target:string|null;due:number;state:string;reason:string|null;site:string}>()
- return results.map(({target,due,state,reason,site})=>({title:name(JSON.parse(site),target)??'A deleted entry',due,
+ return results.map(({site,...plan})=>({...plan,site:JSON.parse(site) as Site})).filter(({state,site,target})=>state==='pending'||state==='scheduled'||!outAnyway(site,live,target))
+  .map(({target,due,state,reason,site})=>({title:name(site,target)??'A deleted entry',due,
   ...(state==='pending'||state==='scheduled'?{state}:{state:'dropped' as const,why:state==='missed'&&reason==='Publication window passed'?'The website could not publish it at its time.':why[state]})}))
 }
