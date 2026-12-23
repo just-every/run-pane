@@ -4,6 +4,7 @@ import { usDefaults } from './locale'
 import type { Page, Revision, Site } from './model'
 import { withReplySentences } from './reply-sentence'
 import { applyCopy, checkedCopy, earlierCopy, explained, onlyPostWork, publicGallery, checkPublicationScope, publicationClasses, publisherCopy, PublishingError, written } from './publisher-content'
+import { firstWebsite, setupDraft } from './starter'
 import { ownerCheck, type Action, type OwnerProof, type Policy } from './publisher-control'
 
 export type Publisher={agent:string;actor:string;generation:number}
@@ -118,6 +119,8 @@ async function copyBase(db:D1Database,current:State){
  // never drops a writer's work, whichever copy it starts from.
  const fresh=live&&draft?.site.posts?{...live,site:{...live.site,posts:draft.site.posts}}:live
  if(current.prepared_version===current.version&&current.prepared===draft?.id)return {base:draft,live}
+ const setup=!live&&draft?await setupDraft(db,draft):null
+ if(setup)return {base:null,live,setup}
  // Following rollback or a cancelled request, begin again from live. Never
  // silently make another editor's unfinished work part of an agent publication.
  // Post saves on top of live or of an agent preparation hold no page work.
@@ -142,7 +145,9 @@ const currency=(site:Site|undefined)=>site?.locale?.currency??usDefaults.currenc
  * That copy goes back through prepare, so posts published since stay live. */
 export async function publisherPages(db:D1Database,publisher:Publisher,revision:string|null=null){
  const current=await publisherState(db,publisher)
- const {base}=await copyBase(db,current)
+ const {base,setup}=await copyBase(db,current)
+ if(setup&&revision===null)return {version:current.version,revision:setup.id,currency:currency(setup.site),site:publisherCopy(setup.site,JSON.parse(current.scopes)),
+  setup:'Setup saved this private draft from the company’s details. Nobody published it. Your first prepare replaces all of its pages, so send every page the website needs. Its language, currency and time zone stay.'}
  if(revision!==null){
   if(!current.rollback_allowed)throw new PublishingError('This grant does not include rollback.',403)
   const earlier=await publicationTarget(db,revision,'rollback').catch(error=>{
@@ -157,8 +162,9 @@ export async function publisherPages(db:D1Database,publisher:Publisher,revision:
 export async function preparePublication(db:D1Database,publisher:Publisher,version:number,input:Site){
  const current=await publisherState(db,publisher)
  if(version!==current.version)throw stale()
- const {base,live}=await copyBase(db,current)
- const scopes:string[]=JSON.parse(current.scopes),copy=checkedCopy(applyCopy(base?.site??null,input,scopes),input)
+ const {base,live,setup}=await copyBase(db,current)
+ const scopes:string[]=JSON.parse(current.scopes),merged=applyCopy(base?.site??null,input,scopes)
+ const copy=checkedCopy(setup?firstWebsite(setup.site,merged):merged,input)
  // The first site, or forms this grant manages and this copy names.
  const named=(page:Page)=>!base||scopes.includes('site:forms')&&(input.pages.some(edit=>edit.slug===page.slug)||!!input.forms?.some(form=>form.id===page.formId))
  const site=withReplySentences(copy,named)

@@ -35,6 +35,8 @@ const answers=`(SELECT id,json_group_array(json(answer)) AS answers FROM (
   SELECT substr(subject,9),json_object('from','elsewhere','delivery','reported','reference',json_extract(details,'$.reference'),'at',created_at),created_at
   FROM pane_activity WHERE action='inquiry.replied' AND substr(subject,9) IN (SELECT id FROM receipts)
   ORDER BY at) GROUP BY id)`
+/** The first inquiry with the same address, form and words. People press send twice, and both are kept. */
+const sameAs=`(SELECT w.id FROM writers w WHERE w.email=m.email AND w.message=m.message AND w.form_id IS m.form_id AND (w.created_at,w.id)<(m.created_at,m.id) ORDER BY w.created_at,w.id LIMIT 1)`
 /** Where an enquiry was received before the company moved here. Null for this site's own. */
 const importedFrom=(value:string|null)=>{if(!value)return null;const {from,site}=JSON.parse(value);return {from,site}}
 const retained="NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=m.id)"
@@ -64,8 +66,9 @@ export async function inquiries(db:D1Database,session:ApiIdentity,query:URLSearc
   db.prepare(`WITH receipts AS MATERIALIZED (
     SELECT id,name,email,message,created_at,form_id,status,follow_up_at,json_extract(submission,'$.agreed') AS agreed,json_extract(submission,'$.imported') AS imported
     FROM pane_messages m WHERE ${retained} AND ${matches} AND (?='' OR (created_at,id)<(?,?))
-    ORDER BY created_at DESC,id DESC LIMIT ?)
-   SELECT m.*,${version} AS version,${origin} AS cameFrom,a.answers,${delivery} AS salesTool
+    ORDER BY created_at DESC,id DESC LIMIT ?),
+   writers AS MATERIALIZED (SELECT id,email,message,form_id,created_at FROM pane_messages m WHERE ${retained} AND email IN (SELECT email FROM receipts))
+   SELECT m.*,${version} AS version,${origin} AS cameFrom,a.answers,${sameAs} AS sameAs,${delivery} AS salesTool
    FROM receipts m LEFT JOIN ${answers} a ON a.id=m.id ORDER BY m.created_at DESC,m.id DESC`).bind(find,find,date,date,id,limit+1)])
  const {connection,status:salesTool}=salesToolStatus(tool)
  const items=(page.results.slice(0,limit) as {created_at:string;id:string;status:string;agreed:string|null;imported:string|null;cameFrom:string|null;answers:string|null;salesTool:string|null}[])

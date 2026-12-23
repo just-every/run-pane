@@ -8,13 +8,14 @@ import {enquiries,exportXml,redirectsCsv} from './move-in-company.mjs'
 import {createOperatorAuth} from '../src/modules/operator-auth/index.mjs'
 import {exportData,restore,runtime,settings} from './runtime.mjs'
 import {classMail,firstMail,olderStore} from './agent-door/today.mjs'
+import {firstWebsite,sentTwice} from './agent-door/first-website.mjs'
 
 const origin='https://harrowlane.example.test'
 // The Business, its signatures, the owner, the visitor and the mail service are
 // synthetic. The Worker, its storage, the door and every page are the built ones.
 async function company(t,options={},people=async()=>{}){
  const ring=await businessRing(origin),mail=[],letters=[]
- const app=await runtime({isolatedLive:true,now:options.now,bindings:{...ring.vars,AUTH_ORIGIN:origin,AUTH_LOCAL:'false',MAIL_PROVIDER:'sendgrid',MAIL_API_KEY:'synthetic-pane-1',MAIL_FROM:'hello@example.test',...(options.relay?{MAIL_PROVIDER:'rer',MAIL_RELAY_URL:'https://relay.example.test/send'}:{})},outboundService:async request=>{
+ const app=await runtime({isolatedLive:true,now:options.now,company:options.company,bindings:{...ring.vars,AUTH_ORIGIN:origin,AUTH_LOCAL:'false',MAIL_PROVIDER:'sendgrid',MAIL_API_KEY:'synthetic-pane-1',MAIL_FROM:'hello@example.test',...(options.relay?{MAIL_PROVIDER:'rer',MAIL_RELAY_URL:'https://relay.example.test/send'}:{})},outboundService:async request=>{
   if(options.relay){
    assert.equal(request.url,'https://relay.example.test/send')
    const sent=await request.json()
@@ -958,4 +959,6 @@ test('the owner has 30 days to answer, and a waiting request runs once or not at
 
 test('the Business shows its owner the mail that waits, and one yes lets one mail or its kind go',t=>firstMail(t,company))
 test('a lasting yes to the people of a class ends in the middle of a message when the owner takes it back',t=>classMail(t,company))
+test('setup keeps the first pages private when asked, and the agent’s first website takes their place in the company’s currency',t=>firstWebsite(t,company))
+test('the inbox says when one person sent the same message again',t=>sentTwice(t,company))
 test('a store of 0.1.28 with waiting requests is updated, erased and restored',t=>olderStore(t,company))

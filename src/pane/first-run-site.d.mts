@@ -6,6 +6,7 @@ export interface FirstRunContent {
   name?: string; about?: string; timeZone?: string; locale?: string; currency?: string
   email?: string; phone?: string; address?: string; website?: string; bookingUrl?: string
   links?: FirstRunLink[]
+  draft?: boolean
   offers?: { name: string; minutes?: number; price?: number; description?: string; url?: string }[]
   hours?: Partial<Record<'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat', FirstRunRanges>>
 }

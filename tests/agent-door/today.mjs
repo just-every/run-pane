@@ -149,7 +149,6 @@ export async function olderStore(t,company){
  assert.deepEqual(await yes(),[owner])
 
  // A lasting yes is not carried in an export, like every other permission of an agent. After a restore the owner is asked again.
- // An export of 0.1.28 itself needs the migration history that only rer import reads: tests/standing-upgrade.mjs.
  const copy=await runtime({isolatedLive:true});t.after(()=>copy.mf.dispose())
  assert.equal((await restore(copy.db,await exportData(a.db))).phase,'complete')
  assert.equal((await copy.db.prepare('SELECT COUNT(*) AS n FROM agent_door_standing_approvals').first()).n,0)

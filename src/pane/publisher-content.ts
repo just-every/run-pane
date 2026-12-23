@@ -109,12 +109,13 @@ export function applyCopy(base:Site|null, input:Site, scopes:string[]){
  const edits=new Map<string,Page>()
  for(const [index,page] of input.pages.entries()){
   const place=pageLabel(page,index)
-  const added=adding&&!!base&&!base.pages.some(old=>old.slug===page?.slug&&editable(base,old))
+  const added=adding&&!base?.pages.some(old=>old.slug===page?.slug&&editable(base,old))
   onlyFields(page,['slug','title','body','business',...(added?['kind']:[]),...(forms?['formId']:[]),
    ...(scopes.includes('site:upkeep')?['search','searchBox','links']:[]),
    ...(scopes.includes('site:media')?['sections']:[])],place)
   if(typeof page.slug!=='string')throw new PublishingError(place+` needs a slug, the page's address, such as about.`,400)
   if(edits.has(page.slug))throw new PublishingError(place+' is in the list twice. Send each page once.',400)
+  if(page.kind!==undefined&&page.kind!=='service')throw new PublishingError(place+': a new page can only have the kind service. Leave kind out for an ordinary page.',400)
   if(page.sections!==undefined){
    written(()=>normalizeSections(page.sections),place+': ')
    if(!inline(page,gallery))throw new PublishingError(place+': Supply text, inline images or current public gallery images only.',403)
@@ -137,7 +138,6 @@ export function applyCopy(base:Site|null, input:Site, scopes:string[]){
  for(const page of edits.values()){
   if(!adding)throw new PublishingError(label('Page','under pages',page.slug)+' is not one you can change. Choose existing public pages. A new page needs a grant that can add pages.',403)
   if(base.pages.some(old=>old.slug===page.slug||pageId(old)===page.slug))throw new PublishingError('This page address is not available: '+page.slug.slice(0,100)+'.',403)
-  if(page.kind!==undefined&&page.kind!=='service')throw new PublishingError(label('Page','under pages',page.slug)+': a new page can only have the kind service. Leave kind out for an ordinary page.',400)
   if(page.slug==='contact'&&!forms)throw new PublishingError('A page at contact opens a public form. That needs a grant that can also manage forms.',403)
   pages.push(page)
  }

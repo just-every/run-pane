@@ -219,8 +219,12 @@ under the policy the company chooses. The second is an inbox token with
 same function with the inbox file.
 
 1. Run `status` and `pages`. If `site` is null, nothing has been written yet.
-   If it holds pages, the installer already published a first version. Edit
-   those pages instead and go to step 3.
+   If `pages` also returns `setup`, its pages are a private draft from the company's
+   details, which nobody published. Your first `prepare` replaces all of them, so
+   take over what is true and go to step 2. Language, currency and time zone stay.
+   If it holds pages and no `setup`, the installer already published a first
+   version. Edit those pages instead and go to step 3. To see the website before
+   anybody else does, [set Pane up with `"draft": true`](../README.md#set-it-up-for-a-business).
 2. Write `site.json` in the shape of the [example site](../fixtures/static-site.json),
    using only facts the business gave you. Leave out what you were not told and
    ask. **Send every page the site needs now.** Later edits can change these
@@ -1120,6 +1124,10 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
 - `--find TEXT` returns only inquiries whose name, email address or message has
   those words, in any letter case. `total` then counts the matches. Use it to look
   one person up instead of reading everyone's messages.
+- `sameAs` on an item is the `id` of the first inquiry from the same address with
+  the same words on the same form, or null. One person pressed send twice. Count
+  them once, answer one of the two, and set the other to `closed`. When the answer
+  to one of them is `uncertain`, do not send it on the other.
 - `imported` on an item names the website it was received on before the company
   moved here. It is null for this site's own inquiries.
 - `cameFrom` on each item says what brought the inquiry. `page` and `revision`
