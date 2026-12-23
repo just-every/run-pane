@@ -33,16 +33,21 @@ const still:Record<Who,string>={place:"p.state='place'",waiting:"p.state='waitin
 const needs:Record<Who,string>={place:'place',owing:'place',late:'place',waiting:'waiting',offered:'offered',cancelled:'cancelled',released:'released',lapsed:'lapsed'}
 const current=(who:Who)=>`(SELECT p.event=e.id AND p.email!='' AND ${still[who]} FROM pane_places p JOIN pane_events e ON e.id=?2 WHERE p.id=pane_place_mail.place)`
 
+/** The Business's mail service names no cause for a refusal, so an opt-out is likely and never certain. */
+const maybeOptedOut='The mail service refused it and gives Pane no cause. Mail to this group does not pass an opt-out, so this person may have opted out of the company’s mail. The address may also be wrong.'
 type Claimed=Place&{mail:string}
 type Answer={status:MailStatus;why:string|null;provider:string|null;receipt:string|null}
 async function deliver(env:Bindings,sender:NonNullable<ReturnType<typeof operatorMail>>,message:Message,event:PaneEvent,person:Claimed,payments:Payment[]):Promise<Answer>{
  const {to,wait,...content}=letter(message,message.facts,event,person,payments,new URL(env.AUTH_ORIGIN).origin,Date.now()),bare=wait?withoutLink:null,lost=['The mail service gave no clear answer.',bare].filter(Boolean).join(' ')
+ // Only mail about a place this person holds, or money owed for it, passes an opt-out. Any other goes as ordinary mail.
+ const holds=person.state==='place'
  try{
-  const sent=await sender.send({deliveryId:'pane-place-mail:'+person.mail,from:env.MAIL_FROM??'',to:[to],...content,headers:{},kind:'transactional'}),known={provider:sent.provider,receipt:sent.providerMessageId}
+  const sent=await sender.send({deliveryId:'pane-place-mail:'+person.mail,from:env.MAIL_FROM??'',to:[to],...content,headers:{},...(holds?{kind:'transactional' as const}:{})}),known={provider:sent.provider,receipt:sent.providerMessageId}
   if(sent.status==='accepted')return {status:'accepted',why:bare,...known}
   if(sent.status==='development')return {status:'skipped',why:'No mail leaves a demo or local installation.',provider:null,receipt:null}
   // The service took nothing, so this person can still be written to.
   if(sent.status==='rate_limited')return {status:'prepared',why:'The mail service was too busy to take it.',provider:null,receipt:null}
+  if(!holds&&sent.provider==='rer'&&sent.code==='provider_rejected')return {status:'refused',why:maybeOptedOut,...known}
   return sent.status==='rejected'?{status:'refused',why:`The mail service refused it${sent.code?` (${sent.code})`:''}.`,...known}:{status:'unknown',why:lost,...known}
  }catch(error){
   // Only a refusal of what Pane itself was about to send proves that nothing left.
@@ -133,7 +138,7 @@ export async function sendMessage(env:Bindings,id:unknown,now:number,actor:strin
   ...(stopped?{stopped}:{}),changedSincePrepared:{notWrittenTo:gone.map(({id,name,why})=>({id,name,why})),joinedSince:joined},people,
   next:[...(closed?['Stop and tell the owner how far this message got. After the owner gives access again, the same id goes on with the people not tried.']:outdated?['Prepare the message again for the people not tried, with their ids in people.']:rest?[`${rest} not tried yet. Call pane.places.send_message again with the same id and a new idempotency_key: nobody gets it twice.`]:[]),
    ...(people.some(person=>person.result==='unknown')?['Nobody knows whether the unknown ones went out. Pane does not send them again. Ask the person or look at the mail service before you write the same to them once more. A message that says something new can go to them.']:[]),
-   ...(people.some(person=>person.result==='refused')?['Check the address of each refused person, or reach them another way.']:[]),
+   ...(people.some(person=>person.result==='refused')?[people.some(person=>person.why===maybeOptedOut)?'Read why for each refused person. Whoever may have opted out of the company’s mail gets no copy from another mail tool either: check the address, and otherwise somebody at the company can phone them.':'Check the address of each refused person, or reach them another way.']:[]),
    ...(joined.length?['joinedSince are in this group now and got nothing. '+(message.chosen?'You chose the people of this message yourself: if it is for these too, prepare it':'Prepare the message')+' for them with their ids in people.']:[]),
    'Read this again with pane.places.messages.'].join(' ')}
 }

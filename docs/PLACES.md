@@ -151,6 +151,20 @@ nobody who is on the list again is in the group. An erased person never is. `lef
 These people never get the joining link. Pane does not record that somebody asked for no more mail
 about their place. Leave that person out: name the ids of the others in `people`.
 
+**People who opted out of your company's mail** still get what they need to know about a place they hold.
+This applies when Pane sends through your Business. With your own mail provider, that provider's rules apply.
+
+| Group | Somebody who opted out |
+| --- | --- |
+| `place`, `owing`, `late` | Gets the mail. It is about a place this person holds, or money they owe for it. |
+| `waiting`, `offered`, `cancelled`, `released`, `lapsed` | Does not get it. It goes as ordinary mail and shows as `refused`. |
+
+So a message to the first three groups carries no offer and no news, not even one line. The same holds when
+you choose people one by one: what counts is the state each person is in when their mail goes out. The mail service
+does not tell Pane why it refused a mail, so the result says that the person may have opted out, or that
+the address may be wrong. Do not send them the same from another mail tool. Phone them, for example
+about an offered place, which otherwise runs out.
+
 **When the list changes** between writing and sending, Pane checks each person again right
 before their mail. Who left the group gets nothing, and the answer names them. Who joined
 is named too, also when you chose the people one by one, and gets nothing until you write to them. When the title, the dates, the joining link or
@@ -161,7 +175,7 @@ the cancellation changed, nobody is written to and the message is prepared again
 | Result | Meaning |
 | --- | --- |
 | `accepted` | The mail service took it. That does not prove that anybody read it. |
-| `refused` | The mail service did not take it. |
+| `refused` | The mail service did not take it. The reason says when an opt-out may be the cause. |
 | `unknown` | The answer got lost. Nobody knows whether it went out. Pane never sends it again by itself. Ask this person before you write the same to them again. |
 | `not tried` | Nothing left for this person, with the reason. |
 

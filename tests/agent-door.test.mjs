@@ -13,7 +13,13 @@ const origin='https://harrowlane.example.test'
 // synthetic. The Worker, its storage, the door and every page are the built ones.
 async function company(t,options={},people=async()=>{}){
  const ring=await businessRing(origin),mail=[],letters=[]
- const app=await runtime({isolatedLive:true,now:options.now,bindings:{...ring.vars,AUTH_ORIGIN:origin,AUTH_LOCAL:'false',MAIL_PROVIDER:'sendgrid',MAIL_API_KEY:'synthetic-pane-1',MAIL_FROM:'hello@example.test'},outboundService:async request=>{
+ const app=await runtime({isolatedLive:true,now:options.now,bindings:{...ring.vars,AUTH_ORIGIN:origin,AUTH_LOCAL:'false',MAIL_PROVIDER:'sendgrid',MAIL_API_KEY:'synthetic-pane-1',MAIL_FROM:'hello@example.test',...(options.relay?{MAIL_PROVIDER:'rer',MAIL_RELAY_URL:'https://relay.example.test/send'}:{})},outboundService:async request=>{
+  if(options.relay){
+   assert.equal(request.url,'https://relay.example.test/send')
+   const sent=await request.json()
+   mail.push([sent.to,sent.subject]);letters.push(sent.text)
+   return await options.mailAnswer?.(sent.to,sent)??Response.json({messageId:`<synthetic-${mail.length}@mail.example.test>`},{status:202})
+  }
   assert.equal(new URL(request.url).hostname,'api.sendgrid.com')
   const {personalizations:[{to:[{email}]}],subject,content}=await request.json()
   mail.push([email,subject])
@@ -656,7 +662,7 @@ test('an agent writes once to the people of a class, and only to those who still
 
 test('the owner says yes once to a new joining link and the mail about it, sees old beside new, and people who lost their place hear of their refund',async t=>{
  let answer=()=>undefined
- const a=await company(t,{mailAnswer:email=>answer(email)}),{agent,act}=a,day=86400000
+ const a=await company(t,{relay:true,mailAnswer:(email,sent)=>answer(email,sent)}),{agent,act}=a,day=86400000
  const site={name:'Harrow Lane',description:'Classes.',pages:[{slug:'home',title:'Classes',body:'Small classes. We meet on Monday. Bring an apron.'},{slug:'contact',title:'Contact us',body:'Write to us.'}]}
  const {id:revision}=await a.owner('/api/pane/prepare',{site});await a.owner('/api/pane/publish',{revision})
  const local=days=>new Date(Date.now()+days*day).toISOString().slice(0,16),dates=[{start:local(20),end:local(21)}]
@@ -733,6 +739,34 @@ test('the owner says yes once to a new joining link and the mail about it, sees 
  assert.equal((await a.post('/api/pane/privacy/erase',{email:'gil@example.test',confirm:'erase-person-data'},{Cookie:await a.signIn()})).status,200)
  await act('pane.places.send_message',{id:last.id});assert.equal(a.mail.length,before)
  assert.match(said(await lost('Hi.')),/nobody to write to/)
+
+ // Lea, Ned and Pia opted out of the company's mail, and the relay lets only a named kind through to them.
+ // They hear about a place they hold and money they owe for it, and nothing else. The others get everything.
+ const out=new Set(['lea','ned','pia'].map(name=>name+'@example.test')),kinds={}
+ answer=(email,sent)=>{kinds[email.split('@')[0]]=sent.kind??'none';return out.has(email)&&!sent.kind?new Response(null,{status:403}):undefined}
+ const {id:glaze}=ok(await act('pane.places.save_event',{page:'home',title:'Glaze class',zone:'Etc/UTC',dates,places:2,payments:[{label:'Fee',cents:5000,dueHours:72,ifLate:'ask'}]}))
+ const join=async(name,extra={})=>ok(await act('pane.places.add',{event:glaze,name,email:name.toLowerCase()+'@example.test',reason:'Phoned',...extra})).id
+ const leave=async(id,action)=>{const {version}=ok(await agent('pane.places.list',{event:glaze,id})).people[0];ok(await act('pane.places.change',{id,version,action,reason:'Phoned'}))}
+ const tell=async(who,people)=>{
+  for(const name in kinds)delete kinds[name]
+  const {id}=ok(await act('pane.places.prepare_message',{event:glaze,who,subject:'Glaze class',text:'About '+who,...(people?{people}:{})})),done=ok(await act('pane.places.send_message',{id}))
+  assert.deepEqual(ok(await agent('pane.places.messages',{event:glaze,id})).messages[0].people,done.people)
+  return {done,got:Object.fromEntries(done.people.map(({name,result})=>[name,[kinds[name.toLowerCase()],result]]))}
+ }
+ const reached=async(who,names,people)=>assert.deepEqual((await tell(who,people)).got,Object.fromEntries(names.map(name=>[name,['transactional','accepted']])),who)
+ const held=async(who,[gone,other],people)=>{
+  const {done,got}=await tell(who,people)
+  assert.deepEqual(got,{[gone]:['none','refused'],[other]:['none','accepted']},who)
+  assert.match(done.people.find(person=>person.name===gone).why,/may have opted out/);assert.match(done.next,/no copy from another mail tool/)
+ }
+ const lea=await join('Lea'),moe=await join('Moe'),ned=await join('Ned',{waiting:true}),ola=await join('Ola',{waiting:true})
+ await reached('place',['Lea','Moe']);await reached('owing',['Lea'],[lea])
+ await a.db.prepare('UPDATE pane_place_payments SET due_at=? WHERE place IN (?,?)').bind(Date.now()-day,lea,moe).run();await reached('late',['Lea','Moe'])
+ await held('waiting',['Ned','Ola'],[ned,ola])
+ await leave(lea,'cancel');await leave(moe,'cancel');await held('cancelled',['Lea','Moe']);await held('offered',['Ned','Ola'])
+ await a.db.prepare('UPDATE pane_places SET offer_until=? WHERE id IN (?,?)').bind(Date.now()-1,ned,ola).run()
+ const pia=await join('Pia'),quin=await join('Quin');await held('lapsed',['Ned','Ola'])
+ await leave(pia,'release');await leave(quin,'release');await held('released',['Pia','Quin'])
 })
 
 // Every request below is one reply that mails one person. Only the clock moves: nothing waits.

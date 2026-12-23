@@ -152,7 +152,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "83d36ace2996bac9f39f1996ee761def2aa6e6f60295fed3312d10967a7aebdc",
+      "sha256": "9feaab32052bfe4665eb0112ddc1c024edd156fbe10aff62360d2926f3d1f195",
       "executable": false
     },
     "CLAUDE.md": {
@@ -244,7 +244,7 @@
       "executable": false
     },
     "docs/PLACES.md": {
-      "sha256": "387689d523ff221a4cdefd4d947bca20df9ea80c6556ef73230a6453109b8c87",
+      "sha256": "adc5de791502ec6d006488c9ab0f47565728116cb6ebe298b93b6f5a62223f99",
       "executable": false
     },
     "docs/PROVENANCE.md": {
@@ -1200,7 +1200,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "ee5bc8d89fb2eb6ac368c3266099f19cd8b71dec952a1917037d3fbee7a68c60",
+      "sha256": "d41773ef2f692a45df86457d9514d1a998054a9bb1ae2e55a55288742a765439",
       "executable": false
     },
     "rer-project.json": {
@@ -4124,7 +4124,7 @@
       "executable": false
     },
     "src/pane/agent-door/message-tools.ts": {
-      "sha256": "035a5ee368c7a8684723864b137906116c000e2219066c7b9172988c3f8c3233",
+      "sha256": "a8c8c418d73b544647d127b38076b59bec5c5a03e43fca8598a2cb9f8eaf71ca",
       "executable": false
     },
     "src/pane/agent-door/people.ts": {
@@ -4580,7 +4580,7 @@
       "executable": false
     },
     "src/pane/places/message-send.ts": {
-      "sha256": "3d0e0e230419aa29a5ed2773eac731499d5e08cd132d2ec92ba980ca83a33602",
+      "sha256": "ca5119f14358466a987ec5e35b6897b5f6cf4c8dd3ab0fdbbc9cd1839141d057",
       "executable": false
     },
     "src/pane/places/message-text.ts": {
@@ -5116,7 +5116,7 @@
       "executable": false
     },
     "tests/agent-door.test.mjs": {
-      "sha256": "7ce907faf88b72ca3c34f00d5fca347ca1fe7496200e6b58820b67c59402183a",
+      "sha256": "a37ceaef30c675963e3ea7d096b654ac13b1af626805e9acb40d1fd5b792bd91",
       "executable": false
     },
     "tests/agent-door/business.mjs": {
