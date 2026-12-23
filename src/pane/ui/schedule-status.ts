@@ -32,7 +32,7 @@ export function planned(data: Dashboard): string {
  if (!data.agentPlans?.length) return ''
  const time = (at: number) => businessTime(at, data.timeZone ?? 'America/New_York', data.locale), dropped = data.agentPlans.filter(plan => plan.state === 'dropped'), ahead = data.agentPlans.filter(plan => plan.state !== 'dropped')
  return (dropped.length ? `<div class="notice" role="alert"><strong>Planned by an agent, but not published</strong><ul>${dropped.map(plan => `<li>${escape(plan.title)}, planned for ${time(plan.due)}. ${escape(plan.why!)}</li>`).join('')}</ul><p>It needs a new time and your yes again. Tell your agent if you still want it.</p></div>` : '') +
-  (ahead.length ? `<h3>Planned by agents</h3><ul>${ahead.map(plan => `<li>${escape(plan.title)} · ${plan.state === 'pending' ? 'Waiting for your review' : 'Goes public'} ${time(plan.due)}</li>`).join('')}</ul><p class="help">If anything else on the website or in its draft changes before then, a plan is dropped and not published.</p>` : '')
+  (ahead.length ? `<h3>Planned by agents</h3><ul>${ahead.map(plan => `<li>${escape(plan.title)} · ${plan.state === 'pending' ? 'Waiting for your review' : 'Goes public'} ${time(plan.due)}</li>`).join('')}</ul><p class="help">Other changes to the website leave a plan alone. If the same page or entry changes before then, its plan is dropped and not published.</p>` : '')
 }
 
 /** Display persisted scheduler output; rendering never advances the clock or runs rules. */

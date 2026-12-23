@@ -851,8 +851,8 @@ pane_agent dates
 A native date, even awaiting approval or expiry, takes priority. A new
 human date cancels the competing agent plan. Leave human dates intact and
 ask the owner to resolve conflicts. Independent delegated dates can run
-together. Other draft saves or live changes, including native publication,
-make open plans stale. If storage is interrupted, inspect the record and
+together. A plan becomes stale when its own post or item changes, in the draft
+or on the website. Other saves and publications leave it alone. If storage is interrupted, inspect the record and
 let ticks retry within the window or reconcile a committed snapshot.
 Never replay a successful effect. For `stale`, `missed`, `refused`, `denied`
 or `cancelled`, resolve the reason with the owner, obtain a fresh saved
@@ -971,7 +971,8 @@ tokens gain no permission. Explicit **Until revoked** access still works.
 The grant includes immediate publishing under the selected policy. There
 is no schedule-only grant.
 
-Use your own latest preparation. This publishes its **entire revision** once.
+Use your own latest preparation. This publishes **what that revision changes** once.
+If other pages were published meanwhile, they stay as they are on the website.
 It cannot select individual pages, schedule a rollback, expire a page, repeat
 a publication, or change a human's schedule. Use the native owner tools for
 business-local page scheduling and expiry. Choose a future UTC instant before
@@ -1012,9 +1013,10 @@ The minute cron uses the first eligible tick at or after the chosen time.
 There is no exact-second guarantee. A pending plan misses its deadline at
 the requested time. An approved or autonomous plan misses it 15 minutes
 later. The Worker rechecks the exact copy, grant boundaries, policy, writer,
-issuing owner, reviewer and deadline at execution. A newer save or live
-selection anywhere on the site, including a native scheduled publication,
-invalidates the plan. The owner can still publish independently. Stop cancels
+issuing owner, reviewer and deadline at execution. The plan becomes stale when
+one of the pages or settings it changes gets other words, in the draft or on
+the website, or when the same page is planned again. Everything else can be
+saved and published meanwhile. `resultRevision` names what went live; verify that one. The owner can still publish independently. Stop cancels
 open agent schedules. Resume cannot revive them. Withdrawal of live approval
 leaves the site offline until the owner restores it.
 

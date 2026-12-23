@@ -42,8 +42,8 @@ function unseen(page:Page):string[]{
  return [...(page.links??[]).map(link=>`Link on ${page.title}: ${link.label} → ${link.url}`),...newButtons(page),
   ...(same(page.search??{},{})?[]:[`Search result for ${page.title}: ${title||'standard title'}. ${description||'Standard description.'}${noindex?' Hidden from search.':''}${canonical?' Points to '+canonical+'.':''}`])]
 }
-/** A request stays open for days, longer than many a planned time, and every other change drops the plan. */
-const onlyThen='It needs your yes before then. If anything else on the website or in its draft changes until then, it is not published.'
+/** A request stays open for days, longer than many a planned time, and every other change drops the request. */
+const onlyThen='It needs your yes before then. Until you say yes, any other change to the website or its draft drops this request. After your yes, only a change to the same page or entry does.'
 export const publicationSummary=(verb:string):Summary=>async(args,ctx)=>{
  const {next,current}=await publication(args,ctx),site=next.site,before=new Map(open(current?.site).map(page=>[page.slug,page]))
  const after=open(site),kept=new Set(after.map(page=>page.slug)),added=after.filter(page=>!before.has(page.slug)),currency=site.locale?.currency??usDefaults.currency

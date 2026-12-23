@@ -4572,6 +4572,50 @@ test('publisher schedules attribute effects to the editor and cannot outlive rol
  assert.match(await(await app.request('/site')).text(),/Edition 1/)
 })
 
+test('a planned publication keeps its time while other pages change, and falls when its own page does',async t=>{
+ const {app,issue,owner,read}=await publishingFixture(t)
+ const agent=await issue({schedule:true}),at=scheduleTime(5)
+ const plan=async(title,at)=>{
+  const input={...await agent.prepare(title),at},made=await(await agent.request('/schedules',input)).json();assert.equal(made.state,'pending')
+  assert.equal((await owner('publishers/schedule-approve',{id:made.id,revision:input.revision,at})).status,200)
+  return {...input,id:made.id}
+ }
+ const save=async change=>{const {draft}=await read(),response=await owner('prepare',{base:draft.id,site:{...draft.site,pages:draft.site.pages.map(change)}});assert.equal(response.status,200);return response.json()}
+ const page=(site,slug)=>site.pages.find(page=>page.slug===slug)
+ const kept=await plan('Spring hours',at)
+ // The owner publishes another page and saves one more privately.
+ const about=await save(old=>old.slug==='about'?{...old,title:'About the workshop'}:old)
+ assert.equal((await planState(agent,kept.id)).state,'scheduled','Another saved page')
+ const own={base:about.id,page:page(about.site,'about').id??'about'},review=await(await owner('page-request-review',own)).json()
+ assert.equal((await owner('page-publish',{...own,request:review.id})).status,200)
+ assert.equal((await planState(agent,kept.id)).state,'scheduled','Another published page')
+ assert.notEqual(page((await read()).live.site,'home').title,'Spring hours')
+ await save(old=>old.slug==='services'?{...old,title:'Unfinished services'}:old)
+ assert.equal(await dispatchSchedule(app,at),'ok')
+ const done=await planState(agent,kept.id),after=await read()
+ assert.equal(done.state,'published');assert.equal(done.resultRevision,after.live.id);assert.notEqual(done.resultRevision,kept.revision)
+ assert.equal(page(after.live.site,'home').title,'Spring hours')
+ assert.equal(page(after.live.site,'about').title,'About the workshop','What was published meanwhile stays')
+ assert.notEqual(page(after.live.site,'services').title,'Unfinished services','Nothing goes public without a yes')
+ assert.equal(page(after.draft.site,'services').title,'Unfinished services','Unfinished work stays the draft')
+ assert.equal(page(after.draft.site,'home').title,'Spring hours')
+ assert.equal((await owner('publish',{revision:after.draft.id})).status,200)
+ // Its own page: other words in the draft, and other words on the website.
+ const edited=await plan('Summer hours',scheduleTime(20))
+ await save(old=>old.slug==='home'?{...old,title:'Somebody else’s words'}:old)
+ assert.equal((await planState(agent,edited.id)).state,'stale')
+ assert.equal((await owner('publish',{revision:(await read()).draft.id})).status,200)
+ const overtaken=await plan('Autumn hours',scheduleTime(30))
+ assert.equal((await owner('rollback',{revision:after.live.id})).status,200)
+ assert.equal((await planState(agent,overtaken.id)).state,'stale')
+ const live=(await read()).live.id
+ assert.equal(await dispatchSchedule(app,scheduleTime(31)),'ok');assert.equal((await read()).live.id,live)
+ // Stop ends every plan, whatever it touches.
+ const stopped=await plan('Winter hours',scheduleTime(60)),{generation}=await read('publishers')
+ assert.equal((await owner('publishers/stop',{generation})).status,200)
+ assert.equal((await app.db.prepare('SELECT state FROM pane_publisher_schedules WHERE id=?').bind(stopped.id).first()).state,'cancelled')
+})
+
 test('publisher dates bind both targets and fail closed on human priority, grant loss and sponsor withdrawal',async t=>{
  const {app,cookie,owner,read,issue,grant,draft}=await publishingFixture(t)
  const save=async(path,fields)=>{
@@ -4646,7 +4690,13 @@ test('publisher dates bind both targets and fail closed on human priority, grant
  const short=await issue({...options,days:1})
  for(const target of targets)assert.equal((await short.request('/dates',await input(short,target,scheduleTime(1441)))).status,403)
  const both=agent=>Promise.all(targets.map(target=>plan(agent,target,at)))
+ await writeItem('Before another change')
+ const apart=await both(agent),{draft:opened}=await read()
+ assert.equal((await owner('prepare',{base:opened.id,site:{...opened.site,description:'Another sentence about the company.'}})).status,200)
+ assert.deepEqual([await state(apart[0]),await state(apart[1])],['scheduled','scheduled'],'Another change leaves both dates alone')
  await writeItem('Before removal')
+ assert.deepEqual([await state(apart[0]),await state(apart[1])],['scheduled','stale'],'Only the date of what changed falls')
+ assert.equal((await agent.request('/dates/cancel',{id:apart[0].id})).status,200)
  const removed=await both(agent)
  const firstPage=await agent.request('/dates?state=open&limit=1')
  assert.equal(firstPage.headers.get('cache-control'),'no-store')

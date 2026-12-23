@@ -1,15 +1,17 @@
-import {approvalStatements,contentHash,publicationTarget} from './content'
+import {approvalStatements,contentHash,normalizeSite,publicationTarget,revisionStatement} from './content'
+import type {Revision,Site} from './model'
+import {pageId} from './pages'
 import {checkPublicationScope,explained,onlyFields,publicationClasses,PublishingError} from './publisher-content'
 import {ownerCheck,type OwnerProof,type Policy} from './publisher-control'
 import {publisherCheck,publisherState,snapshot,type Publisher} from './publishing'
 
 export const windowMs=15*60_000
-type Plan={id:string;agent:string;revision:string;hash:string;version:number;generation:number;policy:Policy;scopes:string;due:number;state:string;replaces:string;reviewer:string|null;reason:string|null;finished_at:number|null}
+type Plan={id:string;agent:string;revision:string;hash:string;version:number;generation:number;policy:Policy;scopes:string;due:number;state:string;replaces:string;reviewer:string|null;reason:string|null;finished_at:number|null;live:string|null;result_revision:string|null}
 export const future=`UPDATE pane_audit_context SET valid=? > MAX(unixepoch('subsec')*1000,
  COALESCE((SELECT scheduled_at FROM pane_schedule_clock WHERE id=1),0)) WHERE id=1`
 const conflict=()=>new PublishingError('Schedule or authority changed. Check schedules and prepare again.')
-const summary=({id,revision,version,due,state,replaces,reason,finished_at}:Plan)=>({
- id,revision,version,at:new Date(due).toISOString(),state,replaces:replaces||null,reason,finishedAt:finished_at,
+const summary=({id,revision,version,due,state,replaces,reason,finished_at,result_revision}:Plan)=>({
+ id,revision,version,at:new Date(due).toISOString(),state,replaces:replaces||null,reason,finishedAt:finished_at,resultRevision:result_revision,
 })
 async function authorized(db:D1Database,publisher:Publisher){
  const current=await publisherState(db,publisher)
@@ -24,6 +26,42 @@ export async function schedules(db:D1Database,publisher:Publisher,query:URLSearc
   ORDER BY rowid DESC LIMIT 20`).bind(publisher.agent,id,id).all<Plan>()
  if(id&&!rows.results.length)throw new PublishingError('Schedule not found.',404)
  return {schedules:rows.results.map(summary)}
+}
+
+// The pages and the other settings of a website, each with its exact content. Private posts have dates of their own.
+function parts(site:Site){
+ const {pages,posts:_,...settings}=site
+ return new Map<string,unknown>([...pages.map(page=>['page:'+pageId(page),page] as const),
+  ...Object.entries(settings).filter(([,value])=>value!==undefined).map(([key,value])=>['site:'+key,value] as const)])
+}
+/** Puts only what a plan itself changed onto another version of the website. Refuses when that version has other words there. */
+function onto(planned:Site,before:Site,now:Site):Site{
+ const next=parts(planned),old=parts(before),current=parts(now)
+ const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
+ for(const part of new Set([...next.keys(),...old.keys()])){
+  if(same(next.get(part),old.get(part)))continue
+  if(!same(current.get(part),old.get(part))&&!same(current.get(part),next.get(part)))throw conflict()
+  if(next.has(part))current.set(part,next.get(part))
+  else current.delete(part)
+ }
+ const of=(kind:string)=>[...current].filter(([part])=>part.startsWith(kind)).map(([part,value])=>[part.slice(kind.length),value] as const)
+ try{return normalizeSite({...Object.fromEntries(of('site:')),...(now.posts?{posts:now.posts}:{}),pages:of('page:').map(([,page])=>page)})}
+ catch{throw conflict()}
+}
+
+// Something else was saved or published after this was planned. The plan keeps its
+// time and takes only its own pages and settings to the website as it is then.
+async function moved(db:D1Database,publisher:Publisher,plan:Plan,current:Awaited<ReturnType<typeof authorized>>){
+ if(!plan.live||!current.live||!current.draft||current.expires_at&&plan.due>=current.expires_at)throw conflict()
+ const [target,before,live,draft]=await Promise.all([publicationTarget(db,plan.revision,'publish'),
+  snapshot(db,plan.live),snapshot(db,current.live),snapshot(db,current.draft)])
+ if(!before||!live||!draft||target.via!=='agent'||target.actor!==publisher.actor||target.hash!==await contentHash(target.site))throw conflict()
+ const site=onto(target.site,before.site,live.site)
+ checkPublicationScope(site,live.site,JSON.parse(current.scopes))
+ const checks=[publisherCheck(db,publisher,current,{classes:publicationClasses(site,live.site),decision:current.publication,scheduled:true},undefined,plan.revision),
+  db.prepare(`UPDATE pane_audit_context SET valid=EXISTS(SELECT 1 FROM pane_revisions r JOIN pane_state s ON s.id=1 AND s.live=?
+   WHERE r.id=? AND r.hash=? AND r.site=?) WHERE id=1`).bind(live.id,target.id,target.hash,JSON.stringify(target.site))]
+ return {current,target,checks,effect:{site,draft:draft.id===live.id?null:{...draft,site:onto(target.site,before.site,draft.site)},after:draft.created_at}}
 }
 
 // Use the ordinary whole-revision checks at request, review and execution.
@@ -78,9 +116,9 @@ export async function schedule(db:D1Database,publisher:Publisher,input:Record<st
   db.prepare("UPDATE pane_publisher_schedules SET state='replaced' WHERE id=?").bind(replace))
  await db.batch([...checks,
   db.prepare(future).bind(due),
-  db.prepare(`INSERT INTO pane_publisher_schedules(id,agent,revision,hash,version,generation,policy,scopes,due,replaces,created_at,state)
-   VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,publisher.agent,revision,target.hash,version,publisher.generation,current.publication,
-    current.scopes,due,replace,new Date().toISOString(),state)])
+  db.prepare(`INSERT INTO pane_publisher_schedules(id,agent,revision,hash,version,generation,policy,scopes,due,replaces,created_at,state,live)
+   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,publisher.agent,revision,target.hash,version,publisher.generation,current.publication,
+    current.scopes,due,replace,new Date().toISOString(),state,current.live)])
  return {id,revision,version,at:new Date(due).toISOString(),state,replaces:replace||null}
 }
 
@@ -88,9 +126,10 @@ async function checkedPlan(db:D1Database,plan:Plan){
  const token=await db.prepare('SELECT operator_id FROM pane_api_tokens WHERE id=?').bind(plan.agent).first<{operator_id:string}>()
  if(!token)throw conflict()
  const publisher={agent:plan.agent,actor:token.operator_id,generation:plan.generation}
- const {checks,current,target}=await validate(db,publisher,plan.version,plan.revision,plan.due)
+ const now=await authorized(db,publisher),later=now.version===plan.version?null:await moved(db,publisher,plan,now)
+ const {checks,current,target}=later??await validate(db,publisher,plan.version,plan.revision,plan.due)
  if(current.publication!==plan.policy||current.scopes!==plan.scopes||target.hash!==plan.hash)throw conflict()
- return {checks,publisher,expiresAt:current.expires_at}
+ return {checks,publisher,expiresAt:current.expires_at,effect:later?.effect}
 }
 
 export async function changeSchedule(db:D1Database,principal:OwnerProof|Publisher,verb:string,input:Record<string,unknown>){
@@ -136,8 +175,15 @@ export async function runPublisherSchedules(db:D1Database,now:number){
    continue
   }
   try{
-   const {checks,publisher,expiresAt}=await checkedPlan(db,plan)
+   const {checks,publisher,expiresAt,effect}=await checkedPlan(db,plan)
    if(expiresAt&&expiresAt<=effective)throw conflict()
+   const at=Math.max(effective,effect?Date.parse(effect.after)+1:0)
+   const version=async(site:Site,actor:string,time:number):Promise<Revision>=>
+    ({id:crypto.randomUUID(),site,actor,hash:await contentHash(site),created_at:new Date(time).toISOString()})
+   const published=effect&&await version(effect.site,publisher.actor,at)
+   // Unfinished work stays the draft and now holds what went public too.
+   const retained=effect?.draft&&await version(effect.draft.site,effect.draft.actor,at+1)
+   const revision=published?.id??plan.revision
    await db.batch([...checks,
     db.prepare(`UPDATE pane_audit_context SET actor=?,valid=EXISTS(
      SELECT 1 FROM pane_publisher_schedules s JOIN pane_api_tokens t ON t.id=s.agent
@@ -146,9 +192,11 @@ export async function runPublisherSchedules(db:D1Database,now:number){
        AND o.status='active' AND o.role='owner' AND o.version=s.reviewer_version))
      AND (t.expires_at=0 OR t.expires_at>?) AND MAX(?,unixepoch('subsec')*1000)<s.due+?
     ) WHERE id=1`).bind(publisher.actor,plan.id,plan.due,plan.revision,plan.hash,effective,effective,windowMs),
-    db.prepare("UPDATE pane_publisher_schedules SET state='published',finished_at=?,reason=NULL WHERE id=?").bind(effective,plan.id),
-    ...approvalStatements(db,{id:crypto.randomUUID(),actor:publisher.actor,action:'publish',revision:plan.revision,
-     created_at:new Date(effective).toISOString(),via:plan.policy})])
+    db.prepare("UPDATE pane_publisher_schedules SET state='published',finished_at=?,result_revision=?,reason=NULL WHERE id=?").bind(effective,revision,plan.id),
+    ...(published?[revisionStatement(db,published,'agent')]:[]),
+    ...approvalStatements(db,{id:crypto.randomUUID(),actor:publisher.actor,action:'publish',revision,
+     created_at:new Date(at).toISOString(),via:plan.policy}),
+    ...(retained?[revisionStatement(db,retained,effect?.draft?.via==='agent'?'agent':undefined)]:[])])
   }catch(error){
    if(error instanceof PublishingError)await finish('refused','Copy or publishing authority changed. Prepare again.')
    else{

@@ -34,7 +34,7 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>&{
   const {at}=plan
   const fields=hidden('id',plan.id)+hidden('revision',plan.revision)+hidden('at',at)
   return `<article class="card"><h3>${escape(grant?.name)} · ${plan.state==='pending'?'Review needed':'Scheduled'}</h3>
-   <p>Publish the whole revision at ${when(new Date(plan.due),'full',zone,locale)} (<code>${at}</code>), up to 15 minutes late.</p>
+   <p>Publish what this revision changes at ${when(new Date(plan.due),'full',zone,locale)} (<code>${at}</code>), up to 15 minutes late. Pages it did not change stay as they are on the website by then.</p>
    <p>Revision <code>${escape(plan.revision)}</code> · Agent <code>${escape(plan.agent)}</code></p>
    ${plan.reason?'<p>'+escape(plan.reason)+'</p>':''}
    <div class="actions"><a class="text-link" href="/preview/${encodeURIComponent(plan.revision)}">Preview exact revision</a>
