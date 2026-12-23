@@ -891,7 +891,7 @@ test('an answer to an inquiry through the Business is called accepted, never sen
  const page=await (await a.request('/app/inquiries',{headers:{Cookie:a.cookie}})).text()
  assert.match(page,/Accepted means that the mail service took it, not that it was sent or read/)
  const own=await a.request('/app/messages/reply',{method:'POST',headers:{Cookie:a.cookie,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({id:'lea-inquiry',confirm:'send-reply',subject:'Your windows',body:'It is $240.',idempotency:randomUUID()}).toString()})
- assert.equal(own.status,303);assert.match(new URL(own.headers.get('location'),origin).searchParams.get('notice'),/^This person opted out/)
+ assert.equal(own.status,303);assert.match(new URL(own.headers.get('location'),origin).searchParams.get('notice'),/^Not sent\. This person opted out/)
 })
 
 // Every request below is one reply that mails one person. Only the clock moves: nothing waits.

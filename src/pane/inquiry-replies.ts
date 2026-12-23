@@ -41,7 +41,8 @@ export async function replyToInquiry(env:Bindings,actor:string,input:Record<stri
   if(!sender)throw Object.assign(Error('Mail is not configured.'),{name:'MailValidationError'})
   const sent=await sender.send({deliveryId:'pane-reply:'+replyId,from:env.MAIL_FROM??'',to:[message.email],subject:input.subject.trim(),text:input.body.trim(),html:'<p>'+escape(input.body.trim()).replaceAll('\n','<br>')+'</p>',headers:{}})
   status=sent.status==='accepted'?'accepted':sent.status==='development'?'suppressed':sent.status==='uncertain'?'uncertain':'failed'
-  if(sent.code===optedOut)why=optedOutWhy }catch(error){
+  if(sent.code===optedOut)why=optedOutWhy
+ }catch(error){
   const uncertainResults=['invalid_send_result','invalid_provider_message_id','invalid_result_code','invalid_recipient_results','invalid_recipient_status']
   status=error instanceof Error&&error.name==='MailValidationError'&&(!('code' in error)||!uncertainResults.includes(String(error.code)))?'failed':'uncertain'
  }

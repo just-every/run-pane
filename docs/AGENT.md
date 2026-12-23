@@ -1231,12 +1231,11 @@ The address always comes from the inquiry. The result holds the `reply` ID,
   an `uncertain` one.
 - The Business adds a footer with the company, its postal address and an
   unsubscribe link. Write none of these in `body`.
-- `why` says it when the person opted out of the company's mail. Nothing was sent.
-  Do not write to them from another mail tool.
 - Every other `delivery` exits 1 and leaves the status alone. `failed` was not
-  sent, and `why` says what may be the cause. The person may have opted out: then do
-  not write to them from another mail tool either. Otherwise correct the cause, read
-  the new version and use a fresh UUID. If every answer fails, see
+  sent. `why` says that the person opted out of the company's mail, or that they may
+  have where the service gives no cause. Then do not write to them from another mail
+  tool either. For another cause, correct it, read the new version and use a fresh
+  UUID. If every answer fails, see
   [When something stopped working](../OPERATIONS.md#when-something-stopped-working).
   `suppressed` means development mail. For `uncertain` or `sending`, ask a
   person to check the provider before writing again.
