@@ -6,6 +6,8 @@ import { wordpressBundle } from './import-wordpress-source'
 import { moveInContext, type ImportActor } from './import-authority'
 import { migrationReport } from './import-report'
 import { countPastEnquiries, removePastEnquiries, storePastEnquiries } from './import-enquiries'
+import { latestContent } from './posts'
+import { replacedBy } from './import-replaces'
 import type { Site } from './model'
 import { keepAccess, withoutAccess } from './access'
 import { Buffer } from 'node:buffer'
@@ -25,7 +27,11 @@ async function sourceWithReceipt(db:D1Database,source:string,actor:string,retain
 export async function planMoveIn(db: D1Database, actor: ImportActor, source: string) {
   const context = await moveInContext(db, actor)
   const input = await sourceWithReceipt(db,source,actor.id)
-  return {...await planD1Import(input.source, input.mapping, context), site: input.document.site, report: migrationReport(input.document,undefined,'preflight',undefined,input.document.enquiries&&await countPastEnquiries(db as any,input.document.enquiries,input.targetId,input.enquiries))}
+  const report = migrationReport(input.document,undefined,'preflight',undefined,input.document.enquiries&&await countPastEnquiries(db as any,input.document.enquiries,input.targetId,input.enquiries))
+  const current = input.document.site && await latestContent(db as any)
+  const replaces = current && current.id !== input.targetId ? replacedBy(current.site, input.document.site!) : undefined
+  if (replaces) report.summary = {replaces, ...report.summary}
+  return {...await planD1Import(input.source, input.mapping, context), site: input.document.site, report}
 }
 
 export async function applyMoveIn(db: D1Database, actor: ImportActor, source: string, reviewedFingerprint: string) {
