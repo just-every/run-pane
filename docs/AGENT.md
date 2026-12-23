@@ -1010,7 +1010,8 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   business names only, never personal details. Matching ignores case and
   keeps the first approved spelling. Remove a label and publish to stop new
   links matching it. Unapproved campaign tags share one anonymous count.
-  Unknown source text is discarded. Known sources still work. Earlier
+  Unknown source text is discarded. Known sources still work, with the names that
+  Stump and Mango write as `utm_source`, such as `bluesky`, `x` and `mango`. Earlier
   aggregates and signed visits already opened keep their original attribution.
 - There is no list count limit. Pane checks the declared 1,800,000-byte
   request limit and the existing 1,750,000-character serialized draft budget.

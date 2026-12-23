@@ -21,7 +21,8 @@ const sources: readonly [string, VisitSource, readonly string[]][] = [
   ['Perplexity', 'AI assistants', ['perplexity.ai']], ['Claude', 'AI assistants', ['claude.ai']],
   ['Gemini', 'AI assistants', ['gemini.google.com']], ['Copilot', 'AI assistants', ['copilot.microsoft.com']],
   ['Facebook', 'Social', ['facebook.com', 'fb.com']], ['Instagram', 'Social', ['instagram.com']],
-  ['LinkedIn', 'Social', ['linkedin.com']], ['X', 'Social', ['x.com', 'twitter.com']],
+  ['LinkedIn', 'Social', ['linkedin.com', 'lnkd.in']], ['X', 'Social', ['x.com', 'twitter.com', 't.co']],
+  ['Bluesky', 'Social', ['bsky.app']], ['Mastodon', 'Social', ['mastodon.social']], ['Threads', 'Social', ['threads.net', 'threads.com']],
   ['TikTok', 'Social', ['tiktok.com']], ['Pinterest', 'Social', ['pinterest.com']],
   ['Reddit', 'Social', ['reddit.com']], ['YouTube', 'Social', ['youtube.com', 'youtu.be']],
   ['Yelp', 'Local and review', ['yelp.com']], ['Nextdoor', 'Local and review', ['nextdoor.com']],
@@ -30,13 +31,15 @@ const sources: readonly [string, VisitSource, readonly string[]][] = [
   ['Gmail', 'Email', ['mail.google.com', 'gmail.com']],
   ['Outlook', 'Email', ['outlook.live.com', 'outlook.office.com', 'outlook.com']],
   ['Yahoo Mail', 'Email', ['mail.yahoo.com']],
+  // The name Mango writes as utm_source in every newsletter link.
+  ['Mango', 'Email', []],
 ]
 
 // The tracker receives only this public list and the published approved labels.
 export const knownVisitSources = Object.fromEntries(sources.flatMap(([label, , hosts]) => [label, ...hosts].map(alias => [alias.toLowerCase(), label])))
 export const visitMediums: Readonly<Record<string, string>> = {
   email: 'email', social: 'social', 'paid search': 'paid search', paid_search: 'paid search', paidsearch: 'paid search', cpc: 'paid search', ppc: 'paid search',
-  display: 'display', referral: 'referral', affiliate: 'affiliate', other: 'other',
+  display: 'display', referral: 'referral', affiliate: 'affiliate', community: 'community', press: 'press', other: 'other',
 }
 
 function referrer(value: unknown): {host: string; domain: string} | null {
@@ -118,7 +121,7 @@ export function visitDimensions(request: Request, input: unknown, approvedCampai
   const direct = body.referrerHost === undefined || body.referrerHost === '' || referred?.host === new URL(request.url).hostname
   let source: VisitSource = direct ? 'Direct' : referred ? sourceFor(referred.host) : 'Unknown'
   if (campaignSource) source = sources.find(([label]) => label === campaignSource)?.[1] ?? source
-  if (medium) source = ({email: 'Email', social: 'Social', 'paid search': 'Search', display: 'Other website', referral: 'Other website', affiliate: 'Other website', other: 'Other website'} as Record<string, VisitSource>)[medium] ?? source
+  if (medium) source = ({email: 'Email', social: 'Social', 'paid search': 'Search', display: 'Other website', referral: 'Other website', affiliate: 'Other website', community: 'Social', press: 'Other website', other: 'Other website'} as Record<string, VisitSource>)[medium] ?? source
   return {
     source,
     referrer: direct ? '' : referred?.domain ?? 'Unknown',
