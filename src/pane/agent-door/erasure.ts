@@ -28,13 +28,16 @@ export const agentArtifacts:AgentArtifactMap={artifacts:[
 ]}
 
 /** For the caller's own erasure batch, which already carries the archive checkpoint. */
-export async function agentErasure(db:D1Database,secret:string,messages:string[],operators:string[]=[],person=messages.length>0){
+export async function agentErasure(db:D1Database,secret:string,messages:string[],operators:string[]=[],person=messages.length>0,about:{email:string;names:string[]}={email:'',names:[]}){
  const policyRefs=(await Promise.all(operators.map(id=>operatorPolicyRefs(db,id)))).flat()
  // Some calls that waited for approval can name a person without Pane's ids: an import, in the words
  // of its export, a search, a person to add to an event, a message to write to its people, and the lists
  // of an event, whose saved result holds names and private pages. The agent can prepare or read each again.
  const unnamed=person?(await db.prepare(`SELECT ${decision} AS id FROM agent_door_approvals WHERE json_extract(saved,'$.tool') IN ('pane.imports.apply','pane.places.add','pane.places.prepare_message','pane.places.export','pane.places.recipients')
   OR json_extract(saved,'$.tool')='pane.inquiries.list' AND json_extract(saved,'$.args.find') IS NOT NULL`).all<{id:string}>()).results.map(row=>row.id):[]
- return agentErasureStatements({db,secret,map:agentArtifacts,subject:{ids:JSON.stringify([...messages,...operators,...unnamed]),policyRefs:JSON.stringify([...new Set(policyRefs)])},
+ // Any other call can name them in the words an agent wrote: a reason, an answer, a page. Only a full name says who is meant.
+ const words=JSON.stringify([about.email,...new Set(about.names.map(name=>name.trim()).filter(name=>/\S\s+\S/.test(name)))].filter(Boolean).map(word=>JSON.stringify(word).slice(1,-1)))
+ const written=(await db.prepare(`SELECT ${decision} AS id FROM agent_door_approvals WHERE EXISTS(SELECT 1 FROM json_each(?) word WHERE instr(lower(saved),lower(word.value))>0)`).bind(words).all<{id:string}>()).results.map(row=>row.id)
+ return agentErasureStatements({db,secret,map:agentArtifacts,subject:{ids:JSON.stringify([...messages,...operators,...unnamed,...written]),policyRefs:JSON.stringify([...new Set(policyRefs)])},
   tombstone:{erasure_id:crypto.randomUUID(),at:new Date().toISOString()},checkpoint:async()=>[]})
 }
