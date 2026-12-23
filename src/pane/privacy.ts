@@ -5,7 +5,7 @@ import type { QueuedEnquiry } from './outage'
 import { discountSpam } from './outcomes'
 import { copiesElsewhere } from './sales-tool'
 import { agentErasure } from './agent-door/erasure'
-import { erasePlaces,personPlaces,stopWriting,textsAbout } from './places/erasure'
+import { erasePlaces,lowered,personPlaces,stopWriting,textsAbout } from './places/erasure'
 export const personEmail=(value:unknown)=>{
  const email=typeof value==='string'?value.trim().toLowerCase():''
  if(email.length>254||!/^\S+@\S+\.\S+$/.test(email))throw Error('Enter the person’s complete email address.')
@@ -20,10 +20,10 @@ export const inquiryErasure=(db:Pick<D1Database,'prepare'>,ids:string[])=>[
 ]
 export async function findPersonData(db:D1Database,email:string,queued:QueuedEnquiry[]=[]){
  await expireRejected(db)
- const rejected=(await db.prepare('SELECT * FROM pane_rejected_content WHERE lower(trim(email))=? ORDER BY created_at,id').bind(email).all<import('./rejected-content').RejectedContent>()).results
+ const rejected=(await db.prepare(`SELECT * FROM pane_rejected_content WHERE ${lowered(email,'trim(email)')}=? ORDER BY created_at,id`).bind(email).all<import('./rejected-content').RejectedContent>()).results
  const comments=(await db.prepare('SELECT * FROM pane_comments WHERE email=? ORDER BY created_at,id').bind(email).all<import('./comments').Comment>()).results
- const messages=(await db.prepare('SELECT * FROM pane_messages WHERE lower(trim(email))=? ORDER BY created_at,id').bind(email).all<Record<string,any>>()).results
- const accounts=(await db.prepare('SELECT id,email,display_name,role,status,version,created_at FROM oa_operators WHERE lower(trim(email))=? ORDER BY id').bind(email).all<Record<string,any>>()).results
+ const messages=(await db.prepare(`SELECT * FROM pane_messages WHERE ${lowered(email,'trim(email)')}=? ORDER BY created_at,id`).bind(email).all<Record<string,any>>()).results
+ const accounts=(await db.prepare(`SELECT id,email,display_name,role,status,version,created_at FROM oa_operators WHERE ${lowered(email,'trim(email)')}=? ORDER BY id`).bind(email).all<Record<string,any>>()).results
  const ids=JSON.stringify(messages.map(message=>message.id)),people=JSON.stringify(accounts.map(account=>account.id))
  const replies=(await db.prepare('SELECT id,message_id,subject,body,status,created_at FROM pane_inquiry_replies WHERE message_id IN (SELECT value FROM json_each(?)) ORDER BY created_at,id').bind(ids).all<Record<string,any>>()).results
  const files=(await db.prepare('SELECT * FROM pane_files WHERE message_id IN (SELECT value FROM json_each(?)) ORDER BY id').bind(ids).all()).results
@@ -60,16 +60,16 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
   wire.prepare(`UPDATE pane_audit_context SET valid=CASE WHEN
    EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND role='owner' AND status='active')
    AND EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id WHERE s.id=? AND s.operator_id=? AND s.revoked_at IS NULL AND s.expires_at>? AND s.operator_version=o.version AND (s.kind!='oidc' OR EXISTS(SELECT 1 FROM oa_provider_sessions p JOIN oa_auth_settings a ON a.singleton=1 AND a.idp_sign_in=1 AND a.generation=p.generation WHERE p.session_id=s.id)))
-   AND NOT EXISTS(SELECT 1 FROM pane_rejected_content WHERE lower(trim(email))=? AND held=1)
-   AND (SELECT COUNT(*) FROM pane_rejected_content WHERE lower(trim(email))=?)=?
-   AND NOT EXISTS(SELECT 1 FROM pane_rejected_content WHERE lower(trim(email))=? AND id NOT IN (SELECT value FROM json_each(?)))
+   AND NOT EXISTS(SELECT 1 FROM pane_rejected_content WHERE ${lowered(email,'trim(email)')}=? AND held=1)
+   AND (SELECT COUNT(*) FROM pane_rejected_content WHERE ${lowered(email,'trim(email)')}=?)=?
+   AND NOT EXISTS(SELECT 1 FROM pane_rejected_content WHERE ${lowered(email,'trim(email)')}=? AND id NOT IN (SELECT value FROM json_each(?)))
    AND (SELECT COUNT(*) FROM pane_comments WHERE email=?)=?
    AND NOT EXISTS(SELECT 1 FROM pane_comments WHERE email=? AND id NOT IN (SELECT value FROM json_each(?)))
-   AND (SELECT COUNT(*) FROM pane_messages WHERE lower(trim(email))=?)=?
-   AND NOT EXISTS(SELECT 1 FROM pane_messages WHERE lower(trim(email))=? AND id NOT IN (SELECT value FROM json_each(?)))
+   AND (SELECT COUNT(*) FROM pane_messages WHERE ${lowered(email,'trim(email)')}=?)=?
+   AND NOT EXISTS(SELECT 1 FROM pane_messages WHERE ${lowered(email,'trim(email)')}=? AND id NOT IN (SELECT value FROM json_each(?)))
    AND (SELECT COUNT(*) FROM pane_inquiry_replies WHERE message_id IN (SELECT value FROM json_each(?)))=?
-   AND NOT EXISTS(SELECT 1 FROM pane_places WHERE lower(email)=? AND id NOT IN (SELECT value FROM json_each(?)))
-   AND (SELECT COUNT(*) FROM oa_operators WHERE lower(trim(email))=?)=?
+   AND NOT EXISTS(SELECT 1 FROM pane_places WHERE ${lowered(email,'email')}=? AND id NOT IN (SELECT value FROM json_each(?)))
+   AND (SELECT COUNT(*) FROM oa_operators WHERE ${lowered(email,'trim(email)')}=?)=?
    AND NOT EXISTS(SELECT 1 FROM oa_operators o JOIN json_each(?) j ON o.id=json_extract(j.value,'$.id') WHERE o.version!=json_extract(j.value,'$.version') OR o.role='owner')
    THEN 1 ELSE 0 END WHERE id=1`).bind(actor.id,actor.version,actor.sessionId??'',actor.id,Date.now(),email,email,found.rejected.length,email,JSON.stringify(found.rejected.map(row=>row.id)),email,found.comments.length,email,JSON.stringify(found.comments.map(row=>row.id)),email,found.messages.length,email,ids,ids,found.replies.length,email,JSON.stringify(placeIds),email,found.accounts.length,JSON.stringify(found.accounts)),
   // Read with the erasure, so a delivery that started since the search is named too.
@@ -83,7 +83,7 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
  // A retained anonymized account/activity row cannot carry a row tombstone: the
  // shared redaction checkpoint refuses older archives while newer ones restore.
  statements.push(...await erasureStatements(wire,'rer_portability_state',{id:1}),...await invalidateTransfersStatements(wire),
-  wire.prepare('DELETE FROM pane_rejected_content WHERE lower(trim(email))=?').bind(email),
+  wire.prepare(`DELETE FROM pane_rejected_content WHERE ${lowered(email,'trim(email)')}=?`).bind(email),
   wire.prepare('DELETE FROM pane_comments WHERE email=?').bind(email),
   ...inquiryErasure(wire,found.messages.map(row=>row.id)),
   wire.prepare('DELETE FROM pane_messages WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
