@@ -1,4 +1,5 @@
 import {runtimeBindings,type Bindings} from '../../auth.server'
+import {boundedBody} from '../forms'
 import {seal,unseal} from '../sealed'
 import type {Payment} from './model'
 import {linkOnRecord,open} from './money'
@@ -39,10 +40,12 @@ export async function stripeResponse(request:Request,original:Bindings,now=Date.
  const env=runtimeBindings(original),db=env.DB
  const stored=await db.prepare('SELECT secret FROM pane_payment_provider WHERE id=1').first<{secret:string}>()
  if(!stored)return json({error:'No payment provider is connected.'},404)
- if(Number(request.headers.get('content-length')??0)>262144)return json({error:'Event too large.'},413)
- const body=await request.text(),opened=await unseal(env,'pane-payment-provider',stored.secret)
+ // Nobody has signed anything yet, so what is read stops here also when no length was sent.
+ let body:string
+ try{body=new TextDecoder().decode(await boundedBody(request,262144))}catch{return json({error:'Event too large.'},413)}
+ const opened=await unseal(env,'pane-payment-provider',stored.secret)
  if(!opened)return json({error:'The stored signing secret cannot be opened, because the installation key (INSTALLATION_KEY) is missing or was replaced. Put the earlier key back and deploy. Only if it is lost, the owner connects Stripe again after a deploy with a new key.'},503)
- if(body.length>262144||!await signed(request.headers.get('Stripe-Signature')??'',body,opened.secret,now))return json({error:'The signature does not match.'},400)
+ if(!await signed(request.headers.get('Stripe-Signature')??'',body,opened.secret,now))return json({error:'The signature does not match.'},400)
  let event:Payload
  try{event=JSON.parse(body)}catch{return json({error:'Unreadable event.'},400)}
  const object=event.data?.object??{},at=Number.isSafeInteger(event.created)?event.created!*1000:now
