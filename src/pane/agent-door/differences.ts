@@ -106,6 +106,7 @@ export function siteChanges(old:Site,now:Site):string[]{
   ...values([['Language',language(old),language(now)],['Currency',money(old),money(now)]]),...(money(old)===money(now)?[]:['Every price keeps its number in the new currency.']),
   ...(now.forms??[]).flatMap(form=>{const was=before.get(form.id);return !was?[newForm(form)]:same(was,form)?[]:formChanges(was,form)}),
   ...(old.forms??[]).filter(form=>!kept.has(form.id)).map(form=>`Form removed: ${form.name}`),
+  ...values([['Campaign names counted in reports',(old.analyticsCampaigns??[]).join(', '),(now.analyticsCampaigns??[]).join(', ')]]),
   ...(other.length?[`Also changed: ${other.join(', ')}. The preview shows what visitors see.`]:[])]
 }
 export const newForm=(form:SiteForm)=>`New form: ${form.name}. Asks for ${form.fields.map(field=>field.label).join(', ')}. Button: ${form.submit}. Thank-you text: ${form.confirmation}`

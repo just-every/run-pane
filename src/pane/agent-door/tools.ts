@@ -69,6 +69,8 @@ const formsShape={type:'array',description:'Forms to add or change, each complet
   {key:'message',type:'text',label:'Tell us more'}]}]]}
 const siteWithForms={...site,properties:{...site.properties,forms:formsShape,
  pages:{...site.properties.pages,items:{...site.properties.pages.items,properties:{...site.properties.pages.items.properties,formId:{type:'string',description:'The id of the form this page shows. Leave it out to keep what is there.'}}}}}}
+const siteWithCampaigns={...site,properties:{...site.properties,campaigns:{type:'array',items:{type:'string'},examples:[['spring-sale','june-newsletter']],
+ description:'utm_campaign names to add to the ones pane.site.pages returns as campaigns. Up to 80 characters each: a letter first, then letters, digits, spaces, hyphens and underscores. They are public, so never a person’s name or an id. To change no page, send pages:[{slug:"home"}]. Only a person removes one.'}}}
 
 /** The same classes the native publication records, with the highest price anyone can then hold the company to. */
 async function publicationFacts(args:Args,ctx:ToolContext):Promise<Facts>{
@@ -118,7 +120,8 @@ const list:Tool[]=[
  {name:'pane.site.library',title:'List public images',scope:'pane:site.media',route:get('site','/library'),readOnly:true,clauses:['API-001'],
   description:'List images already shown in public galleries, to reuse in sections. With this permission pane.site.prepare also accepts inline images, galleries and text sections.'},
  prepare('pane.site.prepare','Draft page copy','pane:site.draft','Write the first website or change titles, text, hours, prices and contact facts on public pages. Use only facts the company gave you.'),
- prepare('pane.site.prepare_links','Draft links and search settings','pane:site.links','Change page links, search titles, search descriptions and the search box, with links:[{label, url}], search:{title, description} and searchBox:true on each page.'),
+ prepare('pane.site.prepare_links','Draft links and search settings','pane:site.links','Change page links, search titles, search descriptions and the search box, with links:[{label, url}], search:{title, description} and searchBox:true on each page. '+
+  'Before links to this website go out in posts or mail, add their utm_campaign names under campaigns. Until a name is published, Pane counts its visits and inquiries together as Unapproved campaign tag.',siteWithCampaigns),
  prepare('pane.site.prepare_forms','Draft inquiry forms','pane:site.forms','Change ordinary public inquiry forms with forms and place one with formId on a page. The input schema describes every part of a form and holds a complete example. The inbox shows the answer to the field with key name as the sender, so give one text field that key. A new page and its form go in one draft: pages with slug, title, body and formId together with forms, if you may also draft new pages. Consent wording, private forms and file uploads stay with the owner.',siteWithForms),
  prepare('pane.site.prepare_pages','Draft a new page','pane:site.pages','Add public text pages at new addresses, each with its inquiry form if you may also draft forms. Nobody but a person can remove or rename a page.'),
  {name:'pane.site.preview',title:'Preview the draft',scope:'pane:site.read',route:get('site','/preview'),readOnly:true,clauses:['API-001'],properties:{revision},required:['revision'],
