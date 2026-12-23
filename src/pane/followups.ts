@@ -81,7 +81,8 @@ export async function runFollowUps(env: Bindings, now: number) {
  const all = await operators(db), owner = siteOwner(all)
  if (!owner) return {reminded: 0, escalated: 0}
  // An enquiry already reminded to the site owner has nobody further to tell.
- const due = (await db.prepare("SELECT id,name,created_at,assignee,follow_up_at,reminded_at FROM pane_messages WHERE status='new' AND follow_up_at<=? AND escalated_at IS NULL AND (reminded_at IS NULL OR reminder_to!=?) ORDER BY follow_up_at,id LIMIT 50").bind(now, owner.id).all<Due>()).results
+ // First those nobody was told about: the others may only be waiting for their time to escalate.
+ const due = (await db.prepare("SELECT id,name,created_at,assignee,follow_up_at,reminded_at FROM pane_messages WHERE status='new' AND follow_up_at<=? AND escalated_at IS NULL AND (reminded_at IS NULL OR reminder_to!=?) ORDER BY reminded_at IS NOT NULL,follow_up_at,id LIMIT 50").bind(now, owner.id).all<Due>()).results
  let reminded = 0, escalated = 0
  for (const row of due) {
   const received = new Date(row.created_at).toUTCString()
