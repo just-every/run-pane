@@ -5,7 +5,7 @@ import { constants } from 'node:fs'
 import { basename } from 'node:path'
 // Session credentials stay in a private file and never in command arguments.
 const [command,...args]=process.argv.slice(2),options={}
-const routes={date:'/dates','date-copy':'/date-copy',dates:'/dates','cancel-date':'/dates/cancel',schedule:'/schedules',schedules:'/schedules','cancel-schedule':'/schedules/cancel',analytics:'/analytics',library:'/library',inquiries:'/inquiries',triage:'/inquiries/triage',reply:'/inquiries/reply','send-again':'/inquiries/send',verify:'/verify',preview:'/preview',outcomes:'/outcomes','ai-history':'/ai/history',posts:'/posts','post-save':'/posts/save','post-submit':'/posts/submit','ai-propose':'/ai/propose','ai-decide':'/ai/decide','ai-undo':'/ai/undo',status:'',prepare:'/prepare',publish:'/publish',rollback:'/rollback','import-crawl-challenge':'/import/crawl-challenge','import-crawl':'/import/crawl','import-plan':'/import/dry-run','import-apply':'/import/apply','import-undo':'/import/undo',erase:'/messages/erase',pages:'/pages',collections:'/collections'}
+const routes={date:'/dates','date-copy':'/date-copy',dates:'/dates','cancel-date':'/dates/cancel',schedule:'/schedules',schedules:'/schedules','cancel-schedule':'/schedules/cancel',analytics:'/analytics',library:'/library',inquiries:'/inquiries',triage:'/inquiries/triage',reply:'/inquiries/reply','send-again':'/inquiries/send',verify:'/verify',preview:'/preview',outcomes:'/outcomes','ai-history':'/ai/history',posts:'/posts','post-save':'/posts/save','post-submit':'/posts/submit','ai-propose':'/ai/propose','ai-decide':'/ai/decide','ai-undo':'/ai/undo',status:'',prepare:'/prepare',publish:'/publish',rollback:'/rollback','import-crawl-challenge':'/import/crawl-challenge','import-crawl':'/import/crawl','import-plan':'/import/dry-run','import-apply':'/import/apply','import-undo':'/import/undo','import-files':'/import/files','import-place-files':'/import/place-files',erase:'/messages/erase',pages:'/pages',collections:'/collections'}
 if(command==='--surface'){
  process.stdout.write(await readFile(new URL('../docs/agent-surface.json',import.meta.url)))
 }else if(command==='--forms'){
@@ -98,10 +98,18 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
     Add --redirects FILE for the Redirection plug-in's CSV or the text of Squarespace's URL mappings.
     Add --submissions FORM.csv for each form's past messages, and --time-zone America/New_York for their dates.
     Submissions can also come alone, without --input. A later file adds only what is new.
-    Pictures and PDFs are not copied. --files-at https://old.example.com sends their old addresses there.
+    Pictures and PDFs come after it, with import-files. --files-at https://old.example.com sends the old addresses
+    of those that stay behind there.
   import-apply --input FILE --fingerprint HASH   Apply reviewed import (imports:write)
     Repeat the same --redirects, --files-at, --submissions and --time-zone.
     --save FILE keeps the whole answer there and prints its summary: what came, what is left and why.
+  import-files                        Old pictures and PDFs that imported pages, posts and old addresses name: where each
+    stands, whether it is here, and the room left in bytes (imports:write)
+  import-place-files --input FILE     Put copies in those places, in a private draft (imports:write). FILE holds
+    {"pictures":[{"from":"https://…","src":"data:image/png;base64,…","width":320,"height":213,"alt":"…",
+    "renditions":[{"src":"data:image/webp;base64,…","width":960,"height":640}]}],"pdfs":[{"from":"https://…","data":"BASE64"}]}
+    from is the address import-files gives. A picture is a PNG up to 256 KiB, plus up to three WebP renditions of
+    96 KiB for visitors. A small PNG with one WebP takes the least room. One call sends up to 1.8 MB. Repeat for more.
   import-undo --job ID                Reverse eligible import (imports:write)
   inquiries [--limit N] [--cursor C]  Private inbox page (inquiries:read). cameFrom names the page and campaign,
     agreed the reply sentence the person saw.
@@ -164,6 +172,7 @@ if(command==='send-again'&&!options.id)throw Error('Supply --id with the inquiry
 if(['post-save','post-submit'].includes(command)&&!options.input)throw Error('Supply --input FILE. See docs/AGENT.md.')
 if(command==='triage'&&!options.input)throw Error('Supply --input FILE with id, version and status, plus reference for replied.')
 if(command==='reply'&&!options.input)throw Error('Supply --input FILE with id, version, idempotency, subject and body.')
+if(command==='import-place-files'&&!options.input)throw Error('Supply --input FILE with pictures or pdfs. See --help.')
 if(command==='pages'&&options.revision&&!options['token-file'])throw Error('Use a publisher token with rollback permission.')
 if(['publish','rollback','verify','preview'].includes(command)&&!options.revision)throw Error('Supply --revision ID.')
 if(options.version!==undefined&&(!/^[1-9]\d*$/.test(options.version)||!Number.isSafeInteger(Number(options.version))||!options['token-file']))throw Error('Supply the version from publisher status with --token-file.')
@@ -178,9 +187,9 @@ try {
  if(!credential||/[\r\n\0]/.test(credential))throw Error('Invalid credential file.')
 }finally{await file.close()}
 const authorization=options['token-file']?{Authorization:'Bearer '+credential}:{Cookie:credential}
-const read=['date-copy','dates','schedules','analytics','library','inquiries','verify','preview','status','outcomes','pages','collections','posts','ai-history'].includes(command)
+const read=['date-copy','dates','schedules','analytics','library','inquiries','verify','preview','status','outcomes','pages','collections','posts','ai-history','import-files'].includes(command)
 let body={target:options.target,hash:options.hash,at:options.at,replace:options.replace,version:options.version?Number(options.version):undefined,base:options.base,revision:options.revision,fingerprint:options.fingerprint,job:options.job,id:options.id}
-if(options.input){const value=await readFile(options.input,'utf8');if(['triage','reply'].includes(command)||command.startsWith('import-crawl'))body=JSON.parse(value);else if(command==='prepare')body.site=JSON.parse(value);else if(command.startsWith('post-')||command.startsWith('ai-'))body=JSON.parse(value);else body.source=value}
+if(options.input){const value=await readFile(options.input,'utf8');if(['triage','reply','import-place-files'].includes(command)||command.startsWith('import-crawl'))body=JSON.parse(value);else if(command==='prepare')body.site=JSON.parse(value);else if(command.startsWith('post-')||command.startsWith('ai-'))body=JSON.parse(value);else body.source=value}
 if(options.redirects||options['files-at']||options.submissions||options['time-zone']||options.save){
  if(!['import-plan','import-apply'].includes(command))throw Error('Use --redirects, --files-at, --submissions, --time-zone and --save with import-plan or import-apply.')
  const wordpress=options.redirects||options['files-at']
@@ -207,7 +216,7 @@ if(command==='ai-history'&&options.post)target.searchParams.set('post',options.p
 let packed=read?undefined:JSON.stringify(body)
 const headers={...authorization,Origin:origin.origin,'Content-Type':'application/json'}
 // A Worker refuses more than 1.8 MB as sent. A whole WordPress export packs to a tenth.
-if(command.startsWith('import-')&&Buffer.byteLength(packed)>1800000){packed=gzipSync(packed);headers['Content-Encoding']='gzip'}
+if(packed&&command.startsWith('import-')&&Buffer.byteLength(packed)>1800000){packed=gzipSync(packed);headers['Content-Encoding']='gzip'}
 const response=await fetch(target,{method:read?'GET':'POST',headers,body:packed,redirect:'error'})
 const value=await response.json()
 if(response.ok&&options['token-file']&&command==='posts'&&

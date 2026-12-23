@@ -14,7 +14,7 @@ export function importedLink(value:string):string|undefined {
 }
 /** Rebuild a small semantic document from parsed data. Stored HTML is never
  * injected directly, and media remains inert until a native asset copy exists. */
-export function importedBody(html:string,options:{base?:string;link?:(href:string)=>string|undefined;retainMedia?:boolean;navigation?:boolean;prefixIds?:string}={}):string {
+export function importedBody(html:string,options:{base?:string;link?:(href:string)=>string|undefined;retainMedia?:boolean;picture?:(source:string,alt:string)=>string|undefined;navigation?:boolean;prefixIds?:string}={}):string {
  if(typeof html!=='string'||html.length>importedBodyLimit)throw Error('Imported body exceeds its structured-content limit.')
  const seen=new Set<string>();let nodes=0
  const attr=(node:any,name:string)=>node.attrs?.find((entry:any)=>entry.name===name)?.value??''
@@ -32,6 +32,8 @@ export function importedBody(html:string,options:{base?:string;link?:(href:strin
    if(src)try{const source=new URL(src,options.base);if(['http:','https:'].includes(source.protocol)&&!source.username&&!source.password)url=source.href}catch{}
    const explicitAlt=node.attrs.some((entry:any)=>entry.name==='alt')
    if(options.retainMedia)return '<img'+(url?' src="'+escape(url)+'"':'')+(explicitAlt?' alt="'+escape(alt)+'"':'')+'>'
+   const copied=url&&options.picture?.(url,alt)
+   if(copied)return copied
    if(explicitAlt&&!alt.trim())return '<span aria-hidden="true"></span>'
    return '<span role="img" aria-label="'+escape(alt||'Source image unavailable')+'"></span>'
   }

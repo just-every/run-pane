@@ -50,7 +50,8 @@ export async function changeLibrary(db:D1Database,actor:string,input:Record<stri
   }else if(input.action==='place'){
    const page=site.pages.find(page=>!page.deleted&&(page.id??page.slug)===input.page)
    if(!page)throw Error('Choose an existing page.')
-   if(page.importedHtml!==undefined||page.layout!==undefined)throw Error('Open this page in the visual canvas before placing a library file.')
+   if(page.importedHtml!==undefined)throw Error('An imported page takes only the pictures and PDFs it had on the old website. Your agent can bring those with import-files. For anything else, choose or add a page made in Pane.')
+   if(page.layout!==undefined)throw Error('Open this page in the visual canvas before placing a library file.')
    const sections=page.sections??normalizeSections([{id:crypto.randomUUID(),kind:'text',blocks:[{id:crypto.randomUUID(),kind:'text',text:page.body,column:1,span:12,row:1}]}])!
    const block=kind==='image'?{id:crypto.randomUUID(),kind:'gallery',text:'',column:1,span:12,row:1,gallery:{layout:'grid',columns:1,phoneColumns:1,gap:16,phoneGap:12,lightbox:false,items:[{asset:id,caption:asset.caption??''}]}}:{id:crypto.randomUUID(),kind:'button',text:asset.caption??asset.name,column:1,span:12,row:1,link:{href:'file:'+id,newTab:false}}
    page.sections=normalizeSections([...sections,{id:crypto.randomUUID(),kind:'text',blocks:[block]}])

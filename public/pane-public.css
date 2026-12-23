@@ -113,6 +113,7 @@
 .pane .public-content :is([data-faq-item],[data-faq-editor]) > summary::-webkit-details-marker { display: revert; }
 
 .pane [data-image-block] img{display:block;max-width:100%;width:100%;height:auto}.pane [data-image-block]{align-self:start}
+.pane [data-old-picture]{display:block;max-width:100%;height:auto;margin-block:12px}
 /* Published form actions use the existing darker brand token for AA contrast. */
 .rer-themed .pane .public-site .contact-form button{background:var(--pn-fuchsia-deep);border-color:var(--pn-fuchsia-deep)}
 
