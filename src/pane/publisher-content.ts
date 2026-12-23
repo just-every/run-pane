@@ -8,23 +8,12 @@ import { normalizeSite } from './content'
 import { formLabel, label, normalizeForms, ownerOnly } from './form-rules'
 import { normalizeSections } from './sections'
 import type { Page, Site } from './model'
-
-export class PublishingError extends Error {
- constructor(message:string, public status=409){super(message)}
-}
-
-/** Pane's own checks throw a plain Error written for the person who sent the
- * input. Pass those words on, with the place they are about. A database or
- * runtime error is not about the input and stays as it is, for the last catch. */
-export function explained(error:unknown,status=400,place=''):unknown{
- return error instanceof Error&&error.name==='Error'&&!(error instanceof PublishingError)&&!error.message.includes('D1_')
-  ?new PublishingError(place+error.message,status):error
-}
-export function written<T>(check:()=>T,place=''):T{
- try{return check()}catch(error){throw explained(error,400,place)}
-}
+import { applyMeasurement, fixedMeasurement, measurementCopy, measures, revivesVane } from './publisher-measurement'
+import { explained, onlyFields, PublishingError, written } from './publishing-errors'
+export { explained, onlyFields, PublishingError, written }
 
 export const editable=(site:Site,page:Page)=>!page.deleted&&!page.hidden&&!isProtected(site,page)
+const publicPage=(site:Site)=>(slug:string)=>site.pages.some(page=>page.slug===slug&&editable(site,page))
 
 // Forms with any private placement and unused definitions stay entirely owner-managed.
 function publicForm(site:Site,id:string){
@@ -66,6 +55,7 @@ export function publisherCopy(site:Site,scopes:string[]){
  const gallery=publicGallery(site)
  return {name:site.name,description:site.description,
   ...(scopes.includes('site:forms')?{forms:site.forms?.filter(form=>publicForm(site,form.id))}:{}),
+  ...(measures(scopes)?measurementCopy(site,publicPage(site)):{}),
   pages:site.pages.filter(page=>editable(site,page)).map(page=>{
    const {slug,title,body,business,search,searchBox,links,sections,formId}=page
    return {slug,title,body:page.importedHtml===undefined?body:importedParagraphs(page.importedHtml),business,
@@ -93,17 +83,11 @@ export function onlyPostWork(draft:Site,snapshot:Site){
  return pages(draft)===pages(snapshot)
 }
 
-export function onlyFields(value:unknown,allowed:string[],place='The input'){
- if(!value||typeof value!=='object'||Array.isArray(value))throw new PublishingError(`${place} ${value===undefined?'is missing. Send':'must be'} an object with ${allowed.join(', ')}.`,400)
- const other=Object.keys(value).filter(field=>!allowed.includes(field))
- if(other.length)throw new PublishingError((place==='The input'?'':place+': ')+'Unsupported fields for this action: '+other.join(', ').slice(0,200)+'. Allowed here: '+allowed.join(', ')+'.',400)
-}
-
-/** Overlay only named public pages and forms. All other data stays server-side. */
-export function applyCopy(base:Site|null, input:Site, scopes:string[]){
- const forms=scopes.includes('site:forms')
- onlyFields(input,['schemaVersion','name','description','pages',...(forms?['forms']:[])],'site')
- if(!Array.isArray(input.pages)||!input.pages.length)throw new PublishingError('site.pages must be a list with at least one page, such as [{slug, title, body}].',400)
+/** Overlay only named public pages, forms and goals. All other data stays server-side. */
+export function applyCopy(base:Site|null, input:Site, scopes:string[], website:string){
+ const forms=scopes.includes('site:forms'),measuring=measures(scopes)
+ onlyFields(input,['schemaVersion','name','description','pages',...(forms?['forms']:[]),...(measuring?['goals','analytics']:[])],'site')
+ if(!Array.isArray(input.pages)||!input.pages.length&&!(base&&measuring&&(input.goals||input.analytics)))throw new PublishingError('site.pages must be a list with at least one page, such as [{slug, title, body}].',400)
  const gallery=base?publicGallery(base):new Map()
  const adding=scopes.includes('site:pages')
  const edits=new Map<string,Page>()
@@ -124,7 +108,8 @@ export function applyCopy(base:Site|null, input:Site, scopes:string[]){
   edits.set(page.slug,page)
  }
  const given=forms?written(()=>normalizeForms(input.forms)):undefined
- if(!base)return given?{...input,forms:mergeForms(null,input,given)}:input
+ const measured=(site:Site)=>measuring?applyMeasurement(base,input,publicPage(site),website):{}
+ if(!base)return {...input,...(given?{forms:mergeForms(null,input,given)}:{}),...measured(input)}
  const pages=base.pages.map(page=>{
   const edit=edits.get(page.slug)
   if(!edit||!editable(base,page))return page
@@ -142,7 +127,7 @@ export function applyCopy(base:Site|null, input:Site, scopes:string[]){
   pages.push(page)
  }
  if(homeSlug({...base,pages})!==homeSlug(base))throw new PublishingError('A page at home would replace the front page. Choose another address.',403)
- const result={...base,...input,pages}
+ const result={...base,...input,pages,...measured({...base,pages})}
  if(given)result.forms=mergeForms(base,result,given)
  if(forms)checkPlacements(base,result)
  return result
@@ -206,14 +191,14 @@ function checkPlacements(base:Site,result:Site){
 // `whole` also has the pages this grant added, where a new form may stand.
 function outsideCopy(site:Site,scopes:string[],gallery:ReadonlyMap<string,unknown>,whole=site){
  // Private posts never reach the public site. Their own grants protect them.
- const {name,description,pages,posts,forms:definitions,...rest}=site
+ const {name,description,pages,posts,forms:definitions,goals,analytics,...rest}=site
  const forms=scopes.includes('site:forms')
  const fixedForms=forms?(definitions??[]).flatMap(form=>{
   if(!publicForm(whole,form.id))return [form]
   if(ordinary(form))return []
   return [fixedParts(form)]
  }):definitions
- return JSON.stringify({...rest,forms:fixedForms,pages:pages.map(page=>{
+ return JSON.stringify({...rest,forms:fixedForms,...fixedMeasurement(site,scopes,publicPage(whole)),pages:pages.map(page=>{
   if(!editable(site,page))return page
   const {title,body,business,...fixed}=page
   if(fixed.importedHtml!==undefined)fixed.importedHtml=importedDestinations(fixed.importedHtml)
@@ -241,6 +226,7 @@ export function checkPublicationScope(target:Site,live:Site|null,scopes:string[]
  const gallery=live?publicGallery(live):new Map()
  const compared=live&&scopes.includes('site:pages')?withoutAdded(target,live,scopes.includes('site:forms')):target
  if(isProtected(target)||live&&outsideCopy(compared,scopes,gallery,target)!==outsideCopy(live,scopes,gallery)
+    ||live&&action==='rollback'&&revivesVane(target,live)
     ||!live&&target.forms?.some(form=>!ordinary(form)||!publicForm(target,form.id)))
   throw new PublishingError('This revision changes protected content or settings outside the publishing grant.'+
    (action==='rollback'?' To take back page copy only, read pages with this revision and prepare that copy.':''),403)

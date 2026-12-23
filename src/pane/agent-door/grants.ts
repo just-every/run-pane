@@ -7,7 +7,7 @@ import {auditedDatabase} from '../audit'
 export type Grant='site'|'post'|'inbox'|'places'|'workspace'
 const native:Record<Grant,Record<string,string[]>>={
  site:{'pane:site.rollback':['site:rollback'],'pane:site.media':['site:media'],'pane:site.forms':['site:forms'],
-  'pane:site.links':['site:upkeep'],'pane:site.pages':['site:pages'],'pane:site.schedule':['site:schedule'],
+  'pane:site.links':['site:upkeep'],'pane:site.pages':['site:pages'],'pane:site.measure':['site:measure'],'pane:site.schedule':['site:schedule'],
   'pane:dates.write':['site:schedule','date:post:*','date:item:*:*']},
  post:{'pane:posts.schedule':['posts:schedule']},
  inbox:{'pane:inquiries.read':['inquiries:read'],'pane:inquiries.triage':['inquiries:triage'],

@@ -7,6 +7,7 @@ import {publicationClasses} from '../publisher-content'
 import {importKinds} from '../import-report'
 import {callPane,type Route} from './call'
 import {importInput,importResult,importSource,importSummary,pastInquiries} from './import-tools'
+import {withMeasurement} from './measurement-schema'
 import {messageTools} from './message-tools'
 import {placeTools} from './place-tools'
 import {copySummary,dateSummary,inquiry,liveSite,named,open,publication,publicationSummary,type Args} from './summaries'
@@ -121,6 +122,7 @@ const list:Tool[]=[
  prepare('pane.site.prepare_links','Draft links and search settings','pane:site.links','Change page links, search titles, search descriptions and the search box, with links:[{label, url}], search:{title, description} and searchBox:true on each page.'),
  prepare('pane.site.prepare_forms','Draft inquiry forms','pane:site.forms','Change ordinary public inquiry forms with forms and place one with formId on a page. The input schema describes every part of a form and holds a complete example. The inbox shows the answer to the field with key name as the sender, so give one text field that key. A new page and its form go in one draft: pages with slug, title, body and formId together with forms, if you may also draft new pages. Consent wording, private forms and file uploads stay with the owner.',siteWithForms),
  prepare('pane.site.prepare_pages','Draft a new page','pane:site.pages','Add public text pages at new addresses, each with its inquiry form if you may also draft forms. Nobody but a person can remove or rename a page.'),
+ prepare('pane.site.prepare_measurement','Draft goals and the Vane connection','pane:site.measure','Say what the website counts: conversion goals with goals, and the company’s own Vane with analytics. Pages can stay out of the call. Both start when the draft is published, for visitors who arrive from then on, so do this before you send anyone a link. Vane counts nothing until its consent setting for this website is chosen there. Read the counts with pane.results.analytics.',withMeasurement(site)),
  {name:'pane.site.preview',title:'Preview the draft',scope:'pane:site.read',route:get('site','/preview'),readOnly:true,clauses:['API-001'],properties:{revision},required:['revision'],
   description:'Get private browser addresses for each page of your latest draft. They work for 15 minutes. Look at every page you changed.'},
  {name:'pane.site.publish',title:'Publish the draft',scope:'pane:site.publish',route:post('site','/publish'),clauses:['API-001','PUBLISH-003'],classes:['external','live','commitment'],facts:publicationFacts,

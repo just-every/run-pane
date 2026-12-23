@@ -464,6 +464,46 @@ test('a place survives a cancelled date, a double payment is refunded in full an
  assert.equal((await a.request('/site/contact?place=london')).status,200)
 })
 
+test('an agent sets what the website counts, the owner reads it before saying yes, and the rest of the measurement stays the owner’s',async t=>{
+ const a=await company(t),{agent,act}=a,stats='https://stats.example.test',site='3b7aaf9f-afe8-4fc0-a1da-9e7211f66eeb'
+ const published=async()=>(await a.owner('/api/pane')).live.site,script=async()=>(await (await a.request('/site')).text()).match(/<script defer src="([^"]+)\/vane\.js" data-site="([^"]+)">/)?.slice(1)
+ const {id}=await a.owner('/api/pane/prepare',{site:{schemaVersion:1,name:'Harrow Lane',description:'Windows.',analytics:{ga4:'G-SYNTH12345'},goals:[{name:'Partner called',type:'phone',page:'partners'}],pages:[
+  {slug:'home',title:'Clear windows',body:'We clean windows.',links:[{label:'Start',url:'https://app.example.test/signup'}]},{slug:'contact',title:'Contact us',body:'Tell us about your home.'},{slug:'partners',title:'Partners',body:'Private.',hidden:true}]}})
+ await a.owner('/api/pane/publish',{revision:id})
+ const read=async()=>ok(await agent('pane.site.pages')),draft=async site=>act('pane.site.prepare_measurement',{version:(await read()).version,site})
+ const {site:copy}=await read()
+ assert.deepEqual([copy.goals,copy.analytics],[[],{vane:null}])
+ assert.doesNotMatch(JSON.stringify(copy),/Partner|partners|G-SYNTH/,'What stays with the owner is not shown')
+ // A script on every page can only come from the company's own domain, and the refusal says who can go further.
+ for(const [input,error,rule] of [
+  [{analytics:{vane:{origin:'https://stats.example.org',site}}},'not_permitted',/not under the same domain as this website.*the owner enters any other address/],
+  [{analytics:{ga4:'G-OTHER12345'}},'request_invalid',/analytics: Unsupported fields for this action: ga4/],
+  [{goals:[{name:'Partner emailed',type:'email',page:'partners'}]},'request_invalid',/goals\[0\]: choose an existing public page/]]){
+  const refused=await draft(input)
+  assert.equal(refused.error,error,JSON.stringify(refused))
+  assert.match(refused.result.content[0].text,rule)
+ }
+ const goals=[{name:'Trial started',type:'outbound',target:'app.example.test'},{name:'Question sent',type:'form',page:'contact'}]
+ const saved=ok(await draft({goals,analytics:{vane:{origin:stats,site}}}))
+ await agent.policy(review())
+ const publish={version:saved.version,revision:saved.id,idempotency_key:'count'},{pending}=await agent('pane.site.publish',publish)
+ assert.deepEqual((await a.view(pending)).summary.items.slice(2),[`Vane counts visits: nothing → ${stats}, site ${site}. Its script runs on every public page.`,
+  'New goal: Trial started, Outbound click to app.example.test on every page','New goal: Question sent, Form submission on page contact'])
+ assert.equal(await script(),undefined)
+ await a.approve(pending)
+ assert.equal(ok(await agent('pane.site.publish',publish)).state,'live')
+ assert.deepEqual(await script(),[stats,site])
+ assert.deepEqual((await published()).goals.map(goal=>goal.name),['Partner called','Trial started','Question sent'])
+ assert.equal((await published()).analytics.ga4,'G-SYNTH12345')
+ assert.deepEqual(ok(await agent('pane.results.analytics')).goals.filter(goal=>goal.name!=='Partner called').map(goal=>[goal.name,goal.conversions]),[['Trial started',0],['Question sent',0]])
+ // Ending the connection is always allowed. Restoring an earlier version never brings an address back by itself.
+ await agent.policy(autonomousPolicy())
+ const ended=ok(await draft({analytics:{vane:null}})),off=ok(await act('pane.site.publish',{version:ended.version,revision:ended.id}))
+ assert.equal(await script(),undefined)
+ assert.equal((await act('pane.site.rollback',{version:off.version,revision:saved.id})).error,'not_permitted')
+ assert.deepEqual((await published()).goals.length,3)
+})
+
 test('an agent of an editor brings publication to the owner, erasure reaches the door, and Stop closes it',async t=>{
  const editor='theo@example.test',a=await company(t,{team:[editor]},async({request,cookie,db})=>{
   let link

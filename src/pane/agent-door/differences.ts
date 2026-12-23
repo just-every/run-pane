@@ -3,6 +3,7 @@
 import {businessWeekdays,usDefaults,type BusinessContent} from '../locale'
 import type {FormField,SiteForm} from '../forms'
 import type {Page,Site} from '../model'
+import {measurementChanges} from './measurement-changes'
 
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
 const most=200,around=40
@@ -93,7 +94,7 @@ function formChanges(old:SiteForm,now:SiteForm){
 }
 
 const parts:Partial<Record<keyof Site,string>>={navigation:'menu and footer',styles:'colors and fonts',template:'template',brand:'logo and brand',promotion:'announcement',socials:'social links',redirects:'forwarded addresses',home:'front page',notFound:'page for a wrong address',
- customCode:'custom code',components:'shared blocks',collections:'collections',blogs:'blogs',blogPosts:'published posts',pageTranslations:'translations',access:'who can see the website',analytics:'analytics',goals:'goals',robots:'instructions for search engines'}
+ customCode:'custom code',components:'shared blocks',collections:'collections',blogs:'blogs',blogPosts:'published posts',pageTranslations:'translations',access:'who can see the website',robots:'instructions for search engines'}
 const filled=(value:unknown)=>value===undefined||value===null||typeof value==='object'&&!Object.keys(value).length?null:value
 /** What differs for the website as a whole, forms and formats included. */
 export function siteChanges(old:Site,now:Site):string[]{
@@ -106,6 +107,7 @@ export function siteChanges(old:Site,now:Site):string[]{
   ...values([['Language',language(old),language(now)],['Currency',money(old),money(now)]]),...(money(old)===money(now)?[]:['Every price keeps its number in the new currency.']),
   ...(now.forms??[]).flatMap(form=>{const was=before.get(form.id);return !was?[newForm(form)]:same(was,form)?[]:formChanges(was,form)}),
   ...(old.forms??[]).filter(form=>!kept.has(form.id)).map(form=>`Form removed: ${form.name}`),
+  ...measurementChanges(old,now),
   ...(other.length?[`Also changed: ${other.join(', ')}. The preview shows what visitors see.`]:[])]
 }
 export const newForm=(form:SiteForm)=>`New form: ${form.name}. Asks for ${form.fields.map(field=>field.label).join(', ')}. Button: ${form.submit}. Thank-you text: ${form.confirmation}`

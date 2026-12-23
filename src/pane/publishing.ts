@@ -154,11 +154,13 @@ export async function publisherPages(db:D1Database,publisher:Publisher,revision:
  return {version:current.version,revision:base?.id??null,currency:currency(base?.site),site:base?publisherCopy(base.site,JSON.parse(current.scopes)):null}
 }
 
-export async function preparePublication(db:D1Database,publisher:Publisher,version:number,input:Site){
+export async function preparePublication(db:D1Database,publisher:Publisher,version:number,given:Site,website:string){
  const current=await publisherState(db,publisher)
  if(version!==current.version)throw stale()
  const {base,live}=await copyBase(db,current)
- const scopes:string[]=JSON.parse(current.scopes),copy=checkedCopy(applyCopy(base?.site??null,input,scopes),input)
+ // Goals or the Vane connection can change without naming a page.
+ const input=given&&given.pages===undefined&&(given.goals||given.analytics)?{...given,pages:[]}:given
+ const scopes:string[]=JSON.parse(current.scopes),copy=checkedCopy(applyCopy(base?.site??null,input,scopes,website),input)
  // The first site, or forms this grant manages and this copy names.
  const named=(page:Page)=>!base||scopes.includes('site:forms')&&(input.pages.some(edit=>edit.slug===page.slug)||!!input.forms?.some(form=>form.id===page.formId))
  const site=withReplySentences(copy,named)

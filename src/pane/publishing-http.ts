@@ -99,7 +99,7 @@ async function publisherCall(request:Request,env:Bindings,session:ApiIdentity,ur
   const prepare=path.endsWith('/prepare')
   onlyFields(input,['version',prepare?'site':'revision'])
   if(!Number.isSafeInteger(input.version))throw new PublishingError('Read status and send its version.',400)
-  if(prepare)return json(await preparePublication(env.DB,publisher,input.version,input.site))
+  if(prepare)return json(await preparePublication(env.DB,publisher,input.version,input.site,env.AUTH_ORIGIN))
   if(typeof input.revision!=='string'||!input.revision)throw new PublishingError('Choose an exact revision.',400)
   // The live site commits in its own object, which this fence cannot reach. Look a last time before handing over.
   if(session.fence)await env.DB.batch([])

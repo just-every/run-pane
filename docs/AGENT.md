@@ -24,6 +24,7 @@ themselves and `tools/list` shows only what this agent was granted.
 | Job | Permissions | First tool |
 | --- | --- | --- |
 | Write or change pages | `pane:site.read`, `pane:site.draft`. Separately `pane:site.links`, `pane:site.forms`, `pane:site.media` and `pane:site.pages` for new pages | `pane.site.status` |
+| [Choose what the website counts](#choose-what-the-website-counts) | `pane:site.measure` with `pane:site.read` | `pane.site.pages` |
 | Publish, restore or schedule the site | `pane:site.publish`, `pane:site.rollback`, `pane:site.schedule` | `pane.site.preview` |
 | Date one post or collection item | `pane:dates.write` | `pane.dates.date_copy` |
 | Write and date its own posts | `pane:posts.write`, `pane:posts.schedule` | `pane.posts.list` |
@@ -45,6 +46,41 @@ Reading or changing its list counts as reading personal data. Writing to the peo
 
 On top of that, Pane keeps one rule of its own. If the agent acts for anyone but the
 owner, the owner approves each publication, restore, schedule, date and event offered.
+
+### Choose what the website counts
+
+With `pane:site.measure` an agent drafts conversion goals and the connection to the
+company's own Vane, and publishes them like any other draft. Do it before the first
+link goes out, because nothing is counted for earlier visitors.
+
+1. Read `version`, `goals` and `analytics` with `pane.site.pages`.
+2. In Vane, read the ID of this website and make sure its consent setting is chosen.
+   Vane counts nothing before that.
+3. Call `pane.site.prepare_measurement`, then `pane.site.publish`:
+
+```json
+{
+  "version": 7,
+  "site": {
+    "goals": [
+      {"name":"Trial started","type":"outbound","target":"app.example.com"},
+      {"name":"Question sent","type":"form","page":"contact"}
+    ],
+    "analytics": {"vane":{"origin":"https://stats.example.com","site":"3b7aaf9f-afe8-4fc0-a1da-9e7211f66eeb"}}
+  }
+}
+```
+
+`goals` replaces the whole list, so send the ones you keep. A part you leave out stays as
+it is, and `{"vane":null}` ends the connection. Vane receives each goal under its name.
+An outbound goal counts the click, not what happens on the other website. Read Pane's own
+counts with `pane.results.analytics`.
+
+Vane's script runs on every public page. So an agent can only name an address under the
+website's own registered domain, such as `stats.example.com` for `www.example.com`. The
+owner enters any other address, and Google Analytics, under **Site name and description**.
+Goals on private pages also stay with the owner, and `pane.site.pages` does not show them.
+Restoring an earlier version cannot bring back a Vane address that is no longer in use.
 
 ### What people do
 
