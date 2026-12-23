@@ -23,7 +23,9 @@ export function postFiles(site:Site,page:Page):LibraryFile[]{
  const links:string[]=[]
  const walk=(nodes:import('./sections').RichNode[])=>{for(const node of nodes){if(node.tag==='a')links.push(node.href);if('children' in node)walk(node.children)}}
  for(const section of page.sections??[])for(const block of section.blocks){if(block.link)links.push(block.link.href);if(block.content)walk(block.content)}
- const ids=new Set(links.filter(href=>href.startsWith('file:')).map(href=>href.slice(5)))
+ // A link typed with the file's public address shares it like one picked from the list.
+ for(const link of page.links??[])links.push(link.url)
+ const ids=new Set(links.flatMap(href=>['file:',libraryFilePrefix].filter(prefix=>href.startsWith(prefix)).map(prefix=>href.slice(prefix.length))))
  return (site.libraryFiles??[]).filter(file=>ids.has(file.id))
 }
 export async function uploadLibraryFile(db:D1Database,actor:string,base:string,file:File){
