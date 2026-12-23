@@ -14,7 +14,7 @@ const attributes=(text:string)=>Object.fromEntries([...text.matchAll(/([a-z][\w-
  * words in brackets, such as [sic], stay in the sentence. */
 export function takeShortcodes(html:string):{html:string;found:Shortcode[]}{
  const found:Shortcode[]=[],closed=new Set([...html.matchAll(/\[\/([a-z][\w-]*)\]/gi)].map(match=>match[1].toLowerCase()))
- const rest=html.replace(/\[(\/?)([a-z][\w-]*)((?:\s+(?:"[^"]*"|'[^']*'|[^[\]"'])*)?)\/?\]/gi,(all,close,raw,rest,offset)=>{
+ const rest=html.replace(/\[(\/?)([a-z][\w-]*)((?:\s(?:"[^"]*"|'[^']*'|[^[\]"'])*)?)\/?\]/gi,(all,close,raw,rest,offset)=>{
   const name=raw.toLowerCase(),before=html.slice(Math.max(0,offset-2000),offset)
   // A link's own query, such as ?f[price_min]=10, is part of its address.
   if(/<[^<>]*\w$/.test(before))return all
@@ -28,14 +28,21 @@ export function takeShortcodes(html:string):{html:string;found:Shortcode[]}{
 }
 
 /** WordPress prints some blocks when a page is opened, so the page holds only a
- * marker. A reusable block's text is in the export; the others' is not. */
+ * marker. A reusable block's text is in the export; the others' is not. One
+ * export prints at most 8 MB of them, far more than a site holds: past that, a
+ * block that names itself or a pile of others is listed as lost. */
+const printed=new WeakMap<object,number>()
 export function storedBlocks(html:string,entries:Map<string,Record<string,any>>,used:Set<string>,depth=0):{html:string;lost:Shortcode[]}{
  const lost:Shortcode[]=[]
  return {lost,html:html.replace(/<!-- wp:([a-z][a-z0-9/_-]*) (\{(?:(?!-->)[\s\S])*\} )?\/-->/g,(marker,name,settings)=>{
   if(name==='block'){
    const id='wxr-'+(/"ref":\s*(\d+)/.exec(settings??'')?.[1]??''),entry=entries.get(id)
    if(depth<5&&entry?.['wp:post_type']==='wp_block'&&entry['wp:status']==='publish'&&!text(entry['wp:post_password'])){
-    used.add(id);const inner=storedBlocks(text(entry['content:encoded']),entries,used,depth+1);lost.push(...inner.lost);return inner.html
+    const content=text(entry['content:encoded']),total=(printed.get(entries)??0)+content.length+200
+    if(total<=8_000_000){
+     printed.set(entries,total)
+     used.add(id);const inner=storedBlocks(content,entries,used,depth+1);for(const item of inner.lost)lost.push(item);return inner.html
+    }
    }
   }
   lost.push({name,text:marker.slice(5,-4).trim(),attributes:{}});return ''
@@ -48,7 +55,7 @@ const plain=(value:string)=>value.replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ')
 export function contactForm(id:string,name:string,template:string,messages:string):{form?:SiteForm;notes:string[]}{
  const notes:string[]=[],fields:SiteForm['fields']=[],types:Record<string,SiteForm['fields'][number]['type']>={text:'text',textarea:'text',url:'text',number:'text',range:'text',email:'email',tel:'phone',date:'date',select:'choice',radio:'choice'}
  let submit='Send',from=0
- for(const match of template.matchAll(/\[([a-z]+)(\*?)((?:\s+(?:"[^"]*"|'[^']*'|[^[\]"'])*)?)\]/gi)){
+ for(const match of template.matchAll(/\[([a-z]+)(\*?)((?:\s(?:"[^"]*"|'[^']*'|[^[\]"'])*)?)\]/gi)){
   const before=plain(template.slice(from,match.index)),values=[...match[3].matchAll(/"([^"]*)"|'([^']*)'/g)].map(value=>value[1]??value[2]),kind=match[1].toLowerCase()
   from=match.index!+match[0].length
   if(kind==='submit'){submit=(values[0]||submit).slice(0,80);continue}
