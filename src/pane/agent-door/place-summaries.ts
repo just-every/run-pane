@@ -81,12 +81,19 @@ export const personSummary=(verb:(args:Args)=>string):Summary=>async(args,ctx)=>
   // A recorded payment concerns one part. The other decisions concern what the whole place still owes.
   const payments=args.action===undefined&&args.payment?all.filter(payment=>payment.id===args.payment):all
   state.push(`Event: ${event.title}`,placeLine(place,event.zone),...payments.map(payment=>paymentLine(payment,event.zone)))
+  // These decide about one payment only, so a yes must say which.
+  if(args.payment&&['set_due','waive'].includes(args.action))state.push(...all.filter(payment=>payment.id===args.payment).map(payment=>`This payment: ${payment.label}, ${amount(payment.cents,payment.currency)}`))
+  if(args.receipt){
+   const record=await ctx.db.prepare('SELECT r.kind,r.cents,r.reference,r.at,x.label,x.currency FROM pane_place_receipts r JOIN pane_place_payments x ON x.id=r.payment WHERE r.id=?')
+    .bind(String(args.receipt)).first<{kind:string;cents:number;reference:string;at:number;label:string;currency:string}>()
+   if(record)state.push(`This record: ${record.kind} ${amount(record.cents,record.currency)} for ${record.label}, ${time(record.at,event.zone)}, reference ${record.reference}`)
+  }
   if(args.action==='accept_offer')state.push(...dateLines(event),...priceLines(event),...standing(event,ctx.now()))
   if(args.action==='restore')state.push(...dateLines(event),...(payments.length?[]:priceLines(event)),...standing(event,ctx.now()))
   if(moving&&target)state.push('Move to:',...eventLines(target,ctx.now()))
  }
  return {target:{id:String(args.id??args.payment??args.receipt),...(place?{name:place.name,email:place.email}:{})},
-  items:[verb(args),...state,...(args.action==='correct_email'?['New email address: '+args.email,'The private page gets a new address, and the old one stops working.']:[]),...(args.due?['Due: '+args.due]:[]),...(args.reference?['Reference: '+args.reference]:[]),...(args.reason?['Reason: '+args.reason]:[])]}
+  items:[verb(args),...state,...(args.action==='correct_email'?['New email address: '+args.email,'The private page gets a new address, and the old one stops working.']:[]),...(args.due?['Due: '+args.due]:[]),...(args.reference?['Reference: '+args.reference]:[]),...(args.at?['Money moved at: '+args.at]:[]),...(args.reason?['Reason: '+args.reason]:[])]}
 }
 
 const came=(attended:unknown)=>attended===null?'unknown':attended?'came':'did not come'

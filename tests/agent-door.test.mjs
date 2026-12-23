@@ -536,6 +536,8 @@ test('a yes about a place or a payment is judged on the places as they are then'
  const release=await held('pane.places.change',{id:dee.id,version:dee.version,action:'release',reason:'No fee seen'})
  const record=await held('pane.places.record_payment',{kind:'received',payment,cents:5000,reference:'bank slip 12'})
  const came=await held('pane.places.attendance',{event:paid,people:[{id:fay.id,attended:true}]})
+ const waive=await held('pane.places.change',{id:fay.id,version:fay.version,action:'waive',payment,reason:'Goodwill'})
+ assert.ok((await a.view(waive)).summary.items.includes('This payment: Fee, $50.00'),'A yes says which payment it is about')
 
  // Meanwhile the price goes up and two fees arrive.
  const version=(await a.owner('/api/pane/places/events?id='+dearer)).events[0].version
