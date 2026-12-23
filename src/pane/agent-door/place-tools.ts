@@ -34,7 +34,8 @@ async function next(args:Args,ctx:ToolContext,now:number){
 const total=(payments:Price[])=>payments.reduce((sum,item)=>sum+item.cents,0)
 // What the call weighs does not depend on the time. The summary checks that, and can say what is wrong.
 const eventFacts=async(args:Args,ctx:ToolContext):Promise<Facts>=>{
- const event=await next(args,ctx,0),cents=total(event.payments)
+ // Taking a price away or lowering it decides about the price that stood there before, too.
+ const event=await next(args,ctx,0),before=args.id===undefined?null:await readEvent(ctx.db,args.id),cents=Math.max(total(event.payments),total(before?.payments??[]))
  return cents?[everyone,live,{class:'commitment',facts:{measure:cents,currency:event.currency,counterparty:'public'}}]:[everyone,live]
 }
 const eventSummary:Summary=async(args,ctx)=>{
