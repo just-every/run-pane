@@ -72,7 +72,7 @@ function alertCard(data: Dashboard, page: Page, change: PageChange, canPreview: 
   if (!change.changed) return `<section class="card alert-card"><h2>Published</h2><p>Save your changes, then send this page for review.</p>${canPreview?form('/app/page-request-review',hidden('base',draft.id)+hidden('page',pageId(page))+hidden('slug',page.slug),'Send page for review','secondary'):''}</section>`
   const published = data.approvals.find(approval => approval.revision === data.live!.id)?.created_at ?? data.live.created_at
   const id=pageId(page), measurement=change.goals || change.analytics
-  const status=pageStatus(data,id)
+  const status=pageStatus(data,id), onLive=activePages(data.live.site).some(old=>pageId(old)===id)
   const request=matchingPageRequest(data,id)
   const englishId=translationSource(site,id)
   const english=activePages(site).find(candidate=>pageId(candidate)===englishId)
@@ -80,7 +80,7 @@ function alertCard(data: Dashboard, page: Page, change: PageChange, canPreview: 
   const fields=hidden('base',draft.id)+hidden('page',id)+hidden('slug',page.slug)
   const review=canPreview?form('/app/page-request-review',fields,'Send page for review','secondary'):''
   const approve=can(data,'publish')&&request?form('/app/page-publish',fields+hidden('request',request.id),'Approve this page','primary'):''
-  return `<section class="card alert-card" aria-labelledby="alert-title"><span class="alert-icon" aria-hidden="true">!</span><p class="pill">${measurement && status==='Published' ? 'Site draft' : status}</p><h2 id="alert-title">Not live yet <span>· ${sitePath(page.slug,site)}</span></h2><p>The live site still shows this page as published ${when(published, 'day',data.timeZone,data.locale)}. This draft changes ${changeSummary(change)}.</p>${measurement ? '<p>Only whole-site approval publishes changes to goals or campaign labels.</p>' : ''}${translation}<div class="alert-actions">${preview}<a class="button secondary" href="${sitePath(page.slug,site)}">Open live page</a>${review}${approve}</div></section>`
+  return `<section class="card alert-card" aria-labelledby="alert-title"><span class="alert-icon" aria-hidden="true">!</span><p class="pill">${measurement && status==='Published' ? 'Site draft' : status}</p><h2 id="alert-title">Not live yet <span>· ${sitePath(page.slug,site)}</span></h2><p>${onLive ? `The live site still shows this page as published ${when(published, 'day',data.timeZone,data.locale)}. This draft changes ${changeSummary(change)}.` : 'This page is new. The live site does not have it yet.'}</p>${measurement ? '<p>Only whole-site approval publishes changes to goals or campaign labels.</p>' : ''}${translation}<div class="alert-actions">${preview}${onLive?`<a class="button secondary" href="${sitePath(page.slug,site)}">Open live page</a>`:''}${review}${approve}</div></section>`
 }
 
 function pageBar(data: Dashboard, slug: string, changed: number, owner: boolean, canPreview: boolean): string {

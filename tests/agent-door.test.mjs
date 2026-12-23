@@ -255,7 +255,14 @@ test('an agent learns the shape of a button and a picture at the door, writes th
  const {site}=(await a.owner('/api/pane')).live,moved={slug:'concerts',title:'Concerts',body:'All concerts are free. Spring recital Open house',importedHtml:'<p>All concerts are free.</p><p>Spring recital</p><p><a href="/site/week">Open house</a></p>'}
  const wider=await a.owner('/api/pane/prepare',{site:{...site,pages:[...site.pages,moved]}})
  assert.match(await (await a.request('/app',{headers:{Cookie:a.cookie}})).text(),/1 of 3 pages changed/,'A new page does not mark the front page as changed')
- await a.owner('/api/pane/publish',{revision:wider.id})
+ const editor=async slug=>(await a.request('/app?page='+slug,{headers:{Cookie:a.cookie}})).text(),brandNew=await editor('concerts')
+ assert.match(brandNew,/This page is new\. The live site does not have it yet\./);assert.doesNotMatch(brandNew,/still shows this page|Open live page/)
+ const binned=await a.owner('/api/pane/prepare',{base:wider.id,site:{...wider.site,pages:wider.site.pages.map(page=>page.slug==='concerts'?{...page,deleted:true}:page)}})
+ assert.match(await editor('home'),/0 of 2 pages changed/,'A page that was never public and is in the trash is no change')
+ const back=await a.owner('/api/pane/prepare',{base:binned.id,site:wider.site});await a.owner('/api/pane/publish',{revision:back.id})
+ // The words of such a page count as paragraphs, not as something else that changed.
+ const worded=await a.owner('/api/pane/prepare',{base:back.id,site:{...back.site,pages:back.site.pages.map(page=>page.slug==='concerts'?{...page,body:page.body.replace('free','open'),importedHtml:page.importedHtml.replace('free','open')}:page)}})
+ assert.match(await editor('concerts'),/This draft changes 1 paragraph\./);await a.owner('/api/pane/prepare',{base:worded.id,site:back.site})
  const shorter=await act('pane.site.prepare',{version:ok(await agent('pane.site.pages')).version,site:{pages:[{slug:'concerts',title:'Concerts',body:'All concerts are free.\n\nSpring recital'}]}})
  assert.equal(shorter.error,'not_permitted');assert.match(JSON.parse(shorter.result.content[0].text).message,/Page "concerts" came with an import.*take away the link to \/site\/week\..*ask the owner/)
 })
