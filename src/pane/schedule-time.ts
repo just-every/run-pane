@@ -20,6 +20,8 @@ export function localAt(at: number, zone: string): string {
  const p = parts(at,zone), pad = (v:number) => String(v).padStart(2,'0')
  return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`
 }
+/** A moment as people in that zone say it, for mail and approvals. */
+export const spokenTime = (at: number, zone = 'America/New_York') => new Date(at).toLocaleString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short',timeZone:zone})
 export function localInstant(value: unknown, zone: string): number {
  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw Error('Schedule times need a local date and time, YYYY-MM-DDTHH:mm.')
  const [year,month,day,hour,minute] = value.split(/[-T:]/).map(Number)

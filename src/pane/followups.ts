@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { addBusinessDays, localInstant } from './schedule-time'
+import { addBusinessDays, localInstant, spokenTime } from './schedule-time'
 import { mailOperator, operators, siteOwner, type Operator } from './team-mail'
 import type { Site } from './model'
 import { mailName } from './visitor-text'
@@ -86,7 +86,7 @@ export async function runFollowUps(env: Bindings, now: number) {
  const due = (await db.prepare("SELECT id,name,created_at,assignee,follow_up_at,reminded_at,notice_status FROM pane_messages WHERE status='new' AND follow_up_at<=? AND escalated_at IS NULL AND (reminded_at IS NULL OR reminder_to!=? OR reminder_status IN ('failed','uncertain')) ORDER BY reminded_at IS NOT NULL,follow_up_at,id LIMIT 50").bind(now, owner.id).all<Due>()).results
  let reminded = 0, escalated = 0
  for (const row of due) {
-  const received = new Date(row.created_at).toUTCString()
+  const received = spokenTime(Date.parse(row.created_at), zone)
   if (row.reminded_at === null) {
    const to = all.find(operator => operator.id === row.assignee) ?? owner
    const claim = await db.prepare("UPDATE pane_messages SET reminded_at=?,reminder_to=?,reminder_status='sending' WHERE id=? AND status='new' AND reminded_at IS NULL").bind(now, to.id, row.id).run()

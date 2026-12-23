@@ -3,6 +3,7 @@ import type { Bindings } from '../auth.server'
 import type { Site } from './model'
 import { isUpload } from './form-uploads'
 import { activePages } from './pages'
+import { spokenTime } from './schedule-time'
 import type { Submission } from './submission-export'
 import { inboxLink, mailOn, mailOperator, mailTeam, operators, siteOwner, type TeamDelivery } from './team-mail'
 import { isAddress, mailName } from './visitor-text'
@@ -103,17 +104,20 @@ export async function deliverInquiryNotice(env: Bindings, id: string) {
  // The owner emptied the list between the message and this email.
  if(!told.length){await env.DB.prepare("UPDATE pane_messages SET notice_status='not_requested' WHERE id=? AND notice_status='pending'").bind(id).run();return}
  const claimed = await env.DB.prepare(`UPDATE pane_messages SET notice_status='sending',notice_to=?,noticed_at=?
-  WHERE id=? AND notice_status='pending' AND status='new' RETURNING name,email,created_at,submission`)
+  WHERE id=? AND notice_status='pending' AND status='new' RETURNING name,email,created_at,submission,
+  (SELECT json_extract(r.site,'$.automations.timeZone') FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1) AS zone`)
   .bind(owner?.id??null, Date.now(), id).first<Told>()
  if (!claimed) return
  const status = owner
-  ? await mailOperator(env, owner, {deliveryId: `pane-notice:${id}`, subject: 'New enquiry from your website', words: `${mailName(claimed.name, 'A visitor')} sent an enquiry through your website (received ${new Date(claimed.created_at).toUTCString()}).`})
+  ? await mailOperator(env, owner, {deliveryId: `pane-notice:${id}`, subject: 'New enquiry from your website', words: `${mailName(claimed.name, 'A visitor')} sent an enquiry through your website (received ${received(claimed)}).`})
   : worst(await Promise.all(told.map((to,index)=>mailTeam(env,to,{deliveryId:`pane-notice:${id}:${index}`,...withAnswers(env,claimed)}))))
  await env.DB.prepare("UPDATE pane_messages SET notice_status=? WHERE id=? AND notice_status='sending'").bind(status, id).run()
 }
-type Told={name:string;email:string;created_at:string;submission:string|null}
+type Told={name:string;email:string;created_at:string;submission:string|null;zone:string|null}
+const received=({created_at,zone}:Told)=>spokenTime(Date.parse(created_at),zone??undefined)
 /** Pane's own words come first. What a stranger wrote stands below them behind a mark, so it never passes for Pane's. */
-function withAnswers(env:Bindings,{name,email,created_at,submission}:Told):{subject:string;text:string;replyTo?:string}{
+function withAnswers(env:Bindings,told:Told):{subject:string;text:string;replyTo?:string}{
+ const {name,email,submission}=told
  const {formName='Contact',page='',fields=[]}:Partial<Submission>=submission?JSON.parse(submission):{}
  // The rer relay takes no reply address, so there the answer goes out from Pane.
  const replyTo=env.MAIL_PROVIDER!=='rer'&&isAddress(email)?email:undefined
@@ -121,7 +125,7 @@ function withAnswers(env:Bindings,{name,email,created_at,submission}:Told):{subj
   // A box left empty is said, so that nobody takes the person for a subscriber.
   :field.type.endsWith('consent')?[field.label+': not ticked']:[])
  return {subject:`${formName}: ${mailName(name,'a visitor')}`.replace(/\p{Cc}+/gu,' ').slice(0,200),...(replyTo?{replyTo}:{}),
-  text:[`Somebody sent “${formName}” on your website, from the page ${page==='home'?'/site':'/site/'+page} (received ${new Date(created_at).toUTCString()}).`,
+  text:[`Somebody sent “${formName}” on your website, from the page ${page==='home'?'/site':'/site/'+page} (received ${received(told)}).`,
    replyTo?'Reply to this email to answer from your own mail, then mark the inquiry as replied in Pane. Until then Pane counts it as unanswered.':'Answer in Pane. A reply to this email does not reach the person.',
    inboxLink(env),'What the person wrote:\n'+answers.join('\n').replace(/\r\n?/g,'\n').replace(/[^\P{Cc}\n]|[\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu,' ').replace(/^/gm,'> ')].join('\n\n')}
 }

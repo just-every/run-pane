@@ -7,6 +7,7 @@ import {usDefaults} from '../locale'
 import type {Page,Revision,Site} from '../model'
 import {noticeChanges} from '../form-notices'
 import {editable} from '../publisher-content'
+import {spokenTime} from '../schedule-time'
 import {newButtons,newForm,newPrices,pageChanges,siteChanges} from './differences'
 import {measurementChanges} from './measurement-changes'
 
@@ -32,8 +33,8 @@ const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
 
 /** The time as the company's clock shows it. The zone comes from the version that the yes names, so a held call reads the same later. */
 function moment(at:unknown,site:Site){
- const time=new Date(String(at))
- return Number.isNaN(time.getTime())?String(at):time.toLocaleString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short',timeZone:site.automations?.timeZone??'America/New_York'})
+ const time=Date.parse(String(at))
+ return Number.isNaN(time)?String(at):spokenTime(time,site.automations?.timeZone)
 }
 /** What a new page brings that its preview does not show. */
 function unseen(page:Page):string[]{
