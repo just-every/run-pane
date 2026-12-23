@@ -3716,6 +3716,22 @@ test('an accepted inquiry reaches the sales tool signed and once, and its outcom
  const fifth=await visitor()
  await tick();mode='up'
  assert.match((await read(fifth)).salesTool.reason,/follows no redirects/)
+ // A deploy without the installation key: nothing leaves, and with the key back nobody has to save the secret again.
+ const sealed=await app.db.prepare('SELECT secret FROM pane_sales_tool').first('secret'),keep=secret=>app.db.prepare('UPDATE pane_sales_tool SET secret=?').bind(secret).run()
+ await keep(sealed.replace('"ciphertext":"','"ciphertext":"AAAA'))
+ const locked=await visitor(),quiet=hits.length
+ await tick();assert.equal(hits.length,quiet)
+ assert.match(JSON.stringify((await read(locked)).salesTool),/"failed".*INSTALLATION_KEY/)
+ await keep(sealed);await tick()
+ assert.equal((await read(locked)).salesTool.state,'delivered')
+ // A deploy without the minute job: an inbox that receives nothing no longer looks like a quiet week.
+ const works=async()=>(await (await agent('inquiries')).json()).formStatus
+ assert.equal((await works()).state,'open')
+ await app.db.prepare('UPDATE pane_schedule_clock SET scheduled_at=?').bind(Date.now()-3*86400000).run()
+ const halted=await works()
+ assert.equal(halted.state,'unknown');assert.match(halted.next,/triggers\.crons/)
+ assert.match(await (await app.request('/app/sites',{headers:{Cookie:cookie}})).text(),/Planned work stands still/)
+ await tick();assert.equal((await works()).state,'open')
  // Taken as a mere event: delivered, and nobody is told that a lead came of it.
  mode='event'
  const seventh=await visitor()
