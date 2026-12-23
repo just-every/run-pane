@@ -6,7 +6,7 @@ export type Replaces={note:string;pages:string[];changed:string[];posts:string[]
 const words=(page:Page)=>JSON.stringify([page.title,page.body,page.importedHtml,page.sections,page.formId])
 /** What stands here now and would be gone once the imported draft is published.
  * An import is always a whole site, so a second one takes later work away. */
-export function replacedBy(now:Site,next:Site,note='This import is a whole site of its own. Publishing its draft takes the site that is here now away, with the things listed here. After a first move, bring late messages with submissions alone, write late posts with the posts tools, and change pages here.'):Replaces|undefined{
+export function replacedBy(now:Site,next:Site,note='This import is a whole site of its own. Publishing its draft takes the site that is here now away, with the things listed here. After a first move, bring late messages with submissions alone, write late posts with the posts tools, where a post gets the day it goes public as its date, and change pages here.'):Replaces|undefined{
  const pages=(site:Site)=>new Map(activePages(site).map(page=>[pagePath(site,page.slug),page])),coming=pages(next),here=[...pages(now)]
  const posts=(site:Site)=>[...(site.blogPosts??[]),...(site.posts??[]).filter(post=>!post.deleted)],kept=new Set(posts(next).map(post=>post.id))
  const gone=<T extends {id:string}>(rows:T[]|undefined,left:T[]|undefined)=>(rows??[]).filter(row=>!left?.some(other=>other.id===row.id))

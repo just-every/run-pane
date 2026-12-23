@@ -154,7 +154,9 @@ People still reach the old website for a day or two, and somebody will write the
   ```
 
 - **A late post, page or event:** write it here. Do not import the whole XML file again: an import is a whole website, and
-  publishing it would take away the pictures, forms and pages made since. The plan lists those under `replaces`.
+  publishing it would take away the pictures, forms and pages made since. The plan lists those under `replaces`. A post
+  written here is dated the day it goes public, so write the day it is from into its text. The owner forwards its old
+  address under **Pages**, in **Redirects** of any page.
 - **People who unsubscribed late:** export the mailing list again before the next newsletter.
 
 ## When Squarespace can go
