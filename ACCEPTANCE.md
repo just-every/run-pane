@@ -1007,8 +1007,8 @@ Core · target · **partial** · Cites BASE-MAIL-001 · Register R-4
 **Acceptance.**
 1. Submit a form three times, sending its notification once through each of the installation relay, a Google Workspace test account and a Microsoft 365 test account, and see each notification accepted by its provider with Reply-To set; reply from the inbox and see the reply recorded on the enquiry; a failed send is shown as failed, with the enquiry kept.
 
-**Evidence.** `src/pane/views.ts`; `src/pane/data.ts`
-**Gap.** Enquiries appear in the workspace inbox only; no notification email or reply.
+**Evidence.** `tests/pane.test.mjs` — “an approved form acknowledgment reaches the provider once with owner wording and durable independent status” (up to five recipients for each form, chosen by the owner, each emailed once with the answers and the sender as Reply-To, a refused email shown as failed with the enquiry kept) and “person privacy finds three enquiries, exports portable records, atomically erases and fences old account backups” (an erased recipient leaves every list)
+**Gap.** The installation relay refuses a Reply-To, so an answer goes through the inbox there. No Google Workspace or Microsoft 365 sender, and no proof against real accounts.
 
 #### FORM-004 — Automatic acknowledgment to the sender
 
@@ -1368,8 +1368,8 @@ Core · target · **partial** · Cites BASE-INPUT-001
 1. Import an XML-export site builder form-submissions CSV of 200 rows and a subscriber list with 20 unsubscribed contacts; see the 200 enquiries in the inbox with original dates and no notifications sent, and see the subscribers in Mango and in a Mailchimp test audience with consent dates and source kept and the 20 unsubscribed contacts suppressed.
 2. Import a 12-month XML-export site builder Analytics visits-by-page CSV and see each month's visits per page in `STATS-001`, labeled imported, matching the CSV's totals.
 
-**Evidence.** `tests/pane-imports.test.mjs` — "a WordPress company keeps its posts, form, menu, search words, old addresses and past enquiries, and undo takes them back"
-**Gap.** Contact Form 7 messages kept by Flamingo arrive with their dates, form and answers, closed, marked as imported and not re-notified. Gap: other form tools' exports, subscriber lists and analytics history.
+**Evidence.** `tests/pane-imports.test.mjs` — "a WordPress company keeps its posts, form, menu, search words, old addresses and past enquiries, and undo takes them back"; `tests/pane-imports.test.mjs` — "past answers from a form service come in once, whatever else is exported later"
+**Gap.** Contact Form 7 messages kept by Flamingo, and the CSV files a form service exports for each form, arrive with their dates, form and answers, closed, marked as imported and not re-notified. The CSV reader is proven on synthetic files: HubSpot publishes neither its column names nor its date format. Gap: subscriber lists and analytics history.
 
 ### Portability, privacy and US norms
 
