@@ -1,6 +1,7 @@
 // Pane's first-run hook: the company an installing agent described to `rer setup`
 // (src/first-run.json "content", written from the answers file's "company") becomes
-// the website's first published version: Home, About, Services, Hours and location,
+// the website's first published version: Home, About, Services, Hours and location
+// (when hours or an address are given),
 // Contact with its form, and (when bookingUrl is given) Booking at /site/booking
 // with clickable safe http(s) links and a Book navigation link.
 // @runeditrun/rer/modules/first-run runs it once per content before the Worker

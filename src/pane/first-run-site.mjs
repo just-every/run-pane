@@ -66,8 +66,9 @@ export function buildFirstSite(content, { supportedLocales, supportedCurrencies,
     { slug: 'home', title: name, body: [offers.length ? sentence(`What we offer: ${offers.map(offer => offer.name).join(', ')}`) : '', bookingUrl ? 'Book online using the link below, or get in touch from the Contact page.' : 'Get in touch from the Contact page.'].filter(Boolean).join('\n\n') },
     { slug: 'about', title: `About ${name}`, body: [about, websiteUrl ? `Website: ${websiteUrl}` : ''].filter(Boolean).join('\n\n') },
     { slug: 'services', title: 'Services', body: offers.length ? offers.map(offerLine).join('\n\n') : `Ask ${name} about what we offer from the Contact page.` },
-    // The page's business details list the hours by day and the address below the body.
-    { slug: 'hours', title: 'Hours and location', body: hours.some(Boolean) ? `When ${name} is open, and where to find us.` : 'Ask us for our opening hours from the Contact page.', business },
+    // The page's business details list the hours by day and the address below the body. A company that gave neither, such as
+    // one that sells software, has no opening hours to ask about, and Services already names its prices.
+    ...(hours.some(Boolean) || content.address ? [{ slug: 'hours', title: 'Hours and location', body: hours.some(Boolean) ? `When ${name} is open, and where to find us.` : 'Ask us for our opening hours from the Contact page.', business }] : []),
     // Nothing here knows whether the form or mail works, so no answer is promised.
     { slug: 'contact', kind: 'contact', title: 'Contact us', body: [sentence(`Get in touch with ${name}`), reach].filter(Boolean).join('\n\n') },
   ]

@@ -1,5 +1,5 @@
 {
-  "opens": "the website at /site (Home, About, Services, Hours, Contact and, when bookingUrl is given, Booking at /site/booking with a Book link), published as the installer's first version, or kept as a private draft that nobody else sees when company.draft is true",
+  "opens": "the website at /site (Home, About, Services, Hours when opening hours or an address are given, Contact and, when bookingUrl is given, Booking at /site/booking with a Book link), published as the installer's first version, or kept as a private draft that nobody else sees when company.draft is true",
   "takes": {
     "draft": { "label": "keep the first pages as a private draft", "optional": true },
     "about": { "label": "about line", "optional": true },
