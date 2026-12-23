@@ -9,7 +9,7 @@ export { mailOn } from './team-mail'
 export const inquiryStatuses = ['new', 'replied', 'booked', 'closed', 'spam'] as const
 export type InquiryStatus = typeof inquiryStatuses[number]
 type Window = { zone: string; days: number }
-type Due = { id: string; name: string; created_at: string; assignee: string | null; follow_up_at: number; reminded_at: number | null }
+type Due = { id: string; name: string; created_at: string; assignee: string | null; follow_up_at: number; reminded_at: number | null; notice_status: string | null }
 
 /** The business's own clock: its schedule time zone, else US Eastern, and a default of one business day. */
 export const responseWindow = (site?: Site | null): Window => ({zone: site?.automations?.timeZone ?? 'America/New_York', days: site?.responseDays ?? 1})
@@ -61,15 +61,17 @@ export async function reminderStatus(env: Bindings, notices?: NoticeStatus): Pro
   : {email, onArrival, note: 'Mail is off here, so Pane reminds nobody about an unanswered inquiry. Look at the inbox regularly.'}
 }
 
-const notify = (env: Bindings, to: Operator, id: string, kind: 'reminder' | 'escalation', name: string, receivedAt: string) => mailOperator(env, to, {
+const notify = (env: Bindings, to: Operator, {id, name, notice_status}: Due, kind: 'reminder' | 'escalation', receivedAt: string) => mailOperator(env, to, {
  deliveryId: `pane-followup:${id}:${kind}`, subject: kind === 'escalation' ? 'Unanswered enquiry escalated' : 'Enquiry needs a reply',
- words: `${kind === 'escalation' ? 'Escalation: an' : 'Reminder: an'} enquiry from ${mailName(name, 'a visitor')} (received ${receivedAt}) has had no reply within the response window.`,
+ words: `${kind === 'escalation' ? 'Escalation: an' : 'Reminder: an'} enquiry from ${mailName(name, 'a visitor')} (received ${receivedAt}) has had no reply within the response window.${
+  notice_status === 'failed' || notice_status === 'uncertain' ? ' The email that Pane sends when an enquiry arrives may not have reached anybody for this one, so perhaps nobody knows of it yet.' : ''}`,
 })
 
 /**
  * Trusted-clock sweep: a new enquiry past its follow-up time reminds its
  * assignee (the site owner when unassigned); one window later, if an assignee
- * was reminded, the site owner is told. Each step is claimed once.
+ * was reminded, the site owner is told. So is a site owner whose own reminder
+ * the mail service did not accept. Each step is claimed once.
  */
 export async function runFollowUps(env: Bindings, now: number) {
  const db = env.DB
@@ -79,9 +81,9 @@ export async function runFollowUps(env: Bindings, now: number) {
  for (const row of pending.results) await db.prepare('UPDATE pane_messages SET follow_up_at=? WHERE id=? AND follow_up_at IS NULL').bind(followUpDue(site, Date.parse(row.created_at)), row.id).run()
  const all = await operators(db), owner = siteOwner(all)
  if (!owner) return {reminded: 0, escalated: 0}
- // An enquiry already reminded to the site owner has nobody further to tell.
+ // An enquiry the site owner was reminded of has nobody further to tell, unless that mail did not get out.
  // First those nobody was told about: the others may only be waiting for their time to escalate.
- const due = (await db.prepare("SELECT id,name,created_at,assignee,follow_up_at,reminded_at FROM pane_messages WHERE status='new' AND follow_up_at<=? AND escalated_at IS NULL AND (reminded_at IS NULL OR reminder_to!=?) ORDER BY reminded_at IS NOT NULL,follow_up_at,id LIMIT 50").bind(now, owner.id).all<Due>()).results
+ const due = (await db.prepare("SELECT id,name,created_at,assignee,follow_up_at,reminded_at,notice_status FROM pane_messages WHERE status='new' AND follow_up_at<=? AND escalated_at IS NULL AND (reminded_at IS NULL OR reminder_to!=? OR reminder_status IN ('failed','uncertain')) ORDER BY reminded_at IS NOT NULL,follow_up_at,id LIMIT 50").bind(now, owner.id).all<Due>()).results
  let reminded = 0, escalated = 0
  for (const row of due) {
   const received = new Date(row.created_at).toUTCString()
@@ -89,13 +91,13 @@ export async function runFollowUps(env: Bindings, now: number) {
    const to = all.find(operator => operator.id === row.assignee) ?? owner
    const claim = await db.prepare("UPDATE pane_messages SET reminded_at=?,reminder_to=?,reminder_status='sending' WHERE id=? AND status='new' AND reminded_at IS NULL").bind(now, to.id, row.id).run()
    if (!claim.meta.changes) continue
-   const status = await notify(env, to, row.id, 'reminder', row.name, received)
+   const status = await notify(env, to, row, 'reminder', received)
    await db.prepare('UPDATE pane_messages SET reminder_status=? WHERE id=?').bind(status, row.id).run()
    reminded++
   } else if (addBusinessDays(row.follow_up_at, days, zone) <= now) {
    const claim = await db.prepare("UPDATE pane_messages SET escalated_at=?,escalated_to=?,escalation_status='sending' WHERE id=? AND status='new' AND escalated_at IS NULL").bind(now, owner.id, row.id).run()
    if (!claim.meta.changes) continue
-   const status = await notify(env, owner, row.id, 'escalation', row.name, received)
+   const status = await notify(env, owner, row, 'escalation', received)
    await db.prepare('UPDATE pane_messages SET escalation_status=? WHERE id=?').bind(status, row.id).run()
    escalated++
   }

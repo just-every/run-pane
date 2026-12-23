@@ -753,9 +753,10 @@ test('connected Vane and Google Analytics 4 render only on live pages, widen the
 
 test('enquiries carry an owner, status and follow-up time; unanswered ones are reminded then escalated by business day and replied ones leave the queue', async () => {
  const hosted = 'https://pane.example.test', mails = []
+ let mailStatus = 202
  const app = await runtime({bindings: {AUTH_ORIGIN: hosted, AUTH_LOCAL: 'false', MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: 'synthetic-pane-1', MAIL_FROM: 'studio@example.test'}, outboundService: async request => {
   mails.push(await request.json())
-  return new Response(null, {status: 202, headers: {'x-message-id': 'synthetic-pane-2'}})
+  return new Response(null, {status: mailStatus, headers: {'x-message-id': 'synthetic-pane-2'}})
  }})
  const cookies = {}
  const call = (path, body, who = 'owner') => app.request(hosted + path, {method: 'POST', headers: {Cookie: cookies[who] ?? '', Origin: hosted, 'Content-Type': 'application/json'}, body: JSON.stringify(body)})
@@ -877,6 +878,18 @@ test('enquiries carry an owner, status and follow-up time; unanswered ones are r
   assert.doesNotMatch(JSON.stringify(mails), /Private visitor words|synthetic-pane@example\.test/)
   assert.equal((await call('/api/pane/messages/erase', {id: alpha.id})).status, 200)
   assert.equal(await find('Queue Alpha'), undefined)
+  // The mail service is down when an enquiry comes and still when its reminder is due. One window later the site owner hears of it after all, once.
+  assert.equal((await choose({form: '*', who: 'people', recipients: 'desk@example.test'})).status, 200)
+  mailStatus = 503
+  await submit('Queue Echo')
+  const echo = await find('Queue Echo'); assert.equal(echo.notice_status, 'uncertain')
+  await tick(echo.follow_up_at + 60_000)
+  assert.deepEqual([(await find('Queue Echo')).reminder_to, (await find('Queue Echo')).reminder_status], [people.owner, 'uncertain'])
+  mailStatus = 202; const lost = mails.length
+  await tick(echo.follow_up_at + 8 * 86_400_000); await tick(echo.follow_up_at + 8 * 86_400_000)
+  const late = mails.slice(lost).filter(mail => /Queue Echo/.test(JSON.stringify(mail)))
+  assert.deepEqual(late.map(mail => [mail.personalizations[0].to[0].email, mail.subject]), [['owner@example.test', 'Unanswered enquiry escalated']])
+  assert.match(late[0].content[0].value, /may not have reached anybody/)
  } finally { await app.mf.dispose() }
 })
 

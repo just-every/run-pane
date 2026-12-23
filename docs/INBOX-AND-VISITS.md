@@ -68,7 +68,10 @@ from **Schedules**, or US Eastern when none is set.
 - The first email, “Enquiry needs a reply”, goes to the person under **Owner** on
   the inquiry. If it is unassigned, it goes to the site owner.
 - If that person was not the site owner and the inquiry is still **New** one
-  reply window later, the site owner gets “Unanswered enquiry escalated”.
+  reply window later, the site owner gets “Unanswered enquiry escalated”. The site
+  owner also gets it when the mail service did not accept their own first email.
+
+If the email about the inquiry's arrival may not have reached anybody, both say so.
 
 Nobody gets more than these two reminders about one inquiry unless it is reopened.
 They name the sender and link to the inbox, without the message or contact
