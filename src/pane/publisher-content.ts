@@ -8,25 +8,12 @@ import { normalizeSite } from './content'
 import { formLabel, label, normalizeForms, ownerOnly } from './form-rules'
 import { normalizeSections } from './sections'
 import type { Page, Site } from './model'
-import { normalizeGoals } from './goals'
-import { normalizeCampaigns } from './visit-dimensions'
-
-export class PublishingError extends Error {
- constructor(message:string, public status=409){super(message)}
-}
-
-/** Pane's own checks throw a plain Error written for the person who sent the
- * input. Pass those words on, with the place they are about. A database or
- * runtime error is not about the input and stays as it is, for the last catch. */
-export function explained(error:unknown,status=400,place=''):unknown{
- return error instanceof Error&&error.name==='Error'&&!(error instanceof PublishingError)&&!error.message.includes('D1_')
-  ?new PublishingError(place+error.message,status):error
-}
-export function written<T>(check:()=>T,place=''):T{
- try{return check()}catch(error){throw explained(error,400,place)}
-}
+import { applyMeasurement, fixedMeasurement, measurementCopy, measurementFields, measures, namesMeasurement, revivesVane, type Measured } from './publisher-measurement'
+import { explained, onlyFields, PublishingError, written } from './publishing-errors'
+export { explained, onlyFields, PublishingError, written }
 
 export const editable=(site:Site,page:Page)=>!page.deleted&&!page.hidden&&!isProtected(site,page)
+const publicPage=(site:Site)=>(slug:string)=>site.pages.some(page=>page.slug===slug&&editable(site,page))
 
 // Forms with any private placement and unused definitions stay entirely owner-managed.
 function publicForm(site:Site,id:string){
@@ -68,7 +55,7 @@ export function publisherCopy(site:Site,scopes:string[]){
  const gallery=publicGallery(site)
  return {name:site.name,description:site.description,
   ...(scopes.includes('site:forms')?{forms:site.forms?.filter(form=>publicForm(site,form.id))}:{}),
-  ...(scopes.includes('site:upkeep')?{campaigns:site.analyticsCampaigns??[],goals:(site.goals??[]).filter(({page})=>!page||site.pages.some(at=>at.slug===page&&editable(site,at)))}:{}),
+  ...(measures(scopes)?measurementCopy(site,publicPage(site)):{}),
   pages:site.pages.filter(page=>editable(site,page)).map(page=>{
    const {slug,title,body,business,search,searchBox,links,sections,formId,kind}=page
    return {slug,title,...(kind==='service'?{kind}:{}),body:page.importedHtml===undefined?body:importedParagraphs(page.importedHtml),business,
@@ -96,39 +83,12 @@ export function onlyPostWork(draft:Site,snapshot:Site){
  return pages(draft)===pages(snapshot)
 }
 
-export function onlyFields(value:unknown,allowed:string[],place='The input'){
- if(!value||typeof value!=='object'||Array.isArray(value))throw new PublishingError(`${place} ${value===undefined?'is missing. Send':'must be'} an object with ${allowed.join(', ')}.`,400)
- const other=Object.keys(value).filter(field=>!allowed.includes(field))
- if(other.length)throw new PublishingError((place==='The input'?'':place+': ')+'Unsupported fields for this action: '+other.join(', ').slice(0,200)+'. Allowed here: '+allowed.join(', ')+'.',400)
-}
-
-/** The labels a site has and the supplied ones after them. A publisher adds a label and never removes one. */
-function withCampaigns(base:Site|null,campaigns:unknown){
- if(!Array.isArray(campaigns))throw new PublishingError('site.campaigns must be a list of campaign labels, such as ["spring-sale"].',400)
- return written(()=>normalizeCampaigns([...(base?.analyticsCampaigns??[]),...campaigns]),'site.campaigns: ')
-}
-
-/** The goals a site has and the supplied ones after them. One that is there already may be sent again unchanged. */
-function withGoals(site:Site,goals:unknown){
- if(!Array.isArray(goals))throw new PublishingError('site.goals must be a list of conversion goals, such as [{name:"Quote", type:"form", page:"contact"}].',400)
- for(const [index,goal] of goals.entries())onlyFields(goal,['id','name','type','page','target'],`goals[${index}]`)
- const had=site.goals??[],fresh=goals.filter(goal=>!had.some(old=>old.name===goal.name&&old.type===goal.type&&old.page===goal.page&&old.target===goal.target))
- for(const {page} of fresh)if(page!==undefined&&!site.pages.some(old=>old.slug===page&&editable(site,old)))throw new PublishingError('site.goals: a goal can name only a public page.',400)
- return fresh.length?written(()=>normalizeGoals([...had,...fresh],site.pages),'site.goals: '):site.goals
-}
-
-/** Overlay only named public pages, forms, and added campaign labels and goals. All other data stays server-side. */
-export function applyCopy(base:Site|null, supplied:Site&{campaigns?:unknown}, scopes:string[]){
- if(supplied?.goals===undefined||!scopes.includes('site:upkeep'))return overlay(base,supplied,scopes)
- const {goals,...rest}=supplied,result=overlay(base,rest,scopes)
- return {...result,goals:withGoals(result,goals)}
-}
-function overlay(base:Site|null, supplied:Site&{campaigns?:unknown}, scopes:string[]):Site{
- const forms=scopes.includes('site:forms'),upkeep=scopes.includes('site:upkeep')
- onlyFields(supplied,['schemaVersion','name','description','pages',...(forms?['forms']:[]),...(upkeep?['campaigns','goals']:[])],'site')
- const {campaigns,...copy}=supplied
- const input:Site=campaigns===undefined?copy:{...copy,analyticsCampaigns:withCampaigns(base,campaigns)}
- if(!Array.isArray(input.pages)||!input.pages.length)throw new PublishingError('site.pages must be a list with at least one page, such as [{slug, title, body}].',400)
+/** Overlay only named public pages, forms and what the website counts. All other data stays server-side. */
+export function applyCopy(base:Site|null, supplied:Site&Measured, scopes:string[], website:string):Site{
+ const forms=scopes.includes('site:forms'),measuring=measures(scopes)
+ onlyFields(supplied,['schemaVersion','name','description','pages',...(forms?['forms']:[]),...(measuring?measurementFields:[])],'site')
+ const {campaigns:_,...input}=supplied
+ if(!Array.isArray(input.pages)||!input.pages.length&&!(base&&measuring&&namesMeasurement(supplied)))throw new PublishingError('site.pages must be a list with at least one page, such as [{slug, title, body}].',400)
  const gallery=base?publicGallery(base):new Map()
  const adding=scopes.includes('site:pages')
  const edits=new Map<string,Page>()
@@ -151,7 +111,8 @@ function overlay(base:Site|null, supplied:Site&{campaigns?:unknown}, scopes:stri
   edits.set(page.slug,page)
  }
  const given=forms?written(()=>normalizeForms(input.forms)):undefined
- if(!base)return given?{...input,forms:mergeForms(null,input,given)}:input
+ const measured=(site:Site)=>measuring?applyMeasurement(base,supplied,publicPage(site),website):{}
+ if(!base)return {...input,...(given?{forms:mergeForms(null,input,given)}:{}),...measured(input)}
  const pages=base.pages.map(page=>{
   const edit=edits.get(page.slug)
   if(!edit||!editable(base,page))return page
@@ -168,7 +129,7 @@ function overlay(base:Site|null, supplied:Site&{campaigns?:unknown}, scopes:stri
   pages.push(page)
  }
  if(homeSlug({...base,pages})!==homeSlug(base))throw new PublishingError('A page at home would replace the front page. Choose another address.',403)
- const result={...base,...input,pages}
+ const result={...base,...input,pages,...measured({...base,pages})}
  if(given)result.forms=mergeForms(base,result,given)
  if(forms)checkPlacements(base,result)
  return result
@@ -232,14 +193,14 @@ function checkPlacements(base:Site,result:Site){
 // `whole` also has the pages this grant added, where a new form may stand.
 function outsideCopy(site:Site,scopes:string[],gallery:ReadonlyMap<string,unknown>,whole=site){
  // Private posts never reach the public site. Their own grants protect them.
- const {name,description,pages,posts,forms:definitions,...rest}=site
+ const {name,description,pages,posts,forms:definitions,goals,analytics,analyticsCampaigns,...rest}=site
  const forms=scopes.includes('site:forms')
  const fixedForms=forms?(definitions??[]).flatMap(form=>{
   if(!publicForm(whole,form.id))return [form]
   if(ordinary(form))return []
   return [fixedParts(form)]
  }):definitions
- return JSON.stringify({...rest,forms:fixedForms,pages:pages.map(page=>{
+ return JSON.stringify({...rest,forms:fixedForms,...fixedMeasurement(site,scopes,publicPage(whole)),pages:pages.map(page=>{
   if(!editable(site,page))return page
   const {title,body,business,...fixed}=page
   if(fixed.importedHtml!==undefined)fixed.importedHtml=importedDestinations(fixed.importedHtml)
@@ -265,13 +226,9 @@ function withoutAdded(target:Site,live:Site,forms:boolean){
 }
 export function checkPublicationScope(target:Site,live:Site|null,scopes:string[],action?:'publish'|'rollback'){
  const gallery=live?publicGallery(live):new Map()
- const paged=live&&scopes.includes('site:pages')?withoutAdded(target,live,scopes.includes('site:forms')):target
- // Labels and goals this grant may add. Losing or changing one that is live stays a protected change.
- const upkeep=live&&scopes.includes('site:upkeep')
- const labelled=upkeep&&(live.analyticsCampaigns??[]).every(label=>target.analyticsCampaigns?.includes(label))
- const counted=upkeep&&(live.goals??[]).every(goal=>target.goals?.some(kept=>JSON.stringify(kept)===JSON.stringify(goal)))
- const compared={...paged,...(labelled?{analyticsCampaigns:live.analyticsCampaigns}:{}),...(counted?{goals:live.goals}:{})}
+ const compared=live&&scopes.includes('site:pages')?withoutAdded(target,live,scopes.includes('site:forms')):target
  if(isProtected(target)||live&&outsideCopy(compared,scopes,gallery,target)!==outsideCopy(live,scopes,gallery)
+    ||live&&action==='rollback'&&revivesVane(target,live)
     ||!live&&target.forms?.some(form=>!ordinary(form)||!publicForm(target,form.id)))
   throw new PublishingError('This revision changes protected content or settings outside the publishing grant.'+
    (action==='rollback'?' To take back page copy only, read pages with this revision and prepare that copy.':''),403)

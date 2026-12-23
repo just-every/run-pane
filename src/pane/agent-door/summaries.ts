@@ -7,6 +7,7 @@ import {usDefaults} from '../locale'
 import type {Page,Revision,Site} from '../model'
 import {editable} from '../publisher-content'
 import {newForm,newPrices,pageChanges,siteChanges} from './differences'
+import {measurementChanges} from './measurement-changes'
 
 export type Args=Record<string,any>
 export type Summary=(args:Args,ctx:ToolContext)=>ReturnType<NonNullable<ToolDefinition['summary']>>
@@ -39,7 +40,7 @@ export const publicationSummary=(verb:string):Summary=>async(args,ctx)=>{
  const after=open(site),kept=new Set(after.map(page=>page.slug)),added=after.filter(page=>!before.has(page.slug)),currency=site.locale?.currency??usDefaults.currency
  const forms=new Map([...current?.site.forms??[],...site.forms??[]].map(form=>[form.id,form.name]))
  const changes=[...after.flatMap(page=>{const old=before.get(page.slug);return old&&!same(old,page)?pageChanges(old,page,currency,forms):[]}),
-  ...(current?siteChanges(current.site,site):[...(site.description?['Website description: '+site.description]:[]),...(site.forms??[]).map(newForm)]),
+  ...(current?siteChanges(current.site,site):[...(site.description?['Website description: '+site.description]:[]),...(site.forms??[]).map(newForm),...measurementChanges(undefined,site)]),
   ...added.flatMap(page=>[...newPrices(page,currency),...unseen(page)]),...added.map(page=>'New page: '+page.title),
   ...open(current?.site).filter(page=>!kept.has(page.slug)).map(page=>'No longer public: '+page.title)]
  return {target:{id:next.id,name:next.site.name},items:[verb+(args.at?' at '+args.at:''),...(args.replace?['Replaces schedule '+args.replace]:[]),

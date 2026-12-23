@@ -26,7 +26,7 @@ export async function firstWebsite(t,company){
  // The first draft also holds what its links and reports need. A goal can stand only on a page of this draft, not on one it replaces.
  const goal={name:'Cover request',type:'form',page:'contact'},counted={campaigns:['launch-letter'],goals:[goal]}
  const gone=await act('pane.site.prepare',{version:start.version,site:{...site,...counted,goals:[{...goal,page:'services'}]}})
- assert.match(gone.result.content[0].text,/a goal can name only a public page/)
+ assert.match(gone.result.content[0].text,/goals\[0\]: choose an existing public page/)
  const first=ok(await act('pane.site.prepare',{version:start.version,site:{...site,...counted}}))
  const seen=ok(await agent('pane.site.preview',{revision:first.id}))
  assert.match(await (await a.request(seen.pages[0].url)).text(),/<html lang="en-NZ"/)
@@ -39,7 +39,7 @@ export async function firstWebsite(t,company){
  assert.deepEqual([kept.pages.map(page=>page.slug),kept.locale.locale,kept.locale.currency,kept.automations.timeZone],[['home','boat-covers','contact'],'en-NZ','NZD','Pacific/Auckland'],'Only the company’s own pages, in its language and currency')
  // From then on it is the agent's draft, and an unnamed page stays. A page goes back as it was read.
  const {site:read}=ok(await agent('pane.site.pages')),cover=read.pages.find(page=>page.slug==='boat-covers')
- assert.equal(cover.kind,'service');assert.deepEqual([read.campaigns,read.goals],[counted.campaigns,[{id:'cover-request',...goal}]])
+ assert.equal(cover.kind,'service');assert.deepEqual([read.campaigns,read.goals],[counted.campaigns,counted.goals])
  const second=ok(await act('pane.site.prepare',{version:first.version,site:{pages:[{slug:'home',body:'We sew covers and mend sails.'},cover]}}))
  assert.equal((await stored()).pages.length,3)
  assert.match((await visitor('/site'))[1],/This website is getting ready/)

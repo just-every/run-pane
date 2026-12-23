@@ -158,18 +158,19 @@ test('a company connects Pane to its Business and its agent runs the website und
  assert.ok(JSON.stringify(outcomes).includes(draft.id))
 
  // The agent names a campaign before its links go out. The names already public stay, and no person's address becomes one.
- const label=async campaigns=>act('pane.site.prepare_links',{version:ok(await agent('pane.site.pages')).version,site:{pages:[{slug:'home'}],campaigns}})
+ const label=async campaigns=>act('pane.site.prepare_measurement',{version:ok(await agent('pane.site.pages')).version,site:{campaigns}})
  for(const campaigns of [['spring-offer'],['June newsletter','SPRING-OFFER']]){
   const {version,id}=ok(await label(campaigns))
   assert.equal(ok(await act('pane.site.publish',{version,revision:id})).state,'live')
  }
  assert.match((await label(['marta@example.test'])).result.content[0].text,/site\.campaigns: Campaign names must be/)
  assert.deepEqual(ok(await agent('pane.site.pages')).site.campaigns,['spring-offer','June newsletter'])
- // It also says what counts as a result. A goal that is live stays as it is.
- const goal=async goals=>act('pane.site.prepare_links',{version:ok(await agent('pane.site.pages')).version,site:{pages:[{slug:'home'}],goals}}),priceRequest={name:'Price request',type:'form',page:'contact'}
+ // It also says what counts as a result. The campaign names stay when only the goals change.
+ const goal=async goals=>act('pane.site.prepare_measurement',{version:ok(await agent('pane.site.pages')).version,site:{goals}}),priceRequest={name:'Price request',type:'form',page:'contact'}
  const measured=ok(await goal([priceRequest]));assert.equal(ok(await act('pane.site.publish',{version:measured.version,revision:measured.id})).state,'live')
- assert.deepEqual(ok(await agent('pane.site.pages')).site.goals,[{id:'price-request',...priceRequest}])
- assert.match((await goal([{name:'Price request',type:'phone'}])).result.content[0].text,/site\.goals: Each goal needs a different name/)
+ const counted=ok(await agent('pane.site.pages')).site
+ assert.deepEqual([counted.goals,counted.campaigns],[[priceRequest],['spring-offer','June newsletter']])
+ assert.match((await goal([priceRequest,{name:'Price request',type:'phone'}])).result.content[0].text,/Each goal needs a different name/)
  // The owner connects Vane. From then on the agent knows which Vane site counts the same visits.
  const {live}=await (await a.request('/api/pane',{headers:{Cookie:a.cookie}})).json(),vane={origin:'https://vane.example.test',site:'site-7'}
  await a.owner('/api/pane/publish',{revision:(await a.owner('/api/pane/prepare',{site:{...live.site,analytics:{vane}}})).id})
@@ -529,6 +530,46 @@ test('a place survives a cancelled date, a double payment is refunded in full an
 
  // An address of the website's own that says place still opens its page.
  assert.equal((await a.request('/site/contact?place=london')).status,200)
+})
+
+test('an agent sets what the website counts, the owner reads it before saying yes, and the rest of the measurement stays the owner’s',async t=>{
+ const a=await company(t),{agent,act}=a,stats='https://stats.example.test',site='3b7aaf9f-afe8-4fc0-a1da-9e7211f66eeb'
+ const published=async()=>(await a.owner('/api/pane')).live.site,script=async()=>(await (await a.request('/site')).text()).match(/<script defer src="([^"]+)\/vane\.js" data-site="([^"]+)">/)?.slice(1)
+ const {id}=await a.owner('/api/pane/prepare',{site:{schemaVersion:1,name:'Harrow Lane',description:'Windows.',analytics:{ga4:'G-SYNTH12345'},goals:[{name:'Partner called',type:'phone',page:'partners'}],pages:[
+  {slug:'home',title:'Clear windows',body:'We clean windows.',links:[{label:'Start',url:'https://app.example.test/signup'}]},{slug:'contact',title:'Contact us',body:'Tell us about your home.'},{slug:'partners',title:'Partners',body:'Private.',hidden:true}]}})
+ await a.owner('/api/pane/publish',{revision:id})
+ const read=async()=>ok(await agent('pane.site.pages')),draft=async site=>act('pane.site.prepare_measurement',{version:(await read()).version,site})
+ const {site:copy}=await read()
+ assert.deepEqual([copy.goals,copy.analytics],[[],{vane:null}])
+ assert.doesNotMatch(JSON.stringify(copy),/Partner|partners|G-SYNTH/,'What stays with the owner is not shown')
+ // A script on every page can only come from the company's own domain, and the refusal says who can go further.
+ for(const [input,error,rule] of [
+  [{analytics:{vane:{origin:'https://stats.example.org',site}}},'not_permitted',/not under the same domain as this website.*the owner enters any other address/],
+  [{analytics:{ga4:'G-OTHER12345'}},'request_invalid',/analytics: Unsupported fields for this action: ga4/],
+  [{goals:[{name:'Partner emailed',type:'email',page:'partners'}]},'request_invalid',/goals\[0\]: choose an existing public page/]]){
+  const refused=await draft(input)
+  assert.equal(refused.error,error,JSON.stringify(refused))
+  assert.match(refused.result.content[0].text,rule)
+ }
+ const goals=[{name:'Trial started',type:'outbound',target:'app.example.test'},{name:'Question sent',type:'form',page:'contact'}]
+ const saved=ok(await draft({goals,campaigns:['spring-fair'],analytics:{vane:{origin:stats,site}}}))
+ await agent.policy(review())
+ const publish={version:saved.version,revision:saved.id,idempotency_key:'count'},{pending}=await agent('pane.site.publish',publish)
+ assert.deepEqual((await a.view(pending)).summary.items.slice(2),['New campaign names in reports: spring-fair',`Vane counts visits: nothing → ${stats}, site ${site}. Its script runs on every public page.`,
+  'New goal: Trial started, Outbound click to app.example.test on every page','New goal: Question sent, Form submission on page contact'])
+ assert.equal(await script(),undefined)
+ await a.approve(pending)
+ assert.equal(ok(await agent('pane.site.publish',publish)).state,'live')
+ assert.deepEqual(await script(),[stats,site])
+ assert.deepEqual((await published()).goals.map(goal=>goal.name),['Partner called','Trial started','Question sent'])
+ assert.equal((await published()).analytics.ga4,'G-SYNTH12345')
+ assert.deepEqual(ok(await agent('pane.results.analytics')).goals.filter(goal=>goal.name!=='Partner called').map(goal=>[goal.name,goal.conversions]),[['Trial started',0],['Question sent',0]])
+ // Ending the connection is always allowed. Restoring an earlier version never brings an address back by itself.
+ await agent.policy(autonomousPolicy())
+ const ended=ok(await draft({analytics:{vane:null}})),off=ok(await act('pane.site.publish',{version:ended.version,revision:ended.id}))
+ assert.equal(await script(),undefined)
+ assert.equal((await act('pane.site.rollback',{version:off.version,revision:saved.id})).error,'not_permitted')
+ assert.deepEqual((await published()).goals.length,3)
 })
 
 test('an agent of an editor brings publication to the owner, erasure reaches the door, and Stop closes it',async t=>{

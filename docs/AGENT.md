@@ -24,6 +24,7 @@ themselves and `tools/list` shows only what this agent was granted.
 | Job | Permissions | First tool |
 | --- | --- | --- |
 | Write or change pages | `pane:site.read`, `pane:site.draft`. Separately `pane:site.links`, `pane:site.forms`, `pane:site.media` and `pane:site.pages` for new pages | `pane.site.status` |
+| [Choose what the website counts](#choose-what-the-website-counts) | `pane:site.measure` with `pane:site.read` | `pane.site.pages` |
 | Publish, restore or schedule the site | `pane:site.publish`, `pane:site.rollback`, `pane:site.schedule` | `pane.site.preview` |
 | Date one post or collection item | `pane:dates.write` | `pane.dates.date_copy` |
 | Write and date its own posts | `pane:posts.write`, `pane:posts.schedule` | `pane.posts.list` |
@@ -53,6 +54,46 @@ a message to people who wait for one, were offered one or lost theirs. The owner
 exact words and says yes to that one mail, or to that kind from then on. Such a lasting
 yes covers all of the company's agents and ends when the owner takes it back at `/agents`.
 An `external` rule that asks a person or blocks still decides every mail.
+
+### Choose what the website counts
+
+With `pane:site.measure` an agent drafts conversion goals, the campaign names its links
+carry and the connection to the company's own Vane, and publishes them like any other
+draft. Do it before the first link goes out, because nothing is counted for earlier visitors.
+
+1. Read `version`, `goals`, `campaigns` and `analytics` with `pane.site.pages`.
+2. In Vane, read the ID of this website and make sure its consent setting is chosen.
+   Vane counts nothing before that.
+3. Call `pane.site.prepare_measurement`, then `pane.site.publish`:
+
+```json
+{
+  "version": 7,
+  "site": {
+    "goals": [
+      {"name":"Trial started","type":"outbound","target":"app.example.com"},
+      {"name":"Question sent","type":"form","page":"contact"}
+    ],
+    "campaigns": ["spring-fair"],
+    "analytics": {"vane":{"origin":"https://stats.example.com","site":"3b7aaf9f-afe8-4fc0-a1da-9e7211f66eeb"}}
+  }
+}
+```
+
+`goals` replaces the whole list, so send the ones you keep. A part you leave out stays as
+it is, and `{"vane":null}` ends the connection. Vane receives each goal under its name.
+An outbound goal counts the click, not what happens on the other website. Read Pane's own
+counts with `pane.results.analytics`.
+
+`campaigns` adds `utm_campaign` names to those already there, so agents that write posts
+and mail for the same company cannot drop each other's. Only a person removes one. Visits
+by a name that is not published count together as `Unapproved campaign tag`.
+
+Vane's script runs on every public page. So an agent can only name an address under the
+website's own registered domain, such as `stats.example.com` for `www.example.com`. The
+owner enters any other address, and Google Analytics, under **Site name and description**.
+Goals on private pages also stay with the owner, and `pane.site.pages` does not show them.
+Restoring an earlier version cannot bring back a Vane address that is no longer in use.
 
 ### What people do
 
@@ -340,8 +381,8 @@ pane_agent verify --revision DRAFT_ID
   days. `unknown` means nothing shows that yet, so ask a person to send one message
   from the live page. The spam check may ask them to tick a box. `none` means no public page has a form.
 - `visitCounting` in `status` names the `vane` address and site ID that count the
-  live website. `not_connected` comes with the `next` step for the owner. Ask for it
-  before the first newsletter or post goes out, since Vane counts nothing afterwards.
+  live website. `not_connected` comes with the `next` step and `who` can take it. Do it
+  before the first newsletter or post goes out, since Vane never counts earlier visits.
 - **Exit 1** means an error. A refused `prepare` names the rule or the fields
   this grant cannot change. For 409, read status again, compare the latest
   pages, then prepare afresh. Never substitute a newer version into an old
@@ -902,7 +943,7 @@ A publisher can never add a permission or read an inquiry.
 
 | Permission | Fields in the existing `pages` and `prepare` commands |
 | --- | --- |
-| `site:upkeep` | Page `links`, `searchBox` and `search` (title, description, canonical, noindex). Supply complete replacements for changed lists or settings. Site `campaigns`: `utm_campaign` names to add to the ones `pages` returns, and `goals`: [conversion goals](#measure-outbound-clicks-across-pages) to add. Only a person removes one. |
+| `site:upkeep` | Page `links`, `searchBox` and `search` (title, description, canonical, noindex). Supply complete replacements for changed lists or settings. |
 | `site:forms` | Site `forms` merged by ID and public page `formId`. Supply the whole definition of each changed form. |
 | `site:media` | Simple text, inline PNG and public gallery `sections` with matching page `body`. Run `library` for reusable IDs. |
 | `site:pages` | A page with a new `slug`, title, body, and optional prices, links and search under `site:upkeep`, and `formId` under `site:forms`. `"kind":"service"` makes a service page, which passes its campaign and source on to the contact form. |
@@ -986,16 +1027,8 @@ admin can add one line per conversion goal and one business label per line
 under **Analytics campaign labels**. Keep existing entries you still want.
 Have the owner review and publish the whole draft.
 
-An agent with `site:upkeep` can add labels itself, before the links go out in a
-newsletter or a post: prepare `{"pages":[{"slug":"home"}],"campaigns":["spring-fair"]}`
-and publish under the same policy as any other draft. The labels already there
-stay.
-
-The same grant adds goals, for example
-`"goals":[{"name":"Trial request","type":"form","page":"trial"}]`, where `page` is
-the slug of the page that holds the form. `pages` returns the goals that count now.
-Only a person changes or removes one. A connected Vane receives each goal too, so
-its reports then show which visits led to one.
+An agent with `site:measure` does both itself, as in
+[Choose what the website counts](#choose-what-the-website-counts).
 
 For example, add these goals and approve the label `Spring Fair`.
 
