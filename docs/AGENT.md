@@ -194,7 +194,8 @@ Restoring an earlier version cannot bring back a Vane address that is no longer 
   new prices, and what a preview cannot show: site name, form texts, link addresses and
   search results. While the forms are closed, or Pane does not know whether they work, it
   says so as it was when you asked. A yes does not depend on that line.
-  A date shows the copy itself. Approving carries the call out at once,
+  A date shows the copy itself, and for a post a preview that only the owner can open.
+  Approving carries the call out at once,
   and the agent repeats the same call to read the result: with the same
   `idempotency_key` for a change, or for a read, which takes none, with the
   `requestState` from that answer beside the arguments. There are 30 days to answer,

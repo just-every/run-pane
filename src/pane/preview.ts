@@ -9,9 +9,12 @@ import {libraryDownload} from './library-files'
 import {blogPages,siteAnswers} from './site-addresses'
 import {escape} from './ui/kit'
 import {fontResponse} from './fonts'
-import type {Site} from './model'
+import type {Revision,Site} from './model'
 import type {MenuItem} from './navigation'
 import {activePages,homeSlug,pagePath} from './pages'
+import {postMetadata} from './blog-public'
+import {blogPostPath} from './post-links'
+import {postPreview} from './posts'
 import {publicPage} from './public-view'
 import {editable,PublishingError} from './publisher-content'
 import {publisherState,snapshot,type Publisher} from './publishing'
@@ -51,6 +54,25 @@ export async function wholePreview(draft:Site,parts:string[],request:Request,url
  const body=`<div class="public-site"><div class="public-shell"><main class="public-main" id="main"><h1>${answers?'Not in the preview':'No such page in this draft'}</h1><p><code>${escape(path)}</code></p><p>${escape(words)}</p><p><a href="/preview/${escape(url.pathname.split('/')[2])}">Back to the draft’s front page</a></p></main></div></div>`
  const response=await document('Preview',body,'site')
  return new Response(response.body,{status:404,headers:response.headers})
+}
+
+/** One submitted post exactly as this revision holds it, on the live website as it is now, for the owner who decides about its date.
+ * `at` in the address is the planned time, because visitors read a date above the post. */
+export async function previewPost(db:D1Database,source:Revision,target:string,actor:string,request:Request,url:URL){
+ const id=target.slice(5),post=source.site.posts?.find(post=>post.id===id&&!post.deleted),state=await db.prepare('SELECT live FROM pane_state WHERE id=1').first<{live:string|null}>(),live=await snapshot(db,state?.live??null)
+ if(!post?.review||!live||!['GET','HEAD'].includes(request.method))return Response.json({error:'Preview not found.'},{status:404,headers:{'cache-control':'no-store'}})
+ const at=Date.parse(url.searchParams.get('at')??'')
+ let site:Site
+ // The same selection as the publication itself. What would stop it is worth knowing before a yes.
+ try{({site}=await postPreview(source,live,id,post.review,actor,Number.isNaN(at)?Date.now():at))}catch(error){
+  const response=await document('Preview',`<div class="public-site"><div class="public-shell"><main class="public-main" id="main"><h1>This post cannot go public as it is</h1><p>${escape((error as Error).message)}</p></main></div></div>`,'site')
+  return new Response(response.body,{status:409,headers:response.headers})
+ }
+ const shown=site.blogPosts!.find(post=>post.id===id)!,slug=blogPostPath(site,shown).slice(6)
+ const pages=[...site.pages,...collectionPages(site),...blogPages(site)].filter(page=>page.slug!==slug)
+ const response=await previewPage({...site,pages:[...pages,{...shown.content,slug,hidden:true}]},slug,request,url,true)
+ return new HTMLRewriter().on('.public-content',{element(content){content.prepend(postMetadata(site,shown),{html:true})}})
+  .on('.preview-banner span',{element(banner){banner.setInnerContent('Only this post would go public. The rest of the website stays as it is.')}}).transform(response)
 }
 
 /** One draft page with the styles and fonts it asks for at the same address. */

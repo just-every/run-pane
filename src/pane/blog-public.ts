@@ -29,7 +29,8 @@ function featuredImage(post:Published,path:string){
  const image=post.featuredImage;if(!image)return ''
  return `<img src="${escape(path+'?featured=1&width=0')}"${image.renditions?.length?` srcset="${image.renditions.map(item=>escape(path+'?featured=1&width='+item.width)+' '+item.width+'w').join(', ')}" sizes="(max-width: 700px) 100vw, 1100px"`:''} width="${image.width}" height="${image.height}" loading="lazy" decoding="async" alt="${escape(image.decorative?'':image.alt??'')}">`
 }
-function metadata(site:Site,post:Published){
+/** Who wrote it and when, as visitors read it above a post. */
+export function postMetadata(site:Site,post:Published){
  const blog=site.blogs!.find(blog=>blog.id===post.blog)!,prefix='/site/'+blog.prefix
  return `<p>By <a href="${prefix}/author/${token(post.authorSlug)}">${escape(post.byline)}</a> · ${when(post.publishedAt,'date',zone(site),site.locale?.locale??'en-US')}</p><nav aria-label="Post categories">${post.categories.map(name=>`<a href="${prefix}/category/${token(name)}">${escape(name)}</a>`).join(' · ')}</nav><nav aria-label="Post tags">${post.tags.map(name=>`<a href="${prefix}/tag/${token(name)}">${escape(name)}</a>`).join(' · ')}</nav>`
 }
@@ -63,7 +64,7 @@ export async function blogResponse(request:Request,site:Site,env:Bindings):Promi
   if(post){
    const content={...post.content,slug:blog.prefix+'/'+post.content.slug,hidden:true},publicSite={...site,pages:[...site.pages.filter(page=>page.slug!==content.slug),content]}
    let markup=publicPage(publicSite,content.slug,'live',request.headers.get('Sec-GPC')==='1',request.headers.get('DNT')==='1')
-   markup=markup.replace('<div class="public-content">',()=>'<div class="public-content">'+metadata(site,post))
+   markup=markup.replace('<div class="public-content">',()=>'<div class="public-content">'+postMetadata(site,post))
    markup+=`<aside class="public-site"><div class="public-shell">${shareLinks(url.origin,path,post.content.title)}<p><a href="${prefix}">Back to ${escape(blog.title)}</a></p></div></aside>`
    markup+=await commentMarkup(env,site,post.id)
    const search=post.content.search,description=search?.description||post.excerpt
@@ -90,7 +91,7 @@ export async function blogResponse(request:Request,site:Site,env:Bindings):Promi
    const count=selected.length,page=Number(url.searchParams.get('page')??1)
    if(!Number.isInteger(page)||page<1||page>Math.max(1,Math.ceil(count/blog.pageSize)))return null
    const visible=selected.slice((page-1)*blog.pageSize,page*blog.pageSize)
-   const items=visible.map(post=>`<article><h2><a href="${escape(blogPostPath(site,post))}">${escape(post.content.title)}</a></h2>${featuredImage(post,blogPostPath(site,post))}<p>${escape(post.excerpt)}</p>${metadata(site,post)}</article>`).join('')||'<p>No published posts yet.</p>'
+   const items=visible.map(post=>`<article><h2><a href="${escape(blogPostPath(site,post))}">${escape(post.content.title)}</a></h2>${featuredImage(post,blogPostPath(site,post))}<p>${escape(post.excerpt)}</p>${postMetadata(site,post)}</article>`).join('')||'<p>No published posts yet.</p>'
    const archives=[...new Set(posts.map(post=>month(site,post)))].map(month=>`<a href="${prefix}/archive/${month}">${month}</a>`).join(' · ')
    response=await document(title+' · '+site.name,shell(site,blog.prefix,title,items+`<nav aria-label="Blog pages">${page>1?`<a href="?page=${page-1}">Previous page</a>`:''}${page*blog.pageSize<count?`<a href="?page=${page+1}">Next page</a>`:''}</nav><p><a href="${prefix}/feed.xml">RSS feed</a></p><nav aria-label="Blog archives">${archives}</nav>`),'site',undefined,undefined,site.locale?.locale)
   }

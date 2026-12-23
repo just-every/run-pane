@@ -87,7 +87,9 @@ export const dateSummary:Summary=async(args,ctx)=>{
  if(!copy)throw new ToolRefusal('changed','This is not submitted copy of that revision.',{next:'Read date_copy again and use its target, version, revision and hash.'})
  const content:Partial<Page>=copy.content??{},title=content.title??copy.title
  const values=Object.entries(copy.values??{}).map(([key,value])=>key+': '+words(typeof value==='string'?value:JSON.stringify(value)))
- return {target:{id:args.target,name:title},items:[`Publish this copy at ${moment(args.at,kept!.site)}`,onlyThen,...(args.replace?['Replaces date '+args.replace]:[]),'Title: '+title,
+ // A collection item has no preview of its own, and a request from before posts had one is held to what it showed.
+ const look='See it first: '+new URL(`/preview/${kept!.id}/${args.target}?at=${encodeURIComponent(args.at)}`,ctx.origin).href,before=copy.blogSettings?await asked(args,ctx):[]
+ return {target:{id:args.target,name:title},items:[`Publish this copy at ${moment(args.at,kept!.site)}`,onlyThen,...(args.replace?['Replaces date '+args.replace]:[]),...(!before||before.includes(look)?[look]:[]),'Title: '+title,
   ...(copy.byline?['By: '+copy.byline]:[]),...(copy.excerpt?['Excerpt: '+words(copy.excerpt)]:[]),...(content.body?['Text: '+words(content.body)]:[]),
   ...(content.slug&&copy.blogSettings?[`Address: /site/${copy.blogSettings.prefix}/${content.slug}`]:[]),...(copy.categories?.length?['Categories: '+copy.categories.join(', ')]:[]),...(copy.tags?.length?['Tags: '+copy.tags.join(', ')]:[]),...unseen({...content,title} as Page),
   ...(content.sections?.length||copy.featuredImage?['It also has pictures or other blocks. Look at it in Pane under Posts.']:[]),...first(values,100)]}

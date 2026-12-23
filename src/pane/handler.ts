@@ -58,7 +58,7 @@ import { dashboardData } from './data'
 import { withReplySentences } from './reply-sentence'
 import { prepare, discardDraft, DraftConflict, revokePublication, publish, revision, normalizeSite, siteFromForm } from './content'
 import { document, screens, workspace } from './views'
-import { openPreview, wholePreview } from './preview'
+import { openPreview, previewPost, wholePreview } from './preview'
 import { shell } from './ui/shell'
 import { moveReview, moveReport } from './ui/moves'
 import { crawlChallenge, crawlSource } from './import-crawl'
@@ -81,7 +81,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
  if(!api&&request.headers.has('authorization'))return json({error:'Use the signed-in workspace.'},403)
  // A publisher's own draft addresses carry their proof in the path. Revision IDs contain no dot.
  if(preview&&path.split('/')[2].includes('.'))return openPreview(request,env,url)
- if(!session)return api?json({error:'Sign in required.'},401):new Response(null,{status:303,headers:{location:'/signin?returnTo='+encodeURIComponent(path)}})
+ if(!session)return api?json({error:'Sign in required.'},401):new Response(null,{status:303,headers:{location:'/signin?returnTo='+encodeURIComponent(preview?path+url.search:path)}})
  const actor=session.operator,owner=actor.role==='owner',caps=await capabilities(env.DB,actor),editor=caps.includes('pages:write')
  if(!['owner','admin','member'].includes(actor.role))return json({error:'Role has no access.'},403)
  try {
@@ -210,6 +210,11 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    if(!editor)return json({error:'An owner or admin must preview.'},403)
    const [, ,id,...parts]=path.split('/'),row=await env.DB.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(id).first()
    if(!row)return json({error:'Preview not found.'},404)
+   // A colon is in no page address. A post is private to its writer until the owner agrees to its date.
+   if(parts.length===1&&decodeURIComponent(parts[0]).startsWith('post:')){
+    if(!owner)return json({error:'Only the owner can open the preview of a post.'},403)
+    return await previewPost(env.DB,revision(row),decodeURIComponent(parts[0]),actor.id,request,url)
+   }
    return wholePreview(revision(row).site,parts,request,url)
   }
   if(request.method==='GET' && ['/api/pane/activity','/api/pane/activity/export'].includes(path)) {

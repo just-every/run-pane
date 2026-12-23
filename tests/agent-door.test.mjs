@@ -387,7 +387,19 @@ test('an agent moves a WordPress site through the door, the owner publishes it, 
  await agent.policy({...autonomousPolicy(),rules:[...['live','sensitive'].map(name=>({id:'ask-'+name,class:name,do:'approval',approver:['role:owner'],wait:'P1D'})),...autonomousPolicy().rules]})
  const {target,version,revision,hash}=ok(await agent('pane.posts.date_copy',{target:sent.target})),at=new Date(Date.now()+3600000).toISOString()
  const waits=async(name,args)=>{const {pending}=await act(name,args);return (await a.owner('/agents/api/approvals/'+pending)).approval.summary}
- assert.deepEqual((await waits('pane.posts.date',{target,version,revision,hash,at})).items,['Publish this copy at '+new Date(at).toLocaleString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short',timeZone:'America/Chicago'}),'It needs your yes before then. Until you say yes, any other change to the website or its draft drops this request. After your yes, only a change to the same page or entry does.','Title: First frost','By: Tamarack','Text: Close the damper.',`Address: /site/${live.site.blogs.find(blog=>blog.id===(list.blog?.id??list.blog)).prefix}/first-frost`])
+ const {items}=await waits('pane.posts.date',{target,version,revision,hash,at}),look=`${origin}/preview/${revision}/post:${saved.id}?at=${encodeURIComponent(at)}`
+ assert.equal(items[2],'See it first: '+look)
+ // The preview is that copy as visitors will read it, also after the draft moved on, and only the owner opens it.
+ const {id:drafted,site:draft}=(await a.owner('/api/pane')).draft,{blog,byline,authorSlug,content}=draft.posts.find(post=>post.id===saved.id)
+ await a.owner('/api/pane/posts/save',{base:drafted,id:saved.id,blog,byline,authorSlug,content:{...content,body:'Leave the damper alone.'}})
+ const opened=async(path=look,headers={Cookie:a.cookie})=>{const r=await a.request(path,{headers,redirect:'manual'});return {status:r.status,html:await r.text(),to:r.headers.get('location')}}
+ const seen=await opened();assert.equal(seen.status,200,seen.html)
+ assert.match(seen.html,/<h1>First frost<\/h1>[\s\S]*By <a [^>]*>Tamarack<\/a> · <time[\s\S]*Close the damper\./);assert.doesNotMatch(seen.html,/Leave the damper alone|<form[^>]*method="post"/);assert.match(seen.html,/Only this post would go public/)
+ assert.ok(seen.html.includes(`<time datetime="${at}"`),'The planned day stands above it')
+ assert.deepEqual([(await opened(look,{})).status,(await opened(look,{})).to?.startsWith('/signin')],[303,true])
+ assert.equal((await opened(`${origin}/preview/${revision}/post:nobody`)).status,404)
+ const now=(await a.owner('/api/pane')).draft;await a.owner('/api/pane/prepare',{base:now.id,site:{...now.site,posts:draft.posts}})
+ assert.deepEqual(items.toSpliced(2,1),['Publish this copy at '+new Date(at).toLocaleString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short',timeZone:'America/Chicago'}),'It needs your yes before then. Until you say yes, any other change to the website or its draft drops this request. After your yes, only a change to the same page or entry does.','Title: First frost','By: Tamarack','Text: Close the damper.',`Address: /site/${live.site.blogs.find(blog=>blog.id===(list.blog?.id??list.blog)).prefix}/first-frost`])
  assert.equal((await agent('pane.posts.list',{blog:'no-such-blog'})).error,'blog_required')
  const other=enquiries.find(old=>old.email&&old.email!==asked.email),searches=async()=>JSON.stringify((await a.db.prepare('SELECT saved FROM agent_door_approvals').all()).results).includes(other.email)
  assert.ok((await agent('pane.inquiries.list',{find:other.email})).pending)
