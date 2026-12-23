@@ -166,6 +166,20 @@ test('trash and single-item history restore preserve unrelated published edits a
   for(const event of restores){const details=JSON.parse(event.details);assert.deepEqual(Object.keys(details).sort(),(event.action==='content.restore'?['kind','id','sourceRevision','sourceDeletion']:['kind','id','sourceRevision']).sort());assert.ok(!JSON.stringify(details).includes('article'))}
   for(const snapshot of snapshots)assert.deepEqual((await state()).revisions.find(row=>row.id===snapshot.id),snapshot,'Selective restores never mutate earlier snapshots or hashes')
   assert.deepEqual(outbounds.slice(invitationCalls),[],'Content deletion and restoration send no outbound request')
+  // An approved date publishes neither what went into the trash since, nor a page without the password it got since.
+  const local=time=>new Date(time).toISOString().slice(0,16),at=clock+3600000
+  const planned=(await write(author,'withdrawn','A withdrawn workshop article.')).posts.find(item=>item.content.slug==='withdrawn'),sent=await ok(await call('/api/pane/posts/submit',{base:(await own()).base,id:planned.id},author))
+  await ok(await call('/api/pane/posts/schedule',{base:sent.base,id:planned.id,review:sent.posts.find(item=>item.id===planned.id).review,occurrence:local(at),timeZone:'UTC',approve:'yes'}))
+  await ok(await call('/api/pane/content/delete',{kind:'post',id:planned.id,base:(await state()).draft.id},author))
+  let open=(await state()).draft;open.site.pages.find(page=>page.id==='hours').body='Planned hours.'
+  open=await ok(await call('/api/pane/prepare',{site:open.site,base:open.id}));const asked=await ok(await call('/api/pane/page-request-review',{base:open.id,page:'hours'}))
+  await ok(await call('/api/pane/page-schedule-approve',{base:open.id,page:'hours',request:asked.id,timeZone:'UTC',start:local(at)}))
+  const closing=(await state()).draft,index=closing.site.pages.findIndex(page=>page.id==='hours'),access={base:closing.id,gateMode:'open',gateTitle:'Site',gateMessage:''}
+  closing.site.pages.forEach((page,number)=>{access['page.'+number+'.mode']='public'});access['page.'+index+'.mode']='password';access['page.'+index+'.password']='synthetic-pane-50'
+  await ok(await call('/api/pane/access',access));await ok(await call('/api/pane/publish',{revision:(await state()).draft.id}))
+  clock=at+60000;await (await f.mf.getWorker()).scheduled({cron:'* * * * *',scheduledTime:new Date(clock)})
+  assert.equal((await get('/site/news/withdrawn','')).status,404,'A post in the trash stays private at its approved date')
+  const hours=await (await get('/site/hours','')).text();assert.ok(!hours.includes('Planned hours.'));assert.ok(!hours.includes(changes.hours),'A page keeps the password it got after its date was approved')
   clock+=31*86400000
   assert.equal((await call('/auth/magic-link',{email:settings.OWNER_EMAIL,returnTo:'/app'},'')).status,202);owner=await confirm()
   assert.deepEqual((await ok(await get('/api/pane/content/trash?kind=page'))).rows,[],'Items deleted 31 days ago disappear from the trash')
