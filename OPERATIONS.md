@@ -44,7 +44,7 @@ owner approved for later stays approved and happens once on the new release.
    rer dev
    ```
 
-   `TAG` is the release you want, such as `v0.1.28`. `rer dev` applies the new migrations by
+   `TAG` is the release you want, such as `v0.1.29`. `rer dev` applies the new migrations by
    itself, each once, before it starts. Nothing else is needed for them.
 5. Compare the numbers and dates, open the live pages signed out, and wait for
    one more `RER_SCHEDULED` with `ok`.

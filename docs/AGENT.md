@@ -499,8 +499,21 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.28 use the [switch checklist](../CHANGELOG.md). Pause and drain before each
-switch. It applies `0061_place_messages.sql` and `0062_place_link_offer_address.sql` once,
+For 0.1.29 use the [switch checklist](../CHANGELOG.md). Pause and drain before each
+switch. It has no migration, so both versions run on the same store. Keep both stores, the
+full ledger, audit, receipts and access controls. Decide everything that waits at `/agents`
+before each switch, in both directions. A yes afterwards can answer
+`approval_evidence_changed`: nothing was done, and the agent asks again. A drafting key or an integration
+no longer changes forms, blogs, posts or access.
+
+Before an undo to 0.1.28, and while 0.1.29 still serves, look under **Places** for money that
+Stripe reported and nobody has decided about. Record it, give the payment a new due time or waive it.
+0.1.28 does not show these notes and releases an overdue place within a minute. Then bring
+0.1.28 back as [Go back](../OPERATIONS.md#go-back) says. A hosted 0.1.28 has no
+`INSTALLATION_KEY` of its own: a sales tool or Stripe connected on 0.1.29 stays closed there
+and opens again on return. Payment links with `#plink_…` keep working there, but 0.1.28 does not compare them.
+
+**Earlier 0.1.28 switch.** It applies `0061_place_messages.sql` and `0062_place_link_offer_address.sql` once,
 in this order, before its Worker serves. Keep both stores, the full ledger, audit,
 receipts and access controls. An agent that should write to the people on a list needs
 `pane:places.message` from the owner: no connected agent gains it by the update.
