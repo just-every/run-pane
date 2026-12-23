@@ -870,6 +870,9 @@ test('enquiries carry an owner, status and follow-up time; unanswered ones are r
   const {token} = await (await call('/api/pane/tokens/create', {name: 'Reader', scopes: ['inquiries:read']})).json()
   const {reminders} = await (await app.request(hosted + '/api/pane/inquiries', {headers: {Authorization: 'Bearer ' + token}})).json()
   assert.deepEqual([reminders.email, reminders.onArrival], [true, true])
+  // An agent reads the company's own number of days, not a usual one.
+  assert.deepEqual([reminders.replyWindow.businessDays, reminders.replyWindow.companySet], [3, true])
+  assert.match(reminders.replyWindow.note, /The company set 3 business days/); assert.match(reminders.note, /within 3 business days/)
   // A drafting key writes pages. It neither ends that email nor drops it by leaving it out.
   const drafting = await (await call('/api/pane/tokens/create', {name: 'Drafting', scopes: ['draft:write']})).json()
   const drafts = changes => app.request(hosted + '/api/pane/prepare', {method: 'POST', headers: {Origin: hosted, Authorization: 'Bearer ' + drafting.token, 'Content-Type': 'application/json'}, body: JSON.stringify({site: {...site, responseDays: 3, ...changes}})})

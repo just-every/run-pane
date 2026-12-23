@@ -13,7 +13,7 @@ if(command==='--surface'){
 A complete file. Change the words and add only the questions the company needs:
 ${JSON.stringify({
  pages:[{slug:'contact',formId:'quote-request'}],
- forms:[{id:'quote-request',name:'Request a quote',submit:'Send request',confirmation:'Thank you. We answer within one working day.',fields:[
+ forms:[{id:'quote-request',name:'Request a quote',submit:'Send request',confirmation:'Thank you. We have your request and will answer by email.',fields:[
   {key:'name',type:'text',label:'Your name',required:true},
   {key:'email',type:'email',label:'Email address',required:true},
   {key:'phone',type:'phone',label:'Phone number',help:'We call only about this request.'},
@@ -23,7 +23,8 @@ Form
   id            1 to 80 letters, digits and hyphens. Each form has its own. Keep the id of a form you change.
   name          The heading above the form, up to 120 characters
   submit        The text on the button, up to 80 characters
-  confirmation  The thank-you message shown after sending, up to 1000 characters
+  confirmation  The thank-you message shown after sending, up to 1000 characters. Say when people hear back only if the
+    company gave you that time: reminders.replyWindow in inquiries has the number of business days it set.
   fields        1 to 40 questions, in order. One must have type email and required true.
 Field
   key           A small letter, then small letters, digits and _, up to 40 characters. Different for each field.

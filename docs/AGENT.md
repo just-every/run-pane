@@ -1361,6 +1361,11 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   unanswered inquiry, so read the inbox regularly. `reminders.onArrival` says
   whether somebody gets an email as soon as an inquiry arrives, from every form
   that has no choice of its own.
+- `reminders.replyWindow` holds the company's own time for an answer. `businessDays`
+  counts Monday to Friday, and the owner sets it under **Reply window (business days)**.
+  `companySet` is false while they chose no other number than Pane's standard, and
+  `note` says so. `businessDays` is null while no website is live. Use this number
+  when you plan answers or write a confirmation, never one of your own.
 - `agreed` on each item holds the exact sentence (`text`) that stood beside the
   send button when this person sent the form, and the time (`at`). It agrees to an
   answer by email, never to marketing. It is null when their page showed none,

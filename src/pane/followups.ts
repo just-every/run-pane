@@ -53,12 +53,24 @@ export async function updateInquiry(db: D1Database, input: Record<string, unknow
 }
 
 /** email: about an inquiry nobody answered in time. onArrival: about each new one, from any form without a list of its own. */
-export type ReminderStatus = { email: boolean; onArrival: boolean; note: string }
-/** Whether a new or an unanswered enquiry makes Pane email anyone here. */
+export type ReminderStatus = { email: boolean; onArrival: boolean; replyWindow: ReplyWindow; note: string }
+/** The company's own number of business days for an answer. companySet is false while Pane's standard applies, businessDays null without a live website. */
+export type ReplyWindow = { businessDays: number | null; companySet: boolean; note: string }
+
+const businessDays = (days: number) => `${days} business ${days === 1 ? 'day' : 'days'}`
+async function replyWindow(db: D1Database): Promise<ReplyWindow> {
+ const live = await db.prepare("SELECT json_extract(r.site,'$.responseDays') AS responseDays FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1").first<{responseDays: number | null}>()
+ if (!live) return {businessDays: null, companySet: false, note: 'No website is live, so no number of days for an answer applies yet.'}
+ // A chosen 1 is stored like no choice, so nobody can tell the two apart.
+ const {days} = responseWindow({responseDays: live.responseDays ?? undefined} as Site), companySet = live.responseDays !== null
+ return {businessDays: days, companySet, note: companySet ? `The company set ${businessDays(days)} for an answer to a new inquiry, Monday to Friday.`
+  : `The company has not set another number of days for an answer, so Pane’s standard of ${businessDays(days)} applies, Monday to Friday. Do not promise it to anybody as the company’s own.`}
+}
+/** Whether a new or an unanswered enquiry makes Pane email anyone here, and after how long. */
 export async function reminderStatus(env: Bindings, notices?: NoticeStatus): Promise<ReminderStatus> {
- const {email, forms, otherForms} = notices ?? await noticeStatus(env), onArrival = email && otherForms.length > 0
- return email ? {email, onArrival, note: `Pane emails the person responsible about an inquiry nobody answered in time. The Inquiries screen shows whether the mail service accepted each reminder. ${onArrival ? 'It also emails somebody as soon as an inquiry arrives.' : forms.some(form => form.recipients.length) ? 'When an inquiry arrives it emails somebody for some forms only.' : 'It emails nobody when an inquiry arrives. The owner can choose who in Inquiries, under Email when a form arrives.'}`}
-  : {email, onArrival, note: 'Mail is off here, so Pane reminds nobody about an unanswered inquiry. Look at the inbox regularly.'}
+ const {email, forms, otherForms} = notices ?? await noticeStatus(env), onArrival = email && otherForms.length > 0, window = await replyWindow(env.DB)
+ return email ? {email, onArrival, replyWindow: window, note: `Pane emails the person responsible about an inquiry nobody answered ${window.businessDays ? `within ${businessDays(window.businessDays)}, or by the time a person chose for it` : 'in time'}. The Inquiries screen shows whether the mail service accepted each reminder. ${onArrival ? 'It also emails somebody as soon as an inquiry arrives.' : forms.some(form => form.recipients.length) ? 'When an inquiry arrives it emails somebody for some forms only.' : 'It emails nobody when an inquiry arrives. The owner can choose who in Inquiries, under Email when a form arrives.'}`}
+  : {email, onArrival, replyWindow: window, note: 'Mail is off here, so Pane reminds nobody about an unanswered inquiry. Look at the inbox regularly.'}
 }
 
 const notify = (env: Bindings, to: Operator, {id, name, notice_status}: Due, kind: 'reminder' | 'escalation', receivedAt: string) => mailOperator(env, to, {

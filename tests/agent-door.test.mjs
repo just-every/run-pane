@@ -139,6 +139,8 @@ test('a company connects Pane to its Business and its agent runs the website und
  const inbox=ok(await agent('pane.inquiries.list',{limit:5})),[asked]=inbox.items
  assert.equal(asked.message,question)
  assert.deepEqual([inbox.formStatus.state,inbox.reminders.email,inbox.reminders.onArrival],['open',true,false],'A visitor’s message is what shows that the form works')
+ assert.deepEqual([inbox.reminders.replyWindow.businessDays,inbox.reminders.replyWindow.companySet],[1,false],'Pane’s standard is not passed off as the company’s number')
+ assert.match(inbox.reminders.replyWindow.note,/has not set another number/)
  await agent.policy(autonomousPolicy())
  const answer={id:asked.id,version:asked.version,subject:'Your 18 windows',body:'Inside and outside is $240.',idempotency_key:'answer'}
  const {pending:firstAnswer}=await agent('pane.inquiries.reply',answer)

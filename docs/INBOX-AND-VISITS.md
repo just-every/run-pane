@@ -61,8 +61,9 @@ an earlier version. Everywhere else it is nobody until the owner chooses.
 ## Reminders about unanswered inquiries
 
 Pane emails you when an inquiry is still **New** after its **Follow up by** time.
-Unless someone changes that time, it is one business day after the inquiry
-arrived, at the same time of day. Weekends do not count. Pane uses the time zone
+Unless someone changes that time, it is your reply window after the inquiry
+arrived, at the same time of day. That is one business day until you set another
+number, as described below. Weekends do not count. Pane uses the time zone
 from **Schedules**, or US Eastern when none is set.
 
 - The first email, “Enquiry needs a reply”, goes to the person under **Owner** on
