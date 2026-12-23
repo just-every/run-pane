@@ -95,7 +95,9 @@ The old website goes on answering until step 6, and its form with it.
 2. **Agent:** open old addresses there, such as `/contact-us/` and `/?p=12`, and
    send one test message through the form.
 3. **Owner:** in Cloudflare, onboard the domain and compare every DNS record with
-   the present provider before changing nameservers. Keep `MX` and the `TXT`
+   the present provider before changing nameservers. If DNSSEC is on where the
+   domain is registered, switch it off there and wait a day first. Otherwise the
+   website and mail stop for many people. Keep `MX` and the `TXT`
    records for SPF, DKIM and DMARC exactly as they are, or email stops. Keep the
    `A` or `CNAME` records of the website too, and write them down: they are the
    way back. Set them to **DNS only** with a TTL of 5 minutes. Add the record for
@@ -106,6 +108,8 @@ The old website goes on answering until step 6, and its form with it.
 5. **Owner:** deploy with `PUBLIC_ORIGIN=https://www.example.com`. Sign-in,
    forms and links then belong to that address. After step 6 sign in
    again at `/app` there, because the bare address shows the published website.
+   An agent with a token goes on with the new address in `--origin`. The old one
+   answers `Canonical host required.`
    An agent connected through a Business stops working at this step, and in this version
    connecting again does not bring it back. Let it finish first, or give an agent
    a token under **Sites → Agent publishing** for the rest.
