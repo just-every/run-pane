@@ -63,7 +63,7 @@ async function paid(db:D1Database,session:Record<string,any>,live:boolean,at:num
  const known=typeof session.client_reference_id==='string'?await db.prepare(`SELECT x.*,${received} AS received,${refunded} AS refunded,(SELECT e.payments FROM pane_places p JOIN pane_events e ON e.id=p.event WHERE p.id=x.place) AS offered FROM pane_place_payments x WHERE x.reference=?`)
   .bind(session.client_reference_id).first<Payment&{offered:string}>():null
  // A person who records this by hand takes the intent id, which is the one Stripe's refunds name.
- const detail={cents,currency,reference:intent??reference}
+ const detail={cents,currency,reference:intent??reference,...(intent?{session:reference}:{})}
  if(!known){
   // Somebody opened the bare link. An equal amount and address is a hint for a person, never evidence.
   const email=String(session.customer_details?.email??'').trim()

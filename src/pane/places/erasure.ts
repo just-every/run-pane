@@ -47,7 +47,7 @@ export function erasePlaces(db:D1Database,places:Place[],texts:string[],now:numb
    name='Erased person',email='',answers='[]',reason=NULL,offer_until=NULL,token=lower(hex(randomblob(24))),version=version+1,changed_at=?2 WHERE id IN ${own}`).bind(ids,now),
   db.prepare(`UPDATE pane_place_receipts SET reference='erased:'||id,other_reference=NULL,reason=NULL WHERE payment IN ${payments}`).bind(ids),
   db.prepare(`UPDATE pane_place_payments SET reference=NULL WHERE place IN ${own}`).bind(ids),
-  db.prepare(`UPDATE pane_place_history SET reason=NULL,detail=json_remove(detail,'$.reference') WHERE place IN ${own}`).bind(ids),
+  db.prepare(`UPDATE pane_place_history SET reason=NULL,detail=json_remove(detail,'$.reference','$.session') WHERE place IN ${own}`).bind(ids),
   ...advance(db,now,[...new Set(places.map(place=>place.event))]),
  ]
 }

@@ -6,7 +6,7 @@ export const refunded="(SELECT COALESCE(SUM(r.cents),0) FROM pane_place_receipts
 /** Money that Stripe reported for one payment and that Pane does not count by itself: a person sees it and decides. */
 export const undecided=['payment through another payment link','payment of another amount','payment in another currency'] as const
 /** SQL for whether nobody has decided about the money in the note `h`: nobody recorded it, and nobody has since given that payment new time or waived it. */
-export const unanswered=`NOT EXISTS(SELECT 1 FROM pane_place_receipts r JOIN pane_place_payments o ON o.id=r.payment WHERE o.place=h.place AND r.kind='received' AND r.withdrawn_at IS NULL AND json_extract(h.detail,'$.reference') IN (r.reference,r.other_reference))
+export const unanswered=`NOT EXISTS(SELECT 1 FROM pane_place_receipts r JOIN pane_place_payments o ON o.id=r.payment WHERE o.place=h.place AND r.kind='received' AND r.withdrawn_at IS NULL AND (json_extract(h.detail,'$.reference') IN (r.reference,r.other_reference) OR json_extract(h.detail,'$.session')=r.reference))
  AND NOT EXISTS(SELECT 1 FROM pane_place_history d WHERE d.place=h.place AND d.sequence>h.sequence AND d.what IN ('payment due changed','payment waived') AND json_extract(d.detail,'$.payment')=json_extract(h.detail,'$.payment'))`
 /** SQL for whether payment `x` gives its place away at ?1. While a person has yet to look at money for it, the place stays. */
 const gone=`x.if_late='release' AND x.waived_at IS NULL AND x.due_at<=?1 AND ${received}<x.cents

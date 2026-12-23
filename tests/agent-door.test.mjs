@@ -459,6 +459,9 @@ test('a place survives a cancelled date, a double payment is refunded in full an
  // Less than was asked: recording it alone would cost the place, and Pane says so. Somebody who moves takes the id on record along.
  assert.equal(await through('less',lou,{payment_link:'plink_other',amount_total:4500}),'noted for a person')
  assert.match((await read(links.id,lou.id)).attention.map(item=>item.next).join(),/leaves \$5\.00 open.*first set a new due time/)
+ // Stripe shows two ids for one payment. Either of them settles the note.
+ ok(await a.act('pane.places.record_payment',{kind:'received',payment:(await seen(lou.id)).payments[0].id,cents:4500,reference:'cs_less'}))
+ assert.deepEqual((await seen(lou.id)).notes,[])
  const later=await offer('Links later',26,{places:3}),there=async()=>(await read(later.id,lou.id))
  ok(await a.act('pane.places.change',{id:lou.id,version:(await seen(lou.id)).version,action:'move',event:later.id,reason:'Asked'}))
  assert.equal(await through('elsewhere',lou,{payment_link:'plink_other'}),'noted for a person')
