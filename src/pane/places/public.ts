@@ -91,6 +91,7 @@ export async function eventResponse(request:Request,env:Bindings,site:Site,slug:
  if(await contactLimited(env.DB,binding,await visitor(request,env.SESSION_SECRET),receipt))return rejectForm(env,slug,'rate')
  const verification=await verifyForm(env,String(fields.get('cf-turnstile-response')??''),receipt,binding)
  if(verification!=='verified')return rejectForm(env,slug,verification)
+ if(await contactLimited(env.DB,binding,undefined,receipt))return rejectForm(env,slug,'rate')
  const answers=event.questions.map(field=>({label:field.label,value:checked.state.values[field.key]??''}))
  const place=await takePlace(env.DB,{id:receipt,event:event.id,name:checked.name,email:checked.email,answers,waiting,reason:null},now)
  if(place)return new Response(null,{status:303,headers:{location:'/place/'+place.token,'cache-control':'private, no-store'}})

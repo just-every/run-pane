@@ -150,10 +150,11 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   if(String(f.get('website')??''))return rejectForm(env,slug,'honeypot',f,submission)
   if(!form&&(!/^[a-f0-9-]{36}$/.test(id)||!name||name.length>120||!/^\S+@\S+\.\S+$/.test(email)||email.length>254||!message||message.length>5000))return json({error:'Enter a name, valid email and message up to 5,000 characters.'},400)
   // Pencil's immutable original receipt: retries cannot replace an earlier answer, and spend no quota.
-  const sender=await visitor(request,env.SESSION_SECRET)
-  if(env.PANE_LIVE?(await liveCall(env,'/rate',{form:slug,visitor:sender,id})).limited:await contactLimited(env.DB,slug,sender,id))return rejectForm(env,slug,'rate',f,submission)
+  const over=async(sender?:string):Promise<boolean>=>env.PANE_LIVE?(await liveCall(env,'/rate',{form:slug,visitor:sender,id})).limited:contactLimited(env.DB,slug,sender,id)
+  if(await over(await visitor(request,env.SESSION_SECRET)))return rejectForm(env,slug,'rate',f,submission)
   const verification=await verifyForm(env,String(f.get('cf-turnstile-response')??''),id,slug)
   if(verification!=='verified')return rejectForm(env,slug,verification,f,submission)
+  if(await over())return rejectForm(env,slug,'rate',f,submission)
   const consent=marketingConsent(form,values,{inquiryId:id,receivedAt,page:slug,pageId:pageId(page),revisionId:render?.page.revisionId??String(row.id)})
   const receipt:Enquiry={id,name,email,message,submission,consent,received:receivedAt,acknowledgment:page.acknowledgment??null,followUp:followUpDue(site,received),goals:[]}
   if(!quiet){

@@ -149,15 +149,13 @@ export class PaneLive extends DurableObject<Bindings>{
   if(path==='/event-pages'){await storage.put('event-pages',input.pages);return Response.json({saved:true})}
   if(path==='/rate'){
    const limited=await storage.transaction(async tx=>{
-    // Retrying an accepted enquiry spends no quota; each visitor has its own count under the form-wide emergency ceiling.
+    // Retrying an accepted enquiry spends no quota. Each visitor has its own count; without a visitor this is the
+    // form-wide emergency ceiling, which only a verified enquiry may spend.
     if(await tx.get('receipt:'+input.id))return false
-    const key='rate:'+new Date().toISOString().slice(0,16)+':'+input.form,own=key+':visitor:'+input.visitor
-    const count=(await tx.get<number>(own)??0)+1
-    await tx.put(own,count)
-    if(count>20)return true
-    const total=(await tx.get<number>(key)??0)+1
-    await tx.put(key,total)
-    return total>200
+    const form='rate:'+new Date().toISOString().slice(0,16)+':'+input.form,key=input.visitor?form+':visitor:'+input.visitor:form
+    const count=(await tx.get<number>(key)??0)+1
+    await tx.put(key,count)
+    return count>(input.visitor?20:200)
    })
    return Response.json({limited})
   }

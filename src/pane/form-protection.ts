@@ -33,10 +33,11 @@ export async function limited(db:D1Database,key:string,limit:number) {
  ])
  return (r?.results[0]?.count??limit+1)>limit
 }
-/** Each visitor has its own quota per form under a form-wide emergency ceiling; retrying a stored or erased enquiry spends neither. */
-export async function contactLimited(db:D1Database,form:string,visitor:string,id:string) {
+/** Each visitor has its own quota per form. Without a visitor this counts the form-wide emergency ceiling, which only a
+ * verified enquiry may spend, so nobody can close a form with junk. Retrying a stored or erased enquiry spends neither. */
+export async function contactLimited(db:D1Database,form:string,visitor:string|undefined,id:string) {
  if(await db.prepare('SELECT 1 FROM pane_messages WHERE id=? UNION ALL SELECT 1 FROM pane_erased_messages WHERE id=?').bind(id,id).first())return false
- return await limited(db,`contact-visitor:${visitor}:${form}`,20)||await limited(db,'contact:'+form,200)
+ return visitor?limited(db,`contact-visitor:${visitor}:${form}`,20):limited(db,'contact:'+form,200)
 }
 /** The visitor a quota belongs to: Cloudflare's client address, an IPv6 address reduced to the /64
  * one subscriber holds, kept only as a keyed digest so no address is stored. */
