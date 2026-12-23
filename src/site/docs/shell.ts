@@ -49,6 +49,6 @@ export function docsDocument(page: RenderedDoc, sections: DocsSection[], pages: 
     + `<main id="main" class="docs-article"><p class="docs-eyebrow"><span class="docs-chip docs-chip-${chip}" aria-hidden="true"></span>${escape(section?.title ?? 'Pane documentation')}</p>${body}`
     + `<div class="docs-source"><a href="${escape(run.repository)}/blob/main/${escape(page.source)}">View this guide on Source ↗</a></div>`
     + `<nav class="docs-pager" aria-label="More guides">${pager(previous, 'Previous')}${pager(next, 'Next')}</nav></main>${toc}</div></div>`
-    + `<footer class="docs-footer"><div class="docs-wrap docs-footer-row">${lockup}<p>Free, open source website builder</p><nav aria-label="Footer"><a href="/docs">Docs</a><a href="${escape(run.repository)}">Source</a><a href="${escape(run.repository)}/blob/main/LICENSE">MIT licensed</a></nav></div></footer>`
+    + `<footer class="docs-footer"><div class="docs-wrap docs-footer-row">${lockup}<p>Free, open source website builder<br><a href="https://justevery.com/pane/">Part of JustEvery</a></p><nav aria-label="Footer"><a href="/docs">Docs</a><a href="${escape(run.repository)}">Source</a><a href="${escape(run.repository)}/blob/main/LICENSE">MIT licensed</a></nav></div></footer>`
     + `<script>${COPY}</script></body></html>`
 }

@@ -31,5 +31,5 @@ export function closing(): string {
 }
 
 export function footer(source: string): string {
-  return `<footer class="pn-footer"><div class="pn-wrap pn-footer-row">${lockup()}<p class="pn-footer-tag">Free, open source website builder</p><nav aria-label="Footer"><a href="/docs">Docs</a><a href="${esc(source)}">Source</a><a href="${esc(source)}/blob/main/LICENSE">MIT licensed</a></nav></div></footer>`
+  return `<footer class="pn-footer"><div class="pn-wrap pn-footer-row">${lockup()}<p class="pn-footer-tag">Free, open source website builder<br><a href="https://justevery.com/pane/">Part of JustEvery</a></p><nav aria-label="Footer"><a href="/docs">Docs</a><a href="${esc(source)}">Source</a><a href="${esc(source)}/blob/main/LICENSE">MIT licensed</a></nav></div></footer>`
 }
