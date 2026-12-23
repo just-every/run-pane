@@ -42,7 +42,7 @@ export function erasePlaces(db:D1Database,places:Place[],texts:string[],now:numb
  const ids=JSON.stringify(places.map(place=>place.id)),own='(SELECT value FROM json_each(?1))',payments=`(SELECT id FROM pane_place_payments WHERE place IN ${own})`
  return [
   db.prepare(`UPDATE pane_place_messages SET subject='Erased',body='' WHERE id IN ${own}`).bind(JSON.stringify(texts)),
-  db.prepare(`UPDATE pane_place_mail SET status=CASE status WHEN 'prepared' THEN 'skipped' ELSE status END,why=CASE status WHEN 'prepared' THEN 'This person was erased.' ELSE why END,receipt=NULL,at=COALESCE(at,?2) WHERE place IN ${own}`).bind(ids,now),
+  db.prepare(`UPDATE pane_place_mail SET status=CASE status WHEN 'prepared' THEN 'skipped' ELSE status END,why=CASE WHEN status='prepared' THEN 'This person was erased.' WHEN instr(why,'Where they said it: ') THEN 'This person had told the company to stop writing. Nothing was sent.' ELSE why END,receipt=NULL,at=COALESCE(at,?2) WHERE place IN ${own}`).bind(ids,now),
   db.prepare(`UPDATE pane_places SET state=CASE WHEN state IN ('place','waiting','offered') AND (state!='place' OR event IN (SELECT id FROM pane_events WHERE starts_at>?2)) THEN 'cancelled' ELSE state END,
    name='Erased person',email='',answers='[]',reason=NULL,offer_until=NULL,token=lower(hex(randomblob(24))),version=version+1,changed_at=?2 WHERE id IN ${own}`).bind(ids,now),
   db.prepare(`UPDATE pane_place_receipts SET reference='erased:'||id,other_reference=NULL,reason=NULL WHERE payment IN ${payments}`).bind(ids),

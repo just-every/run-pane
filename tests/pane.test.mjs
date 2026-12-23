@@ -2650,7 +2650,7 @@ test('rendered outcomes credit delayed service and Contact receipts once across 
  const installation=await mkdtemp(join(tmpdir(),'pane-outcomes-'))
  let worker
  t.after(async()=>{await worker?.mf.dispose();await rm(installation,{recursive:true,force:true})})
- await promisify(execFile)(process.execPath,['node_modules/wrangler/bin/wrangler.js','d1','migrations','apply','foundation','--local','--persist-to',join(installation,'.wrangler/state'),'--config','wrangler.jsonc'],{maxBuffer:5e7,env:{...process.env,WRANGLER_SEND_METRICS:'false'}})
+ await promisify(execFile)(process.execPath,['node_modules/wrangler/bin/wrangler.js','d1','migrations','apply','foundation','--local','--persist-to',join(installation,'.wrangler/state'),'--config','wrangler.jsonc'],{maxBuffer:1e8,env:{...process.env,WRANGLER_SEND_METRICS:'false'}})
  const {app,cookie,call,site,draft,submit}=await formFixture({marketing:true,installation})
  worker=app
  const read=async(path='/api/pane/outcomes')=>(await worker.request(path,{headers:{Cookie:cookie}})).json()
