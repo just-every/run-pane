@@ -541,6 +541,15 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
  const kept=[...leaving.matchAll(/<wp:attachment_url>([^<]+)</g)].map(match=>new URL(match[1].replaceAll('&amp;','&')));assert.equal(kept.length,3)
  for(const {href} of kept)assert.ok([...leaving.matchAll(/<content:encoded>(.*?)<\/content:encoded>/gs)].some(([,html])=>html.includes('"'+href+'"')),'WordPress swaps an address it finds letter for letter: '+href)
  for(const {pathname,search} of kept)assert.equal((await f.request(pathname+search)).status,200,pathname+search)
+ // The list of posts stands inside the same menu and footer as every page.
+ const list=await (await f.request('/site/blog')).text();assert.match(list,/<nav class="public-menu-desktop"[^>]*>.*Journal/s);assert.match(list,/<footer class="public-footer">/);assert.match(list,/first-class">Your first class/)
+ // Beside the button the owner reads where a changed link leads, and which old addresses a page takes with it.
+ const live=(await data()).draft,propose=async change=>{await ok(await f.request('/api/pane/prepare',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({base:(await data()).draft.id,site:{...live.site,pages:live.site.pages.map(page=>page.slug==='classes'?change(page):page)}})}));return screen('/app/sites')}
+ const relinked=await propose(page=>({...page,importedHtml:page.importedHtml.replace(/href="[^"]*\.pdf"/i,'href="https://elsewhere.example.test/list.pdf"')}))
+ assert.match(relinked,/<li>Link on Classes: [^<]+, [^ ]+\.pdf → [^<]+, https:\/\/elsewhere\.example\.test\/list\.pdf<\/li>/);assert.doesNotMatch(relinked,/Also changed on Classes/)
+ assert.match(await propose(page=>({...page,deleted:true})),/No longer on the website: Classes, \/site\/classes<\/li><li>These forwarded addresses led to Classes and then find nothing: [^<]*\/classes/)
+ // Out of the trash it comes back as it went in, so its own link is put back after that.
+ await propose(page=>page);await propose(page=>page)
  // A page the owner has closed since leaves as private, and once that is live the old address of its PDF opens nothing.
  const post=(path,body)=>f.request('/api/pane/'+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify(body)}),status=(xml,title)=>xml.split('<item>').find(row=>row.includes('<title><![CDATA['+title+']]>')).match(/<wp:status>(\w+)/)[1]
  const shut=(await data()).draft,closed=await ok(await post('prepare',{base:shut.id,site:{...shut.site,pages:shut.site.pages.map(page=>page.slug==='classes'?{...page,hidden:true}:page)}}))

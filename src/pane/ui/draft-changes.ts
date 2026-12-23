@@ -12,7 +12,10 @@ export function draftChanges(draft: Site, live: Site): string[] {
   const place = (old: Page, now: Page) => values([[`Address of ${now.title}`, pagePath(live, old.slug), pagePath(draft, now.slug)], [`${now.title} is hidden from menus`, old.hidden ? 'yes' : 'no', now.hidden ? 'yes' : 'no']])
   return [
     ...after.filter(page => !before.has(pageId(page))).map(page => `New page: ${page.title}, ${pagePath(draft, page.slug)}`),
-    ...[...before].filter(([id]) => !kept.has(id)).map(([, page]) => `No longer on the website: ${page.title}, ${pagePath(live, page.slug)}`),
+    ...[...before].filter(([id]) => !kept.has(id)).flatMap(([, page]) => {
+      const path = pagePath(live, page.slug), old = (draft.redirects ?? []).filter(row => row.to === path).map(row => row.from)
+      return [`No longer on the website: ${page.title}, ${path}`, ...(old.length ? [`These forwarded addresses led to ${page.title} and then find nothing: ${old.join(', ')}`] : [])]
+    }),
     ...after.flatMap(page => {
       const old = before.get(pageId(page))
       if (!old) return []

@@ -73,21 +73,26 @@ const leads=(button:TextBlock)=>`${button.text}, ${button.link?.href}`
 export const newButtons=(page:Page)=>buttons(page).map(button=>`Button on ${page.title}: ${leads(button)}`)
 /** The blocks without their words, which are compared as text. */
 const looks=(page:Page)=>(page.sections??[]).map(section=>({...section,blocks:section.blocks.map(({text:_,caption:__,attribution:___,items:____,content:_____,...block})=>block)}))
-const aspects:Partial<Record<keyof Page,string>>={importedHtml:'its imported markup',customCode:'custom code',embed:'embedded content',access:'who can see it',layout:'its layout',searchBox:'the search box',replySentence:'the reply sentence',acknowledgment:'the answer sent to senders',kind:'what kind of page it is',policyStarter:'its policy text'}
+const plain=(html:string)=>html.replace(/<[^>]*>/g,'').replace(/&(amp|lt|gt|quot|#39);/g,(_,name:string)=>({amp:'&',lt:'<',gt:'>',quot:'"','#39':"'"}[name]!)).trim()
+/** Every link a visitor can follow in the text or below it. A preview shows its words, not where it leads. */
+const links=(page:Page)=>[...[...(page.importedHtml??'').matchAll(/<a\b[^>]*?\bhref="([^"]*)"[^>]*>(.*?)<\/a>/gs)].map(([,url,label])=>({label:plain(label)||'a picture',url:plain(url)})),...page.links??[]]
+/** An imported page without its words and addresses, which are compared on their own. */
+const frame=(html='')=>html.replace(/\bhref="[^"]*"/g,'').replace(/>[^<]+/g,'>')
+const aspects:Partial<Record<keyof Page,string>>={customCode:'custom code',embed:'embedded content',access:'who can see it',layout:'its layout',searchBox:'the search box',acknowledgment:'the answer sent to senders',kind:'what kind of page it is',policyStarter:'its policy text'}
 /** At most this many lines about the text of one page. */
 const perPage=12
 export function pageChanges(old:Page,now:Page,currency:string,forms:Map<string,string>):string[]{
  const on=now.title,wording=[...new Set([...texts(old.body,now.body),...texts(blockText(old),blockText(now))])],search=(page:Page)=>page.search??{},form=(page:Page)=>page.formId?forms.get(page.formId)??page.formId:''
- const other=[...(same(looks(old),looks(now))?[]:['its pictures, blocks or their arrangement']),...(Object.entries(aspects) as [keyof Page,string][]).filter(([key])=>!same(old[key],now[key])).map(([,word])=>word)]
+ const other=[...(same(looks(old),looks(now))?[]:['its pictures, blocks or their arrangement']),...(frame(old.importedHtml)===frame(now.importedHtml)?[]:['the headings, pictures or layout of its text']),...(Object.entries(aspects) as [keyof Page,string][]).filter(([key])=>!same(old[key],now[key])).map(([,word])=>word)]
  const lines=[
   ...(old.title===now.title?[]:[`Title: ${fromTo(old.title,now.title)}`]),
   ...wording.slice(0,perPage).map(line=>`Text on ${on}: ${line}`),
   ...(wording.length>perPage?[`And ${wording.length-perPage} more changes in the text of ${on}, not listed here. The preview shows the whole page.`]:[]),
   ...business(on,old.business??undefined,now.business??undefined,currency),
-  ...pairs(old.links??[],now.links??[],link=>link.label).flatMap(([a,b])=>!a?[`Link on ${on}: ${b!.label} → ${b!.url}`]:!b?[`Link no longer on ${on}: ${a.label}, ${a.url}`]:same(a,b)?[]:[`Link on ${on}: ${a.label}, ${a.url} → ${b.label}, ${b.url}`]),
+  ...pairs(links(old),links(now),link=>link.label).flatMap(([a,b])=>!a?[`Link on ${on}: ${b!.label} → ${b!.url}`]:!b?[`Link no longer on ${on}: ${a.label}, ${a.url}`]:same(a,b)?[]:[`Link on ${on}: ${a.label}, ${a.url} → ${b.label}, ${b.url}`]),
   ...pairs(buttons(old),buttons(now),button=>button.text).flatMap(([a,b])=>!a?[`Button on ${on}: ${leads(b!)}`]:!b?[`Button no longer on ${on}: ${leads(a)}`]:leads(a)===leads(b)?[]:[`Button on ${on}: ${leads(a)} → ${leads(b)}`]),
   ...values([[`Title in search results for ${on}`,search(old).title??'',search(now).title??''],[`Text in search results for ${on}`,search(old).description??'',search(now).description??''],
-   [`${on} is hidden from search`,search(old).noindex?'yes':'no',search(now).noindex?'yes':'no'],[`${on} points search engines to`,search(old).canonical??'',search(now).canonical??''],[`Form on ${on}`,form(old),form(now)]]),
+   [`${on} is hidden from search`,search(old).noindex?'yes':'no',search(now).noindex?'yes':'no'],[`${on} points search engines to`,search(old).canonical??'',search(now).canonical??''],[`Form on ${on}`,form(old),form(now)],[`Words beside the send button on ${on}`,old.replySentence??'',now.replySentence??'']]),
   ...(other.length?[`Also changed on ${on}: ${other.join(', ')}. The preview shows it.`]:[])]
  return [`Changed page: ${on}`,...(lines.length?lines:['Only spacing or line breaks differ.'])]
 }
