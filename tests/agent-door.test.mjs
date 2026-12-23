@@ -313,6 +313,7 @@ test('an agent moves a WordPress site through the door, the owner publishes it, 
  const list=ok(await agent('pane.posts.list')),saved=ok(await act('pane.posts.save',{base:list.base,version:list.version,byline:'Tamarack',content:{slug:'first-frost',title:'First frost',body:'Close the damper.'}}))
  const sent=ok(await act('pane.posts.submit',{base:saved.base,version:saved.version,id:saved.id}))
  assert.equal(sent.state,'review');assert.deepEqual(await offered(),offers)
+ const past=await (await a.request('/app/content/history?kind=post&id='+saved.id,{headers:{Cookie:a.cookie}})).text();assert.match(past,/[Ss]aved by an agent/);assert.doesNotMatch(past,/Former person/)
  // Whoever approves its time reads the copy itself. A search that waits names nobody after an erasure.
  await agent.policy({...autonomousPolicy(),rules:[...['live','sensitive'].map(name=>({id:'ask-'+name,class:name,do:'approval',approver:['role:owner'],wait:'P1D'})),...autonomousPolicy().rules]})
  const {target,version,revision,hash}=ok(await agent('pane.posts.date_copy',{target:sent.target})),at=new Date(Date.now()+3600000).toISOString()

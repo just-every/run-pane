@@ -37,6 +37,7 @@ async function current(db:D1Database,base?:unknown){
  return row
 }
 async function person(db:D1Database,id:string){
+ if(id.startsWith('post-agent:'))return 'an agent'
  const row=await db.prepare('SELECT display_name FROM oa_operators WHERE id=? AND NOT EXISTS(SELECT 1 FROM pane_anonymized_people WHERE id=?)').bind(id,id).first<{display_name:string}>()
  return row?.display_name??'Former person'
 }
