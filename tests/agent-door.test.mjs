@@ -1047,6 +1047,8 @@ test('a person who tells any tool of the company to stop gets no letter from Pan
  a.mail.length=0
  const next=ok(await prepare());assert.deepEqual([next.recipients.map(person=>person.name),next.saidStop.map(person=>person.name)],[['Ola','Uma'],['Ned']])
  assert.match(said(await prepare('waiting',{people:[next.saidStop[0].id]})),new RegExp(next.saidStop[0].id+'.*2026-03-31.*'+words))
+ // The list for another mail tool names him and holds no address of his.
+ const list=ok(await agent('pane.places.recipients',{event,who:'waiting'}));assert.deepEqual([list.total,list.saidStop.map(person=>person.name)],[2,['Ned']]);assert.doesNotMatch(JSON.stringify(list),/ned@/)
  ok(await take([{email:'ola@example.test',at:ago(1),said_to:'Phone'}]));ok(await send(next));assert.deepEqual(sentTo(),['uma@example.test'])
  // Mail about a place she holds still goes.
  ok(await take([{email:'lea@example.test',at:ago(1),said_to:'Phone'}]));ok(await send(ok(await prepare('place'))));assert.deepEqual(sentTo(),['lea@example.test','uma@example.test'])
