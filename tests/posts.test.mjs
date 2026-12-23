@@ -180,7 +180,7 @@ test('trash and single-item history restore preserve unrelated published edits a
   await ok(await call('/api/pane/page-schedule-approve',{base:open.id,page:'hours',request:asked.id,timeZone:'UTC',start:local(at)}))
   const closing=(await state()).draft,index=closing.site.pages.findIndex(page=>page.id==='hours'),access={base:closing.id,gateMode:'open',gateTitle:'Site',gateMessage:''}
   closing.site.pages.forEach((page,number)=>{access['page.'+number+'.mode']='public'});access['page.'+index+'.mode']='password';access['page.'+index+'.password']='synthetic-pane-50'
-  await ok(await call('/api/pane/access',access));await ok(await call('/api/pane/publish',{revision:(await state()).draft.id}))
+  await ok(await call('/api/pane/access',access));assert.match(await (await get('/app/sites')).text(),new RegExp(`<li>Who can open ${closing.site.pages[index].title}: everybody → whoever knows its password</li>`),'The owner reads who can open a page before publishing');await ok(await call('/api/pane/publish',{revision:(await state()).draft.id}))
   clock=at+60000;await (await f.mf.getWorker()).scheduled({cron:'* * * * *',scheduledTime:new Date(clock)})
   assert.equal((await get('/site/news/withdrawn','')).status,404,'A post in the trash stays private at its approved date')
   const hours=await (await get('/site/hours','')).text();assert.ok(!hours.includes('Planned hours.'));assert.ok(!hours.includes(changes.hours),'A page keeps the password it got after its date was approved')

@@ -1,11 +1,12 @@
 // What differs between two versions, in lines that a person can read on a phone before they say yes.
 // Each line holds the old and the new value. Nothing is cut or left out without saying so.
 import {businessWeekdays,usDefaults,type BusinessContent} from '../locale'
+import type {AccessRule} from '../access'
 import {holdsCode} from '../custom-code'
 import type {FormField,SiteForm} from '../forms'
 import type {Page,Site} from '../model'
 import {normalizeNavigation,type MenuItem} from '../navigation'
-import {pagePath} from '../pages'
+import {activePages,pageId,pagePath} from '../pages'
 import type {Redirect} from '../redirects'
 import type {TextBlock} from '../sections'
 import {measurementChanges} from './measurement-changes'
@@ -81,7 +82,12 @@ const plain=(html:string)=>html.replace(/<[^>]*>/g,'').replace(/&(amp|lt|gt|quot
 const links=(page:Page)=>[...[...(page.importedHtml??'').matchAll(/<a\b[^>]*?\bhref="([^"]*)"[^>]*>(.*?)<\/a>/gs)].map(([,url,label])=>({label:plain(label)||'a picture',url:plain(url)})),...page.links??[]]
 /** An imported page without its words and addresses, which are compared on their own. */
 const frame=(html='')=>html.replace(/\bhref="[^"]*"/g,'').replace(/>[^<]+/g,'>')
-const aspects:Partial<Record<keyof Page,string>>={customCode:'custom code',embed:'embedded content',access:'who can see it',layout:'its layout',searchBox:'the search box',acknowledgment:'the answer sent to senders',kind:'what kind of page it is',policyStarter:'its policy text'}
+const aspects:Partial<Record<keyof Page,string>>={customCode:'custom code',embed:'embedded content',layout:'its layout',searchBox:'the search box',acknowledgment:'the answer sent to senders',kind:'what kind of page it is',policyStarter:'its policy text'}
+/** Who can open a page or a folder, or that its password is another one. */
+function opens(on:string,old?:AccessRule,now?:AccessRule):string[]{
+ const who=(rule?:AccessRule)=>!rule?'everybody':rule.mode==='password'?'whoever knows its password':'members only'
+ return who(old)!==who(now)?[`Who can open ${on}: ${who(old)} → ${who(now)}`]:same(old,now)?[]:[`New password for ${on}`]
+}
 /** At most this many lines about the text of one page. */
 const perPage=12
 /** A page as visitors get it: no links is the same as an empty list, and the page at /site/contact is the contact page either way. */
@@ -92,7 +98,7 @@ export function pageChanges(before:Page,after:Page,currency:string,forms:Map<str
  const old=shown(before),now=shown(after),on=now.title,wording=[...new Set([...texts(old.body,now.body),...texts(blockText(old),blockText(now))])],search=(page:Page)=>page.search??{},form=(page:Page)=>page.formId?forms.get(page.formId)??page.formId:page.kind==='contact'?'Pane’s own contact form':''
  const other=[...(same(looks(old),looks(now))?[]:['its pictures, blocks or their arrangement']),...(frame(old.importedHtml)===frame(now.importedHtml)?[]:['the headings, pictures or layout of its text']),...(Object.entries(aspects) as [keyof Page,string][]).filter(([key])=>!same(old[key],now[key])).map(([,word])=>word)]
  const lines=[
-  ...(old.title===now.title?[]:[`Title: ${fromTo(old.title,now.title)}`]),
+  ...(old.title===now.title?[]:[`Title: ${fromTo(old.title,now.title)}`]),...opens(on,old.access,now.access),
   ...wording.slice(0,perPage).map(line=>`Text on ${on}: ${line}`),
   ...(wording.length>perPage?[`And ${wording.length-perPage} more changes in the text of ${on}, not listed here. The preview shows the whole page.`]:[]),
   ...business(on,old.business??undefined,now.business??undefined,currency),
@@ -118,7 +124,7 @@ function formChanges(old:SiteForm,now:SiteForm){
 }
 
 const parts:Partial<Record<keyof Site,string>>={navigation:'menu and footer',styles:'colors and fonts',template:'template',brand:'logo and brand',promotion:'announcement',socials:'social links',home:'front page',notFound:'page for a wrong address',
- customCode:'custom code',components:'shared blocks',collections:'collections',blogs:'blogs',blogPosts:'published posts',pageTranslations:'translations',access:'who can see the website',robots:'instructions for search engines'}
+ customCode:'custom code',components:'shared blocks',collections:'collections',blogs:'blogs',blogPosts:'published posts',pageTranslations:'translations',robots:'instructions for search engines'}
 const filled=(value:unknown)=>value===undefined||value===null||typeof value==='object'&&!Object.keys(value).length?null:value
 /** Each entry of the menu and the footer with the address it leads to, which no preview shows. */
 function menuChanges(old:Site,now:Site):string[]{
@@ -129,13 +135,31 @@ function menuChanges(old:Site,now:Site):string[]{
   return {details,all:[...walk(main,'Menu: '),...walk(footer,'Footer: ')]}
  }
  const before=entries(old),after=entries(now)
- return [...pairs(before.all,after.all,entry=>entry.name).flatMap(([a,b])=>!a?[`${b!.name} → ${b!.to}`]:!b?[`No longer there: ${a.name}, ${a.to}`]:same(a,b)?[]:[`${a.name}, ${a.to} → ${b.name}, ${b.to}`]),
-  ...(before.details===after.details?[]:[`Footer text: ${fromTo(before.details,after.details)}`])]
+ // An entry goes on under its name, or under its address with another name. Any other is new or gone.
+ const left=[...before.all],find=(key:'name'|'to',entry:{name:string;to:string})=>{const at=left.findIndex(old=>old[key]===entry[key]);return at<0?undefined:left.splice(at,1)[0]}
+ const named=after.all.map(entry=>({entry,was:find('name',entry)})),lines=named.flatMap(({entry,was})=>{
+  const old=was??find('to',entry)
+  return !old?[`${entry.name} → ${entry.to}`]:same(old,entry)?[]:[`${old.name}, ${old.to} → ${entry.name}, ${entry.to}`]
+ })
+ return [...lines,...left.map(entry=>`No longer there: ${entry.name}, ${entry.to}`),...(before.details===after.details?[]:[`Footer text: ${fromTo(before.details,after.details)}`])]
 }
 /** Where addresses that are no page lead on. */
 const forwardChanges=(old:Redirect[]=[],now:Redirect[]=[])=>{
  const kept=new Set(now.map(row=>row.from)),before=new Map(old.map(row=>[row.from,row.to]))
  return [...now.flatMap(({from,to})=>before.get(from)===to?[]:[`Forwarded address: ${from}${before.has(from)?', '+before.get(from):''} → ${to}`]),...old.filter(row=>!kept.has(row.from)).map(row=>`No longer forwarded: ${row.from}, ${row.to}`)]
+}
+/** Who can open the website and its folders: a preview is open to whoever has its address and does not show it. */
+function accessChanges(old:Site,now:Site):string[]{
+ const modes={open:'everybody',password:'whoever knows its password','coming-soon':'nobody yet, visitors read a notice'},folders=[...new Set([...Object.keys(old.access?.folders??{}),...Object.keys(now.access?.folders??{})])]
+ const notice=(site:Site)=>site.access&&site.access.mode!=='open'?`${site.access.title} – ${site.access.message}`:'',mode=modes[now.access?.mode??'open'],before=modes[old.access?.mode??'open']
+ return [...(mode===before?[]:[`Who can open the website: ${before} → ${mode}`]),...(notice(now)&&notice(now)!==notice(old)?[`Visitors read while it is closed: ${notice(now)}`]:[]),
+  ...(mode===before&&!same(old.access?.password,now.access?.password)?[now.access?.password?'New password for the whole website':'The whole website has no password any more']:[]),
+  ...folders.flatMap(name=>opens(`the folder ${name}`,old.access?.folders[name],now.access?.folders[name])),
+  ...activePages(now).flatMap(page=>{
+   const was=activePages(old).find(other=>pageId(other)===pageId(page)),rule=(site:Site,folder='')=>site.access?.folders[folder]
+   return !was||(was.folder??'')===(page.folder??'')?[]:opens(`${page.title}, which moves to another folder`,rule(old,was.folder),rule(now,page.folder))
+  }),
+  ...(same(old.access?.members??[],now.access?.members??[])?[]:['Other members than before may open the pages for members'])]
 }
 /** What differs for the website as a whole, forms and formats included. */
 export function siteChanges(old:Site,now:Site):string[]{
@@ -148,7 +172,7 @@ export function siteChanges(old:Site,now:Site):string[]{
   ...values([['Language',language(old),language(now)],['Currency',money(old),money(now)]]),...(money(old)===money(now)?[]:['Every price keeps its number in the new currency.']),
   ...(now.forms??[]).flatMap(form=>{const was=before.get(form.id);return !was?[newForm(form)]:same(was,form)?[]:formChanges(was,form)}),
   ...(old.forms??[]).filter(form=>!kept.has(form.id)).map(form=>`Form removed: ${form.name}`),
-  ...measurementChanges(old,now),...menu,...forwardChanges(old.redirects,now.redirects),
+  ...measurementChanges(old,now),...accessChanges(old,now),...menu,...forwardChanges(old.redirects,now.redirects),
   ...(other.length?[`Also changed: ${other.join(', ')}. The preview shows what visitors see.`]:[])]
 }
 export const newForm=(form:SiteForm)=>`New form: ${form.name}. Asks for ${form.fields.map(field=>field.label).join(', ')}. Button: ${form.submit}. Thank-you text: ${form.confirmation}`
