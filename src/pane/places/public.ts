@@ -148,8 +148,10 @@ export async function placeResponse(request:Request,original:Bindings,now=Date.n
   try{fields=await boundedForm(request,20000)}catch{return Response.json({error:'The form could not be read.'},{status:413})}
   const action=String(fields.get('action')??'')
   if(!['accept_offer','cancel'].includes(action))return Response.json({error:'Unknown action.'},{status:400})
-  const current=shown((await readEvent(env.DB,place.event))!)
-  if(action==='accept_offer'&&(fields.get('terms')??current)!==current)note=changedTerms
+  const event=(await readEvent(env.DB,place.event))!,current=shown(event)
+  // The page shows no button any more, and an old copy of it decides nothing about an event that is under way, over or called off.
+  if(event.state==='cancelled'||event.starts_at<=now)note='That is not possible any more. This is how your place stands now.'
+  else if(action==='accept_offer'&&(fields.get('terms')??current)!==current)note=changedTerms
   else try{
    await changePlace(env.DB,{id:place.id,version:Number(fields.get('version')),action,reason:action==='cancel'?'The person cancelled on their page.':'The person accepted on their page.'},now,[])
    return new Response(null,{status:303,headers:{location:url.pathname,'cache-control':'private, no-store'}})
