@@ -605,7 +605,7 @@ original write. Refresh `posts` before continuing. Changed input with the
 same key or a stale base or version conflicts. Compare fresh copy on 409.
 After a lost date response inspect `dates --target post:POST_ID` first.
 An identical open request returns the same ID. Withdraw with
-`garden_post cancel-date --id DATE_ID`. A new save can invalidate open dates across the site.
+`garden_post cancel-date --id DATE_ID`. An open date falls when its own post changes. Other saves leave it alone.
 Stop suspends bearer calls and cancels plans. Resume leaves them closed.
 For a cancelled source, save and submit afresh before requesting a new date.
 Revocation and loss of the author role retire the grant. Native edits can
@@ -665,12 +665,24 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.32 use the [switch checklist](../CHANGELOG.md). Pause and drain before each
-switch. It applies `0065_form_notices.sql` once, before its Worker serves. Keep both stores, the
+For 0.1.33 use the [switch checklist](../CHANGELOG.md). Pause and drain before each
+switch. It applies `0066_own_agent_keys.sql`, `0067_business_open.sql` and
+`0068_keep_planned_dates.sql` once, in this order, before its Worker serves. Keep both stores, the
 full ledger, audit, receipts and access controls. Decide everything that waits at `/agents`
 before each switch, in both directions. A yes afterwards can answer
-`approval_evidence_changed`: nothing was done, and the agent asks again. After the update
-read under **Inquiries → Email when a form arrives** who is emailed: the choice from before stands there.
+`approval_evidence_changed`: nothing was done, and the agent asks again. Where a Business is
+connected, an owner who came in with the setup link or `rer signin` signs in once more before a
+yes: by a mailed link, a password, the company sign-in or **Open** in the Business. Planned dates stay.
+
+Before an undo to 0.1.32, and while 0.1.33 still serves, stop every key at `/agents/keys`,
+because 0.1.32 does not know them, and read the planned publications of the whole website.
+0.1.32 publishes such a plan only when nothing else changed since it was made, and otherwise refuses it at its time.
+Publish it now, or cancel it and plan it again after the switch. Dates of single
+posts and items go on. Then go back as [Go back](../OPERATIONS.md#go-back) says for new
+migrations, and leave 0066 to 0068 recorded.
+
+**Earlier 0.1.32 switch.** It applies `0065_form_notices.sql` once, before its Worker serves.
+After the update read under **Inquiries → Email when a form arrives** who is emailed: the choice from before stands there.
 
 Before an undo to 0.1.31, and while 0.1.32 still serves, let the mail on its way finish and
 change every form question of the type `message` to `text`, and publish that: 0.1.31 does not
