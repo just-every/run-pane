@@ -13,9 +13,11 @@ type Delegated={agent:string;checks:D1PreparedStatement[];condition:string;value
  * sending/uncertain and is never automatically replayed. */
 /** Somebody who inquires asks for an answer. A stop they said since then ends that, and one from before does not. */
 export async function stopSince(db:D1Database,id:string,read:(email:string)=>ReturnType<typeof checkStops>=email=>stopsOf(db,[email])){
- const inquiry=(await db.prepare('SELECT email,created_at FROM pane_messages WHERE id=?').bind(id).first<{email:string;created_at:string}>())!
+ const written=()=>db.prepare('SELECT email,created_at FROM pane_messages WHERE id=?').bind(id).first<{email:string;created_at:string}>(),inquiry=(await written())!
  const stops=await read(inquiry.email)
  if(typeof stops==='string')return stops
+ // Asking the mail relay takes a while, and the person can be erased meanwhile.
+ if(!await written())return 'This inquiry was erased. Nothing was sent.'
  const stop=stops.get(inquiry.email)
  return stop&&stop.at>=inquiry.created_at?stopWhy(stop):undefined
 }

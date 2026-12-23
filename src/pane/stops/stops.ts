@@ -38,12 +38,12 @@ export const stopWhy=({at,said_to}:Pick<Stop,'at'|'said_to'>)=>`This person said
 
 /** Record stops. The same stop again, also as a bare day, changes nothing. One from a later day takes its place, so that a
  * yes another tool got in between does not outlast it. A yes given here after `at` stays. */
-export async function addStops(db:D1Database,stops:readonly Stop[],source:Source,checks:D1PreparedStatement[]=[]){
+export async function addStops(db:D1Database,stops:readonly (Stop&{/** The relay named no day, so `at` is only when Pane asked. */undated?:boolean})[],source:Source,checks:D1PreparedStatement[]=[]){
  const people=await hashed(stops),rows=await rowsOf(db,people.map(person=>person.hash)),yes=await yeses(db,people.map(person=>person.email))
  const newer_yes:{email:string;yes_at:string}[]=[],add:object[]=[]
- for(const {email,at,said_to,hash} of people){
+ for(const {email,at,said_to,hash,undated} of people){
   const row=rows.get(hash),said=yes.get(email)
-  if(stands(row,said)&&(source==='relay'||at.slice(0,10)<=row.at.slice(0,10)))continue
+  if(stands(row,said)&&(undated||at.slice(0,10)<=row.at.slice(0,10)))continue
   if(said&&said>at){newer_yes.push({email,yes_at:said});continue}
   // An erased person's address is not written down again, unless they came back by their own hand.
   add.push({id:crypto.randomUUID(),hash,email:row&&row.email===null&&source!=='pane'&&!said?null:email,at,said_to})
@@ -99,7 +99,7 @@ export async function askRelay(env:Bindings,emails:readonly string[]):Promise<st
  for(let i=0;i<asked.length&&relay;i+=STOPS_AT_ONCE){
   const answer=await relay.ask(asked.slice(i,i+STOPS_AT_ONCE))
   if('problem' in answer)return 'Pane could not ask the company’s mail relay who said stop: '+relayWhy[answer.problem]
-  const stops=[...answer.stopped].map(([email,at])=>({email,at:stopTime(at,now)??new Date(now).toISOString(),said_to:relaySaid}))
+  const stops=[...answer.stopped].map(([email,said])=>{const at=stopTime(said,now);return {email,at:at??new Date(now).toISOString(),said_to:relaySaid,undated:!at}})
   if(stops.length)await addStops(env.DB,stops,'relay')
  }
 }

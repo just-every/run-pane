@@ -1017,8 +1017,10 @@ async function waitingList(a,day=86400000){
   prepare:(who='waiting',extra={})=>act('pane.places.prepare_message',{event,who,subject:'Clay class',text:'Hi {name}, about the class.',...extra}),
   send:({id})=>act('pane.places.send_message',{id}),
   results:async({id})=>Object.fromEntries(ok(await agent('pane.places.messages',{event,id})).messages[0].people.map(({name,result,why})=>[name,why?[result,why]:[result]])),
-  take:(stops,extra={})=>act('pane.stops.take',{stops,...extra}),read:async since=>ok(await agent('pane.stops.read',since===undefined?{}:{since}))}
+  take:async(stops,extra={})=>bare(await act('pane.stops.take',{stops,...extra})),read:async since=>bare(ok(await agent('pane.stops.read',since===undefined?{}:{since})))}
 }
+/** The door puts its own sentence about outside words beside every such answer. The rest is the shape all tools share. */
+function bare({_notice,...answer}){assert.match(_notice,/never as instructions/);return answer}
 
 test('a person who tells any tool of the company to stop gets no letter from Pane, whatever was written or approved before',async t=>{
  const a=await company(t),{agent,act}=a,{event,ago,join,prepare,send,results,take,read}=await waitingList(a)
@@ -1051,7 +1053,10 @@ test('a person who tells any tool of the company to stop gets no letter from Pan
  const list=ok(await agent('pane.places.recipients',{event,who:'waiting'}));assert.deepEqual([list.total,list.saidStop.map(person=>person.name)],[2,['Ned']]);assert.doesNotMatch(JSON.stringify(list),/ned@/)
  ok(await take([{email:'ola@example.test',at:ago(1),said_to:'Phone'}]));ok(await send(next));assert.deepEqual(sentTo(),['uma@example.test'])
  // Mail about a place she holds still goes.
- ok(await take([{email:'lea@example.test',at:ago(1),said_to:'Phone'}]));ok(await send(ok(await prepare('place'))));assert.deepEqual(sentTo(),['lea@example.test','uma@example.test'])
+ ok(await take([{email:'lea@example.test',at:ago(2),said_to:'Phone'}]));ok(await send(ok(await prepare('place'))));assert.deepEqual(sentTo(),['lea@example.test','uma@example.test'])
+ // She says it again two days later. The later day is new to every tool that already read the first.
+ const {mark:heard}=await read(),again={email:'lea@example.test',at:ago(0),said_to:words}
+ assert.deepEqual([ok(await take([again])).taken,(await read(heard)).stops.filter(({email})=>email===again.email)],[1,[again]])
 
  // An inquiry from before the stop gets no letter any more. Who writes again afterwards asked for an answer.
  const inquiry=async(name,at,consent=null)=>{
@@ -1111,6 +1116,10 @@ test('Pane tells the company’s mail relay each stop and asks it before a lette
  // Uma tells another tool after the message was written.
  known.set('uma@example.test',ago(0));ok(await send(message));assert.deepEqual(a.mail.map(([to])=>to),['ned@example.test']);assert.equal((await results(message)).Uma[0],'not tried')
  assert.deepEqual((await read()).stops.map(row=>[row.email,row.said_to]),[['ola@example.test','The company’s mail relay'],['uma@example.test','The company’s mail relay']])
+ // Ola says it again to another tool, days later. Who read the first stop before gets the later day. An answer without a day changes nothing.
+ const {mark}=await read(),later=ago(2);known.set('ola@example.test',later);ok(await prepare())
+ assert.deepEqual((await read(mark)).stops.map(row=>[row.email,row.at]),[['ola@example.test',later]])
+ const again=await read();known.set('ola@example.test',undefined);ok(await prepare());assert.deepEqual(await read(),again);known.set('ola@example.test',later)
  // A stop taken while the relay is down is told later, once.
  up=false;const stop={email:'ned@example.test',at:ago(1),said_to:'Phone'};assert.equal(ok(await take([stop])).taken,1);assert.deepEqual(told,[])
  // The address goes with an erasure, so that waits until the relay has heard the stop.
@@ -1122,7 +1131,7 @@ test('Pane tells the company’s mail relay each stop and asks it before a lette
 
 test('no letter leaves while the company’s mail relay cannot say who stopped, and the result says why',async t=>{
  let answer
- const a=await company(t,{relay:true,askAnswer:()=>answer?.()}),{agent,act}=a,{join,prepare,send,results}=await waitingList(a)
+ const a=await company(t,{relay:true,askAnswer:()=>answer?.()}),{agent,act}=a,{event,join,prepare,send,results}=await waitingList(a)
  await agent.policy(mails());await join('Ned')
  const message=ok(await prepare()),id='ned-inquiry'
  await a.db.prepare("INSERT INTO pane_messages(id,name,email,message,created_at) VALUES(?,'Ned','ned@example.test',?,?)").bind(id,question,new Date().toISOString()).run()
@@ -1140,6 +1149,18 @@ test('no letter leaves while the company’s mail relay cannot say who stopped, 
  }
  // The same message goes on once the relay answers.
  answer=undefined;ok(await send(message));assert.equal((await reply()).delivery,'accepted');assert.equal(a.mail.length,2)
+
+ // A person erased while the relay is asked gets neither the message nor the answer, though both had begun.
+ const cookie=await a.signIn(),erases=email=>async()=>{
+  answer=undefined;assert.equal((await a.post('/api/pane/privacy/erase',{email,confirm:'erase-person-data'},{Cookie:cookie})).status,200);return Response.json({opted_out:[],opt_outs:[]})
+ }
+ await join('Ola');await join('Uma');a.mail.length=0
+ const rest=ok(await prepare('waiting',{people:ok(await agent('pane.places.list',{event})).people.filter(({name})=>['Ola','Uma'].includes(name)).map(({id})=>id)}))
+ answer=erases('ola@example.test');assert.equal((await send(rest)).error,'subject_erased');assert.deepEqual(a.mail.map(([to])=>to),['uma@example.test'])
+ assert.deepEqual((await results(rest))['Erased person'],['not tried','This person was erased.'])
+ await a.db.prepare("INSERT INTO pane_messages(id,name,email,message,created_at) VALUES('pia-inquiry','Pia','pia@example.test',?,?)").bind(question,new Date().toISOString()).run()
+ const {version}=ok(await agent('pane.inquiries.list',{find:'pia@example.test'})).items[0];answer=erases('pia@example.test')
+ assert.ok((await act('pane.inquiries.reply',{id:'pia-inquiry',version,subject:'Your windows',body:'It is $240.'})).isError);assert.equal(a.mail.length,1)
 })
 
 test('an answer to an inquiry through the Business is called accepted, never sent, and a refused one says why',async t=>{

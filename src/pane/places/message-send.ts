@@ -110,8 +110,11 @@ export async function sendMessage(env:Bindings,id:unknown,now:number,actor:strin
   }
   if(claimed.length)left=true
   // Asked after the claim, so that a stop said anywhere since the message was written or approved holds the mail back.
-  const stops=await checkStops(env,claimed.filter(person=>person.state!=='place').map(person=>person.email))
-  const sent=await Promise.all(claimed.map(async person=>({person,answer:await deliver(env,sender,message,event,person,payments.filter(payment=>payment.place===person.id),stops)})))
+  const asked=await checkStops(env,claimed.filter(person=>person.state!=='place').map(person=>person.email))
+  // Asking the mail relay takes a while, and a person can be erased meanwhile.
+  const kept=await db.prepare("SELECT id FROM pane_places WHERE id IN (SELECT value FROM json_each(?)) AND email!=''").bind(ids).all<{id:string}>().then(({results})=>new Set(results.map(row=>row.id)),()=>null)
+  const stops=kept?asked:'Pane could not read its own list. Nothing was sent. Try again in a few minutes.'
+  const sent=await Promise.all(claimed.map(async person=>({person,answer:kept&&!kept.has(person.id)?{status:'skipped' as const,why:'This person was erased.',provider:null,receipt:null}:await deliver(env,sender,message,event,person,payments.filter(payment=>payment.place===person.id),stops)})))
   // These mails have left or failed by now, whatever happened to the access meanwhile.
   if(sent.length)await book.batch(sent.flatMap(({person,answer})=>[book.prepare("UPDATE pane_place_mail SET status=?1,why=?2,provider=?3,receipt=(SELECT CASE WHEN email!='' THEN ?4 END FROM pane_places WHERE id=place),at=?5 WHERE id=?6 AND status='sending'")
    .bind(answer.status,answer.why,answer.provider,answer.receipt,answer.status==='prepared'?null:Date.now(),person.mail),
