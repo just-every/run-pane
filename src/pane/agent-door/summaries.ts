@@ -42,6 +42,8 @@ function unseen(page:Page):string[]{
  return [...(page.links??[]).map(link=>`Link on ${page.title}: ${link.label} → ${link.url}`),...newButtons(page),
   ...(same(page.search??{},{})?[]:[`Search result for ${page.title}: ${title||'standard title'}. ${description||'Standard description.'}${noindex?' Hidden from search.':''}${canonical?' Points to '+canonical+'.':''}`])]
 }
+/** A request stays open for days, longer than many a planned time, and every other change drops the plan. */
+const onlyThen='It needs your yes before then. If anything else on the website or in its draft changes until then, it is not published.'
 export const publicationSummary=(verb:string):Summary=>async(args,ctx)=>{
  const {next,current}=await publication(args,ctx),site=next.site,before=new Map(open(current?.site).map(page=>[page.slug,page]))
  const after=open(site),kept=new Set(after.map(page=>page.slug)),added=after.filter(page=>!before.has(page.slug)),currency=site.locale?.currency??usDefaults.currency
@@ -54,7 +56,7 @@ export const publicationSummary=(verb:string):Summary=>async(args,ctx)=>{
  // The preview shows changed text and new pages, so only those are ever cut. Link addresses, prices and forms are always here.
  const seen=(line:string)=>line.startsWith('Text on ')||line.startsWith('New page: '),rest=changes.filter(line=>!seen(line))
  const listed=changes.length>100?[...rest,...first(changes.filter(seen),Math.max(20,100-rest.length))]:changes
- return {target:{id:next.id,name:next.site.name},items:[verb+(args.at?' at '+moment(args.at,site):''),...(args.replace?['Replaces schedule '+args.replace]:[]),
+ return {target:{id:next.id,name:next.site.name},items:[verb+(args.at?' at '+moment(args.at,site):''),...(args.at?[onlyThen]:[]),...(args.replace?['Replaces schedule '+args.replace]:[]),
   'See it first: '+new URL('/preview/'+next.id,ctx.origin).href,...listed]}
 }
 /** The exact copy that becomes public, read from the revision the call names. */
@@ -66,7 +68,7 @@ export const dateSummary:Summary=async(args,ctx)=>{
  if(!copy)throw new ToolRefusal('changed','This is not submitted copy of that revision.',{next:'Read date_copy again and use its target, version, revision and hash.'})
  const content:Partial<Page>=copy.content??{},title=content.title??copy.title
  const values=Object.entries(copy.values??{}).map(([key,value])=>key+': '+words(typeof value==='string'?value:JSON.stringify(value)))
- return {target:{id:args.target,name:title},items:[`Publish this copy at ${moment(args.at,kept!.site)}`,...(args.replace?['Replaces date '+args.replace]:[]),'Title: '+title,
+ return {target:{id:args.target,name:title},items:[`Publish this copy at ${moment(args.at,kept!.site)}`,onlyThen,...(args.replace?['Replaces date '+args.replace]:[]),'Title: '+title,
   ...(copy.byline?['By: '+copy.byline]:[]),...(copy.excerpt?['Excerpt: '+words(copy.excerpt)]:[]),...(content.body?['Text: '+words(content.body)]:[]),
   ...(content.slug&&copy.blogSettings?[`Address: /site/${copy.blogSettings.prefix}/${content.slug}`]:[]),...(copy.categories?.length?['Categories: '+copy.categories.join(', ')]:[]),...(copy.tags?.length?['Tags: '+copy.tags.join(', ')]:[]),...unseen({...content,title} as Page),
   ...(content.sections?.length||copy.featuredImage?['It also has pictures or other blocks. Look at it in Pane under Posts.']:[]),...first(values,100)]}
