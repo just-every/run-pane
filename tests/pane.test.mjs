@@ -3644,7 +3644,7 @@ test('an accepted inquiry reaches the sales tool signed and once, and its outcom
  assert.equal(sent.salesTool.state,'delivered')
  const {data,...event}=JSON.parse(taken.get(first))
  assert.deepEqual(event,{eventId:first,type:'form.submitted',subject:'Website inquiry from Synthetic visitor',occurredAt:created_at,email:'synthetic-pane-61@example.test'})
- assert.equal(data.name,'Synthetic visitor');assert.equal(data.phone,'312 555 0123');assert.equal(data.page,'contact')
+ assert.equal(data.name,'Synthetic visitor');assert.equal(data.phone,'312 555 0123');assert.equal(data.address,'Workshop');assert.equal(data.page,'contact')
  assert.deepEqual(data.consent,{text:`Reply to this enquiry, not marketing: ${sentence}\nEmail marketing: Send me studio news by email. You can withdraw your choice.`,at:created_at})
  assert.ok(Object.values(data).every(Boolean),'Unknown values are left out')
  // One line per agreement: neither help text nor typed text can start another. A long name does not cost the lead.
