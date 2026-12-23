@@ -51,7 +51,7 @@ export async function companyAgent(a, { signer }, { email = 'owner@example.test'
         const result = await rpc('tools/call', { name, arguments: args })
         if (result.status) return result
         const approval = result._meta?.['com.runeditrun/approval'] ?? result._meta?.['com.runeditrun/error']?.approval
-        if (approval) return { pending: approval.id }
+        if (approval) return { pending: approval.id, asked: result._meta?.['com.runeditrun/error']?.business_request?.arguments }
         return result.isError ? { isError: true, error: result._meta?.['com.runeditrun/error']?.code ?? result.content?.[0]?.text, result } : result.structuredContent
       }
       return { rpc, call, exchange }
@@ -97,6 +97,15 @@ export async function companyAgent(a, { signer }, { email = 'owner@example.test'
     const r = await a.post('/api/rer/business-settings', { settings: update })
     if (!r.ok) throw new Error('Settings refused: ' + r.status)
   }
+  // What the Business itself reads: a request it was told of, and the lasting yeses of its owner.
+  const pull = async (path, type, claims) => {
+    const iat = seconds(now)
+    const r = await a.request(path, { method: 'POST', headers: { 'content-type': 'application/json', 'rer-business-today': 'v1', 'rer-native-approval-owner-authority': 'v1', 'rer-native-approval-policy-change': 'v1' },
+      body: JSON.stringify({ pull: await signJws(signer.privateKey, signer.kid, type, { v: 1, iss: signer.issuer, aud: a.origin, sub: signer.installationId, business, owner: sub, jti: randomUUID(), iat, exp: iat + 60, ...claims }) }) })
+    return r.ok ? r.json() : { status: r.status }
+  }
+  call.today = asked => pull('/api/rer/native-approval-read', 'rer-native-approval-read+jwt', { manager: asked.actor, approval: asked.id, decision: asked.decision })
+  call.standing = async () => (await pull('/api/rer/standing-approvals-read', 'rer-standing-approvals-read+jwt', {})).standing
   call.stop = () => call.settings(signer.installationId, true)
   return call
 }
