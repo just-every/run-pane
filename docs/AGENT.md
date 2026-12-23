@@ -1117,7 +1117,8 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   those words, in any letter case. `total` then counts the matches. Use it to look
   one person up instead of reading everyone's messages.
 - `imported` on an item names the website it was received on before the company
-  moved here. It is null for this site's own inquiries.
+  moved here, and the `page` when the old export told it. It is null for this site's
+  own inquiries.
 - `cameFrom` on each item says what brought the inquiry. `page` and `revision`
   are the page the visitor arrived on, `formPage` the page they sent the form
   from, and `campaign`, `source`, `campaignSource` and `medium` match the
