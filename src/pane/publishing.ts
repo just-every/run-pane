@@ -128,7 +128,7 @@ async function copyBase(db:D1Database,current:State){
  if(!draft?.via&&!await db.prepare('SELECT 1 FROM pane_approvals WHERE revision=?').bind(current.draft).first()){
   const prior=await db.prepare("SELECT id FROM pane_revisions WHERE via='agent' ORDER BY created_at DESC,id DESC LIMIT 1").first<{id:string}>()
   if(!draft||![live,await snapshot(db,prior?.id??null)].some(row=>row&&onlyPostWork(draft.site,row.site)))
-   throw new PublishingError('A person saved changes in Pane that are not public yet, also when they only put a page in the trash. Until those are published you cannot prepare pages. Ask the owner to open Sites, read what the draft changes, take out under Pages what should not go out, and press Approve & publish.')
+   throw new PublishingError('A person saved changes in Pane that are not public yet, also when they only put a page in the trash. Until those are published you cannot prepare pages. Ask the owner to open Sites, read what the draft changes, take out under Pages what should not go out, and press Approve & publish. If none of it should go out, Throw this draft away on the same page makes the live website the draft again.')
  }
  return {base:fresh,live}
 }

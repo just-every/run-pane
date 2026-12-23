@@ -70,6 +70,11 @@ not erase later revisions or change your inquiries. Only a revision that was
 live before can be restored; the newest draft, if it was never published,
 offers **Approve & publish** in its row instead, recorded as a publication.
 
+To give up a draft instead, the owner opens **Throw this draft away** under
+**Draft** in Sites. The live website is then the draft again. Private posts and
+times already agreed to stay. The old draft stays in the history, where you can
+preview it.
+
 The workspace lists the most recent 50 revisions. Saved revisions remain in
 the database; the current history display is limited to those 50 rows.
 

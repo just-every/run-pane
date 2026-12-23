@@ -151,6 +151,29 @@ export async function prepare(db: D1Database, actor: string, value: unknown, exp
  }
  return row
 }
+/** Makes the live website the draft again. Private posts stay, for each belongs to its writer. The draft that was thrown away stays in the history. */
+export async function discardDraft(db:D1Database,actor:string,base:string):Promise<Revision>{
+ const [draftRow,liveRow]=await Promise.all([db.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first(),
+  db.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()])
+ if(!draftRow||!liveRow)throw Error('There is no live website to go back to.')
+ const draft=revision(draftRow),live=revision(liveRow)
+ if(draft.id!==base)throw new DraftConflict(draft)
+ if(draft.id===live.id)throw Error('The draft is already the same as the live website.')
+ const {posts,postDeletions,blogs=[]}=draft.site,known=new Set(live.site.blogs?.map(blog=>blog.id)),used=new Set(posts?.map(post=>post.blog))
+ const kept=blogs.filter(blog=>used.has(blog.id)&&!known.has(blog.id))
+ const site=normalizeSite({...live.site,posts,postDeletions,...(kept.length?{blogs:[...live.site.blogs??[],...kept]}:{})})
+ const row=await draftRevision(crypto.randomUUID(),actor,site,new Date(Math.max(Date.now(),Date.parse(draft.created_at)+1)).toISOString())
+ const items=new Set(site.collections?.flatMap(list=>list.items.map(item=>`item:${list.id}:${item.id}`)))
+ const {results}=await db.prepare("SELECT id,target FROM pane_publisher_dates WHERE state IN ('pending','scheduled') AND target GLOB 'item:*'").all<{id:string;target:string}>()
+ const [saved]=await db.batch([db.prepare(`INSERT INTO pane_revisions(id,site,hash,actor,created_at)
+   SELECT ?,?,?,?,? WHERE (SELECT id FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1)=? AND (SELECT live FROM pane_state WHERE id=1)=?`)
+  .bind(row.id,storedSite(row),row.hash,row.actor,row.created_at,base,live.id),
+  // An entry that only the draft had cannot go public any more.
+  ...results.filter(({target})=>!items.has(target)).map(({id})=>db.prepare(`UPDATE pane_publisher_dates SET state='stale',reason='Its own copy left the draft'
+   WHERE id=? AND state IN ('pending','scheduled') AND EXISTS(SELECT 1 FROM pane_revisions WHERE id=?)`).bind(id,row.id))])
+ if(!saved.meta.changes)throw new DraftConflict(revision((await db.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first())!))
+ return row
+}
 export async function publicationTarget(db:D1Database,id:string,action:'publish'|'rollback') {
  const row = await db.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(id).first()
  if (!row) throw new Error('Revision not found.')

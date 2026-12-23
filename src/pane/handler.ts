@@ -54,7 +54,7 @@ import { erasureStatements, invalidateTransfersStatements } from '@runeditrun/re
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
 import { dashboardData } from './data'
 import { withReplySentences } from './reply-sentence'
-import { prepare, DraftConflict, revokePublication, publish, revision, normalizeSite, siteFromForm } from './content'
+import { prepare, discardDraft, DraftConflict, revokePublication, publish, revision, normalizeSite, siteFromForm } from './content'
 import { document, screens, workspace } from './views'
 import { openPreview, wholePreview } from './preview'
 import { shell } from './ui/shell'
@@ -441,6 +441,9 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    result=await savePageSchedule(env.DB,actor,input,action==='page-schedule-approve');notice=input.cancel==='yes'?'Page schedule cancelled.':action==='page-schedule-approve'?'Page schedule approved. Only the reviewed version will publish.':'Page schedule saved. Owner approval is required.';back='/app?page='+encodeURIComponent(String(input.slug??''))
   } else if(action==='page-publish') {
    result=env.PANE_LIVE?await liveCall(env,'/page-publish',{actor:actor.id,base:String(input.base??''),page:String(input.page??''),request:String(input.request??'')}):await publishPage(env.DB,actor.id,String(input.base??''),String(input.page??''),String(input.request??''));notice='Selected page published. Other drafts are kept.';back='/app?page='+encodeURIComponent(String(input.slug??''))
+  } else if(action==='draft-discard') {
+   if(!owner||scopes)return json({error:'Native owner only.'},403)
+   result=await discardDraft(env.DB,actor.id,String(input.base??''));notice='The live website is the draft again. Nothing public changed.';back='/app/sites'
   } else if(action==='publication-revoke') {
    result=env.PANE_LIVE?await liveCall(env,'/revoke',{actor:actor.id,id:String(input.revision),confirm:input.confirm}):await revokePublication(env.DB,actor.id,String(input.revision),input.confirm)
    notice='Approval revoked. The published site is down.';back='/app/sites'

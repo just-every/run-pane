@@ -4137,6 +4137,16 @@ test('a page agent works beside posts, takes back page copy without them and add
  assert.ok(open.id)
  await write('Elms')
  assert.equal((await added(agent,{slug:'home',title:'Over the editor'})).status,409)
+ // Until the owner throws that draft away. Nothing public changes and the writers keep their posts.
+ const before=await read(''),screen=await (await app.request('/app/sites',{headers:{Cookie:cookie}})).text()
+ assert.match(screen,/Throw this draft away/)
+ assert.equal((await agent.request('/draft-discard',{base:before.draft.id})).status,403)
+ assert.equal((await owner('draft-discard',{base:open.id})).status,409,'Only the draft the owner looked at')
+ assert.equal((await owner('draft-discard',{base:before.draft.id})).status,200)
+ const again=await read('')
+ assert.equal(again.live.id,before.live.id);assert.equal(again.draft.site.name,before.live.site.name)
+ assert.deepEqual(again.draft.site.pages,before.live.site.pages);assert.deepEqual(again.draft.site.posts,before.draft.site.posts)
+ assert.equal((await added(agent,{slug:'home',title:'After the editor'})).status,200)
 })
 
 test('an older backup is refused before anything is written when a person was erased since',async t=>{
