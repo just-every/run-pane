@@ -79,7 +79,7 @@ download a fresh export.
 | Main and footer menu | The same menu, without entries for pages that are not public. Other menus are listed |
 | Contact Form 7 form on a page | A form on that page. Its messages come to the inbox here. Checkbox, consent and file fields are listed for the owner |
 | Flamingo messages | Closed enquiries with their date and answers, marked `imported`. Spam stays spam |
-| Redirection rows and every old page, post, category, tag, author, month and feed address | Answered here with a redirect. A row that leads to another website is listed, and the owner decides whether to add it under Sites |
+| Redirection rows and every old page, post, category, tag, author, month and feed address | Answered here with a redirect. A row that leads to another website is listed, and the owner decides whether to add it in the page editor under **Redirects** |
 | Other shortcodes | Taken out of the page and listed with the pages they stood on. Look at those pages before the old site closes |
 | Comments | Listed. The owner can [bring them in per post](#wxr-comment-carrier) from an export of Posts only |
 | Pictures and files | Listed. Their old addresses lead to `--files-at` |
@@ -212,7 +212,8 @@ As a tool call, send this as `source` to `pane.imports.plan` and `pane.imports.a
   owner. Another date is refused with its row.
 - **Answers.** Every other column with an answer is kept. A tick for a newsletter
   stays an answer: it is not a consent given to this site.
-- **Rows without a date or without any answer** are counted under `unreadable` and stay behind.
+- **Rows without a date or without any answer** are counted under `unreadable` and stay behind. `left` names their file and row.
+  To bring one that has answers, write a date into a copy of the file, and tell the owner that you chose it.
 
 The plan's `enquiries` counts what is new, and `first` and `last` are the oldest and newest
 date. Then apply with the `fingerprint`. `import-undo --job ID` takes back what nobody has worked on.
@@ -231,9 +232,9 @@ The people who still wait arrive closed too. The owner sets them to **Needs repl
   grant writes the pages with `pane.site.prepare_pages` and the forms with
   `pane.site.prepare_forms`, or an [import](#export-format) brings the pages. After an
   import that brings pages the owner publishes first: until then an agent can neither preview nor change
-  that draft.
-- **Old addresses** such as `/pricing.html`: the owner adds each one under **Redirects**
-  in the site settings and publishes, before the domain moves.
+  that draft, except to put [pictures and PDFs](MOVE-FROM-SQUARESPACE.md#bring-pictures-and-pdfs) in their places.
+- **Old addresses** such as `/pricing.html`: the owner adds each one in the page editor
+  under **Redirects** and publishes, before the domain moves.
 - **Who gets each form by email.** Pane emails nobody until the owner chooses the
   people under **Inquiries → [Email when a form arrives](INBOX-AND-VISITS.md#email-when-a-form-arrives)**,
   one list for each form. Do this before the switch. The names are on the old
@@ -584,7 +585,7 @@ The owner can leave with everything at any time. These are on screen, for the ow
 | --- | --- | --- |
 | Published pages and posts with dates, authors, categories and tags, your drafts, comments, and the address of every picture and PDF | **Moves → Download the website** | One XML file in WordPress's export format, WXR 1.2 |
 | Messages from each form, those from before a move included | **Inquiries → Download submissions** | One CSV file per form |
-| Old addresses that lead somewhere | **Sites → Redirects**, copy the field **Redirect map (CSV)** | `from,to,status` |
+| Old addresses that lead somewhere | **Pages → Redirects**, copy the field **Redirect map (CSV)** | `from,to,status` |
 | Everything, as the database has it | [A backup](BACKUP-RESTORE.md) by whoever runs the installation | SQL |
 
 WordPress reads the XML under **Tools → Import → WordPress**. Choose **Download and import file attachments**: it fetches
@@ -614,6 +615,8 @@ Conservative default pending CT approval: only the native owner imports or
 releases a transfer. Imported comments remain private, including source-approved
 comments. From Comments, the owner explicitly selects and releases imported
 comments; their original approved, pending or spam states remain unchanged.
+Visitors see released comments once the owner switches on **Posts → Settings →
+Comment settings → Enable comments** for that blog, which it is not at first.
 Moderation cannot bypass the owner's release. No import or release sends email
 or push. Original author names are preserved without inventing native accounts
 or granting author permissions. Imported records participate in person lookup,

@@ -6,6 +6,8 @@ const elements=new Set(['p','h1','h2','h3','h4','h5','h6','ul','ol','li','strong
 const inert=new Set(['head','script','style','template','noscript','iframe','video','audio','svg','math'])
 const invalid=/[\u0000-\u0020\\]|%(?:0[0-9a-f]|1[0-9a-f]|7f|5c)/i
 export const importedBodyLimit=100000
+/** An imported page that opens with its own headline shows that one alone, without its name above it. */
+export const opensWithHeadline=(html='')=>/^(?:\s|<(?:div|section|article|main|header)\b[^>]*>)*<h1\b[^>]*>\s*[^<\s]/.test(html)
 export function importedLink(value:string):string|undefined {
  if(!value||invalid.test(value))return undefined
  if(/^\/site(?:[/?#]|$)/.test(value))return value

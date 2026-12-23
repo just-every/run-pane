@@ -224,7 +224,7 @@ export function wordpress(bundle:WordpressBundle):ImportDocument{
  for(const [name,titles] of shortcodes)items.push({id:'shortcode-'+name,kind:'unsupported',title:'['+name+']',reason:'A WordPress plug-in or theme printed this. The export does not say what. It stood on: '+[...titles].slice(0,8).join('; ')+(titles.size>8?' and '+(titles.size-8)+' more':'')+'.'})
  items.push(...redirected,...(squarespace?[notInTheExport(origin)]:[]))
  site.redirects=addresses.list()
- describeRest(items,site,live.map(post=>post.item),bundle.filesAt)
+ describeRest(items,site,live.map(post=>post.item),squarespace,bundle.filesAt)
  return {site:normalizeSite(site),items,format:'wordpress-wxr',...(origin?{origin}:{}),...(bundle.enquiries?{enquiries:bundle.enquiries}:{})}
 }
 
@@ -248,7 +248,7 @@ function leaveOldest(pages:Content[],posts:(Content&{state:'live'|'draft';at?:st
 }
 
 /** Say of each picture whether a visitor would miss it, and of each label where it went. */
-function describeRest(items:InventoryItem[],site:Site,posts:InventoryItem[],filesAt?:string){
+function describeRest(items:InventoryItem[],site:Site,posts:InventoryItem[],squarespace:boolean,filesAt?:string){
  const shown=new Set(items.filter(item=>item.targetSlug||item.native).flatMap(item=>item.fidelity?.images??[]).map(url=>url.replace(/-\d+x\d+(?=\.\w+$)/,'')))
  const categories=new Set(site.blogPosts?.flatMap(post=>[...post.categories,...post.tags])),bylines=new Set(site.blogPosts?.map(post=>post.byline))
  for(const item of items){
@@ -260,6 +260,6 @@ function describeRest(items:InventoryItem[],site:Site,posts:InventoryItem[],file
   }
   if(item.kind==='taxonomy'&&categories.has(item.title)){item.native='/site/'+site.blogs![0].prefix;delete item.reason}
   if(item.kind==='author'&&bylines.has(item.title)){item.native='byline';delete item.reason}
-  if(item.kind==='comment'&&item.fields?.post&&posts.some(post=>post.id===item.fields!.post))item.reason='No comments were created. The owner can bring this post’s comments in on the Posts screen, from an export of Posts only.'
+  if(item.kind==='comment'&&item.fields?.post&&posts.some(post=>post.id===item.fields!.post))item.reason='No comments were created. The owner can bring this post’s comments in on the Posts screen, from '+(squarespace?'this same file':'an export of Posts only')+', then release them under Comments and switch comments on in Posts, under Settings.'
  }
 }

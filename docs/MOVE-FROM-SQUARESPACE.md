@@ -56,7 +56,7 @@ and publishes it at the `workers.dev` address, where customers do not look yet.
 | Pages of text | Pages with their headings, lists and links. Home answers at `/` |
 | Posts of the exported blog | Posts with their date, author, categories and tags |
 | Old page and post addresses, blog lists, categories, tags and the RSS address | Lead to the right page once the domain is here |
-| URL mappings | Redirects. A pattern with `[name]` becomes one row for each post it reaches. A row to another website is listed for the owner |
+| URL mappings | Redirects. A pattern with `[name]` becomes a row for each post it reaches, with the date in its address and without. A row to another website is listed for the owner |
 | Form messages in CSV files | Closed inquiries at the time they were sent, one for each row |
 | Pictures and PDFs | [Brought afterwards](#bring-pictures-and-pdfs), each to its place |
 | Comments | Listed. The owner brings them in [post by post](MOVE-IN.md#wxr-comment-carrier) from the same XML file, by the old address of the post |
@@ -77,7 +77,18 @@ mappings, and check that copy. Keep the owner's files unchanged. The import read
   `wp:post_name` and HTML in `content:encoded`. Write the usual week and all coming dates on it.
 - **Old event addresses:** they are in `/sitemap.xml`. Add one line for each to the mappings: `/timetable/full-moon -> /timetable 301`.
 - **Answers in accordions, words in other blocks:** into the HTML of their page. A video or an embed becomes a link.
-- **Menus:** `nav_menu_item` items, and search descriptions as `_yoast_wpseo_metadesc`, as [WordPress writes them](MOVE-IN.md#preview-apply-and-check).
+- **The menu:** one `<item>` for each entry, in this form. `Main menu` is the menu at the top, and a second one with the name
+  `Footer` stands at the bottom. `_menu_item_url` is the old address, on the old website or another one.
+
+  ```xml
+  <item><title>Journal</title><wp:post_id>9001</wp:post_id><wp:post_type>nav_menu_item</wp:post_type>
+  <wp:status>publish</wp:status><wp:menu_order>1</wp:menu_order>
+  <category domain="nav_menu" nicename="main-menu"><![CDATA[Main menu]]></category>
+  <wp:postmeta><wp:meta_key>_menu_item_type</wp:meta_key><wp:meta_value>custom</wp:meta_value></wp:postmeta>
+  <wp:postmeta><wp:meta_key>_menu_item_url</wp:meta_key><wp:meta_value>/journal</wp:meta_value></wp:postmeta></item>
+  ```
+
+- **A search description:** a `wp:postmeta` of the page's item with the key `_yoast_wpseo_metadesc`.
 
 Say in your report which words you copied from the published website and which are yours.
 
@@ -87,12 +98,16 @@ With the import published at the `workers.dev` address, do the rest with
 [the page and form tools](AGENT.md):
 
 - **Classes with places:** to sell or keep a list of places, use [places on a class](PLACES.md).
-- **Forms:** make each form with the same questions, of type `message` where people write more than a line, and place it on its page. If visitors used to get a
+- **Forms:** make each form with the same questions, of type `message` where people write more than a line, and place it on its page.
+  The key `name`, or `first_name` and `last_name`, says who wrote. If visitors used to get a
   confirmation by email, the owner switches on **Acknowledgment email** in that page's settings.
 - **Who hears of each message:** nobody gets an email until the owner chooses, for each form, up to five people under
   **Inquiries → [Email when a form arrives](INBOX-AND-VISITS.md#email-when-a-form-arrives)**. Do that before the domain moves.
-- **Mappings to another website:** the owner adds them to the redirect map under Sites. Give the exact rows.
-- **Time zone:** the owner chooses it under **Schedules**. Dates otherwise show New York time.
+- **Mappings to another website:** the owner opens **Pages**, then **Redirects** below any page's text, and adds
+  them to the redirect map. Give the exact rows.
+- **Time zone:** the owner chooses it in the same place under **Schedules**. Dates otherwise show New York time.
+- **Comments:** once they are [in and released](MOVE-IN.md#wxr-comment-carrier), visitors see them only after the owner
+  switches on **Posts → Settings → Comment settings → Enable comments**.
 
 ## Bring pictures and PDFs
 

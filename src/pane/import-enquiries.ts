@@ -5,7 +5,7 @@ import { phpTexts, phpValue } from './php-values'
 
 /** An enquiry the old website received. It is history: never new, never answered from here. */
 export type PastEnquiry={id:string;name:string;email:string;message:string;received:string;status:'closed'|'spam';submission:string}
-export type PastEnquirySummary={/** The form service whose CSV files these are. */from?:string;count:number;spam:number;unreadable:number;/** Entries of Flamingo's address book and sent mail, left out. */people:number;sha256:string;first?:string;last?:string;forms:Record<string,number>}
+export type PastEnquirySummary={/** The form service whose CSV files these are. */from?:string;count:number;spam:number;unreadable:number;/** The first of those rows, by file and number and never by their words. */unreadableRows?:string[];/** Entries of Flamingo's address book and sent mail, left out. */people:number;sha256:string;first?:string;last?:string;forms:Record<string,number>}
 /** `elsewhere`: in the export but not kept by this move. Reopening a report cannot
  * say which of them an earlier move brought and which were erased since. */
 export type PastEnquiryCounts={inExport:number;stored:number;new?:number;fromEarlierMove?:number;erased?:number;elsewhere?:number;/** Here already with other answers, and kept as stored. */changed?:number;/** New, but the same words from the same sender are here under another date. */otherDate?:number;/** New, but the same sender's answer of the same minute is here with other words. */otherWords?:number}
@@ -15,9 +15,9 @@ const label=(key:string)=>key.replace(/^your[-_]/,'').replace(/[-_]+/g,' ').trim
  * The site's address is left out: the old site gets another one when its domain moves. */
 const identity=(id:string,received:string)=>enquiryId('flamingo:'+id+':'+received)
 export const enquiryId=(record:string)=>sha256(record).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/,'$1-$2-$3-$4-$5')
-export function enquirySummary(rows:PastEnquiry[],forms:Record<string,number>,unreadable:number,people:number,from?:string):PastEnquirySummary{
+export function enquirySummary(rows:PastEnquiry[],forms:Record<string,number>,unreadable:number,people:number,from?:string,unreadableRows?:string[]):PastEnquirySummary{
  const dates=rows.map(row=>row.received).sort()
- return {...(from?{from}:{}),count:rows.length,spam:rows.filter(row=>row.status==='spam').length,unreadable,people,sha256:sha256(JSON.stringify(rows)),...(dates.length?{first:dates[0],last:dates.at(-1)}:{}),forms}
+ return {...(from?{from}:{}),count:rows.length,spam:rows.filter(row=>row.status==='spam').length,unreadable,...(unreadableRows?.length?{unreadableRows}:{}),people,sha256:sha256(JSON.stringify(rows)),...(dates.length?{first:dates[0],last:dates.at(-1)}:{}),forms}
 }
 
 export function pastEnquiries(items:string,origin:string,people:number):{rows:PastEnquiry[];summary:PastEnquirySummary}{

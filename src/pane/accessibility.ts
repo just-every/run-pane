@@ -3,6 +3,7 @@ import { parseFragment, type DefaultTreeAdapterMap } from 'parse5'
 import type { Site } from './model'
 import type { RichNode } from './sections'
 import { activePages } from './pages'
+import { opensWithHeadline } from './import-body'
 import { escape } from './ui/kit'
 
 export type AccessibilityFinding = { slug: string; message: string; image?:boolean }
@@ -34,11 +35,13 @@ export function accessibilityFindings(site: Site): AccessibilityFinding[] {
  for (const page of activePages(site)) {
   const warn = (message: string) => findings.push({ slug: page.slug, message })
   if(site.styles&&contrast(body,background(site.styles.background))<4.5)warn('Site text contrast is below 4.5:1; adjust the text or page background color in Settings.')
-  let previous = 1 // publicPage always supplies the page title as H1.
+  let previous = 1 // publicPage supplies the page title as H1, unless an imported page opens with its own.
+  let own = !page.sections && opensWithHeadline(page.importedHtml)
   const heading = (tag: string) => {
    if (!/^h[1-6]$/.test(tag)) return
    const level = Number(tag[1])
-   if (level === 1) warn('Content has a Heading 1; use a lower heading level because the page title already supplies Heading 1.')
+   if (level === 1 && own) own = false
+   else if (level === 1) warn('Content has a Heading 1; use a lower heading level because the page title already supplies Heading 1.')
    if (level > previous + 1) warn(`Heading ${level} follows Heading ${previous}; add the missing heading level or change this heading.`)
    previous = level
   }

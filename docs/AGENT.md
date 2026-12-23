@@ -1036,11 +1036,12 @@ complete example. Through the company agent door the input schema of
 with its form, field and rule, so one correction can put all of them right.
 
 Place each new form on a public page, or on a page added in the same draft.
-Include a required email field. Other ordinary fields can be text, phone,
-address, date or choice. A choice lists its answers in `options`. The inbox shows
-the answer to the field with the key `name` as the sender, or “Website visitor”
-without one, and the first answered email field as their address. Preserve
-unrelated forms. On forms with consent, uploads or redirects, keep their
+Include a required email field. Other ordinary fields can be text, message (a box of
+several lines), phone, address, date or choice. A choice lists its answers in
+`options`. The inbox shows the answer to the field with the key `name` as the sender,
+or those to `first_name` and `last_name` when a form asks for the names apart, or
+“Website visitor” without any, and the first answered email field as their address.
+Preserve unrelated forms. On forms with consent, uploads or redirects, keep their
 placements, redirect, identity and contact fields and every consent and file
 field intact. You can still edit ordinary questions, submit text and
 confirmation. Unplaced definitions and forms used on restricted, hidden or

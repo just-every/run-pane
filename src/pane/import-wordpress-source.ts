@@ -66,7 +66,7 @@ export function reviewedSource(source:string):{source:string;enquiries:PastEnqui
  let past=messages.length||people?pastEnquiries(messages.join(''),originUrl(base)??'https://source.invalid',people):undefined
  if(bundle.submissions){
   const more=inquiriesFromCsv(bundle.submissions,base),rows=[...past?.rows??[],...more.rows]
-  past={rows,summary:enquirySummary(rows,{...past?.summary.forms,...more.summary.forms},(past?.summary.unreadable??0)+more.summary.unreadable,people,more.summary.from)}
+  past={rows,summary:enquirySummary(rows,{...past?.summary.forms,...more.summary.forms},(past?.summary.unreadable??0)+more.summary.unreadable,people,more.summary.from,more.summary.unreadableRows)}
  }
  return {enquiries:past?.rows??[],source:JSON.stringify({format:wordpressFormat,xml:kept.join('')+bundle.xml.slice(from),...(bundle.redirects!==undefined?{redirects:bundle.redirects}:{}),...(bundle.filesAt?{filesAt:bundle.filesAt}:{}),...(past?{enquiries:past.summary}:{})})}
 }

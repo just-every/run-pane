@@ -8,17 +8,18 @@ export const short = (value: string) => escape(value.slice(0, 8))
 export const initials = (name: string) => escape(name.trim().split(/\s+/).slice(0, 2).map(part => part[0] ?? '').join('').toUpperCase() || '?')
 
 /** Workspace dates use the saved business zone on the server and in the browser. */
-export type TimeFormat = 'full' | 'short' | 'day' | 'time'
+export type TimeFormat = 'full' | 'short' | 'day' | 'date' | 'time'
 const fallback: Record<TimeFormat, Intl.DateTimeFormatOptions> = {
   full: { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' },
   short: { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
   day: { weekday: 'short', month: 'short', day: 'numeric' },
+  date: { month: 'short', day: 'numeric', year: 'numeric' },
   time: { hour: 'numeric', minute: '2-digit' },
 }
 export function when(value: string | Date, format: TimeFormat = 'short', timeZone = 'America/New_York', locale = 'en-US'): string {
   const parsed = new Date(value)
   if (Number.isNaN(parsed.getTime())) return escape(value)
-  const text = parsed.toLocaleString(locale, { ...fallback[format], timeZone, ...(format==='day'?{}:{timeZoneName:'short'}) })
+  const text = parsed.toLocaleString(locale, { ...fallback[format], timeZone, ...(format==='day'||format==='date'?{}:{timeZoneName:'short'}) })
   return `<time datetime="${parsed.toISOString()}" data-format="${format}" data-time-zone="${escape(timeZone)}" data-locale="${escape(locale)}">${escape(text)}</time>`
 }
 

@@ -482,7 +482,8 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
   item(1,'page','/classes','Classes','<h1>Classes</h1><p>Every class is for every body [bring socks]. Come ten minutes early and wear what you would nap in. <a href="/s/Prices.pdf">Prices</a></p>')+
   item(2,'page','/home','Home','<h1>Breathe out</h1><p>A small studio by the river with twelve mats, five teachers and a kettle that is always on.</p><img src="https://images.squarespace-cdn.com/content/v1/1/river+light.jpg" alt="River light">')+
   item(3,'page','/contact','Contact','<h1>Say hello</h1>')+
-  item(4,'post','/journal/2030/9/3/first-class','Your first class','<p>Bring nothing.</p><img src="https://images.squarespace-cdn.com/content/v1/1/mats.jpg" alt="">','<category domain="category" nicename="studio-life"><![CDATA[Studio life]]></category><category domain="post_tag" nicename="home-practice"><![CDATA[home practice]]></category>')+'</channel></rss>'
+  item(4,'post','/journal/2030/9/3/first-class','Your first class','<p>Bring nothing.</p><img src="https://images.squarespace-cdn.com/content/v1/1/mats.jpg" alt="">','<category domain="category" nicename="studio-life"><![CDATA[Studio life]]></category><category domain="post_tag" nicename="home-practice"><![CDATA[home practice]]></category>')+
+  '<item><title>Journal</title><wp:post_id>9001</wp:post_id><wp:post_type>nav_menu_item</wp:post_type><wp:status>publish</wp:status><wp:menu_order>1</wp:menu_order><category domain="nav_menu" nicename="main-menu"><![CDATA[Main menu]]></category><wp:postmeta><wp:meta_key>_menu_item_type</wp:meta_key><wp:meta_value>custom</wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_url</wp:meta_key><wp:meta_value>/journal</wp:meta_value></wp:postmeta></item></channel></rss>'
  const before=await data(),source=JSON.stringify({format:'wordpress-export-v1',xml,filesAt:'https://heron-tulip.squarespace.example',redirects:'/new -> /classes 301\n/blog/[name] -> /journal/[name] 301\n/prices.pdf -> /s/Prices.pdf 302\n/instagram -> https://social.example/driftwood 302\n'})
  const plan=await ok(await call('dry-run',{source})),reason=text=>plan.report.inventory.find(item=>item.title===text)?.reason??''
  assert.match(reason('What Squarespace leaves out of its export'),/forms and the messages they received, calendar events/);assert.match(reason('Contact'),/only a few words/)
@@ -492,8 +493,15 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
  assert.doesNotMatch(JSON.stringify(site),/ana@|ana-driftwoodstudio/,'A login never becomes a public address')
  await ok(await f.request('/api/pane/publish',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({revision:draft.id})}))
  const leads=async path=>(await f.request(path,{redirect:'manual'})).headers.get('location')?.replace(origin,'')
- for(const [from,to] of [['/','/site'],['/home','/site'],['/classes','/site/classes'],['/journal','/site/blog'],['/journal?format=rss','/site/blog/feed.xml'],['/journal/2030/9/3/first-class','/site/blog/first-class'],['/journal/category/Studio+life','/site/blog/category/Studio%20life'],['/journal/tag/home%20practice','/site/blog/tag/home%20practice'],['/s/Prices.pdf','https://heron-tulip.squarespace.example/s/Prices.pdf'],['/new','/site/classes'],['/blog/2030/9/3/first-class','/site/blog/first-class'],['/prices.pdf','https://heron-tulip.squarespace.example/s/Prices.pdf'],['/instagram',undefined]])assert.equal(await leads(from),to,from)
+ for(const [from,to] of [['/','/site'],['/home','/site'],['/classes','/site/classes'],['/journal','/site/blog'],['/journal?format=rss','/site/blog/feed.xml'],['/journal/2030/9/3/first-class','/site/blog/first-class'],['/journal/category/Studio+life','/site/blog/category/Studio%20life'],['/journal/tag/home%20practice','/site/blog/tag/home%20practice'],['/s/Prices.pdf','https://heron-tulip.squarespace.example/s/Prices.pdf'],['/new','/site/classes'],['/blog/2030/9/3/first-class','/site/blog/first-class'],['/blog/first-class','/site/blog/first-class'],['/prices.pdf','https://heron-tulip.squarespace.example/s/Prices.pdf'],['/instagram',undefined]])assert.equal(await leads(from),to,from)
  assert.deepEqual((await (await f.request('/site')).text()).match(/<h1.*?<\/h1>/g),['<h1>Breathe out</h1>'],'The front page never said Home');assert.ok(job.id&&before)
+ // The owner's screens speak of the moved site as visitors see it, and what the move wrote can be saved again.
+ const screen=async path=>(await f.request(path,{headers:{Cookie:owner}})).text(),editor=await screen('/app?page=home')
+ assert.match(await screen('/app/posts'),/Your first class<\/strong><\/a><p>[^<]*· Published/);assert.match(await (await f.request('/site/blog/first-class')).text(),/>Sep 3, 2030<\/time>/)
+ assert.doesNotMatch(editor,/already supplies Heading 1/);assert.match(editor,/<option value="" selected>Not chosen: dates show New York time<\/option>/)
+ const menu=editor.match(/name="navigation\.main"[^>]*>([^<]*)</)[1].trim();assert.equal(menu,'Journal | /site/blog')
+ const saved0=await ok(await f.request('/app/autosave',{method:'POST',headers:{Cookie:owner,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({base:draft.id,description:'Twelve mats by the river.','navigation.main':menu,'automation.timeZone':''})}))
+ assert.deepEqual(saved0.site.navigation.main,[{label:'Journal',url:'/site/blog'}]);assert.equal(saved0.site.automations,undefined,'Saving chooses no time zone')
  // Pictures and the PDF follow. Each fills the place it had, and nothing else gets in.
  const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',send=body=>call('place-files',body)
  const listed=async()=>ok(await f.request('/api/pane/import/files',{headers:{Cookie:owner}})),{pictures,pdfs,roomBytes}=await listed()
@@ -583,6 +591,9 @@ test('past answers from a form service come in once, whatever else is exported l
  const added=await ok(await call('apply',{source:last,fingerprint:next.fingerprint}));assert.equal((await kept()).length,5)
  // Another time zone would bring everything a second time. The check says so.
  assert.equal((await ok(await call('dry-run',{source:answers([ana,ana,owl],{timeZone:'UTC'})}))).report.enquiries.otherDate,4)
+ // A row that cannot be dated is named by its place, never by its words.
+ const left=(await ok(await call('dry-run',{source:answers([ana,['Mia','Holt','mia@example.test','No date here.','']])}))).report.summary.left.find(row=>row.kind==='enquiry'&&/without a date/.test(row.reason))
+ assert.deepEqual([left.count,left.examples],[1,['Contact us, row 3: no date']])
  const refused=async source=>{const response=await call('dry-run',{source});assert.equal(response.status,400);return (await response.json()).error}
  assert.match(await refused(answers([ana],{timeZone:undefined})),/carry no time zone/);assert.match(await refused(answers([ana],{dateOrder:undefined})),/read in two ways/);assert.match(await refused(contact([ana])),/looks like a CSV.*inquiries-csv-v1/)
  assert.equal((await ok(await call('undo',{job:added.id}))).enquiries.removed,1)

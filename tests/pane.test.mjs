@@ -2731,6 +2731,15 @@ test('reusable typed forms preserve invalid answers, enforce every field type, a
   assert.equal((await app.request('/site/contact',{method:'POST',headers:{Origin:'https://foreign.invalid'},body:new FormData()})).status,403)
  }finally{await app.mf.dispose()}
 })
+test('a form that asks for the two names apart shows both as the sender',async t=>{
+ const {app,cookie,call,site,draft,submit}=await formFixture()
+ t.after(()=>app.mf.dispose())
+ const form=site.forms[0],[name,...others]=form.fields
+ form.fields=[{...name,key:'first_name',label:'First name'},{...name,key:'last_name',label:'Last name'},...others]
+ const next=await (await call('/api/pane/prepare',{base:draft.id,site},cookie)).json();assert.ok(next.id,JSON.stringify(next));assert.equal((await call('/api/pane/publish',{revision:next.id},cookie)).status,200)
+ const id=crypto.randomUUID(),sent=await submit('contact',{first_name:'Ana',last_name:'Núñez'},undefined,id);assert.equal(sent.status,303,await sent.text())
+ assert.equal((await (await app.request('/api/pane',{headers:{Cookie:cookie}})).json()).messages.find(message=>message.id===id).name,'Ana Núñez')
+})
 test('a phone answer is taken as people write it in any country and reaches the inbox unchanged',async t=>{
  const {app,cookie,submit}=await formFixture()
  t.after(()=>app.mf.dispose())

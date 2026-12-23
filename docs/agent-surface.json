@@ -604,7 +604,7 @@
     {
       "name": "pane.integration.import_plan",
       "command": "import-plan",
-      "usage": "--input FILE [--redirects FILE] [--files-at URL] [--submissions FORM.csv]... [--time-zone ZONE] [--save FILE] or --job ID",
+      "usage": "[--input FILE] [--redirects FILE] [--files-at URL] [--submissions FORM.csv]... [--time-zone ZONE] [--date-order month-first|day-first] [--service NAME] [--save FILE] or --job ID",
       "method": "POST",
       "path": "/api/pane/import/dry-run",
       "grant": "integration",
@@ -619,7 +619,7 @@
     {
       "name": "pane.integration.import_apply",
       "command": "import-apply",
-      "usage": "--input FILE --fingerprint HASH [--redirects FILE] [--files-at URL] [--submissions FORM.csv]... [--time-zone ZONE] [--save FILE]",
+      "usage": "[--input FILE] --fingerprint HASH [--redirects FILE] [--files-at URL] [--submissions FORM.csv]... [--time-zone ZONE] [--date-order month-first|day-first] [--service NAME] [--save FILE]",
       "method": "POST",
       "path": "/api/pane/import/apply",
       "grant": "integration",

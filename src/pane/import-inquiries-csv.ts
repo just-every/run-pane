@@ -97,13 +97,13 @@ export function inquiriesFromCsv(answers:Answers,oldSite?:string):{rows:PastEnqu
  }
 
  const rows:PastEnquiry[]=[],seen=new Set<string>(),forms:Record<string,number>={},taken=new Map<string,{form:string;count:number;before:number}>()
- let unreadable=0
+ let unreadable=0;const unreadableRows:string[]=[]
  for(const [number,file] of files.entries()){
   const keys=new Set<string>(),columns=file.header.map((label,n)=>{const plain=slug(label,'column-'+(n+1));let key=plain;for(let more=2;keys.has(key);more++)key=plain+'-'+more;keys.add(key);return {key,label:label||'Column '+(n+1)}})
   const own=new Map<string,number>(),mails=file.header.flatMap((label,at)=>/e-?mail/i.test(label)?[at]:[])
   for(const [n,row] of file.rows.entries()){
    const value=row[file.date],fields=columns.flatMap((column,at)=>at===file.date||at===file.page||!row[at]?[]:[{...column,type:'text',value:row[at]}])
-   if(!value||!fields.length){unreadable++;continue}
+   if(!value||!fields.length){unreadable++;if(unreadableRows.length<20)unreadableRows.push(file.form+', row '+(n+2)+(value?': no answer':': no date'));continue}
    const at=received(value,'row '+(n+2)+' of “'+file.form+'”',file.form,orders[number]??common)
    // The column for it, else one that speaks of email, else the only address in the row. Of several others none is chosen.
    const addresses=[...new Set(fields.map(field=>field.value).filter(isAddress))],email=[file.email,...file.email<0?mails:[]].map(column=>row[column]??'').find(isAddress)??(file.email<0&&addresses.length===1?addresses[0]:'')
@@ -127,5 +127,5 @@ export function inquiriesFromCsv(answers:Answers,oldSite?:string):{rows:PastEnqu
   }
  }
  if(!rows.length&&!unreadable)throw Error('These files have column names but no answers.')
- return {rows,summary:enquirySummary(rows,forms,unreadable,0,from)}
+ return {rows,summary:enquirySummary(rows,forms,unreadable,0,from,unreadableRows)}
 }

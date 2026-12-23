@@ -75,7 +75,7 @@ export function oldAddresses(origin:string|undefined,folder:string){
    }
    const settled=[...pending].map(([key,{row,item}])=>({row,item,to:settle(key)}))
    for(const {row,item,to} of settled){
-    if(!to){item.reason='Its target is not on this site: '+at(row,'target')+'. Put that page or file here, then add the redirect under Sites. If it is another website, the owner decides and adds it there.';continue}
+    if(!to){item.reason='Its target is not on this site: '+at(row,'target')+'. Put that page or file here, then add the redirect in the page editor, under Redirects. If it is another website, the owner decides and adds it there.';continue}
     const refused=add(at(row,'source'),to,[302,303,307].includes(Number(at(row,'code')))?302:301,true)
     if(refused){item.reason=refused;continue}
     item.native=to
@@ -97,7 +97,11 @@ function mappingRows(source:string,known:Map<string,Redirect>):string[][]|undefi
   // One name at the end of both sides can be followed. Any other pattern is listed for the owner.
   const [name='']=names,[start='',target='']=[from,to].map(side=>side.endsWith(name)?side.slice(0,-name.length):''),rows:string[][]=[]
   if(names.length===1&&start&&target.startsWith('/')&&!target.includes('['))for(const {from:address} of known.values())
-   if(address.startsWith(target)&&!address.includes('?')&&!address.endsWith('*')&&address.length>target.length)rows.push([start+address.slice(target.length),address,'0',code])
+   if(address.startsWith(target)&&!address.includes('?')&&!address.endsWith('*')&&address.length>target.length){
+    // The old blog may have had the post's name alone where its address there also holds the date.
+    const rest=address.slice(target.length),short=rest.replace(/^\d{4}\/(?:\d{1,2}\/){0,2}(?=[^/]+$)/,'')
+    for(const tail of new Set([rest,short]))rows.push([start+tail,address,'0',code])
+   }
   return rows.length?rows:[[from,to,'1',code]]
  })]
 }

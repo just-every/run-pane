@@ -58,7 +58,8 @@ export async function validateForm(form:SiteForm,fields:FormData,id:string){
  const message=form.name+'\n'+answers.join('\n')
  // It stands at the longest answer, where a person can do something about it.
  if(message.length>5000)state.errors[form.fields.reduce((longest,field)=>(state.values[field.key]??'').length>(state.values[longest.key]??'').length?field:longest).key]='Shorten your answers to 5,000 characters in total.'
- return {state,uploads,message,name:state.values.name||'Website visitor',email:form.fields.filter(field=>field.type==='email').map(field=>state.values[field.key]).find(Boolean)??''}
+ // A form can ask for the two names apart, as many old forms do.
+ return {state,uploads,message,name:[state.values.name||state.values.first_name,state.values.last_name].filter(Boolean).join(' ')||'Website visitor',email:form.fields.filter(field=>field.type==='email').map(field=>state.values[field.key]).find(Boolean)??''}
 }
 /** A body sent without its length is still read no further than the limit. */
 export async function boundedBody(request:Request,limit:number){

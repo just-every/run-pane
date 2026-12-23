@@ -8,7 +8,7 @@ import { customCodeMarkup, thankGoals } from './custom-code'
 import { formMarkup, replyPrompt, typedForm, type FormState } from './forms'
 import { asksForEmail } from './reply-sentence'
 import { businessMarkup } from './locale'
-import { importedBody } from './import-body'
+import { importedBody, opensWithHeadline } from './import-body'
 import { pdfLink, pictureMarkup } from './imported-files'
 import { knownVisitSources, visitMediums } from './visit-dimensions'
 import { homeSlug, pagePath } from './pages'
@@ -53,7 +53,7 @@ export function publicPage(site: Site, slug: string, mode: 'live' | 'preview' | 
   const banner = mode === 'preview' ? '<div class="preview-banner"><img src="/brand/mark.svg" alt="" width="34" height="25"><strong>Draft preview</strong><span>This revision is not the live website.</span><a href="/app">Back to workspace</a></div>' : ''
   const tracker = mode === 'live' && !quiet && !gpc ? `<script src="/pane-tracker.js" ${renderProof ? 'data-render="' + escape(renderProof) + '" ' : ''}data-sources="${escape(JSON.stringify(knownVisitSources))}" data-mediums="${escape(JSON.stringify(visitMediums))}" data-campaigns="${escape(JSON.stringify(site.analyticsCampaigns ?? []))}" data-goals="${escape(JSON.stringify(goalsOnPage(site.goals, slug)))}" data-page="${escape(slug)}" defer></script>` : ''
   // An imported page that opens with its own headline never showed its name, such as Home, above it.
-  const ownHeadline=mode!=='frame'&&/^(?:\s|<(?:div|section|article|main|header)\b[^>]*>)*<h1\b[^>]*>\s*[^<\s]/.test(page?.importedHtml??'')&&![...(site.blogPosts??[]),...(site.posts??[])].some(post=>post.id===page?.id)
+  const ownHeadline=mode!=='frame'&&opensWithHeadline(page?.importedHtml)&&![...(site.blogPosts??[]),...(site.posts??[])].some(post=>post.id===page?.id)
   const footer = renderFooter(site,pageUrl)
   const pair = mode === 'live' && page ? publishedTranslation(site,page) : undefined
   const languageSwitcher = pair && page ? (isSpanishPage(page)
