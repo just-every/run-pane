@@ -16,6 +16,7 @@ const origin='https://harrowlane.example.test'
 async function company(t,options={},people=async()=>{}){
  const ring=await businessRing(origin),mail=[],letters=[]
  const app=await runtime({isolatedLive:true,now:options.now,company:options.company,bindings:{...ring.vars,AUTH_ORIGIN:origin,AUTH_LOCAL:'false',MAIL_PROVIDER:'sendgrid',MAIL_API_KEY:'synthetic-pane-1',MAIL_FROM:'hello@example.test',...(options.relay?{MAIL_PROVIDER:'rer',MAIL_RELAY_URL:'https://relay.example.test/send'}:{})},outboundService:async request=>{
+  if(options.relay&&request.url==='https://relay.example.test/api/managed-mail/outside/opt-outs')return options.stopAnswer(await request.json())
   if(options.relay){
    assert.equal(request.url,'https://relay.example.test/send')
    const sent=await request.json()
@@ -729,8 +730,8 @@ test('an agent writes once to the people of a class, and only to those who still
 })
 
 test('the owner says yes once to a new joining link and the mail about it, sees old beside new, and people who lost their place hear of their refund',async t=>{
- let answer=()=>undefined
- const a=await company(t,{relay:true,mailAnswer:(email,sent)=>answer(email,sent)}),{agent,act}=a,day=86400000
+ let answer=()=>undefined,stop
+ const a=await company(t,{relay:true,mailAnswer:(email,sent)=>answer(email,sent),stopAnswer:body=>stop(body)}),{agent,act}=a,day=86400000
  const site={name:'Harrow Lane',description:'Classes.',pages:[{slug:'home',title:'Classes',body:'Small classes. We meet on Monday. Bring an apron.'},{slug:'contact',title:'Contact us',body:'Write to us.'}]}
  const {id:revision}=await a.owner('/api/pane/prepare',{site});await a.owner('/api/pane/publish',{revision})
  const local=days=>new Date(Date.now()+days*day).toISOString().slice(0,16),dates=[{start:local(20),end:local(21)}]
@@ -832,6 +833,12 @@ test('the owner says yes once to a new joining link and the mail about it, sees 
  out.add('marta@example.test');await a.inquire()
  const [letter]=ok(await agent('pane.inquiries.list',{limit:5})).items,unsent=ok(await act('pane.inquiries.reply',{id:letter.id,version:letter.version,subject:'Your windows',body:'It is $240.'}))
  assert.deepEqual([unsent.delivery,unsent.status],['failed','new']);assert.match(unsent.why,/may have opted out .* another mail tool/)
+ // She writes that all mail must stop. Until the mail service has it the inquiry stays open, and then it holds for every tool.
+ const stopped=()=>act('pane.inquiries.triage',{id:letter.id,version:unsent.version,status:'closed',stopMail:true})
+ stop=()=>new Response(null,{status:503});assert.match(said(await stopped()),/stays open/)
+ assert.equal(ok(await agent('pane.inquiries.list',{limit:5})).items[0].status,'new')
+ let given;stop=body=>{given=body;return Response.json({opted_out:1,invalid:[]})}
+ const closed=ok(await stopped());assert.deepEqual([closed.status,closed.stopMail,given],['closed','recorded',{emails:['marta@example.test']}])
  out.delete('marta@example.test')
  const {id:glaze}=ok(await act('pane.places.save_event',{page:'home',title:'Glaze class',zone:'Etc/UTC',dates,places:2,payments:[{label:'Fee',cents:5000,dueHours:72,ifLate:'ask'}]}))
  const join=async(name,extra={})=>ok(await act('pane.places.add',{event:glaze,name,email:name.toLowerCase()+'@example.test',reason:'Phoned',...extra})).id

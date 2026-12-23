@@ -1,4 +1,5 @@
 import type { Bindings } from '../auth.server'
+import { stopMail } from '../mail.server.mjs'
 import type { ApiIdentity } from './api-tokens'
 import { answered,replyToInquiry } from './inquiry-replies'
 import { notYetSent,throughBusiness } from './company-mail'
@@ -83,22 +84,32 @@ export async function inquiries(db:D1Database,session:ApiIdentity,query:URLSearc
 const replaces:Record<string,string[]>={booked:['new','replied','closed'],closed:['new','replied','booked'],
  replied:['new'],spam:['new','closed']}
 
-export async function triage(db:D1Database,session:ApiIdentity,input:Record<string,unknown>){
- const {id,status,version:expected,reference}=input
- if(Object.keys(input).some(key=>!['id','version','status','reference'].includes(key))||typeof id!=='string'||!id||
+export async function triage(env:Bindings,session:ApiIdentity,input:Record<string,unknown>){
+ const db=env.DB,{id,status,version:expected,reference,stopMail:stop}=input
+ if(Object.keys(input).some(key=>!['id','version','status','reference','stopMail'].includes(key))||typeof id!=='string'||!id||
     !Number.isSafeInteger(expected)||typeof status!=='string'||!Object.hasOwn(replaces,status))
   throw Error('Send the inquiry id, version and a status of replied, booked, closed or spam.')
  // The other tool's own ID for the accepted message. No spaces or @, so it
  // cannot carry an address or message text into the activity record.
  if(status==='replied'?typeof reference!=='string'||!/^[!-?A-~]{1,200}$/.test(reference):reference!==undefined)
   throw Error('Send reference with replied only: the ID of the accepted message in the tool that sent it, up to 200 characters without spaces or @.')
+ if(stop!==undefined){
+  if(stop!==true||status!=='closed')throw Error('Send stopMail true with status closed only: the person asked the company to stop mailing them.')
+  if(env.MAIL_PROVIDER!=='rer'||!env.MAIL_RELAY_URL||env.RER_DEMO==='1'||env.AUTH_LOCAL==='true')throw Error('Nothing was changed. This Pane does not send through the company’s Business, so it cannot pass a stop on. Record it in every tool that mails people, then close the inquiry without stopMail.')
+  const [,asked]=await db.batch([inboxCheck(db,session,'inquiries:triage'),
+   db.prepare(`SELECT email FROM pane_messages m WHERE id=? AND status IN (SELECT value FROM json_each(?)) AND ${retained} AND ${version}=?`).bind(id,JSON.stringify(replaces.closed),expected)])
+  const [person]=asked.results as {email:string}[]
+  if(!person)return null
+  // The stop goes first. A lost answer leaves the inquiry open, and giving the same stop again is safe.
+  if(!await stopMail(env,person.email))throw Error('The company’s mail service did not confirm the stop, so the inquiry stays open. Try again. If it fails again, record the stop in every tool that mails people and tell the owner.')
+ }
  const [,result]=await db.batch([inboxCheck(db,session,'inquiries:triage'),
   db.prepare(`UPDATE pane_messages AS m SET status=?${status==='replied'?','+answered:''} WHERE id=? AND status IN (SELECT value FROM json_each(?))
    AND ${retained} AND ${version}=?`).bind(status,id,JSON.stringify(replaces[status]),expected),
   db.prepare(`UPDATE pane_activity SET agent=?,action='inquiry.'||?,details=?
    WHERE changes()=1 AND sequence=(SELECT MAX(sequence) FROM pane_activity)
-   AND subject='enquiry:'||?`).bind(session.tokenId,status,JSON.stringify({classes:['standard'],decision:'authorized',items:1,...(reference?{reference}:{})}),id)])
- return result.meta.changes?{id,status}:null
+   AND subject='enquiry:'||?`).bind(session.tokenId,status,JSON.stringify({classes:['standard'],decision:'authorized',items:1,...(reference?{reference}:{}),...(stop?{stopMail:true}:{})}),id)])
+ return result.meta.changes?{id,status,...(stop?{stopMail:'recorded'}:{})}:null
 }
 
 /** Email the person who inquired through the same sender as a native reply.
