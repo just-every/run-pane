@@ -94,7 +94,7 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
   collections                         Draft collections (collections:read)
   prepare --input FILE [--base ID]    Whole-site draft only (draft:write)
   import-plan --input FILE | --job ID Review move-in or saved report (imports:write)
-    From WordPress send the All content XML, from Squarespace the XML it exports. docs/MOVE-IN.md says for each
+    From WordPress send the All content XML, from Squarespace the XML it exports. docs/MOVE-IN.md and docs/MOVE-FROM-SQUARESPACE.md say
     what to ask the owner for, what does not come, how to move the domain and when the old service can go.
     Add --redirects FILE for the Redirection plug-in's CSV or the text of Squarespace's URL mappings.
     Add --submissions FORM.csv for each form's past messages, and --time-zone America/New_York for their dates.

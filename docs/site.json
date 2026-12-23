@@ -41,8 +41,14 @@
         {
           "slug": "move-in",
           "source": "docs/MOVE-IN.md",
-          "label": "Move in a site",
-          "summary": "Review a site export and import it as an unpublished draft you can undo."
+          "label": "Move in a website",
+          "summary": "Bring pages, posts, forms, messages and old addresses from WordPress or an export, as an unpublished draft you can undo."
+        },
+        {
+          "slug": "move-from-squarespace",
+          "source": "docs/MOVE-FROM-SQUARESPACE.md",
+          "label": "Move from Squarespace",
+          "summary": "What to download, what comes across, how to move the domain without losing mail, and when to cancel."
         },
         {
           "slug": "agent",
