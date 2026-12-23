@@ -16,7 +16,7 @@ import {ownAgent} from './grants'
 import {outside} from './outside'
 import {placeTools} from './place-tools'
 import {stopTools} from './stop-tools'
-import {answerable,copySummary,dateSummary,inquiry,liveSite,named,open,publication,publicationSummary,replySummary,snapshot,type Args} from './summaries'
+import {answerable,cancelSummary,copySummary,dateSummary,inquiry,liveSite,named,open,publication,publicationSummary,replySummary,snapshot,type Args} from './summaries'
 import {answers} from './standing'
 import {everyone,live,text,type Facts,type Schemas,type Tool} from './tool'
 import {waiting} from './waiting'
@@ -128,7 +128,7 @@ const dateTools=(prefix:string,grant:'site'|'post',scope:string,clauses:string[]
   {...common,name:prefix+'dates',title:'Read dates',route:get(grant,'/dates'),readOnly:true,properties:{id:text('One date id, used alone.'),state:text('open or one exact state.'),target,...page,...own},
    description:'Read the dates you set and what became of each. published gives resultRevision.'},
   {...common,name:prefix+'cancel_date',title:grant==='post'?'Cancel the date of one of its own posts':'Cancel the date of one item',route:post(grant,'/dates/cancel'),classes:['live'],facts:()=>[live],properties:{id:text('Date id.'),...own},required:['id'],
-   description:'Withdraw one open date. Copy that is already public stays public.',summary:named('Cancel this date'),kind:'date'},
+   description:'Withdraw one open date. Copy that is already public stays public.',summary:cancelSummary('Cancel this date','pane_publisher_dates'),kind:'date'},
  ]
 }
 
@@ -160,7 +160,7 @@ const list:Tool[]=[
   description:'Publish what your exact latest draft changes at a set time. Once set, it falls only when one of the same pages or settings changes; the rest of the website stays as it is by then. While it still needs a yes, any other saved change drops the request. Check the outcome with pane.site.schedules after that time: resultRevision is what went public.'},
  {name:'pane.site.schedules',title:'Read website schedules',scope:'pane:site.schedule',route:get('site','/schedules'),readOnly:true,clauses:['API-001'],properties:{id:text('One schedule id.')},description:'Read your website schedules and what became of each.'},
  {name:'pane.site.cancel_schedule',title:'Cancel a website schedule',scope:'pane:site.schedule',route:post('site','/schedules/cancel'),clauses:['API-001'],classes:['live'],facts:()=>[live],properties:{id:text('Schedule id.')},required:['id'],
-  description:'Withdraw one open website schedule.',summary:named('Cancel this schedule'),kind:'schedule'},
+  description:'Withdraw one open website schedule.',summary:cancelSummary('Cancel this schedule','pane_publisher_schedules'),kind:'schedule'},
  ...dateTools('pane.dates.','site','pane:dates.write',['API-001']),
 
  {name:'pane.posts.status',title:'Read post access',scope:'pane:posts.write',route:get('post',''),readOnly:true,blog:true,output:access('post'),clauses:['API-001','ROLE-002'],properties:{blog},description:'Read what you can do with posts in this blog. waiting lists the post dates you asked for that a person has not answered, as in pane.site.status.'},

@@ -251,6 +251,10 @@ test('a request to publish says whether visitors can write, and a form that open
  // The first message shows that the form works, before the owner answered.
  await a.inquire()
  await a.approve(second.id);assert.equal(ok(await second.again()).state,'scheduled')
+ const [{id}]=ok(await agent('pane.site.schedules')).schedules,{pending:cancelling}=await act('pane.site.cancel_schedule',{id}),{items}=(await a.view(cancelling)).summary
+ assert.deepEqual(items,['Cancel this schedule','Website version: Harrow Lane','Planned for '+new Date(at).toLocaleString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short',timeZone:'America/New_York'}),'See that version: '+origin+'/preview/'+second.draft.id,'id: '+id])
+ await a.approve(cancelling);assert.equal(ok(await agent('pane.site.schedules')).schedules[0].state,'cancelled')
+ assert.equal((await act('pane.site.cancel_schedule',{id})).error,'changed')
  const third=await ask([{...pages[0],title:'Summer windows'}]);assert.deepEqual(third.forms,[]);assert.doesNotMatch(await byHand(),/data-draft-forms/)
  await a.db.prepare('DELETE FROM pane_messages').run()
  assert.match(await byHand(),/data-draft-forms/)
@@ -408,6 +412,16 @@ test('an agent moves a WordPress site through the door, the owner publishes it, 
  await a.owner('/api/pane/messages/erase',{id:mine.id,confirm:'erase'})
  assert.ok(!await searches())
  await agent.policy(autonomousPolicy())
+ const spoken=at=>new Date(at).toLocaleString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short',timeZone:'America/Chicago'}),{copy:_,...timed}=ok(await agent('pane.posts.date_copy',{target:sent.target}))
+ const unwanted=ok(await act('pane.posts.date',{...timed,at:new Date(Date.parse(at)+60000).toISOString()}))
+ // A request to cancel names the post and its time in the company's own zone. Once the date is gone, nobody is asked.
+ await agent.policy(review())
+ const cancel={id:unwanted.id,idempotency_key:'cancel-date'},{pending:cancelling}=await agent('pane.posts.cancel_date',cancel)
+ assert.deepEqual((await a.view(cancelling)).summary.items,['Cancel this date','Post: First frost','Planned for '+spoken(unwanted.at),'id: '+unwanted.id])
+ await a.approve(cancelling);assert.equal(ok(await agent('pane.posts.cancel_date',cancel)).state,'cancelled')
+ for(const id of [unwanted.id,'no-such-date'])assert.equal((await act('pane.posts.cancel_date',{id})).error,'changed')
+ await agent.policy(autonomousPolicy())
+ const aside=(await a.owner('/api/pane')).draft;await a.owner('/api/pane/prepare',{base:aside.id,site:{...aside.site,description:aside.site.description+' Open all year.'}})
  // The owner sees what goes public when, and that a later change to the draft dropped it.
  const again=ok(await agent('pane.posts.date_copy',{target:sent.target})),sites=async()=>(await a.request('/app/sites',{headers:{Cookie:a.cookie}})).text()
  ok(await act('pane.posts.date',{target:again.target,version:again.version,revision:again.revision,hash:again.hash,at}))

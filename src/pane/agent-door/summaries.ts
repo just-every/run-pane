@@ -114,7 +114,25 @@ export const replySummary:Summary=async(args,ctx)=>{
  if(stop)throw new ToolRefusal('said_stop',stop,{next:'Do not answer this inquiry by mail. Close it, or ask somebody at the company to phone.'})
  return {target:{id:String(args.id),...row},recipients:[row.email],text:args.body,items:['Email this answer','Subject: '+args.subject]}
 }
-export const named=(verb:string):Summary=>args=>({items:[verb,...['id','target','at','revision'].flatMap(key=>args[key]?[key+': '+args[key]]:[])]})
+/** What a cancelled date or schedule would have published, and when. */
+export const cancelSummary=(verb:string,table:'pane_publisher_dates'|'pane_publisher_schedules'):Summary=>async(args,ctx)=>{
+ // Only the agent that set it can cancel it, and only while it is open. Nobody is asked about any other.
+ const plan=await ctx.db.prepare(`SELECT p.* FROM ${table} p JOIN pane_door_grants g ON g.token=p.agent JOIN pane_api_tokens t ON t.id=g.token
+  WHERE p.id=? AND p.state IN ('pending','scheduled') AND g.agent=? AND t.operator_id=?`).bind(String(args.id),ctx.agent.id,ctx.person.id).first<{revision:string;due:number;target?:string}>()
+ if(!plan)throw new ToolRefusal('changed','This is not an open date that you set.',{next:'Read your dates or schedules again. It may be cancelled, replaced or published already.'})
+ const items=ids(verb,args),shown=await asked(args,ctx),kept=await snapshot(ctx.db,plan.revision)
+ // A request from before this said more is held to what it showed.
+ if(!kept||shown&&same(shown,items))return {items}
+ let what='Website version',name=kept.site.name
+ if(plan.target)try{
+  const copy:Args=selectedCopy(kept.site,plan.target)
+  what=copy.content?'Post':'Entry in '+copy.collection.title;name=copy.content?.title??copy.title
+ }catch{return {items}}
+ return {target:{id:String(args.id),name},items:[verb,what+': '+name,'Planned for '+spokenTime(plan.due,kept.site.automations?.timeZone),
+  ...(plan.target?[]:['See that version: '+new URL('/preview/'+plan.revision,ctx.origin).href]),...items.slice(1)]}
+}
+const ids=(verb:string,args:Args):string[]=>[verb,...['id','target','at','revision'].flatMap(key=>args[key]?[key+': '+args[key]]:[])]
+export const named=(verb:string):Summary=>args=>({items:ids(verb,args)})
 const each=(what:string,given:unknown)=>Array.isArray(given)?given.map(item=>`${what}: ${item?.name??item}`):[]
 export const copySummary=(verb:string):Summary=>({site})=>({...(site?.name?{target:{name:site.name}}:{}),items:[verb,
  ...each('Form',site?.forms),...each('Goal',site?.goals),...each('Campaign name',site?.campaigns),...(site?.analytics?.vane?.origin?['Vane counts visits: '+site.analytics.vane.origin]:[]),
