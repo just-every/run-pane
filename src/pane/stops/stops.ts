@@ -1,7 +1,7 @@
 // Who told the company not to write to them, as Pane knows it. Only ever added to. A yes the
 // person ticked on a form here after their stop counts for Pane alone, and is never passed on.
 import type {Bindings} from '../../auth.server'
-import {relayStops,stopAddress,stopTime,STOPS_AT_ONCE,type Stop} from './company-stops'
+import {relayStops,stopAddress,stopTime,STOPS_AT_ONCE,type RelayProblem,type Stop} from './company-stops'
 
 type Source='pane'|'taken'|'relay'
 type Row=Stop&{seq:number;id:string;hash:string;source:Source|'erased';told:string|null}
@@ -86,15 +86,26 @@ export async function tellStops(env:Bindings):Promise<boolean>{
   await db.prepare('UPDATE pane_stops SET told=? WHERE id IN (SELECT value FROM json_each(?))').bind(to,JSON.stringify(results.map(row=>row.id))).run()
  }
 }
-/** Before letters go out: keep what the relay knows of these people. Without an answer it still refuses the letter itself. */
-export async function askRelay(env:Bindings,emails:readonly string[]){
+const relayWhy:Record<RelayProblem['problem'],string>={
+ unreachable:'it does not answer just now. Nothing was sent. Try again in a few minutes.',
+ wait:'it is too busy just now. Nothing was sent. Try again in a few minutes.',
+ key:'it does not accept the mail key of this installation (MAIL_API_KEY). Nothing was sent. The owner has to renew the key, then try again.',
+ absent:'it gives no answer at the address of this installation (MAIL_RELAY_URL). Nothing was sent. The owner has to check the mail settings, then try again.'}
+/** Keep what the relay knows of these people. Its problem, in words, when it did not say: then no letter to them may leave,
+ * because nobody can tell whether they said stop to another tool. */
+export async function askRelay(env:Bindings,emails:readonly string[]):Promise<string|undefined>{
  const relay=companyRelay(env),asked=[...new Set(emails.map(spelled))],now=Date.now()
  for(let i=0;i<asked.length&&relay;i+=STOPS_AT_ONCE){
   const answer=await relay.ask(asked.slice(i,i+STOPS_AT_ONCE))
-  if('problem' in answer)return
+  if('problem' in answer)return 'Pane could not ask the company’s mail relay who said stop: '+relayWhy[answer.problem]
   const stops=[...answer.stopped].map(([email,at])=>({email,at:stopTime(at,now)??new Date(now).toISOString(),said_to:relaySaid}))
   if(stops.length)await addStops(env.DB,stops,'relay')
  }
+}
+/** Right before a letter leaves: what holds for these people now, or in words why nobody can tell. Never throws. */
+export async function checkStops(env:Bindings,emails:readonly string[]):Promise<Awaited<ReturnType<typeof stopsOf>>|string>{
+ try{return await askRelay(env,emails)??await stopsOf(env.DB,emails)}
+ catch{return 'Pane could not read who said stop. Nothing was sent. Try again in a few minutes.'}
 }
 /** Somebody who inquired wrote that the mail must stop. Kept here first, then told. False while the relay has not confirmed it. */
 export async function hearStop(env:Bindings,email:string){

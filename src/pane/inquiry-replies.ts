@@ -3,7 +3,7 @@ import { escape } from './ui/kit'
 import type { Bindings } from '../auth.server'
 import { operatorMail,optedOut } from '../mail.server.mjs'
 import { optedOutWhy,refusedMail } from './company-mail'
-import { askRelay,stopsOf,stopWhy } from './stops/stops'
+import { checkStops,stopsOf,stopWhy } from './stops/stops'
 const outcome=(id:string,status:string,why=refusedMail)=>({id,status,...(status==='failed'?{why}:{})})
 /** Set with a status that records an answer. Unlike a status someone chooses, it
  * never outranks what the sales tool reports about the time before it. */
@@ -12,9 +12,11 @@ type Delegated={agent:string;checks:D1PreparedStatement[];condition:string;value
 /** Explicit, idempotent user send. A crash after provider acceptance remains
  * sending/uncertain and is never automatically replayed. */
 /** Somebody who inquires asks for an answer. A stop they said since then ends that, and one from before does not. */
-export async function stopSince(db:D1Database,id:string){
+export async function stopSince(db:D1Database,id:string,read:(email:string)=>ReturnType<typeof checkStops>=email=>stopsOf(db,[email])){
  const inquiry=(await db.prepare('SELECT email,created_at FROM pane_messages WHERE id=?').bind(id).first<{email:string;created_at:string}>())!
- const stop=(await stopsOf(db,[inquiry.email])).get(inquiry.email)
+ const stops=await read(inquiry.email)
+ if(typeof stops==='string')return stops
+ const stop=stops.get(inquiry.email)
  return stop&&stop.at>=inquiry.created_at?stopWhy(stop):undefined
 }
 export async function replyToInquiry(env:Bindings,actor:string,input:Record<string,unknown>,delegated?:Delegated){
@@ -42,7 +44,7 @@ export async function replyToInquiry(env:Bindings,actor:string,input:Record<stri
   if(!winner||winner.message_id!==id||winner.actor!==actor||winner.subject!==input.subject.trim()||winner.body!==input.body.trim())throw Error('This reply key already belongs to a different reply.')
   return outcome(replyId,winner.status)
  }
- let status:'accepted'|'suppressed'|'failed'|'uncertain'='failed',why=await stopSince(env.DB,id),refused=false
+ let status:'accepted'|'suppressed'|'failed'|'uncertain'='failed',why=await stopSince(env.DB,id,email=>checkStops(env,[email])),refused=false
  if(!why)try{
   const sender=operatorMail(env)
   if(!sender)throw Object.assign(Error('Mail is not configured.'),{name:'MailValidationError'})
@@ -62,8 +64,8 @@ export async function replyToInquiry(env:Bindings,actor:string,input:Record<stri
    AND sequence=(SELECT MAX(sequence) FROM pane_activity) AND subject='enquiry:'||?`).bind(delegated.agent,id)]:[]),
  ])
  if(refused){
-  // The relay names no day with its refusal, so ask it for one.
-  why=await askRelay({...env,DB:db},[message.email]).then(()=>stopsOf(db,[message.email])).then(stops=>{const stop=stops.get(message.email);return stop&&stopWhy(stop)}).catch(()=>undefined)??optedOutWhy
+  // The relay names no day with its refusal. It did when it was asked before the mail.
+  why=await stopsOf(db,[message.email]).then(stops=>{const stop=stops.get(message.email);return stop&&stopWhy(stop)}).catch(()=>undefined)??optedOutWhy
  }
  return outcome(replyId,status,why)
 }

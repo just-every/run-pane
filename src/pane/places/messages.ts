@@ -79,6 +79,7 @@ export async function prepareMessage(env:Bindings,input:Input,now:number,id:stri
  const all=await listed(db,event.id,now),group=all.filter(item=>belongs(who,event,item,now)),chosen=pick(input.people,all,group,who),asked=chosen??group
  if(!asked.length)throw Error(`Nobody on this list ${groupWords[who]}${hasLeft(who)?`, with an end in the last ${endedDays} days or money still to settle`:''}, so there is nobody to write to.`)
  const addresses=aboutPlace(who)?[]:asked.map(({place})=>place.email)
+ // Nothing leaves here, so its problem holds nobody back yet: sending asks it again for each person.
  await askRelay(env,addresses)
  const stops=await stopsOf(db,addresses),people=asked.filter(({place})=>!stops.has(place.email))
  const saidStop=asked.flatMap(({place})=>{const stop=stops.get(place.email);return stop?[{id:place.id,name:place.name,why:stopWhy(stop)}]:[]})
