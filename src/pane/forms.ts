@@ -56,7 +56,8 @@ export async function validateForm(form:SiteForm,fields:FormData,id:string){
  if(sms&&state.values[sms.key]==='yes'&&!form.fields.some(field=>field.type==='phone'&&state.values[field.key]))state.errors[sms.key]='Enter a phone number before choosing SMS marketing.'
  for(const field of form.fields)if(state.errors[field.key]&&field.error)state.errors[field.key]=field.error
  const message=form.name+'\n'+answers.join('\n')
- if(message.length>5000)state.errors[form.fields[0].key]='Shorten your answers to 5,000 characters in total.'
+ // It stands at the longest answer, where a person can do something about it.
+ if(message.length>5000)state.errors[form.fields.reduce((longest,field)=>(state.values[field.key]??'').length>(state.values[longest.key]??'').length?field:longest).key]='Shorten your answers to 5,000 characters in total.'
  return {state,uploads,message,name:state.values.name||'Website visitor',email:form.fields.filter(field=>field.type==='email').map(field=>state.values[field.key]).find(Boolean)??''}
 }
 /** A body sent without its length is still read no further than the limit. */

@@ -8,7 +8,7 @@ import { pagePath } from './pages'
 import { oldAddressMap, oldAddressTarget } from './redirects'
 import type { Page, Site } from './model'
 
-const budget=1750000
+const budget=1750000,closedPage='a page that visitors cannot open'
 type Place={from:string;places:string[];here:boolean}
 
 function filesOf(site:Site){
@@ -20,8 +20,9 @@ function filesOf(site:Site){
   for(const {from,alt} of found.pictures)add(pictures,{from,alt,places:[],here:!!site.media?.some(item=>item.id===pictureId(from))},place)
   for(const from of found.pdfs)pdf(from,place)
  }
- for(const page of site.pages)if(!page.deleted)read(page,isProtected(site,page)?page.title:pagePath(site,page.slug))
- for(const post of [...(site.blogPosts??[]),...(site.posts??[])])read(post.content,site.blogs?.some(blog=>blog.id===post.blog)?blogPostPath(site,post):post.content.title)
+ // A page the owner closed or hid keeps its gaps to fill, but its name and words stay out of the list.
+ for(const page of site.pages)if(!page.deleted)read(page,page.hidden||isProtected(site,page)?closedPage:pagePath(site,page.slug))
+ for(const post of [...(site.blogPosts??[]),...(site.posts??[]).filter(post=>!post.deleted)])read(post.content,site.blogs?.some(blog=>blog.id===post.blog)?blogPostPath(site,post):post.content.title)
  for(const row of site.redirects??[])if(isPdf(row.to))pdf(row.to,row.from)
  // Files travel and rest as base64, which takes four characters for three bytes.
  return {pictures:[...pictures.values()],pdfs:[...pdfs.values()],roomBytes:Math.max(0,Math.floor((budget-JSON.stringify(site).length)*3/4))}
@@ -32,7 +33,10 @@ async function draftSite(db:D1Database){
  return current
 }
 /** Every picture and PDF that imported pages, posts and old addresses name. */
-export const oldFiles=async(db:D1Database)=>filesOf((await draftSite(db)).site)
+export async function oldFiles(db:D1Database){
+ const {pictures,...rest}=filesOf((await draftSite(db)).site)
+ return {pictures:pictures.map(row=>row.places.every(place=>place===closedPage)?{...row,alt:''}:row),...rest}
+}
 
 const fileName=(from:string)=>{let name=new URL(from).pathname.split('/').at(-1)!;try{name=decodeURIComponent(name)}catch{/* Keep it as it was written. */}return name.replace(/\+/g,' ').replace(/[\u0000-\u001f\u007f]/g,'').slice(0,110)||'file'}
 

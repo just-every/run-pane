@@ -261,9 +261,8 @@ The people who still wait arrive closed too. The owner sets them to **Needs repl
 **Going back.** Under **Inquiries → Download submissions** the owner gets a CSV for each form,
 the imported ones included. HubSpot takes such people back as contacts. We found no
 page that says it takes past submissions, so keep the old exports and, while you are
-undecided, the old account. Subscribers and opt-outs come from the newsletter tool. Pane
-has no file of the pages for another service. An agent can read their words with
-`pane.site.pages` and the messages with `pane.inquiries.list`.
+undecided, the old account. Subscribers and opt-outs come from the newsletter tool. The pages
+and posts leave as one XML file: [Take your website with you](#take-your-website-with-you).
 
 ## Export format
 
@@ -584,7 +583,7 @@ The owner can leave with everything at any time. These are on screen, for the ow
 | What | Where | Format |
 | --- | --- | --- |
 | Published pages and posts with dates, authors, categories and tags, your drafts, comments, and the address of every picture and PDF | **Moves → Download the website** | One XML file in WordPress's export format, WXR 1.2 |
-| Messages from each form, those from before a move included | **Inbox → Download submissions** | One CSV file per form |
+| Messages from each form, those from before a move included | **Inquiries → Download submissions** | One CSV file per form |
 | Old addresses that lead somewhere | **Sites → Redirects**, copy the field **Redirect map (CSV)** | `from,to,status` |
 | Everything, as the database has it | [A backup](BACKUP-RESTORE.md) by whoever runs the installation | SQL |
 

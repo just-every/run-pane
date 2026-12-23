@@ -2704,6 +2704,7 @@ test('reusable typed forms preserve invalid answers, enforce every field type, a
   for(const changes of [{phone:'111'}, {date:'2030-02-30'}, {service:'Unknown'}, {consent:'no'}])assert.equal((await submit('about',changes)).status,400)
   const pdf=new Uint8Array(5*1024*1024);pdf.set(new TextEncoder().encode('%PDF-1.7\nsynthetic-pane-62'));pdf.fill(32,32)
   const lines='First line.\n\nSecond line, '+'long '.repeat(500)+'end';assert.equal((await submit('contact',{message:'x'.repeat(5001)})).status,400)
+  const whole=await (await submit('contact',{message:'x'.repeat(4990)})).text();assert.match(whole,/id="field-message-error"[^>]*>Shorten your answers to 5,000 characters in total/);assert.match(whole,/id="field-name-error" hidden><\/p>/)
   const id=crypto.randomUUID(),accepted=await submit('about',{message:lines},new File([pdf],'project.pdf',{type:'application/pdf'}),id);assert.equal(accepted.status,303,await accepted.text())
   const dashboard=await (await app.request('/api/pane',{headers:{Cookie:cookie}})).json(),message=dashboard.messages.find(message=>message.id===id),file=message.files[0]
   assert.equal(file.size,pdf.length);assert.match(message.message,/US phone: 312 555 0123/);assert.ok(message.message.replaceAll('\r','').includes('Project details: '+lines),'A long answer keeps its lines')
