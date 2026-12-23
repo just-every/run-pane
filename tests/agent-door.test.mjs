@@ -837,7 +837,7 @@ test('the owner says yes once to a new joining link and the mail about it, sees 
 test('an answer to an inquiry through the Business is called accepted, never sent, and a refused one says why',async t=>{
  let answer=()=>undefined
  const a=await company(t,{relay:true,mailAnswer:(email,sent)=>answer(sent)}),{agent,act}=a,keys=[]
- await agent.policy(autonomousPolicy())
+ await agent.policy(mails())
  const item=async name=>ok(await agent('pane.inquiries.list',{find:name+'@example.test'})).items[0]
  const write=async name=>{
   await a.db.prepare('INSERT INTO pane_messages(id,name,email,message,created_at) VALUES(?,?,?,?,?)').bind(name+'-inquiry',name,name+'@example.test',question,new Date().toISOString()).run()
