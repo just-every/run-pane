@@ -1,6 +1,8 @@
 import {ToolRefusal,type ToolContext,type ToolDefinition} from '../../modules/agent-door/index.ts'
+import type {Bindings} from '../../auth.server'
 import {isProtected} from '../access'
 import {revision as stored} from '../content'
+import {formStatus,formWarning} from '../form-status'
 import {takesReply} from '../agent-inquiries'
 import {selectedCopy} from '../date-targets'
 import {usDefaults} from '../locale'
@@ -13,7 +15,7 @@ import {newButtons,newForm,newPrices,pageChanges,samePage,siteChanges} from './d
 import {measurementChanges} from './measurement-changes'
 
 export type Args=Record<string,any>
-export type Summary=(args:Args,ctx:ToolContext)=>ReturnType<NonNullable<ToolDefinition['summary']>>
+export type Summary=(args:Args,ctx:ToolContext,env:Bindings)=>ReturnType<NonNullable<ToolDefinition['summary']>>
 
 export async function snapshot(db:D1Database,id:unknown):Promise<Revision|null>{
  const row=typeof id==='string'&&id?await db.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(id).first():null
@@ -45,7 +47,23 @@ function unseen(page:Page):string[]{
 }
 /** A request stays open for days, longer than many a planned time, and every other change drops the request. */
 const onlyThen='It needs your yes before then. Until you say yes, any other change to the website or its draft drops this request. After your yes, only a change to the same page or entry does.'
-export const publicationSummary=(verb:string):Summary=>async(args,ctx)=>{
+/** What the owner was shown while this very call waits for their yes, or null when it is only being asked now. */
+async function asked(args:Args,ctx:ToolContext):Promise<string[]|null>{
+ const row=await ctx.db.prepare(`SELECT json_extract(saved,'$.summary.items') AS items FROM agent_door_approvals
+  WHERE COALESCE(json_extract(saved,'$.principal.operationId'),json_extract(saved,'$.decision_id'))=?1 AND json_extract(saved,'$.args')=json(?2) ORDER BY rowid DESC LIMIT 1`)
+  .bind(ctx.operationId??'',JSON.stringify(args)).first<{items:string|null}>()
+ return row&&JSON.parse(row.items??'[]')
+}
+/** Whether visitors can write is news about the installation and no part of what is published. The door compares every line again at the
+ * yes, so a waiting request keeps the line it was asked with: a form that opened or closed since takes no yes away. */
+const asOf='When this was asked: '
+async function formLine(site:Site,args:Args,ctx:ToolContext,env:Bindings){
+ const shown=await asked(args,ctx)
+ if(shown)return shown.filter(line=>line.startsWith(asOf)).slice(0,1)
+ const warning=formWarning(await formStatus(env,ctx.now(),site))
+ return warning?[asOf+warning]:[]
+}
+export const publicationSummary=(verb:string):Summary=>async(args,ctx,env)=>{
  const {next,current}=await publication(args,ctx),site=next.site,before=new Map(open(current?.site).map(page=>[page.slug,page]))
  const after=open(site),kept=new Set(after.map(page=>page.slug)),added=after.filter(page=>!before.has(page.slug)),currency=site.locale?.currency??usDefaults.currency
  const forms=new Map([...current?.site.forms??[],...site.forms??[]].map(form=>[form.id,form.name]))
@@ -58,7 +76,7 @@ export const publicationSummary=(verb:string):Summary=>async(args,ctx)=>{
  const seen=(line:string)=>line.startsWith('Text on ')||line.startsWith('New page: '),rest=changes.filter(line=>!seen(line))
  const listed=changes.length>100?[...rest,...first(changes.filter(seen),Math.max(20,100-rest.length))]:changes
  return {target:{id:next.id,name:next.site.name},items:[verb+(args.at?' at '+moment(args.at,site):''),...(args.at?[onlyThen]:[]),...(args.replace?['Replaces schedule '+args.replace]:[]),
-  'See it first: '+new URL('/preview/'+next.id,ctx.origin).href,...listed]}
+  'See it first: '+new URL('/preview/'+next.id,ctx.origin).href,...await formLine(site,args,ctx,env),...listed]}
 }
 /** The exact copy that becomes public, read from the revision the call names. */
 export const dateSummary:Summary=async(args,ctx)=>{

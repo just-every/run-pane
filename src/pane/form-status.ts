@@ -32,19 +32,26 @@ async function lastOutage(env: Bindings) {
  return formRejections.find(row => row.reason === 'unavailable')?.created_at ?? null
 }
 
+/** For whoever decides whether a version goes live. Nothing when it has no form or its forms work. */
+export function formWarning({ state, pages, reason, next, who }: FormStatus): string {
+ if (!pages?.length || state !== 'closed' && state !== 'unknown') return ''
+ return [state === 'closed' ? 'The forms are closed: visitors cannot send a message once this is live.' : 'It is not known whether visitors can send a message once this is live.',
+  reason, ...(next ? ['What to do: ' + next] : []), ...(who ? ['Who: ' + who] : [])].join(' ')
+}
+
 /** Only what this installation knows: a missing key closes every form, and only
- * a message that came in shows that they work. */
-export async function formStatus(env: Bindings, now = Date.now()): Promise<FormStatus> {
- const missing = (['TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET'] as const).filter(name => !env[name])
+ * a message that came in shows that they work. `version` asks for the forms of a version that is not live yet. */
+export async function formStatus(env: Bindings, now = Date.now(), version?: Site): Promise<FormStatus> {
+ const missing = (['TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET'] as const).filter(name => !env[name]), asked = version && formPages(version)
  // This answer travels with others, such as a publication that already happened. A failed read must not hide them.
  const known = await (async () => {
-  const row = await env.DB.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()
-  const pages = row ? formPages(revision(row).site) : []
+  const row = asked ? null : await env.DB.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()
+  const pages = asked ?? (row ? formPages(revision(row).site) : [])
   if (missing.length || !pages.length) return { pages, message: null, outage: null, stopped: null }
   const [message, outage, lastTick] = await Promise.all([lastMessage(env.DB, new Date(now - recentDays * 86_400_000).toISOString()), lastOutage(env), clock(env.DB)])
   return { pages, message, outage, stopped: stoppedJob(lastTick, now) }
  })().catch(() => null)
- const pages = known?.pages ?? null
+ const pages = known?.pages ?? asked ?? null
  if (missing.length) return {
   state: 'closed', pages,
   reason: `The website’s spam check is not set up, so every form refuses every message. Missing on the Worker: ${missing.join(' and ')}.`,

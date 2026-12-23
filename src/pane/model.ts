@@ -6,6 +6,8 @@ export type Dashboard = {
  inbox?:{total:number;open:number;overdue:number;recent:number;offset:number}
  submissionForms?:{id:string;name:string}[];
  formStatus?: import('./form-status').FormStatus;
+ /** The same for the draft the owner can publish. */
+ draftForms?: import('./form-status').FormStatus;
  reminders?: import('./followups').ReminderStatus;
  notices?: import('./form-notices').NoticeStatus;
  noticeForms?:{id:string;name:string}[];

@@ -268,7 +268,7 @@ export function paneTools(env:Bindings):ToolDefinition[]{
    return facts(args,ctx)
   },
   ...(untrusted?{untrusted}:{}),
-  ...(readOnly?{}:{summary,target:(args:Args)=>({kind:kind!,id:String(args.id??args.revision??args.target??args.job??args.base??kind)})}),
+  ...(readOnly?{}:{...(summary?{summary:(args:Args,ctx:ToolContext)=>summary(args,ctx,env)}:{}),target:(args:Args)=>({kind:kind!,id:String(args.id??args.revision??args.target??args.job??args.base??kind)})}),
   async run(args,ctx){
    const chosen=blog?await chooseBlog(ctx.db,args):undefined
    const {blog:_,...own}=args,native:Args=input?await input(args,ctx):own

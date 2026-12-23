@@ -15,6 +15,7 @@ import { changedPages, changeList, declinedNote, draftChanges } from './draft-ch
 import { siteSettings } from '../site-settings'
 import { searchCheckView } from '../search-checks'
 import { accessibilityWarnings } from '../accessibility'
+import { formWarning } from '../form-status'
 import { siteStatus } from './shell'
 import { escape, form, hidden, icon, pageBrick, short, when } from './kit'
 
@@ -28,8 +29,10 @@ function tile(data: Dashboard, owner: boolean, canPreview: boolean): string {
     pending && owner ? form('/app/publish', hidden('revision', pending.id), 'Approve & publish', 'primary') : '',
     site && canPreview ? '<a class="button secondary" href="/app/search">Search settings</a>' : site ? '' : '<a class="button primary" href="/app/templates">Choose a template</a>',
   ].join('')
+  // The button above publishes at once, so what visitors then cannot do stands beside it.
+  const warning = data.draftForms ? formWarning(data.draftForms) : ''
   const nav = site ? `<ul class="tile-pages">${activePages(site).map(page => `<li class="tile-${pageBrick[page.slug] ?? 'blog'}">${escape(page.title)}</li>`).join('')}</ul>` : ''
-  return `<section class="site-tile" aria-labelledby="site-name"><div class="site-tile-top"><span class="site-dot" aria-hidden="true"></span><h1 id="site-name">${escape(site?.name ?? 'Your site')}</h1></div><p class="site-tile-desc">${escape(site?.description || 'Prepare your five pages to start the site.')}</p>${nav}<p class="site-tile-status">${data.live ? icon('check') : ''}${escape(siteStatus(data))}</p><div class="actions">${actions}</div></section>`
+  return `<section class="site-tile" aria-labelledby="site-name"><div class="site-tile-top"><span class="site-dot" aria-hidden="true"></span><h1 id="site-name">${escape(site?.name ?? 'Your site')}</h1></div><p class="site-tile-desc">${escape(site?.description || 'Prepare your five pages to start the site.')}</p>${nav}<p class="site-tile-status">${data.live ? icon('check') : ''}${escape(siteStatus(data))}</p><div class="actions">${actions}</div>${warning ? `<p class="notice" data-draft-forms>${escape(warning)}</p>` : ''}</section>`
 }
 
 /** The way back from a draft nobody wants. It asks once more, because the other people's work in it goes too. */

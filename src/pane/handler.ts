@@ -228,6 +228,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    if(api)return json({...(scopes?{role:actor.role,draft:data.draft?{id:data.draft.id}:null,live:data.live?{id:data.live.id}:null}:{...data,activity:undefined}),formStatus:await formStatus(env)})
    if(!screens[path])return json({error:'Not found.'},404)
    if(path==='/app'||path==='/app/inquiries')data.formStatus=await formStatus(env)
+   if(path==='/app/sites'&&owner&&data.draft&&data.draft.id!==data.live?.id)data.draftForms=await formStatus(env,Date.now(),data.draft.site)
    if(path==='/app/inquiries'){const notices=await noticeStatus(env);Object.assign(data,{submissionForms:await submissionForms(env.DB,(data.live??data.draft)?.site),notices,noticeForms:await noticeForms(env.DB),reminders:await reminderStatus(env,notices)})}
    data.notice=url.searchParams.get('notice')??undefined
    return adobeResponse(await document(screens[path][1],workspace(data,path,url.searchParams.get('page')??''),'app',undefined,undefined,data.locale),path==='/app'?data.draft?.site.styles:undefined)

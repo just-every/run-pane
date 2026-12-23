@@ -17,7 +17,7 @@ const origin='https://harrowlane.example.test'
 // synthetic. The Worker, its storage, the door and every page are the built ones.
 async function company(t,options={},people=async()=>{}){
  const ring=await businessRing(origin),mail=[],letters=[]
- const app=await runtime({isolatedLive:true,now:options.now,company:options.company,bindings:{...ring.vars,AUTH_ORIGIN:origin,AUTH_LOCAL:'false',MAIL_PROVIDER:'sendgrid',MAIL_API_KEY:'synthetic-pane-1',MAIL_FROM:'hello@example.test',...(options.relay?{MAIL_PROVIDER:'rer',MAIL_RELAY_URL:'https://relay.example.test/api/managed-mail/send'}:{})},outboundService:async request=>{
+ const app=await runtime({isolatedLive:true,now:options.now,company:options.company,bindings:{...ring.vars,AUTH_ORIGIN:origin,AUTH_LOCAL:'false',MAIL_PROVIDER:'sendgrid',MAIL_API_KEY:'synthetic-pane-1',MAIL_FROM:'hello@example.test',...(options.relay?{MAIL_PROVIDER:'rer',MAIL_RELAY_URL:'https://relay.example.test/api/managed-mail/send'}:{}),...options.bindings},outboundService:async request=>{
   if(options.relay&&request.url==='https://relay.example.test/api/managed-mail/outside/opt-outs')return options.stopAnswer(await request.json())
   if(options.relay&&request.url==='https://relay.example.test/api/managed-mail/outside/status')return options.askAnswer?.(await request.json())??Response.json({opted_out:[],opt_outs:[]})
   if(options.relay){
@@ -122,7 +122,8 @@ test('a company connects Pane to its Business and its agent runs the website und
  assert.doesNotMatch((await publicPage('/site')).html,/Clear windows|for homes across/,'Nothing is public before the owner approves')
  const {approval}=await a.owner('/agents/api/approvals/'+pending)
  assert.ok(Math.abs(Date.parse(approval.expires_at)-Date.now()-86400000)<60000,'A shorter wait the company chose still wins')
- assert.deepEqual(approval.summary.items,['Publish this website version','See it first: '+origin+'/preview/'+draft.id,'Website description: Window cleaning in Madison.',
+ assert.match(approval.summary.items[2],/^When this was asked: It is not known whether visitors can send a message/)
+ assert.deepEqual(approval.summary.items.toSpliced(2,1),['Publish this website version','See it first: '+origin+'/preview/'+draft.id,'Website description: Window cleaning in Madison.',
   'Link on Clear windows: Ask for a price → /site/contact','New page: Clear windows','New page: Contact us'])
  assert.equal((await a.request(new URL(approval.summary.items[1].slice(14)).pathname,{headers:{Cookie:a.cookie}})).status,200)
  await a.approve(pending)
@@ -229,6 +230,41 @@ test('a company connects Pane to its Business and its agent runs the website und
  assert.deepEqual((await a.db.prepare("SELECT state,COUNT(*) AS n FROM pane_publisher_schedules GROUP BY state").all()).results,[{state:'cancelled',n:2}])
  assert.equal(await active(),0)
  assert.match((await publicPage('/site')).html,/Clear windows in Madison/)
+})
+
+test('a request to publish says whether visitors can write, and a form that opens or closes takes no yes away',async t=>{
+ const a=await company(t),{agent,act}=a
+ await agent.policy(review())
+ const pages=[{slug:'home',title:'Clear windows',body:'We clean windows.'},{slug:'contact',title:'Contact us',body:'Tell us about your home.'}]
+ const ask=async(copy,tool='pane.site.publish',more={})=>{
+  const {version}=ok(await agent('pane.site.pages')),draft=ok(await act('pane.site.prepare',{version,site:{name:'Harrow Lane',description:'Windows.',pages:copy}}))
+  const args={version:draft.version,revision:draft.id,...more,idempotency_key:randomUUID()},{pending}=await agent(tool,args)
+  return {id:pending,draft,again:()=>agent(tool,args),forms:(await a.view(pending)).summary.items.filter(line=>line.startsWith('When this was asked: '))}
+ }
+ const unknown=['When this was asked: It is not known whether visitors can send a message once this is live. The spam check has its keys, but no message has come in during the last 30 days to show that it works. What to do: Send one message from the live page in a browser and look for it in Inquiries. It arrives within a minute or two. Who: A person with a browser. The spam check may ask them to tick a box.']
+ const bare=await ask([pages[0]]);assert.deepEqual(bare.forms,[],'A version without a form has nothing to say about one')
+ const first=await ask(pages);assert.deepEqual(first.forms,unknown)
+ const byHand=async()=>(await a.request('/app/sites',{headers:{Cookie:a.cookie}})).text()
+ assert.match(await byHand(),/data-draft-forms>It is not known whether visitors can send a message/,'The owner who publishes by hand reads it too')
+ await a.approve(first.id);assert.equal(ok(await first.again()).state,'live')
+ const at=new Date(Date.now()+3600000).toISOString(),second=await ask([{...pages[0],title:'Spring windows'}],'pane.site.schedule',{at});assert.deepEqual(second.forms,unknown)
+ // The first message shows that the form works, before the owner answered.
+ await a.inquire()
+ await a.approve(second.id);assert.equal(ok(await second.again()).state,'scheduled')
+ const third=await ask([{...pages[0],title:'Summer windows'}]);assert.deepEqual(third.forms,[]);assert.doesNotMatch(await byHand(),/data-draft-forms/)
+ await a.db.prepare('DELETE FROM pane_messages').run()
+ assert.match(await byHand(),/data-draft-forms/)
+ await a.approve(third.id);assert.equal(ok(await third.again()).state,'live')
+})
+
+test('a request to publish says why the forms are closed and what opens them',async t=>{
+ const a=await company(t,{bindings:{TURNSTILE_SITE_KEY:'',TURNSTILE_SECRET:''}}),{agent,act}=a
+ await agent.policy(review())
+ const {version}=ok(await agent('pane.site.pages')),draft=ok(await act('pane.site.prepare',{version,site:{name:'Harrow Lane',description:'Windows.',pages:[{slug:'home',title:'Clear windows',body:'We clean.'},{slug:'contact',title:'Contact us',body:'Write to us.'}]}}))
+ const args={version:draft.version,revision:draft.id,idempotency_key:'closed'},{pending}=await agent('pane.site.publish',args),{summary:{items}}=await a.view(pending)
+ assert.match(items[2],/^When this was asked: The forms are closed: visitors cannot send a message once this is live\. The website’s spam check is not set up, .*Missing on the Worker: TURNSTILE_SITE_KEY and TURNSTILE_SECRET\. What to do: Run rer deploy, .* Who: The person who runs this website’s hosting\./)
+ assert.match(await (await a.request('/app/sites',{headers:{Cookie:a.cookie}})).text(),/data-draft-forms>The forms are closed: visitors cannot send a message once this is live\./)
+ await a.approve(pending);assert.equal(ok(await agent('pane.site.publish',args)).state,'live')
 })
 
 test('an agent learns the shape of a button and a picture at the door, writes their words once and shows them to visitors',async t=>{
@@ -647,7 +683,8 @@ test('an agent sets what the website counts, the owner reads it before saying ye
  const saved=ok(await draft({goals,campaigns:['spring-fair'],analytics:{vane:{origin:stats,site}}}))
  await agent.policy(review())
  const publish={version:saved.version,revision:saved.id,idempotency_key:'count'},{pending}=await agent('pane.site.publish',publish)
- assert.deepEqual((await a.view(pending)).summary.items.slice(2),['New campaign names in reports: spring-fair',`Vane counts visits: nothing → ${stats}, site ${site}. Its script runs on every public page.`,
+ assert.match((await a.view(pending)).summary.items[2],/^When this was asked: It is not known whether visitors can send a message/)
+ assert.deepEqual((await a.view(pending)).summary.items.slice(3),['New campaign names in reports: spring-fair',`Vane counts visits: nothing → ${stats}, site ${site}. Its script runs on every public page.`,
   'New goal: Trial started, Outbound click to app.example.test on every page','New goal: Question sent, Form submission on page contact'])
  assert.equal(await script(),undefined)
  await a.approve(pending)
@@ -918,7 +955,8 @@ test('the owner says yes once to a new joining link and the mail about it, sees 
  assert.match(said(await act('pane.places.save_event',{id:event,version:1,places:8})),/changed since this version was read/)
  const pages=ok(await agent('pane.site.pages')),{id:words,version:site2}=ok(await act('pane.site.prepare',{version:pages.version,site:{pages:[{slug:'home',body:'Small classes. We meet on Tuesday. Bring an apron.'}]}}))
  const {pending:page}=await act('pane.site.publish',{version:site2,revision:words}),{items}=(await a.view(page)).summary
- assert.deepEqual(items.slice(1),['See it first: '+origin+'/preview/'+words,'Changed page: Classes','Text on Classes: “We meet on Monday.” → “We meet on Tuesday.”'])
+ assert.match(items[2],/^When this was asked: It is not known whether visitors can send a message/)
+ assert.deepEqual(items.toSpliced(2,1).slice(1),['See it first: '+origin+'/preview/'+words,'Changed page: Classes','Text on Classes: “We meet on Monday.” → “We meet on Tuesday.”'])
  await a.answer(page,'reject')
  // To ask less money, or none, is a commitment as much as to ask more.
  await agent.policy({...autonomousPolicy(),rules:[{id:'promises',class:'commitment',do:'approval',approver:['role:owner'],wait:'P1D'},...autonomousPolicy().rules]})
