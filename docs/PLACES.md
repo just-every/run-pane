@@ -174,7 +174,7 @@ Business, it also asks there before it writes.
 | Group | Somebody who said stop |
 | --- | --- |
 | `place`, `owing`, `late` | Gets the mail. It is about a place this person holds, or money they owe for it. |
-| `waiting`, `offered`, `cancelled`, `released`, `lapsed` | Does not get it. `saidStop` in the prepared message names them, with when and where they said it. Whoever says it later, also after your yes, shows as `not tried` with that reason. If only your Business knows of it, the mail shows as `refused`. |
+| `waiting`, `offered`, `cancelled`, `released`, `lapsed` | Does not get it. `saidStop` in the prepared message names them, with when and where they said it. Whoever says it later, also after your yes, shows as `not tried` with that reason. A mail shows as `refused` where your Business heard of the stop only while it was leaving. |
 
 So a message to the first three groups carries no offer and no news, not even one line. The same holds when
 you choose people one by one: what counts is the state each person is in when their mail goes out. When your

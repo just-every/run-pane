@@ -2,7 +2,7 @@ import { recording } from './audit'
 import { escape } from './ui/kit'
 import type { Bindings } from '../auth.server'
 import { operatorMail,optedOut } from '../mail.server.mjs'
-import { optedOutWhy,refusedMail } from './company-mail'
+import { optedOutWhy,refusedMail,unsentReply } from './company-mail'
 import { checkStops,stopsOf,stopWhy } from './stops/stops'
 const outcome=(id:string,status:string,why=refusedMail)=>({id,status,...(status==='failed'?{why}:{})})
 /** Set with a status that records an answer. Unlike a status someone chooses, it
@@ -15,12 +15,14 @@ type Delegated={agent:string;checks:D1PreparedStatement[];condition:string;value
 export async function stopSince(db:D1Database,id:string,read:(email:string)=>ReturnType<typeof checkStops>=email=>stopsOf(db,[email])){
  const written=()=>db.prepare('SELECT email,created_at FROM pane_messages WHERE id=?').bind(id).first<{email:string;created_at:string}>(),inquiry=(await written())!
  const stops=await read(inquiry.email)
- if(typeof stops==='string')return stops
+ if(typeof stops==='string')return stops+' Send it as a new reply then: this one is not tried again.'
  // Asking the mail relay takes a while, and the person can be erased meanwhile.
  if(!await written())return 'This inquiry was erased. Nothing was sent.'
  const stop=stops.get(inquiry.email)
  return stop&&stop.at>=inquiry.created_at?stopWhy(stop):undefined
 }
+/** A repeated key reads what became of the reply. A stop that holds it is still known. */
+const kept=async(db:D1Database,message:string,id:string,status:string)=>outcome(id,status,status==='failed'?await stopSince(db,message)??unsentReply:undefined)
 export async function replyToInquiry(env:Bindings,actor:string,input:Record<string,unknown>,delegated?:Delegated){
  const id=String(input.id??''),replyId=String(input.idempotency??'')
  if(!/^[0-9a-f-]{36}$/i.test(replyId)||input.confirm!=='send-reply')throw Error('Confirm this reply explicitly with a unique idempotency key.')
@@ -30,7 +32,7 @@ export async function replyToInquiry(env:Bindings,actor:string,input:Record<stri
  const existing=await env.DB.prepare('SELECT id,message_id,actor,subject,body,status FROM pane_inquiry_replies WHERE id=?').bind(replyId).first<{id:string;message_id:string;actor:string;subject:string;body:string;status:string}>()
  if(existing){
   if(existing.message_id!==id||existing.actor!==actor||existing.subject!==input.subject.trim()||existing.body!==input.body.trim())throw Error('This reply key already belongs to a different reply.')
-  return outcome(replyId,existing.status)
+  return kept(env.DB,id,replyId,existing.status)
  }
  // An agent's authority, inquiry version and saved reply commit together,
  // before any mail leaves.
@@ -44,7 +46,7 @@ export async function replyToInquiry(env:Bindings,actor:string,input:Record<stri
   const winner=await env.DB.prepare('SELECT message_id,actor,subject,body,status FROM pane_inquiry_replies WHERE id=?').bind(replyId).first<{message_id:string;actor:string;subject:string;body:string;status:string}>()
   if(delegated&&!winner)return null
   if(!winner||winner.message_id!==id||winner.actor!==actor||winner.subject!==input.subject.trim()||winner.body!==input.body.trim())throw Error('This reply key already belongs to a different reply.')
-  return outcome(replyId,winner.status)
+  return kept(env.DB,id,replyId,winner.status)
  }
  let status:'accepted'|'suppressed'|'failed'|'uncertain'='failed',why=await stopSince(env.DB,id,email=>checkStops(env,[email])),refused=false
  if(!why)try{

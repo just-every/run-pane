@@ -1409,8 +1409,8 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   Business, Pane then gives the stop to it, and that service holds back
   mail to them from every tool that sends through it. `stopMail` reads `recorded`
   in the answer. An error means the inquiry is still open and the mail service has not
-  confirmed the stop. Pane tells it again by itself. Where the mail goes another way,
-  `next` says to take the stop to the other tools. The stop covers only the address
+  confirmed the stop. Pane tells it again by itself. Where the mail goes another way, or that
+  service does not take the address, `next` says to take the stop to the other tools. The stop covers only the address
   the person wrote from.
 - `spam` works on a `new` or `closed` inquiry. `outcomes` stops counting it,
   and counts it again if a person changes the status back. Erasing spam does not
@@ -1460,13 +1460,16 @@ The file holds up to 1,000 stops:
 - `at` is when the person said it, a day or a time with its zone. `said_to` is where.
   Pass both on as you read them.
 - `taken` counts the new stops and `already` those Pane had. The same stop again changes nothing.
-  Said again on a later day it counts as new, so that your other tools get the later day.
+  Said again later it counts as new, so that your other tools get the later day. Of two on one day the later
+  counts only where it comes with its time.
   `unreadable` names the row and what is wrong with it.
 - `newer_yes` lists people who ticked the box for email on a form here after that stop. Their yes stays, for
   Pane alone. Pane never passes a yes on.
 - Keep `mark` and send it as `since` next time. Read again at once while `more` is true.
 - `address_unknown` counts stops of people who were erased. Pane still holds letters back from them and
   can no longer name them.
+- Where the mail relay knows that somebody said stop and not when, Pane holds its letters back and says so.
+  The list leaves that person out until there is a day.
 - Neither call lifts a stop.
 
 Pane tells the company's mail relay each stop it hears or takes, and asks the relay before it writes to

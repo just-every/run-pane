@@ -3,7 +3,7 @@ import {sendable} from '../places/message-send'
 import {stopsOf,stopWhy} from '../stops/stops'
 import {aboutPlace,added,audiences,endedDays,groupWords,hasLeft,linkFor,toWhom,type Who} from '../places/message-text'
 import {dateLines,forInbox,typed} from './place-summaries'
-import type {Args,Summary} from './summaries'
+import {asked,type Args,type Summary} from './summaries'
 import {messages} from './standing'
 import {live,text,type Facts,type Tool} from './tool'
 import {waiting} from './waiting'
@@ -21,14 +21,17 @@ async function open(args:Args,ctx:ToolContext){
  if(found.waiting.every(person=>stops.has(person.email)))throw new ToolRefusal('said_stop',found.waiting.slice(0,5).map(person=>`${person.id}: ${stopWhy(stops.get(person.email)!)}`).join(' '),{next:'Nobody else is left on this message. Do not write to these people about it from any tool.'})
  return found
 }
+const stopped=' Whoever told the company to stop writing gets nothing either.'
 /** The whole message and everybody on it. A yes covers exactly these people and this text. */
 const summary:Summary=async(args,ctx)=>{
  await forInbox(ctx)
  const {message,event,sets,waiting:left}=await open(args,ctx),link=linkFor(message.facts,message.who),extra=added(message.body,message.facts,message.who),paid=message.facts.paid
+ // It holds for every one of these mails. A request from before it was said here is held to what it showed.
+ const shown=aboutPlace(message.who)?null:await asked(args,ctx),stops=!aboutPlace(message.who)&&(!shown||shown.some(line=>line.endsWith(stopped)))
  return {target:{id:message.id,name:event.title},recipients:left.map(person=>`${typed(person.name)}, ${person.email}`),text:message.body,
   items:[...(sets?[`First set the new joining link: ${link}`,event.joining_link?`It replaces: ${event.joining_link}`:'The event has none yet.',
    `Everybody with a place then sees it on their own page${paid?', once their first payment is settled':''}, also somebody who gets no mail. If it cannot be set, no mail is sent.`]:[]),
-   `${sets?'Then send':'Send'} this mail once to each of ${left.length} ${left.length===1?'person':'people'}. ${hasLeft(message.who)?`Each one ${groupWords[message.who]}. Whoever this is not true for at that moment gets nothing.`:`At that moment each one still ${groupWords[message.who]}, or gets nothing.`}${aboutPlace(message.who)?'':' Whoever told the company to stop writing gets nothing either.'}`,`Event: ${event.title}`,...dateLines(event),...(message.facts.state==='cancelled'?['This event is cancelled.']:[]),
+   `${sets?'Then send':'Send'} this mail once to each of ${left.length} ${left.length===1?'person':'people'}. ${hasLeft(message.who)?`Each one ${groupWords[message.who]}. Whoever this is not true for at that moment gets nothing.`:`At that moment each one still ${groupWords[message.who]}, or gets nothing.`}${stops?stopped:''}`,`Event: ${event.title}`,...dateLines(event),...(message.facts.state==='cancelled'?['This event is cancelled.']:[]),
    `Subject: ${message.subject}`,...(link?[...(sets?[]:[`Joining link: ${link}`]),...(paid?['Only people whose first payment is settled get the link. The others read when their page shows it.']:[])]:[]),...(extra.length?[`Pane adds for each person: ${extra.join('. ')}.`]:[])]}
 }
 

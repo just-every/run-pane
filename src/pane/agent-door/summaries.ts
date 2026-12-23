@@ -48,7 +48,7 @@ function unseen(page:Page):string[]{
 /** A request stays open for days, longer than many a planned time, and every other change drops the request. */
 const onlyThen='It needs your yes before then. Until you say yes, any other change to the website or its draft drops this request. After your yes, only a change to the same page or entry does.'
 /** What the owner was shown while this very call waits for their yes, or null when it is only being asked now. */
-async function asked(args:Args,ctx:ToolContext):Promise<string[]|null>{
+export async function asked(args:Args,ctx:ToolContext):Promise<string[]|null>{
  const row=await ctx.db.prepare(`SELECT json_extract(saved,'$.summary.items') AS items FROM agent_door_approvals
   WHERE COALESCE(json_extract(saved,'$.principal.operationId'),json_extract(saved,'$.decision_id'))=?1 AND json_extract(saved,'$.args')=json(?2) ORDER BY rowid DESC LIMIT 1`)
   .bind(ctx.operationId??'',JSON.stringify(args)).first<{items:string|null}>()

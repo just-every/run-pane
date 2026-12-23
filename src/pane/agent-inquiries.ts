@@ -95,6 +95,7 @@ export async function triage(env:Bindings,session:ApiIdentity,input:Record<strin
  // cannot carry an address or message text into the activity record.
  if(status==='replied'?typeof reference!=='string'||!/^[!-?A-~]{1,200}$/.test(reference):reference!==undefined)
   throw Error('Send reference with replied only: the ID of the accepted message in the tool that sent it, up to 200 characters without spaces or @.')
+ let heard:Awaited<ReturnType<typeof hearStop>>|undefined
  if(stop!==undefined){
   if(stop!==true||status!=='closed')throw Error('Send stopMail true with status closed only: the person asked the company to stop mailing them.')
   const [,asked]=await db.batch([inboxCheck(db,session,'inquiries:triage'),
@@ -102,7 +103,8 @@ export async function triage(env:Bindings,session:ApiIdentity,input:Record<strin
   const [person]=asked.results as {email:string}[]
   if(!person)return null
   // The stop goes first. A lost answer leaves the inquiry open, and giving the same stop again is safe.
-  if(!await hearStop(env,person.email))throw Error('Pane keeps the stop and sends this person no more letters. The company’s mail service did not confirm it yet, so the inquiry stays open. Try again. Pane also tells the mail service again by itself. If it still fails, take the stop to every tool that mails people and tell the owner.')
+  heard=await hearStop(env,person.email)
+  if(heard==='waits')throw Error('Pane keeps the stop and sends this person no more letters. The company’s mail service did not confirm it yet, so the inquiry stays open. Try again. Pane also tells the mail service again by itself. If it still fails, take the stop to every tool that mails people and tell the owner.')
  }
  const [,result]=await db.batch([inboxCheck(db,session,'inquiries:triage'),
   db.prepare(`UPDATE pane_messages AS m SET status=?${status==='replied'?','+answered:''} WHERE id=? AND status IN (SELECT value FROM json_each(?))
@@ -110,7 +112,7 @@ export async function triage(env:Bindings,session:ApiIdentity,input:Record<strin
   db.prepare(`UPDATE pane_activity SET agent=?,action='inquiry.'||?,details=?
    WHERE changes()=1 AND sequence=(SELECT MAX(sequence) FROM pane_activity)
    AND subject='enquiry:'||?`).bind(session.tokenId,status,JSON.stringify({classes:['standard'],decision:'authorized',items:1,...(reference?{reference}:{}),...(stop?{stopMail:true}:{})}),id)])
- return result.meta.changes?{id,status,...(stop?{stopMail:'recorded',...(throughRelay(env)?{}:{next:'Pane sends this person no more letters. This installation does not send through the company’s mail relay, so take the stop to every other tool that writes to people. pane.stops.read lists it.'})}:{})}:null
+ return result.meta.changes?{id,status,...(stop?{stopMail:'recorded',...(throughRelay(env)&&heard!=='rejected'?{}:{next:`Pane sends this person no more letters. ${heard==='rejected'?'The company’s mail relay does not take this address':'This installation does not send through the company’s mail relay'}, so take the stop to every other tool that writes to people. pane.stops.read lists it.`})}:{})}:null
 }
 
 /** Email the person who inquired through the same sender as a native reply.

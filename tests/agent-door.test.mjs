@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {createHash,createHmac,randomBytes,randomUUID} from 'node:crypto'
-import {autonomousPolicy} from '../src/modules/agent-door/conformance/crypto.mjs'
+import {autonomousPolicy,canonical} from '../src/modules/agent-door/conformance/crypto.mjs'
 import {gzipSync} from 'node:zlib'
 import {businessRing,companyAgent} from './agent-door/business.mjs'
 import {enquiries,exportXml,redirectsCsv} from './move-in-company.mjs'
@@ -1102,6 +1102,10 @@ test('a person who tells any tool of the company to stop gets no letter from Pan
  const approved=ok(await prepare()),{pending}=await send(approved)
  const stop={email:'mailto:NED@Example.Test',at:'2026-03-31',said_to:words},kept={email:'ned@example.test',at:'2026-03-31T23:59:59.999Z',said_to:words}
  assert.deepEqual(ok(await take([stop,{email:'nobody',at:'2026-03-31',said_to:words},{...stop,at:'2026-02-31T10:00:00Z'}])),{taken:1,already:0,newer_yes:[],unreadable:[{row:1,why:'address'},{row:2,why:'day'}]})
+ // The request is as 0.1.33 left it, before it said that stops hold. The yes to it still counts.
+ const {saved:asked}=await a.db.prepare('SELECT saved FROM agent_door_approvals WHERE id=?').bind(pending).first(),older=JSON.parse(asked),without=older.summary.items.map(line=>line.replace(' Whoever told the company to stop writing gets nothing either.',''))
+ assert.notDeepEqual(without,older.summary.items);older.summary.items=without;older.summary_sha256=createHash('sha256').update(canonical(older.summary)).digest('hex')
+ await a.db.prepare('UPDATE agent_door_approvals SET saved=? WHERE id=?').bind(JSON.stringify(older),pending).run()
  await a.approve(pending);assert.deepEqual(sentTo(),['ola@example.test','uma@example.test'])
  const [result,why]=(await results(approved)).Ned;assert.equal(result,'not tried');assert.match(why,/said on 2026-03-31 .*Newsletter, unsubscribe link\. Nothing was sent/)
  await agent.policy(mails())
@@ -1134,10 +1138,17 @@ test('a person who tells any tool of the company to stop gets no letter from Pan
  assert.match(said(await (await inquiry('ola',ago(2)))()),/company should not write to them.*Where they said it: Phone/);assert.equal(a.mail.length,0)
  assert.equal(ok(await (await inquiry('ola',ago(0)))()).delivery,'accepted')
 
+ // Wim said stop this morning, asked something since, and says it again elsewhere the same day. That one counts, and once.
+ const today=new Date().toISOString().slice(0,10);assert.equal(ok(await take([{email:'wim@example.test',at:today+'T00:00:00Z',said_to:'Phone'}])).taken,1)
+ const asksFirst=await inquiry('wim',ago(0)),evening={email:'wim@example.test',at:ago(0),said_to:words}
+ assert.deepEqual([ok(await take([evening])).taken,ok(await take([evening,{...evening,at:today}])).taken],[1,0])
+ assert.match(said(await asksFirst()),/company should not write to them/)
+ const asksAgain=await inquiry('wim',ago(0))
  // She writes on the website that all mail must stop. Pane keeps it, and says to take it to the other tools.
  const wrote='wim-'+randomUUID();await a.db.prepare("INSERT INTO pane_messages(id,name,email,message,created_at) VALUES(?,'wim','wim@example.test','Stop mailing me',?)").bind(wrote,ago(0)).run()
- const {version:unread}=ok(await agent('pane.inquiries.list',{find:'wim@example.test'})).items[0],closed=ok(await act('pane.inquiries.triage',{id:wrote,version:unread,status:'closed',stopMail:true}))
+ const {version:unread}=ok(await agent('pane.inquiries.list',{find:'wim@example.test'})).items.find(item=>item.id===wrote),closed=ok(await act('pane.inquiries.triage',{id:wrote,version:unread,status:'closed',stopMail:true}))
  assert.deepEqual([closed.status,closed.stopMail],['closed','recorded']);assert.match(closed.next,/every other tool/)
+ assert.match(said(await asksAgain()),/noted with their inquiry on the website/);assert.equal(a.mail.length,1)
  // An integration outside the Business reads and brings stops with a key of its own, and nothing else.
  const {token}=await a.owner('/api/pane/tokens/create',{name:'Stops',scopes:['stops:read','stops:write']}),bearer={Authorization:'Bearer '+token}
  const listed=await (await a.request('/api/pane/stops',{headers:bearer})).json();assert.match(listed.stops.find(({email})=>email==='wim@example.test').said_to,/inquiry on the website/)
@@ -1170,7 +1181,7 @@ test('a person who tells any tool of the company to stop gets no letter from Pan
 
 test('Pane tells the company’s mail relay each stop and asks it before a letter',async t=>{
  const told=[],asked=[],known=new Map();let up=true
- const a=await company(t,{relay:true,stopAnswer:body=>{if(!up)return new Response(null,{status:503});told.push(...body.opt_outs);return Response.json({opted_out:body.opt_outs.length,invalid:[]})},
+ const a=await company(t,{relay:true,stopAnswer:body=>{if(!up)return new Response(null,{status:503});told.push(...body.opt_outs);return Response.json({opted_out:body.opt_outs.length,invalid:body.opt_outs.map(({email})=>email).filter(email=>email.startsWith('zed'))})},
   askAnswer:({emails})=>{asked.push(...emails);const out=emails.filter(email=>known.has(email));return Response.json({opted_out:out,opt_outs:out.map(email=>({email,at:known.get(email)}))})}})
  const {agent}=a,{ago,join,prepare,send,results,take,read}=await waitingList(a),sweep=async()=>assert.equal((await (await a.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'* * * * *'})).outcome,'ok')
  await agent.policy(mails())
@@ -1193,6 +1204,14 @@ test('Pane tells the company’s mail relay each stop and asks it before a lette
  const waits=await erase();assert.notEqual(waits.status,200);assert.match(await waits.text(),/relay has not heard it yet.*Nothing was erased/)
  up=true;await sweep();await sweep();assert.deepEqual(told,[{email:stop.email,at:stop.at}])
  assert.equal((await erase()).status,200)
+ // The relay knows that Vic said stop and not when. Nobody writes to him, and no tool is told a day until there is one.
+ const vic=await join('Vic');known.set('vic@example.test',undefined);const before=await read(),held=JSON.stringify((await prepare('waiting',{people:[vic]})).result)
+ assert.match(held,/relay says so and gives no day/);assert.doesNotMatch(held,new RegExp(ago(0).slice(0,10)));assert.deepEqual((await read()).stops,before.stops)
+ const said=ago(3);known.set('vic@example.test',said);await prepare();assert.deepEqual((await read(before.mark)).stops,[{email:'vic@example.test',at:said,said_to:'The company’s mail relay'}])
+ // An address the relay cannot take: the inquiry closes, and the answer says who has to carry the stop.
+ await a.db.prepare("INSERT INTO pane_messages(id,name,email,message,created_at) VALUES('zed-inquiry','Zed','zed@example.test','Stop mailing me',?)").bind(ago(0)).run()
+ const {version}=ok(await agent('pane.inquiries.list',{find:'zed@example.test'})).items[0],closed=ok(await a.act('pane.inquiries.triage',{id:'zed-inquiry',version,status:'closed',stopMail:true}))
+ assert.equal(closed.stopMail,'recorded');assert.match(closed.next,/relay does not take this address, so take the stop to every other tool/)
 })
 
 test('no letter leaves while the company’s mail relay cannot say who stopped, and the result says why',async t=>{
@@ -1210,9 +1229,11 @@ test('no letter leaves while the company’s mail relay cannot say who stopped, 
   answer=()=>status===200?Response.json({opted_out:['ned at example.test'],opt_outs:[]}):new Response(null,{status})
   const sent=ok(await send(message));assert.match(sent.stopped,why);assert.match(sent.next,/1 not tried yet/)
   const [result,said_why]=(await results(message)).Ned;assert.equal(result,'not tried');assert.match(said_why,why)
-  const held=await reply();assert.deepEqual([held.delivery,held.status],['failed','new']);assert.match(held.why,why)
+  const held=await reply();assert.deepEqual([held.delivery,held.status],['failed','new']);assert.match(held.why,why);assert.match(held.why,/Send it as a new reply/)
   assert.deepEqual(a.mail,[])
  }
+ // Read later, the record does not blame the mail service alone.
+ assert.match(await (await a.request('/app/inquiries',{headers:{Cookie:await a.signIn()}})).text(),/Either Pane held this reply back, because nobody could say then/)
  // The same message goes on once the relay answers.
  answer=undefined;ok(await send(message));assert.equal((await reply()).delivery,'accepted');assert.equal(a.mail.length,2)
 
