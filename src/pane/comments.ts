@@ -37,7 +37,8 @@ export async function submitComment(request:Request,env:Bindings,site:Site,post:
  if(parent&&!await env.DB.prepare("SELECT 1 FROM pane_comments WHERE id=? AND post=? AND parent IS NULL AND state='approved' AND import_pending=0").bind(parent,post).first())return Response.json({error:'Reply to an approved top-level comment.'},{status:400})
  const published=site.blogPosts!.find(item=>item.id===post)!,settings=await commentSettings(env.DB,published.blog)
  const spam=(body.match(/https?:\/\//gi)??[]).length>=6||settings.blocked_words.split(',').map(word=>word.trim().toLowerCase()).filter(Boolean).some(word=>body.toLowerCase().includes(word))
- const prior=await env.DB.prepare("SELECT 1 FROM pane_comments WHERE email=? AND state='approved' AND import_pending=0").bind(email).first()
+ // Anybody can type a staff address, and nobody approved a staff reply: only an approved visitor comment counts.
+ const prior=await env.DB.prepare("SELECT 1 FROM pane_comments WHERE email=? AND actor IS NULL AND state='approved' AND import_pending=0").bind(email).first()
  const state=spam?'spam':!settings.approval&&prior?'approved':'pending'
  const saved=await env.DB.prepare('INSERT OR IGNORE INTO pane_comments(id,post,parent,name,email,website,body,state,created_at) SELECT ?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM pane_erased_comments WHERE id=?) AND NOT EXISTS(SELECT 1 FROM pane_erased_messages WHERE id=?) RETURNING id').bind(id,post,parent,name,email,website,body,state,new Date().toISOString(),id,id).first()
  if(saved)await notify(env,id,settings.notification_mode==='daily')
