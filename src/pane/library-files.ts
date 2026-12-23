@@ -24,7 +24,9 @@ export function postFiles(site:Site,page:Page):LibraryFile[]{
  const links:string[]=[]
  const walk=(nodes:import('./sections').RichNode[])=>{for(const node of nodes){if(node.tag==='a')links.push(node.href);if('children' in node)walk(node.children)}}
  for(const section of page.sections??[])for(const block of section.blocks){if(block.link)links.push(block.link.href);if(block.content)walk(block.content)}
- const ids=new Set([...links.filter(href=>href.startsWith('file:')).map(href=>href.slice(5)),...linkedPdfs(page)])
+ // A link typed with the file's public address shares it like one picked from the list.
+ for(const link of page.links??[])links.push(link.url)
+ const ids=new Set([...links.flatMap(href=>['file:',libraryFilePrefix].filter(prefix=>href.startsWith(prefix)).map(prefix=>href.slice(prefix.length))),...linkedPdfs(page)])
  return (site.libraryFiles??[]).filter(file=>ids.has(file.id))
 }
 export async function uploadLibraryFile(db:D1Database,actor:string,base:string,file:File){
@@ -36,9 +38,10 @@ export async function uploadLibraryFile(db:D1Database,actor:string,base:string,f
  return prepare(db,actor,{...current.site,libraryFiles:normalizeLibraryFiles([...(current.site.libraryFiles??[]),item])},base)
 }
 export function publicLibraryFiles(site:Site):LibraryFile[]{
- const pages=[...site.pages.filter(page=>!page.deleted&&!page.hidden&&!isProtected(site,page)),...((site.access?.mode??'open')==='open'?[...(site.blogPosts??[]).map(post=>post.content),...collectionPages(site)]:[])]
- // An old address of an open website leads to its PDF even when no page links to it.
- const ids=new Set([...pages.flatMap(page=>postFiles(site,page).map(file=>file.id)),...((site.access?.mode??'open')==='open'?redirectedPdfs(site):[])])
+ const open=(site.access?.mode??'open')==='open',shown=(page:Page)=>!page.deleted&&!page.hidden&&!isProtected(site,page),filesOf=(pages:Page[])=>new Set(pages.flatMap(page=>postFiles(site,page).map(file=>file.id)))
+ const ids=filesOf([...site.pages.filter(shown),...(open?[...(site.blogPosts??[]).map(post=>post.content),...collectionPages(site)]:[])])
+ // An old address of an open website leads to its PDF even when no page links to it. It opens no PDF of a page that is closed, hidden or in the trash.
+ if(open){const closed=filesOf(site.pages.filter(page=>!shown(page)));for(const id of redirectedPdfs(site))if(!closed.has(id))ids.add(id)}
  return (site.libraryFiles??[]).filter(file=>ids.has(file.id))
 }
 export const libraryFilePrefix='/site/files/'

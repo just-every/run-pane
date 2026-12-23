@@ -37,6 +37,10 @@ test('authors submit two isolated blogs for exact owner approval and public sema
   const pdf=Buffer.from('%PDF-1.4\nsynthetic-pane-care-guide\n%%EOF'),form=new FormData();form.set('base',(await state()).draft.id);form.set('file',new File([pdf],'care-guide.pdf',{type:'application/pdf'}))
   const uploaded=await f.request(origin+'/api/pane/library/upload',{method:'POST',headers:{Origin:origin,Cookie:owner},body:form});const library=await ok(uploaded),file=library.site.libraryFiles[0]
   assert.equal((await get('/site/files/'+file.id,'')).status,404);await ok(await call('/api/pane/publish',{revision:library.id}));publications.push(library.id);assert.equal((await get('/site/files/'+file.id,'')).status,404,'Publishing an unreferenced private PDF does not expose it')
+  for(const [extra,status] of [[{links:[{label:'Care guide',url:'/site/files/'+file.id}]},200],[{},404]]){
+   const saved=await ok(await call('/api/pane/prepare',{base:(await state()).draft.id,site:{...library.site,pages:library.site.pages.map(page=>page.slug==='home'?{...page,...extra}:page)}}))
+   await ok(await call('/api/pane/publish',{revision:saved.id}));publications.push(saved.id);assert.equal((await get('/site/files/'+file.id,'')).status,status,'A page link typed with the public address shares the PDF while it is there')
+  }
   const image={src:'data:image/png;base64,'+(await readFile('public/brand/icon-192.png')).toString('base64'),width:192,height:192,decorative:false,alt:'Workshop image'}
   let posts=await own(),bodyPost=posts.posts.find(post=>post.id===created[0]),linked=posts.posts.find(post=>post.id===created[1])
   const body=postBody(image,{post:linked.id,file:file.id})
