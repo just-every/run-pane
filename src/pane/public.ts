@@ -147,11 +147,13 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
    ({name,email,message,uploads}=checked);values=checked.state.values;submission=submissionRecord(form,slug,values,uploads,agreed(email));f.set('name',name);f.set('email',email);f.set('message',message)
   }
   submission??=submissionRecord(undefined,slug,{name,email,message},[],agreed(email))
-  if(String(f.get('website')??''))return rejectForm(env,slug,'honeypot',f,submission)
-  if(!form&&(!/^[a-f0-9-]{36}$/.test(id)||!name||name.length>120||!/^\S+@\S+\.\S+$/.test(email)||email.length>254||!message||message.length>5000))return json({error:'Enter a name, valid email and message up to 5,000 characters.'},400)
+  const trapped=!!String(f.get('website')??'')
+  if(!trapped&&!form&&(!/^[a-f0-9-]{36}$/.test(id)||!name||name.length>120||!/^\S+@\S+\.\S+$/.test(email)||email.length>254||!message||message.length>5000))return json({error:'Enter a name, valid email and message up to 5,000 characters.'},400)
   // Pencil's immutable original receipt: retries cannot replace an earlier answer, and spend no quota.
-  const over=async(sender?:string):Promise<boolean>=>env.PANE_LIVE?(await liveCall(env,'/rate',{form:slug,visitor:sender,id})).limited:contactLimited(env.DB,slug,sender,id)
-  if(await over(await visitor(request,env.SESSION_SECRET)))return rejectForm(env,slug,'rate',f,submission)
+  // A filled trap is never such a retry, whatever receipt it names.
+  const over=async(sender?:string,receipt=trapped?'':id):Promise<boolean>=>env.PANE_LIVE?(await liveCall(env,'/rate',{form:slug,visitor:sender,id:receipt})).limited:contactLimited(env.DB,slug,sender,receipt)
+  if(await over(await visitor(request,env.SESSION_SECRET)))return rejectForm(env,slug,'rate')
+  if(trapped)return rejectForm(env,slug,'honeypot',f,submission)
   const verification=await verifyForm(env,String(f.get('cf-turnstile-response')??''),id,slug)
   if(verification!=='verified')return rejectForm(env,slug,verification,f,submission)
   if(await over())return rejectForm(env,slug,'rate',f,submission)

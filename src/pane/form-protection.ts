@@ -7,10 +7,22 @@ export async function formBinding(form:string){return Array.from(new Uint8Array(
 export type FormRejection = {id:string;form:string;reason:string;created_at:string}
 export async function rejectForm(env:Bindings,form:string,reason:FormRejection['reason'],fields?:FormData,submission?:Submission) {
  if(env.PANE_LIVE)await liveCall(env,'/reject',{form,reason})
- else await env.DB.prepare('INSERT INTO pane_form_rejections(id,form,reason,created_at) VALUES(?,?,?,?)').bind(crypto.randomUUID(),form,reason,new Date().toISOString()).run()
+ else{
+  // One line for each form, reason and minute, however often somebody repeats it. The rest only raise the total.
+  const at=new Date().toISOString(),listed=await env.DB.prepare('INSERT OR IGNORE INTO pane_form_rejections(id,form,reason,created_at) VALUES(?,?,?,?) RETURNING id').bind(`${at.slice(0,16)}:${reason}:${form}`,form,reason,at).first()
+  if(!listed)await env.DB.prepare("INSERT INTO pane_rate_limits(bucket,count) VALUES('rejections',1) ON CONFLICT(bucket) DO UPDATE SET count=count+1").run()
+ }
  if(fields)await retainRejected(env,form,reason,fields,submission)
  const unavailable=reason==='unavailable',notReady=unavailable&&(!env.TURNSTILE_SITE_KEY||!env.TURNSTILE_SECRET)
  return Response.json({error:notReady?'Message not sent. This form cannot take messages yet: its spam check is still being set up.':unavailable?'Message not sent. Verification is unavailable; please try again later.':reason==='rate'?'Message not sent. Please try again in a minute.':'Message not sent. Spam verification failed; please try again.'},{status:unavailable?503:reason==='rate'?429:403,headers:{'cache-control':'no-store'}})
+}
+/** Lines older than thirty days leave the review and stay in the total. */
+export async function expireRejections(db:D1Database,now=Date.now()){
+ const before=new Date(now-30*86400000).toISOString()
+ await db.batch([
+  db.prepare("INSERT INTO pane_rate_limits(bucket,count) SELECT 'rejections',COUNT(*) FROM pane_form_rejections WHERE created_at<? HAVING COUNT(*)>0 ON CONFLICT(bucket) DO UPDATE SET count=count+excluded.count").bind(before),
+  db.prepare('DELETE FROM pane_form_rejections WHERE created_at<?').bind(before),
+ ])
 }
 /** The provider validates the token; the installation also binds it to its host and form. */
 export async function verifyForm(env:Bindings,token:string,id:string,form:string):Promise<'verified'|'turnstile'|'unavailable'> {

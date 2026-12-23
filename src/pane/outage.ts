@@ -161,7 +161,8 @@ export class PaneLive extends DurableObject<Bindings>{
   }
   if(path==='/reject'){
    const row:FormRejection={id:crypto.randomUUID(),form:input.form,reason:input.reason,created_at:new Date().toISOString()}
-   await storage.transaction(async tx=>{await tx.put('rejection:'+row.created_at+':'+row.id,row);await tx.put('rejection-count',(await tx.get<number>('rejection-count')??0)+1)})
+   // One line for each form, reason and minute, however often somebody repeats it. All of them raise the total.
+   await storage.transaction(async tx=>{const line='rejection:'+row.created_at.slice(0,16)+':'+row.reason+':'+row.form;if(!await tx.get(line))await tx.put(line,row);await tx.put('rejection-count',(await tx.get<number>('rejection-count')??0)+1)})
    return Response.json({counted:true})
   }
   if(path==='/accept'){
@@ -189,6 +190,8 @@ export class PaneLive extends DurableObject<Bindings>{
    // Per-minute counters are operational state; keep only the current window.
    const current='rate:'+new Date().toISOString().slice(0,16)
    for(const key of (await storage.list({prefix:'rate:'})).keys())if(!key.startsWith(current))await storage.delete(key)
+   // Refusals leave the review after thirty days and stay in the total.
+   for(const key of (await storage.list({prefix:'rejection:',end:'rejection:'+new Date(Date.now()-30*86400000).toISOString(),limit:1000})).keys())await storage.delete(key)
    return Response.json({drained:queued.size})
   })
   return new Response(null,{status:404})

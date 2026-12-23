@@ -4,6 +4,7 @@ import {runPageSchedules} from './pane/page-schedules'
 import {runPostSchedules} from './pane/post-schedules'
 export { PaneLive } from './pane/outage'
 import { expireRejected } from './pane/rejected-content'
+import { expireRejections } from './pane/form-protection'
 import { liveCall } from './pane/outage'
 import { activeBanners } from './pane/schedules'
 import { agentResponse } from './pane/agent-door/index'
@@ -62,7 +63,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>(withFirstRun<Bindin
     const itemSweep=await Promise.allSettled([env.PANE_LIVE?liveCall(bindings,'/item-schedules',{now:controller.scheduledTime}):runItemSchedules(bindings.DB,controller.scheduledTime)])
     const sales={...bindings,DB:auditedDatabase(env.DB,null,'enquiry.outcome')}
     // One failing sweep must not stop the other. Outcomes come first, so nobody is reminded of an inquiry already answered elsewhere.
-    const sweeps=await Promise.allSettled([expireAgentAuthority(env.DB),sendCommentDigests(bindings,controller.scheduledTime),expireRejected(bindings.DB,controller.scheduledTime),runSchedules(bindings.DB,controller.scheduledTime),collectOutcomes(sales,controller.scheduledTime).finally(()=>runFollowUps(bindings,controller.scheduledTime)),...(env.PANE_LIVE?[liveCall(bindings,'/drain',{})]:[])])
+    const sweeps=await Promise.allSettled([expireAgentAuthority(env.DB),sendCommentDigests(bindings,controller.scheduledTime),expireRejected(bindings.DB,controller.scheduledTime),expireRejections(bindings.DB,controller.scheduledTime),runSchedules(bindings.DB,controller.scheduledTime),collectOutcomes(sales,controller.scheduledTime).finally(()=>runFollowUps(bindings,controller.scheduledTime)),...(env.PANE_LIVE?[liveCall(bindings,'/drain',{})]:[])])
     // Reconcile banners before surfacing failures from any independent sweep.
     const bannerSweep=await Promise.allSettled([...(env.PANE_LIVE?[(async()=>{const row=await env.DB.prepare('SELECT live FROM pane_state WHERE id=1').first<{live:string}>();await liveCall(bindings,'/banners',{banners:row?await activeBanners(env.DB,row.live):[]})})()]:[])])
     const placeSweep=await Promise.allSettled([runPlaces(bindings.DB,controller.scheduledTime),...(env.PANE_LIVE?[eventPages(env.DB,controller.scheduledTime).then(pages=>liveCall(bindings,'/event-pages',{pages}))]:[])])
