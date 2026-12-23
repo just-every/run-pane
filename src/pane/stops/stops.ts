@@ -102,6 +102,14 @@ export async function hearStop(env:Bindings,email:string){
  return tellStops(env)
 }
 
+/** The address goes with an erasure, so the relay hears this person's stop first. In words why the erasure waits, when it can hear it soon. */
+export async function tellBeforeErasure(env:Bindings,email:string):Promise<string|undefined>{
+ const relay=companyRelay(env),row=(await rowsOf(env.DB,[await digest(spelled(email))])).values().next().value
+ if(!relay||!row?.email||row.told||!['pane','taken'].includes(row.source))return
+ const answer=await relay.tell([{email:row.email,at:row.at}])
+ if('problem' in answer&&['unreachable','wait'].includes(answer.problem))return 'This person told the company to stop writing, and its mail relay has not heard it yet: it does not answer just now. Without the address nobody could tell it any more. Nothing was erased. Try again in a few minutes.'
+}
+
 /** The row for the person's own copy, and what the erasure leaves of it: a mark that holds the stop and names nobody. */
 export async function personStop(db:D1Database,email:string){
  const row=(await rowsOf(db,[await digest(spelled(email))])).values().next().value
