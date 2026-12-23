@@ -91,6 +91,7 @@ export const personSummary=(verb:(args:Args)=>string):Summary=>async(args,ctx)=>
   if(args.action==='accept_offer')state.push(...dateLines(event),...priceLines(event),...standing(event,ctx.now()))
   if(args.action==='restore')state.push(...dateLines(event),...(payments.length?[]:priceLines(event)),...standing(event,ctx.now()))
   if(moving&&target)state.push('Move to:',...eventLines(target,ctx.now()))
+  if(moving&&place.state==='place'||['cancel','release'].includes(args.action)&&['place','offered'].includes(place.state))state.push('The place that becomes free is then offered to the next person on the waiting list, if there is one.')
  }
  return {target:{id:String(args.id??args.payment??args.receipt),...(place?{name:place.name,email:place.email}:{})},
   items:[verb(args),...state,...(args.action==='correct_email'?['New email address: '+args.email,'The private page gets a new address, and the old one stops working.']:[]),...(args.due?['Due: '+args.due]:[]),...(args.reference?['Reference: '+args.reference]:[]),...(args.at?['Money moved at: '+args.at]:[]),...(args.reason?['Reason: '+args.reason]:[])]}
