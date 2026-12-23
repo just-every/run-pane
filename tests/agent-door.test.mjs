@@ -856,7 +856,11 @@ test('the owner says yes once to a new joining link and the mail about it, sees 
  const pages=ok(await agent('pane.site.pages')),{id:words,version:site2}=ok(await act('pane.site.prepare',{version:pages.version,site:{pages:[{slug:'home',body:'Small classes. We meet on Tuesday. Bring an apron.'}]}}))
  const {pending:page}=await act('pane.site.publish',{version:site2,revision:words}),{items}=(await a.view(page)).summary
  assert.deepEqual(items.slice(1),['See it first: '+origin+'/preview/'+words,'Changed page: Classes','Text on Classes: “We meet on Monday.” → “We meet on Tuesday.”'])
- await a.answer(page,'reject');await agent.policy(mails())
+ await a.answer(page,'reject')
+ // To ask less money, or none, is a commitment as much as to ask more.
+ await agent.policy({...autonomousPolicy(),rules:[{id:'promises',class:'commitment',do:'approval',approver:['role:owner'],wait:'P1D'},...autonomousPolicy().rules]})
+ for(const payments of [[],[{label:'Fee',cents:100,dueHours:72,ifLate:'ask'}]]){const {pending}=await save({payments});assert.ok(pending);await a.answer(pending,'reject')}
+ await agent.policy(mails())
 
  // Gil, Ivy and Jo cancel. Gil's money goes back. Ivy left long ago with nothing to settle, and Jo is on the list again.
  for(const name of ['Gil','Ivy','Jo'])ok(await act('pane.places.change',{id:people[name].id,version:(await person(people[name].id)).version,action:'cancel',reason:name+' wrote'}))
