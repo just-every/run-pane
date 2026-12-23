@@ -509,7 +509,7 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
  const file=await leads('/prices.pdf');assert.match(file,/^\/site\/files\//);assert.equal(await leads('/s/Prices.pdf'),file);assert.match(await (await f.request('/site/classes')).text(),new RegExp(file));assert.match(await (await f.request(file)).text(),/^%PDF-/)
  // A later export is a whole site again. The review names what its draft would take away.
  const {note,...taken}=(await ok(await call('dry-run',{source:JSON.stringify({...JSON.parse(source),xml:xml.replace('Bring nothing.','Bring a friend.')})}))).report.summary.replaces
- assert.match(note,/takes the site that is here now away/);assert.deepEqual(taken,{pages:[],changed:[],posts:[],pictures:2,pdfs:1,forms:[],menu:false})
+ assert.match(note,/takes the site that is here now away/);assert.deepEqual(taken,{pages:[],changed:[],posts:[],pictures:2,pdfs:1,forms:[],menu:false,redirects:1})
  // The owner can leave with it all: the file reads back as the same pages and posts, and its pictures and PDF are where it says.
  const download=cookie=>f.request('/api/pane/site/export',{headers:cookie?{Cookie:cookie}:{}})
  assert.equal((await download()).status,401);assert.equal((await download(member)).status,403);assert.equal((await download(owner)).status,400,'It holds commenters’ addresses, so it needs a recent sign-in')
@@ -524,6 +524,10 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
  const kept=[...leaving.matchAll(/<wp:attachment_url>([^<]+)</g)].map(match=>new URL(match[1].replaceAll('&amp;','&')));assert.equal(kept.length,3)
  for(const {href} of kept)assert.ok([...leaving.matchAll(/<content:encoded>(.*?)<\/content:encoded>/gs)].some(([,html])=>html.includes('"'+href+'"')),'WordPress swaps an address it finds letter for letter: '+href)
  for(const {pathname,search} of kept)assert.equal((await f.request(pathname+search)).status,200,pathname+search)
+ // An agent that saves the pages it can read as a whole site hears that the journal and the old addresses are not in it.
+ const agent=await ok(await f.request('/api/pane/tokens/create',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({name:'Whole site',scopes:['draft:write']})})),{name,description,pages}=(await data()).draft.site
+ const saved=await ok(await f.request('/api/pane/prepare',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Authorization:'Bearer '+agent.token},body:JSON.stringify({site:{name,description,pages}})}))
+ assert.deepEqual(saved.replaces.posts,['Your first class']);assert.ok(saved.replaces.redirects>3);assert.match(saved.replaces.note,/tell the owner not to publish/)
 })
 
 test('past form submissions arrive closed at the hour they were sent, and a later file adds only what is new',async()=>{
