@@ -16,7 +16,7 @@ async function sealingKey(root:string|undefined,purpose:Purpose){
 }
 export async function seal(env:Bindings,purpose:Purpose,secret:string){
  const key=await sealingKey(env.INSTALLATION_KEY,purpose)
- if(!key)throw Error('This installation has no usable installation key, so Pane cannot store the secret. Nothing was saved.')
+ if(!key)throw Error('This installation has no usable installation key (INSTALLATION_KEY), so Pane cannot store the secret. Nothing was saved. Whoever runs the hosting sets that key and deploys, then enter the secret here again.')
  const iv=crypto.getRandomValues(new Uint8Array(12))
  return JSON.stringify({version:1,iv:base64(iv),ciphertext:base64(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:label(purpose)},key,utf8.encode(secret)))})
 }

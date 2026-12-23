@@ -126,6 +126,9 @@ async function attempt(env:Bindings,tool:Tool,id:string,now:number,manual?:{chec
 export async function deliverEnquiries(env:Bindings,now:number){
  const tool=await openTool(env)
  if(!tool)return
+ // Never sent: the installation key was missing. It is back, so they go without anybody saving the secret again.
+ if(tool.secret)await env.DB.prepare(`UPDATE pane_enquiry_deliveries SET state='waiting',attempts=0,next_at=0,cause=NULL
+  WHERE cause='secret' AND state='failed' AND connection=? AND message_id IN (SELECT id FROM pane_messages WHERE status!='spam')`).bind(tool.connection).run()
  const due=(await env.DB.prepare(`SELECT d.message_id FROM pane_enquiry_deliveries d JOIN pane_messages m ON m.id=d.message_id
   WHERE d.connection=? AND d.state IN ('waiting','retrying') AND d.next_at<=? AND (d.sending_until IS NULL OR d.sending_until<=?) AND m.status!='spam'
   ORDER BY m.created_at DESC LIMIT 30`).bind(tool.connection,now,now).all<{message_id:string}>()).results
@@ -256,7 +259,7 @@ function explain(row:DeliveryRow):{reason:string;next:string}{
  if(cause==='unreachable')return {reason:'The sales tool could not be reached.'+over,next:wait}
  if(cause==='unresolved')return {reason:'The host name of the sales tool could not be found, so nothing was sent.'+over,next:over?'The owner checks the address under Inquiries → Sales tool. '+again:wait}
  if(cause==='private')return {reason:'The address does not lead to a public internet host, so nothing was sent.',next:'The owner corrects the address under Inquiries → Sales tool.'}
- if(cause==='secret')return {reason:'Pane can no longer open the stored signing secret, so nothing was sent.',next:'The owner enters the secret again under Inquiries → Sales tool. Saving it sends refused inquiries again.'}
+ if(cause==='secret')return {reason:'Pane can no longer open the stored signing secret, because the installation key (INSTALLATION_KEY) is missing or was replaced. Nothing was sent.',next:'Whoever runs the hosting puts the earlier INSTALLATION_KEY back and deploys. Pane then sends this by itself. Only if that key is lost: deploy with a new one, and then the owner enters the secret again under Inquiries → Sales tool, which sends refused inquiries again.'}
  const reason=`The sales tool answered HTTP ${status}`
  if(passing(status!))return {reason:reason+'.'+over,next:wait}
  if(status===401||status===403)return {reason:reason+': it refused the signature or the source is switched off.',next:'The owner checks that the source is on, copies its current signing secret and saves it under Inquiries → Sales tool. Saving it sends refused inquiries again.'}
