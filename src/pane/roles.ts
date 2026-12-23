@@ -9,11 +9,14 @@ export const ownerCapabilities:Capability[]=['comments:moderate','collections:wr
 const grants:Record<PaneRole,Capability[]>={editor:['collections:write','pages:read','pages:write','ai:write'],author:['posts:write','ai:write'],'comment-moderator':['comments:moderate'],inbox:['inbox:read','inbox:write'],reporting:['reports:read']}
 export async function capabilities(db:D1Database,operator:{id:string;role:string}):Promise<Capability[]>{
  if(operator.role==='owner')return [...ownerCapabilities]
+ if(operator.role!=='admin'&&operator.role!=='member')return []
+ // An erased or deactivated account has no role row to go by, and is not an unassigned member.
+ const row=await db.prepare(`SELECT r.roles FROM oa_operators o LEFT JOIN pane_roles r ON r.operator_id=o.id
+  WHERE o.id=? AND o.status='active' AND NOT EXISTS(SELECT 1 FROM pane_anonymized_people WHERE id=o.id)`).bind(operator.id).first<{roles:string|null}>()
+ if(!row)return []
  if(operator.role==='admin')return ownerCapabilities.filter(c=>!['publish','erase','audit','team','tokens'].includes(c))
- if(operator.role!=='member')return []
- const row=await db.prepare('SELECT roles FROM pane_roles WHERE operator_id=?').bind(operator.id).first<{roles:string}>()
  // Existing unassigned members retain ACCESS-001's read-only workspace.
- if(!row)return ['pages:read','inbox:read','reports:read','imports:read']
+ if(row.roles===null)return ['pages:read','inbox:read','reports:read','imports:read']
  const roles=JSON.parse(row.roles) as PaneRole[]
  return [...new Set(roles.flatMap(role=>grants[role]??[]))]
 }

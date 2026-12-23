@@ -75,6 +75,8 @@ export async function erasePerson(db:D1Database,id:string,confirm:unknown,secret
   // What they answered on a post stays, without their address.
   db.prepare('UPDATE pane_comments SET email=? WHERE actor=?').bind(id+'@erased.invalid',id),
   db.prepare('UPDATE pane_api_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id=?').bind(Date.now(),id),
+  // Rows of other people keep the placeholder's id in changed_by, as revisions do in actor.
+  db.prepare('DELETE FROM pane_roles WHERE operator_id=?').bind(id),
   db.prepare('DELETE FROM oa_external_identities WHERE operator_id=?').bind(id),
   db.prepare('UPDATE oa_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id=?').bind(Date.now(),id),
   db.prepare('UPDATE oa_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id=? OR issuer_id=?').bind(Date.now(),id,id),

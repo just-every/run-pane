@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { exportBytes, exportData, restore, runtime, origin, settings, moveInSnapshot } from './runtime.mjs'
+import { exportBytes, exportData, productModule, restore, runtime, origin, settings, moveInSnapshot } from './runtime.mjs'
 import { createOperatorAuth } from '../src/modules/operator-auth/index.mjs'
 import { validateSmoke } from '@runeditrun/rer/internal/cli/smoke-declaration.mjs'
 import { runSmokeSteps } from '@runeditrun/rer/internal/cli/smoke-steps.mjs'
@@ -4270,6 +4270,48 @@ test('an older backup is refused before anything is written when a later one kno
  // Another installation's archive is refused by the restore itself.
  await app.db.prepare("UPDATE rer_portability_state SET source_identity='another' WHERE id=1").run();await take([said('ada','2026-05-02')]);await goes([none,await keep('foreign.rer')])
  assert.deepEqual(lines,[])
+})
+
+test('an erased teammate leaves no role behind and gets no rights, on either path and through a backup',async t=>{
+ const app=await runtime();t.after(()=>app.mf.dispose())
+ const {capabilities}=await productModule('src/pane/roles.ts')
+ let mail
+ const send=async value=>{mail=value;return {status:'accepted',provider:'test-network-edge',providerMessageId:null}}
+ const native=createOperatorAuth({db:app.db,config:{...settings,origin,local:true},clientIp:()=>'127.0.0.1',mailSender:{send}})
+ const post=(path,body,cookie='')=>app.request(path,{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body)})
+ const auth=cookie=>new Request(origin+'/auth/invite',{method:'POST',headers:{Origin:origin,Host:new URL(origin).host,Cookie:cookie??''}})
+ const consume=async()=>{const response=await post('/auth/confirm',{token:new URL(mail.text.match(/http:\/\/[^\s]+/)[0]).searchParams.get('token')});assert.equal(response.status,303);return response.headers.get('set-cookie').split(';')[0]}
+ await post('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Synthetic owner'})
+ await native.requestMagicLink(auth(),{email:settings.OWNER_EMAIL});const owner=await consume()
+ const roles=async(db=app.db)=>(await db.prepare('SELECT operator_id,roles,changed_by FROM pane_roles ORDER BY operator_id').all()).results
+ const join=async name=>{
+  await native.invite(auth(owner),{email:name+'@example.test',displayName:name,role:'member'})
+  const cookie=await consume(),{id}=await app.db.prepare('SELECT id FROM oa_operators WHERE email=?').bind(name+'@example.test').first()
+  assert.equal((await post('/api/pane/roles/set',{operatorId:id,roles:['inbox']},owner)).status,200)
+  return {id,cookie}
+ }
+ const theo=await join('theo'),mina=await join('mina'),stays=await join('stays')
+ // An owner before this one gave the role. Their id stays, as it does on the revisions they saved.
+ await app.db.prepare('UPDATE pane_roles SET changed_by=? WHERE operator_id=?').bind(theo.id,stays.id).run()
+ const older=await exportData(app.db)
+ for(const [path,body,person] of [['people/erase',{id:theo.id,confirm:'erase-person'},theo],['privacy/erase',{email:'mina@example.test',confirm:'erase-person-data'},mina]]){
+  assert.equal((await app.request('/api/pane',{headers:{Cookie:person.cookie}})).status,200)
+  const erased=await post('/api/pane/'+path,body,owner);assert.equal(erased.status,200,await erased.clone().text())
+  assert.ok(!(await roles()).some(row=>row.operator_id===person.id),path)
+  for(const read of ['/api/pane','/api/pane/pages','/app','/app/inquiries'])assert.notEqual((await app.request(read,{headers:{Cookie:person.cookie}})).status,200,read)
+  assert.equal((await post('/api/pane/roles/set',{operatorId:person.id,roles:['editor']},owner)).status,400,'A role cannot come back')
+ }
+ const kept=[{operator_id:stays.id,roles:'["inbox"]',changed_by:theo.id}]
+ assert.deepEqual(await roles(),kept);assert.equal((await app.request('/app/inquiries',{headers:{Cookie:stays.cookie}})).status,200)
+ // Someone who never had a role reads the workspace. The same missing row on an erased or deactivated account gives nothing.
+ const plain=crypto.randomUUID(),off=crypto.randomUUID()
+ for(const [id,status] of [[plain,'active'],[off,'inactive']])await app.db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) VALUES(?,?,'Synthetic person','member',?,1,0)").bind(id,id+'@example.test',status).run()
+ assert.deepEqual(await capabilities(app.db,{id:plain,role:'member'}),['pages:read','inbox:read','reports:read','imports:read'])
+ for(const role of ['member','admin'])for(const id of [theo.id,mina.id,off])assert.deepEqual(await capabilities(app.db,{id,role}),[])
+ const later=await exportData(app.db),restored=await runtime(),old=await runtime()
+ t.after(()=>Promise.all([restored.mf.dispose(),old.mf.dispose()]))
+ assert.equal((await restore(restored.db,later)).phase,'complete');assert.deepEqual(await roles(restored.db),kept)
+ await assert.rejects(restore(old.db,older,later),/erased_row|erasure_epoch/);assert.deepEqual(await roles(old.db),[])
 })
 
 test('an agent takes a page for later out of its draft and publishes the rest',async t=>{

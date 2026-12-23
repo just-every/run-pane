@@ -2069,7 +2069,7 @@ owner approval. API call outcomes are also recorded. No automatic purge runs.
 
 `POST /api/pane/people/erase` requires a non-owner `id` and explicit
 `confirm: "erase-person"`. It erases the account's email/name and external
-identity associations, deactivates it, revokes sessions/links/tokens and removes
+identity associations and its Pane roles, deactivates it, revokes sessions/links/tokens and removes
 its activity attribution, including its tokens' IDs, while keeping events. It does not erase authored
 business content or implement PRIV-002's complete person discovery or older
 account-backup fencing. ct approved the retention/anonymization policy on

@@ -20,6 +20,11 @@ for(const name of (await readdir('migrations/core')).filter(n=>n.endsWith('.sql'
  const sql=await readFile('migrations/core/'+name,'utf8')
  migrations.set(name,unstable_splitSqlQuery(sql).filter(q=>q.trim()))
 }
+/** One module of the product, for a rule that no request reaches because an earlier one already refuses it. */
+export async function productModule(path) {
+ const {outputFiles}=await require('esbuild').build({entryPoints:[path],platform:'node',format:'esm',bundle:true,write:false})
+ return import('data:text/javascript,'+encodeURIComponent(outputFiles[0].text))
+}
 
 // Weak keys tie the private service to exactly the DB returned by this runtime.
 const fixtures=new WeakMap()
