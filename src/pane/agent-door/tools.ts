@@ -8,6 +8,7 @@ import {importKinds} from '../import-report'
 import {callPane,type Route} from './call'
 import {importInput,importResult,importSource,importSummary,pastInquiries} from './import-tools'
 import {withMeasurement} from './measurement-schema'
+import {withBlocks} from './block-schema'
 import {messageTools} from './message-tools'
 import {placeTools} from './place-tools'
 import {copySummary,dateSummary,inquiry,liveSite,named,open,publication,publicationSummary,type Args} from './summaries'
@@ -117,10 +118,11 @@ const list:Tool[]=[
  {name:'pane.site.pages',title:'Read page copy',scope:'pane:site.read',route:get('site','/pages'),readOnly:true,clauses:['API-001'],properties:{revision:text('An earlier live revision from history, to read its copy. Needs the rollback permission.')},
   description:'Read the public pages you can change, with the version to send to pane.site.prepare and the currency prices are shown in. A null site means nothing has been written yet.'},
  {name:'pane.site.library',title:'List public images',scope:'pane:site.media',route:get('site','/library'),readOnly:true,clauses:['API-001'],
-  description:'List images already shown in public galleries, to reuse in sections. With this permission pane.site.prepare also accepts inline images, galleries and text sections.'},
+  description:'List images already shown in public galleries, to reuse in a gallery block of pane.site.prepare_blocks.'},
  prepare('pane.site.prepare','Draft page copy','pane:site.draft','Write the first website or change titles, text, hours, prices and contact facts on public pages. Use only facts the company gave you.'),
  prepare('pane.site.prepare_links','Draft links and search settings','pane:site.links','Change page links, search titles, search descriptions and the search box, with links:[{label, url}], search:{title, description} and searchBox:true on each page.'),
  prepare('pane.site.prepare_forms','Draft inquiry forms','pane:site.forms','Change ordinary public inquiry forms with forms and place one with formId on a page. The input schema describes every part of a form and holds a complete example. The inbox shows the answer to the field with key name as the sender, so give one text field that key. A new page and its form go in one draft: pages with slug, title, body and formId together with forms, if you may also draft new pages. Consent wording, private forms and file uploads stay with the owner.',siteWithForms),
+ prepare('pane.site.prepare_blocks','Lay out a page with pictures and buttons','pane:site.media','Lay out a public page in blocks: text, pictures such as a screenshot of the product, and a button where visitors look first. Page links stand in a list below everything else, so put the one step you want people to take in a button. The input schema describes every part and holds a complete example. A page whose layout a person arranged in the editor stays with them.',withBlocks(site)),
  prepare('pane.site.prepare_pages','Draft a new page','pane:site.pages','Add public text pages at new addresses, each with its inquiry form if you may also draft forms. Nobody but a person can remove or rename a page.'),
  prepare('pane.site.prepare_measurement','Draft goals and the Vane connection','pane:site.measure','Say what the website counts: conversion goals with goals, and the company’s own Vane with analytics. Pages can stay out of the call. Both start when the draft is published, for visitors who arrive from then on, so do this before you send anyone a link. Vane counts nothing until its consent setting for this website is chosen there. Read the counts with pane.results.analytics.',withMeasurement(site)),
  {name:'pane.site.preview',title:'Preview the draft',scope:'pane:site.read',route:get('site','/preview'),readOnly:true,clauses:['API-001'],properties:{revision},required:['revision'],

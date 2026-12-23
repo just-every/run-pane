@@ -6,7 +6,8 @@ import { standardReplySentence } from './reply-sentence'
 import type { SiteForm } from './forms'
 import { normalizeSite } from './content'
 import { formLabel, label, normalizeForms, ownerOnly } from './form-rules'
-import { normalizeSections } from './sections'
+import { normalizePageLinks } from './page-extras'
+import { normalizeSections, sectionText, type TextBlock } from './sections'
 import type { Page, Site } from './model'
 import { applyMeasurement, fixedMeasurement, measurementCopy, measures, revivesVane } from './publisher-measurement'
 import { explained, onlyFields, PublishingError, written } from './publishing-errors'
@@ -42,12 +43,21 @@ export function publicGallery(site:Site){
  return images
 }
 
+// A button leads only where a page link may, and needs the same permission.
+const linkable=({text,link}:TextBlock)=>{try{return normalizePageLinks([{label:text,url:link?.href}]).length===1}catch{return false}}
+
 // Only self-contained text and image sections. Never resolve an agent-supplied
 // component, private library reference, original image, PDF or embed.
-const inline=(page:Page,gallery:ReadonlyMap<string,unknown>)=>!page.layout&&page.importedHtml===undefined&&(!page.sections||page.sections.every(section=>
+const inline=(page:Page,gallery:ReadonlyMap<string,unknown>,scopes:string[])=>!page.layout&&page.importedHtml===undefined&&(!page.sections||page.sections.every(section=>
  !section.component&&!section.backgroundImage&&section.blocks.every(block=>
-  !block.link&&!block.content&&(block.kind==='text'||block.kind==='image'&&!block.image?.original||
+  !block.content&&(block.kind==='button'?scopes.includes('site:upkeep')&&linkable(block):!block.link)&&(block.kind==='button'||block.kind==='text'||block.kind==='image'&&!block.image?.original||
    block.kind==='gallery'&&block.gallery?.items.every(item=>!item.href&&gallery.has(item.asset))))))
+
+/** A picture reads as its alt text, so an agent gives those words once. */
+function namePictures(sections:unknown){
+ if(Array.isArray(sections))for(const block of sections.flatMap(section=>Array.isArray(section?.blocks)?section.blocks:[]))
+  if(block?.kind==='image'&&block.text===undefined)block.text=block.image?.decorative?'':block.image?.alt
+}
 
 /** Never hand a publisher a full workspace snapshot, even on a conflict. */
 export function publisherCopy(site:Site,scopes:string[]){
@@ -60,7 +70,7 @@ export function publisherCopy(site:Site,scopes:string[]){
    const {slug,title,body,business,search,searchBox,links,sections,formId}=page
    return {slug,title,body:page.importedHtml===undefined?body:importedParagraphs(page.importedHtml),business,
     ...(scopes.includes('site:upkeep')?{search,searchBox,links}:{}),
-    ...(scopes.includes('site:media')&&inline(page,gallery)?{sections}:{}),
+    ...(scopes.includes('site:media')&&inline(page,gallery,scopes)?{sections}:{}),
     ...(scopes.includes('site:forms')&&formId&&publicForm(site,formId)?{formId}:{})}
   })}
 }
@@ -100,10 +110,13 @@ export function applyCopy(base:Site|null, input:Site, scopes:string[], website:s
   if(typeof page.slug!=='string')throw new PublishingError(place+` needs a slug, the page's address, such as about.`,400)
   if(edits.has(page.slug))throw new PublishingError(place+' is in the list twice. Send each page once.',400)
   if(page.sections!==undefined){
-   written(()=>normalizeSections(page.sections),place+': ')
-   if(!inline(page,gallery))throw new PublishingError(place+': Supply text, inline images or current public gallery images only.',403)
+   namePictures(page.sections)
+   const sections=written(()=>normalizeSections(page.sections),place+': ')
+   // The plain text of a page is what its blocks say, so nobody has to write it twice.
+   if(sections&&page.body===undefined)page.body=sectionText(sections)
+   if(!inline(page,gallery,scopes))throw new PublishingError(place+': Supply text, inline images, current public gallery images and, with permission for page links, buttons to a /site path, an https address, tel: or mailto: only.',403)
    const old=base?.pages.find(old=>old.slug===page.slug)
-   if(old&&editable(base!,old)&&!inline(old,gallery))throw new PublishingError(place+': the owner manages the layout here. Leave sections out.',403)
+   if(old&&editable(base!,old)&&!inline(old,gallery,scopes))throw new PublishingError(place+': the owner manages the layout here. Leave sections out.',403)
   }
   edits.set(page.slug,page)
  }
@@ -207,7 +220,7 @@ function outsideCopy(site:Site,scopes:string[],gallery:ReadonlyMap<string,unknow
    delete fixed.searchBox
    delete fixed.links
   }
-  if(scopes.includes('site:media')&&inline(page,gallery))delete fixed.sections
+  if(scopes.includes('site:media')&&inline(page,gallery,scopes))delete fixed.sections
   if(forms&&ordinaryForm(whole,page))delete fixed.formId
   // Pane adds its own standard sentence. The company's words stay protected.
   if(forms&&fixed.replySentence===standardReplySentence(site,page))delete fixed.replySentence
@@ -216,15 +229,16 @@ function outsideCopy(site:Site,scopes:string[],gallery:ReadonlyMap<string,unknow
 }
 // Plain text, facts, links and search only, at an address live does not use.
 // Never the front page, and only an ordinary form, with the forms permission.
-function withoutAdded(target:Site,live:Site,forms:boolean){
+function withoutAdded(target:Site,live:Site,scopes:string[],gallery:ReadonlyMap<string,unknown>){
+ const forms=scopes.includes('site:forms'),media=scopes.includes('site:media')
  const used=new Set(live.pages.flatMap(page=>[pageId(page),page.slug])),front=homeSlug(target)
  const plain=['slug','title','body','business','kind','search','searchBox','links',...(forms?['replySentence']:[])]
  return {...target,pages:target.pages.filter(page=>used.has(pageId(page))||used.has(page.slug)||page.slug===front||page.kind==='contact'||page.slug==='contact'&&!forms||
-  Object.keys(page).some(key=>!plain.includes(key)&&!(key==='formId'&&forms&&ordinaryForm(target,page))))}
+  Object.keys(page).some(key=>!plain.includes(key)&&!(key==='formId'&&forms&&ordinaryForm(target,page))&&!(key==='sections'&&media&&inline(page,gallery,scopes))))}
 }
 export function checkPublicationScope(target:Site,live:Site|null,scopes:string[],action?:'publish'|'rollback'){
  const gallery=live?publicGallery(live):new Map()
- const compared=live&&scopes.includes('site:pages')?withoutAdded(target,live,scopes.includes('site:forms')):target
+ const compared=live&&scopes.includes('site:pages')?withoutAdded(target,live,scopes,gallery):target
  if(isProtected(target)||live&&outsideCopy(compared,scopes,gallery,target)!==outsideCopy(live,scopes,gallery)
     ||live&&action==='rollback'&&revivesVane(target,live)
     ||!live&&target.forms?.some(form=>!ordinary(form)||!publicForm(target,form.id)))

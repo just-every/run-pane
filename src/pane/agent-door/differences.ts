@@ -3,6 +3,7 @@
 import {businessWeekdays,usDefaults,type BusinessContent} from '../locale'
 import type {FormField,SiteForm} from '../forms'
 import type {Page,Site} from '../model'
+import type {TextBlock} from '../sections'
 import {measurementChanges} from './measurement-changes'
 
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
@@ -65,6 +66,8 @@ function business(on:string,old:BusinessContent=noBusiness,now:BusinessContent=n
 
 const blocks=(page:Page)=>(page.sections??[]).flatMap(section=>section.blocks)
 const blockText=(page:Page)=>blocks(page).flatMap(block=>[block.text,block.caption,block.attribution,...(block.items??[]).flatMap(item=>[item.question,item.answer])]).filter(Boolean).join('\n')
+const buttons=(page:Page)=>blocks(page).filter(block=>block.kind==='button')
+const leads=(button:TextBlock)=>`${button.text}, ${button.link?.href}`
 /** The blocks without their words, which are compared as text. */
 const looks=(page:Page)=>(page.sections??[]).map(section=>({...section,blocks:section.blocks.map(({text:_,caption:__,attribution:___,items:____,content:_____,...block})=>block)}))
 const aspects:Partial<Record<keyof Page,string>>={importedHtml:'its imported markup',customCode:'custom code',embed:'embedded content',access:'who can see it',layout:'its layout',searchBox:'the search box',replySentence:'the reply sentence',acknowledgment:'the answer sent to senders',kind:'what kind of page it is',policyStarter:'its policy text'}
@@ -79,6 +82,7 @@ export function pageChanges(old:Page,now:Page,currency:string,forms:Map<string,s
   ...(wording.length>perPage?[`And ${wording.length-perPage} more changes in the text of ${on}, not listed here. The preview shows the whole page.`]:[]),
   ...business(on,old.business??undefined,now.business??undefined,currency),
   ...pairs(old.links??[],now.links??[],link=>link.label).flatMap(([a,b])=>!a?[`Link on ${on}: ${b!.label} → ${b!.url}`]:!b?[`Link no longer on ${on}: ${a.label}, ${a.url}`]:same(a,b)?[]:[`Link on ${on}: ${a.label}, ${a.url} → ${b.label}, ${b.url}`]),
+  ...pairs(buttons(old),buttons(now),button=>button.text).flatMap(([a,b])=>!a?[`Button on ${on}: ${leads(b!)}`]:!b?[`Button no longer on ${on}: ${leads(a)}`]:leads(a)===leads(b)?[]:[`Button on ${on}: ${leads(a)} → ${leads(b)}`]),
   ...values([[`Title in search results for ${on}`,search(old).title??'',search(now).title??''],[`Text in search results for ${on}`,search(old).description??'',search(now).description??''],
    [`${on} is hidden from search`,search(old).noindex?'yes':'no',search(now).noindex?'yes':'no'],[`${on} points search engines to`,search(old).canonical??'',search(now).canonical??''],[`Form on ${on}`,form(old),form(now)]]),
   ...(other.length?[`Also changed on ${on}: ${other.join(', ')}. The preview shows it.`]:[])]

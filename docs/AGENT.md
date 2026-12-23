@@ -909,7 +909,7 @@ A publisher can never add a permission or read an inquiry.
 | --- | --- |
 | `site:upkeep` | Page `links`, `searchBox` and `search` (title, description, canonical, noindex). Supply complete replacements for changed lists or settings. |
 | `site:forms` | Site `forms` merged by ID and public page `formId`. Supply the whole definition of each changed form. |
-| `site:media` | Simple text, inline PNG and public gallery `sections` with matching page `body`. Run `library` for reusable IDs. |
+| `site:media` | Simple text, inline PNG, public gallery and, with `site:upkeep`, button `sections`. Run `library` for reusable IDs. |
 | `site:pages` | A page with a new `slug`, title, body, and optional prices, links and search under `site:upkeep`, and `formId` under `site:forms`. `"kind":"service"` makes a service page, which passes its campaign and source on to the contact form. |
 | `site:measure` | Site `goals` and `analytics.vane`, as in [Choose what the website counts](#choose-what-the-website-counts). |
 
@@ -972,11 +972,23 @@ look for it in `preview`. You cannot send your own wording. If the company
 wants other words, ask a person to change **Sentence beside the send button**
 in the page editor.
 
-For an image, supply a section with a text block and an image block, as in
-`tests/delegation-upgrade.mjs`. Set the image block's `text` to its alt text,
-and its `image` to a PNG data URL in `src`, numeric `width` and `height`,
-`decorative:false` and `alt`. Use a prepared PNG up to 256 KiB and 1600 pixels
-per side. Join block texts with blank lines for `body`. The helper's `library`
+To show a picture or a button, lay out the page in blocks. The input schema of
+`pane.site.prepare_blocks` on the company agent door describes every part. Leave
+`body` out: Pane takes it from the blocks. A picture is a PNG data URL of up to
+256 KiB and 1600 pixels per side, so fill it in with a script. A button needs
+`site:upkeep` too and leads only where a page link may. Page links stand in a list
+below everything else, so give the step you want visitors to take a button:
+
+```json
+{"pages":[{"slug":"home","sections":[{"id":"main","blocks":[
+  {"id":"intro","kind":"text","text":"One page for the whole week.","row":1},
+  {"id":"start","kind":"button","text":"Start 14 days free","link":{"href":"https://app.example.com/signup"},"row":2},
+  {"id":"week","kind":"image","row":3,
+   "image":{"src":"data:image/png;base64,…","width":1100,"height":520,"alt":"The week of a cafe with seven people","decorative":false}}
+]}]}]}
+```
+
+The helper's `library`
 calls `GET /api/pane/library` with the publishing token. Only currently public
 gallery images appear, with ID, alt text, decorative flag and public path.
 Reuse those IDs in unlinked gallery items. Keep components, backgrounds,
