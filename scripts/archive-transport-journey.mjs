@@ -112,7 +112,9 @@ export async function archiveTransportJourney({browser=false,folder}={}){
    assert.deepEqual((await owner.data()).draft.site.pageTranslations,site.pageTranslations,'Reviewed move-in preserves native translation links')
    if(undo){await owner.call('/api/pane/import/undo',{job:job.id});jobs[index-1]=await owner.call('/api/pane/import/dry-run',{job:job.id})}
   }
-  await owner.call('/api/pane/prepare',{site:{...site,name:'synthetic-pane-draft'}})
+  // A year of pages: one saved version is longer than the longest SQL statement D1 takes.
+  const long=Array.from({length:12},(_,index)=>({slug:'long-'+index,title:'Long page '+index,body:("It's a quote; naïve ✓\n").repeat(500)}))
+  await owner.call('/api/pane/prepare',{site:{...site,name:'synthetic-pane-draft',pages:[...site.pages,...long]}})
   const before=await tables(app.db,historyTable),state=await owner.data(),oldCookie=owner.cookie
   assert.ok(before.pane_revisions.length>=4);assert.equal(before.pane_approvals.length,3)
   assert.deepEqual(jobs.map(job=>job.state),['undone','completed'])
@@ -159,6 +161,18 @@ export async function archiveTransportJourney({browser=false,folder}={}){
   assert.equal((await app.request('/site/es/servicios')).status,404,'Another installation does not expose the source translation')
   await app.mf.dispose();app=await runtime({installation:source})
   assert.deepEqual(await tables(app.db,historyTable),before,'Export and every restore attempt leave the source immutable records exact')
+  await app.mf.dispose();app=undefined
+  // The file that a hosted installation can save, put back into an empty database and compared row by row.
+  const hosted=join(scratch,'hosted'),copies=['copy','restore','again'].map(name=>join(scratch,name+'.sql'))
+  await installation(hosted)
+  const d1=(cwd,...args)=>execute('pnpm',['exec','wrangler','d1',...args,'--local'],{cwd,timeout:120000,maxBuffer:50000000,env:installationEnvironment()})
+  const copy=(...args)=>execute(process.execPath,['scripts/hosted-copy.mjs',...args],{cwd:hosted,timeout:120000})
+  await d1(source,'export','foundation','--output',copies[0])
+  assert.ok(JSON.parse((await copy('prepare',copies[0],copies[1])).stdout).splitRows>0)
+  await d1(hosted,'execute','foundation','--yes','--file',copies[1]);await d1(hosted,'export','foundation','--output',copies[2])
+  assert.equal(JSON.parse((await copy('compare',copies[0],copies[2])).stdout).same,true)
+  await writeFile(copies[2],(await readFile(copies[2],'utf8')).replace('synthetic-pane-second','synthetic-pane-altered'))
+  await assert.rejects(copy('compare',copies[0],copies[2]),error=>error.code===1&&/pane_revisions/.test(error.stdout),'One changed row is found')
   console.log('PROBE BACKUP-001 transport: rer export and rer import -> live revision, every immutable snapshot and hash and actor and timestamp, approvals, completed and undone import custody reconcile; fresh native owner sign-in and retained reports reopen.')
   console.log('PROBE BACKUP-001 refusal: rer import into occupied destination -> exit 4; every existing product and owner record unchanged; source sessions excluded and source history unchanged.')
  }finally{await app?.mf.dispose();await rm(scratch,{recursive:true,force:true})}
