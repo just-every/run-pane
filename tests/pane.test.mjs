@@ -782,7 +782,7 @@ test('enquiries carry an owner, status and follow-up time; unanswered ones are r
   const escalated = data.messages.find(message => message.id === alpha.id)
   assert.deepEqual([escalated.escalated_to, escalated.escalation_status, data.messages.find(m => m.id === bravo.id).escalated_at], [people.owner, 'accepted', null])
   inbox = await (await app.request(hosted + '/app/inquiries', {headers: {Cookie: cookies.owner}})).text()
-  assert.match(inbox, /Reminder to Follow-up admin sent/); assert.match(inbox, /Escalated to Follow-up owner sent/); assert.match(inbox, /Overdue/)
+  assert.match(inbox, /Reminder to Follow-up admin accepted by the mail service/); assert.match(inbox, /Escalated to Follow-up owner accepted by the mail service/); assert.match(inbox, /Overdue/)
   // Replying ends the chain and leaves the queue; reopening restarts the window.
   assert.equal((await call('/api/pane/messages/update', {id: alpha.id, status: 'replied'}, 'admin')).status, 200)
   assert.equal(queue(await (await app.request(hosted + '/app/inquiries', {headers: {Cookie: cookies.owner}})).text()).includes('Queue Alpha'), false)
@@ -3471,6 +3471,7 @@ test('smoke declaration, automatic Finish setup on claim, and first-run booking 
  const firstRunManifest=JSON.parse(await readFile('src/first-run.json','utf8'))
  assert.equal(firstRunManifest.takes.bookingUrl?.optional,true)
  assert.equal(firstRunManifest.takes.links?.optional,true)
+ assert.equal(firstRunManifest.takes.draft?.optional,true)
  // First-run links accept safe http(s) URLs only and build /site/booking + Book CTA when bookingUrl is given.
  assert.equal(safeHttpUrl('https://balm.example.test/book'),'https://balm.example.test/book')
  assert.equal(safeHttpUrl('http://balm.example.test/book'),'http://balm.example.test/book')

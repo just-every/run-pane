@@ -66,13 +66,21 @@ export function businessFromForm(input:Record<string,unknown>,page:Page):Busines
  if(!showHours&&!prices.length&&!hours.some(Boolean)&&!Object.values(fields).some(Boolean))return undefined
  return normalizeBusiness({...fields,hours,showHours,prices})
 }
+/** Street, town and country, in the order the company's country writes them. */
+function addressLines({street,city,region,postal,country}:BusinessContent,{locale,addressFormat}:LocaleSettings):string[]{
+ const line=(...parts:string[])=>parts.filter(Boolean).join(' ')
+ if(addressFormat==='US')return [street,[city,line(region,postal)].filter(Boolean).join(', '),country]
+ if(locale==='en-NZ')return [street,line(city,postal),region,country]
+ if(locale==='en-AU'||locale==='fr-CA')return [street,line(city,region,postal),country]
+ return [street,line(postal,city),region,country]
+}
 export function businessMarkup(site:Site,page:Page):string {
  const info=page.business;if(!info)return ''
  const settings=normalizeLocale(site.locale),zone=site.automations?.timeZone??'America/New_York'
  const time=(value:string)=>new Intl.DateTimeFormat(settings.locale,{hour:'numeric',minute:'2-digit',timeZone:'UTC'}).format(new Date('2000-01-02T'+value+':00Z'))
  const days=Array.from({length:7},(_,index)=>(index+settings.weekStart)%7)
  const weekday=(day:number)=>new Intl.DateTimeFormat(settings.locale,{weekday:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2026,0,4+day)))
- const address=settings.addressFormat==='US'?[info.street,[info.city,[info.region,info.postal].filter(Boolean).join(' ')].filter(Boolean).join(', '),info.country]:[info.street,[info.postal,info.city].filter(Boolean).join(' '),info.region,info.country]
+ const address=addressLines(info,settings)
  const parts=northAmericanParts(info.phone),phone=parts?settings.phoneFormat==='US'?`(${parts[0]}) ${parts[1]}-${parts[2]}`:'+1 '+parts.join(' '):info.phone
  const local=localAt(Date.now(),zone),[year,month]=local.split('-').map(Number),first=new Date(Date.UTC(year,month-1,1)).getUTCDay(),count=new Date(Date.UTC(year,month,0)).getUTCDate(),offset=(first-settings.weekStart+7)%7
  const cells=Array.from({length:Math.ceil((offset+count)/7)*7},(_,index)=>{const day=index-offset+1;return `<td>${day>0&&day<=count?new Intl.NumberFormat(settings.locale,{useGrouping:false}).format(day):''}</td>`})

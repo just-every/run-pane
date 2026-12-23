@@ -59,11 +59,16 @@ export async function runtime({bindings={},outboundService,observeOutbound,cf,tu
  const config=JSON.parse(await readFile(resolve(server,'wrangler.json'),'utf8'))
  const files=[config.main,...(await readdir(server,{recursive:true})).filter(n=>n.endsWith('.js')&&n!==config.main)]
  const modules=files.map(path=>({type:'ESModule',path:resolve(server,path)}))
- // The company details that rer setup writes into src/first-run.json before the build. The first start runs the built hook on them.
+ // What rer setup writes into src/first-run.json and src/branding.json before the build. The first start runs the built hook on them.
  if(company){
-  const [before,after,...more]=(await readFile(modules[0].path,'utf8')).split('Reflect.get(first_run_default, "content")')
-  if(after===undefined||more.length)throw Error('The built Worker no longer reads its company details in one place.')
-  modules[0].contents=before+JSON.stringify(company)+after
+  const {colour,...details}=company
+  let source=await readFile(modules[0].path,'utf8')
+  for(const [built,given] of [['Reflect.get(first_run_default, "content")',JSON.stringify(details)],...(colour?[['primaryColor: "#E8176E"',`primaryColor: ${JSON.stringify(colour)}`]]:[])]){
+   const [before,after,...more]=source.split(built)
+   if(after===undefined||more.length)throw Error('The built Worker no longer reads its company details in one place.')
+   source=before+given+after
+  }
+  modules[0].contents=source
  }
  // The test-only subclass inspects custody after real public submissions; it adds no product route.
  // An optional clock pins only this isolated Worker; ordinary fixtures keep the native clock.

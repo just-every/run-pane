@@ -46,6 +46,14 @@ Reading or changing its list counts as reading personal data. Writing to the peo
 On top of that, Pane keeps one rule of its own. If the agent acts for anyone but the
 owner, the owner approves each publication, restore, schedule, date and event offered.
 
+**The first mail of each kind to customers waits for the owner**, unless a rule of the
+company's policy names the class `external` and lets it go. A `*` rule does not count.
+There are three kinds: an answer to an inquiry, a message to people who have a place, and
+a message to people who wait for one, were offered one or lost theirs. The owner reads the
+exact words and says yes to that one mail, or to that kind from then on. Such a lasting
+yes covers all of the company's agents and ends when the owner takes it back at `/agents`.
+An `external` rule that asks a person or blocks still decides every mail.
+
 ### What people do
 
 - **Approve** at `/agents`. A publication shows a private preview, its changed pages and
@@ -271,7 +279,8 @@ for the `id` from your latest `prepare`. Open each in any browser at 390 and
 1280 pixels wide and read every page. The addresses need no token or sign-in,
 so keep them private. They last until `expiresAt`, 15 minutes. A newer draft
 by anyone, Stop, revocation or lost page access ends them sooner. Run
-`preview` again for new ones. Links between the draft’s own pages stay in the
+`preview` again for new ones. To show the draft to the owner, send them
+`forOwner.url`: it asks for their sign-in to Pane and does not run out. Links between the draft’s own pages stay in the
 draft, where forms are disabled and nothing counts as a visit. A link to
 anything else, such as a post or a file, opens the live site: a form there
 sends a real inquiry and the visit counts. If you have no browser, say so and

@@ -9,6 +9,7 @@ import {activePages,homeSlug,pagePath} from './pages'
 import {publicPage} from './public-view'
 import {editable,PublishingError} from './publisher-content'
 import {publisherState,snapshot,type Publisher} from './publishing'
+import {pageLocale} from './reply-sentence'
 import {siteStyleCss} from './site-styles'
 import {document} from './views'
 
@@ -35,7 +36,7 @@ export async function previewPage(site:Site,slug:string,request:Request,url:URL)
   const page=site.pages.find(page=>page.slug===slug)
   return new Response(siteStyleCss(site.styles,url.pathname)+(page?.sections?layoutCss(page.sections):''),{headers:{'content-type':'text/css; charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff'}})
  }
- const page=await document('Preview',publicPage(site,slug,'preview',false,false,undefined,undefined,url.pathname),'site')
+ const page=await document('Preview',publicPage(site,slug,'preview',false,false,undefined,undefined,url.pathname),'site',undefined,undefined,pageLocale(site,site.pages.find(page=>page.slug===slug)))
  return adobeResponse(draftLinks(site,url).transform(page),site.styles)
 }
 
@@ -55,7 +56,7 @@ export async function publisherPreview(env:Bindings,publisher:Publisher,id:strin
  const site=await ownDraft(env.DB,publisher,id),expiresAt=Date.now()+15*60000
  const data=id+'.'+Buffer.from(JSON.stringify([publisher.agent,publisher.actor,publisher.generation,expiresAt])).toString('base64url')
  const base=new URL('/preview/'+data+'.'+mac(env,data)+'/',env.AUTH_ORIGIN).href
- return {revision:id,expiresAt,pages:site.pages.map(({slug,title})=>({slug,title,url:base+encodeURIComponent(slug)}))}
+ return {revision:id,expiresAt,forOwner:{url:new URL('/preview/'+id,env.AUTH_ORIGIN).href,note:'Send the owner this address. It asks for their sign-in to Pane, shows this draft and does not run out after 15 minutes.'},pages:site.pages.map(({slug,title})=>({slug,title,url:base+encodeURIComponent(slug)}))}
 }
 
 export async function openPreview(request:Request,env:Bindings,url:URL){

@@ -11,7 +11,7 @@ const site={name:'Tidewrack Canvas',description:'Boat covers and sail repair.',p
 
 /** The owner says: show me before it goes live. Setup gets the company's details with draft, and the agent writes the site. */
 export async function firstWebsite(t,company){
- const a=await company(t,{company:{...details,draft:true}}),{agent,act}=a
+ const a=await company(t,{company:{...details,draft:true,colour:'#1F5A6B'}}),{agent,act}=a
  const visitor=async path=>{const r=await a.request(path);return [r.status,await r.text()]}
  assert.match((await visitor('/site'))[1],/This website is getting ready/)
  const [,about]=await visitor('/site/about')
@@ -24,11 +24,18 @@ export async function firstWebsite(t,company){
  const refused=await act('pane.site.prepare',{version:start.version,site:{...site,pages:[{...site.pages[1],kind:'contact'}]}})
  assert.match(refused.result.content[0].text,/can only have the kind service/)
  const first=ok(await act('pane.site.prepare',{version:start.version,site}))
+ const seen=ok(await agent('pane.site.preview',{revision:first.id}))
+ assert.match(await (await a.request(seen.pages[0].url)).text(),/<html lang="en-NZ"/)
+ assert.equal(new URL(seen.forOwner.url).pathname,'/preview/'+first.id)
+ assert.match(await (await a.request(seen.forOwner.url,{headers:{Cookie:a.cookie}})).text(),/Canvas that stands up to salt/)
+ assert.doesNotMatch(await (await a.request(seen.forOwner.url,{redirect:'manual'})).text(),/Canvas that stands up to salt/,'Only somebody who signs in')
  const stored=async()=>JSON.parse((await a.db.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()).site)
  const kept=await stored()
  assert.deepEqual([kept.pages.map(page=>page.slug),kept.locale.locale,kept.locale.currency,kept.automations.timeZone],[['home','boat-covers','contact'],'en-NZ','NZD','Pacific/Auckland'],'Only the company’s own pages, in its language and currency')
- // From then on it is the agent's draft, and an unnamed page stays.
- const second=ok(await act('pane.site.prepare',{version:first.version,site:{pages:[{slug:'home',body:'We sew covers and mend sails.'}]}}))
+ // From then on it is the agent's draft, and an unnamed page stays. A page goes back as it was read.
+ const {site:read}=ok(await agent('pane.site.pages')),cover=read.pages.find(page=>page.slug==='boat-covers')
+ assert.equal(cover.kind,'service')
+ const second=ok(await act('pane.site.prepare',{version:first.version,site:{pages:[{slug:'home',body:'We sew covers and mend sails.'},cover]}}))
  assert.equal((await stored()).pages.length,3)
  assert.match((await visitor('/site'))[1],/This website is getting ready/)
  // A stop ends that draft. The next one still starts from what setup knew.
@@ -36,9 +43,10 @@ export async function firstWebsite(t,company){
  await controls('stop');await controls('resume')
  const again=ok(await agent('pane.site.pages'));assert.ok(again.setup&&again.version>second.version)
  const last=ok(await act('pane.site.prepare',{version:again.version,site}))
- assert.equal((await stored()).locale.currency,'NZD')
+ assert.deepEqual([(await stored()).locale.currency,(await stored()).styles.primary],['NZD','#1f5a6b'],'The company keeps its money and its colour')
  ok(await act('pane.site.publish',{version:last.version,revision:last.id}))
  const [,page]=await visitor('/site/boat-covers')
+ assert.match(page,/Nelson 7010/)
  assert.match(page,/\$1,450\.00/);assert.doesNotMatch(page,/US\$/)
 }
 

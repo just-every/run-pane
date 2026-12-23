@@ -9,18 +9,25 @@
 // Versions as with any other. With "draft": true in "company" it publishes
 // nothing and keeps the same pages as a private draft.
 import type { Bindings } from '../auth.server'
+import branding from '../branding.json'
 import { approvalStatements, draftRevision, revisionStatement } from './content'
 import { buildFirstSite, type FirstRunContent } from './first-run-site.mjs'
 import { withReplySentences } from './reply-sentence'
 import { supportedCurrencies, supportedLocales, usDefaults } from './locale'
+import { defaultStyles } from './site-styles'
 
-export function firstSite(content: FirstRunContent) {
-  return buildFirstSite(content, {
+// Pane's own colour, which setup saves when the company named none.
+const paneColour = '#e8176e'
+
+/** The company's first pages, in the main colour setup saved. */
+export function firstSite(content: FirstRunContent, colour = branding.primaryColor) {
+  const site = buildFirstSite(content, {
     supportedLocales,
     supportedCurrencies,
     defaultLocale: usDefaults.locale,
     defaultCurrency: usDefaults.currency,
   })
+  return colour.toLowerCase() === paneColour ? site : { ...site, styles: { ...defaultStyles, primary: colour } }
 }
 
 export async function applyFirstRun(env: Bindings, given: Record<string, unknown>) {

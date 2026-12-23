@@ -67,8 +67,8 @@ export function publisherCopy(site:Site,scopes:string[]){
  return {name:site.name,description:site.description,
   ...(scopes.includes('site:forms')?{forms:site.forms?.filter(form=>publicForm(site,form.id))}:{}),
   pages:site.pages.filter(page=>editable(site,page)).map(page=>{
-   const {slug,title,body,business,search,searchBox,links,sections,formId}=page
-   return {slug,title,body:page.importedHtml===undefined?body:importedParagraphs(page.importedHtml),business,
+   const {slug,title,body,business,search,searchBox,links,sections,formId,kind}=page
+   return {slug,title,...(kind==='service'?{kind}:{}),body:page.importedHtml===undefined?body:importedParagraphs(page.importedHtml),business,
     ...(scopes.includes('site:upkeep')?{search,searchBox,links}:{}),
     ...(scopes.includes('site:media')&&inline(page,gallery)?{sections}:{}),
     ...(scopes.includes('site:forms')&&formId&&publicForm(site,formId)?{formId}:{})}
@@ -109,8 +109,9 @@ export function applyCopy(base:Site|null, input:Site, scopes:string[]){
  const edits=new Map<string,Page>()
  for(const [index,page] of input.pages.entries()){
   const place=pageLabel(page,index)
-  const added=adding&&!base?.pages.some(old=>old.slug===page?.slug&&editable(base,old))
-  onlyFields(page,['slug','title','body','business',...(added?['kind']:[]),...(forms?['formId']:[]),
+  const present=base?.pages.find(old=>old.slug===page?.slug&&editable(base,old))
+  // A new page may say it is a service. One that already is may say so again.
+  onlyFields(page,['slug','title','body','business',...(present?present.kind==='service':adding)?['kind']:[],...(forms?['formId']:[]),
    ...(scopes.includes('site:upkeep')?['search','searchBox','links']:[]),
    ...(scopes.includes('site:media')?['sections']:[])],place)
   if(typeof page.slug!=='string')throw new PublishingError(place+` needs a slug, the page's address, such as about.`,400)
