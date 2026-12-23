@@ -55,13 +55,15 @@ function findParent(items:MenuItem[],where:MenuFrame):MenuItem|undefined{
  if(matches.length>1)throw Error('The original menu location is ambiguous; review the menu before restoring.')
  return matches[0]
 }
-/** Merge just the missing target and necessary ancestor shells into today's menus. */
-export function restoreLinks(site:LifecycleSite,saved:MenuPlacement[]){
+/** Merge just the missing target and necessary ancestor shells into today's menus.
+ * On the live site an ancestor that links elsewhere is left out: whoever approves this page has not seen that address. */
+export function restoreLinks(site:LifecycleSite,saved:MenuPlacement[],live=false){
  if(!site.navigation)return // Implicit navigation follows the restored page order.
  for(const placement of saved){
   let items=site.navigation[placement.menu]
   for(const ancestor of placement.parents){
    let parent=findParent(items,ancestor)
+   if(!parent&&live&&ancestor.item.url)continue
    if(!parent){
     const destination=ancestor.item.page
     parent=destination&&!site.pages.some(page=>!page.deleted&&page.slug===destination)?{label:ancestor.item.label,children:[]}:{...ancestor.item,children:[]}

@@ -12,11 +12,11 @@ export function restoredRedirects(draft:Site,live:Site,kind:'page'|'post'|'item'
 /** Merge the restored page's recorded menu place without adopting other draft menus. */
 export function restorePublishedMenu(draft:Site,site:Site,id:string,path:string){
  const entry=draft.trash?.filter(entry=>entry.kind==='page'&&entry.id===id&&entry.path===path&&entry.restoredAt).at(-1)
- if(entry)restoreLinks(site,entry.placement)
+ if(entry)restoreLinks(site,entry.placement,true)
 }
 
 /** Item approval restores only this item's recorded navigation placement. */
 export function restorePublishedItemMenu(draft:Site,site:Site,id:string,path:string,collection:string){
  const entry=draft.trash?.filter(entry=>entry.kind==='item'&&entry.collection===collection&&entry.id===id&&entry.path===path&&entry.restoredAt).at(-1)
- if(entry)restoreLinks(site,entry.placement)
+ if(entry)restoreLinks(site,entry.placement,true)
 }
