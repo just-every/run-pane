@@ -874,7 +874,7 @@ A publisher can never add a permission or read an inquiry.
 
 | Permission | Fields in the existing `pages` and `prepare` commands |
 | --- | --- |
-| `site:upkeep` | Page `links`, `searchBox` and `search` (title, description, canonical, noindex). Supply complete replacements for changed lists or settings. Site `campaigns`: `utm_campaign` names to add to the ones `pages` returns. Only a person removes one. |
+| `site:upkeep` | Page `links`, `searchBox` and `search` (title, description, canonical, noindex). Supply complete replacements for changed lists or settings. Site `campaigns`: `utm_campaign` names to add to the ones `pages` returns, and `goals`: [conversion goals](#measure-outbound-clicks-across-pages) to add. Only a person removes one. |
 | `site:forms` | Site `forms` merged by ID and public page `formId`. Supply the whole definition of each changed form. |
 | `site:media` | Simple text, inline PNG and public gallery `sections` with matching page `body`. Run `library` for reusable IDs. |
 | `site:pages` | A page with a new `slug`, title, body, and optional prices, links and search under `site:upkeep`, and `formId` under `site:forms`. `"kind":"service"` makes a service page, which passes its campaign and source on to the contact form. |
@@ -962,6 +962,12 @@ An agent with `site:upkeep` can add labels itself, before the links go out in a
 newsletter or a post: prepare `{"pages":[{"slug":"home"}],"campaigns":["spring-fair"]}`
 and publish under the same policy as any other draft. The labels already there
 stay.
+
+The same grant adds goals, for example
+`"goals":[{"name":"Trial request","type":"form","page":"trial"}]`, where `page` is
+the slug of the page that holds the form. `pages` returns the goals that count now.
+Only a person changes or removes one. A connected Vane receives each goal too, so
+its reports then show which visits led to one.
 
 For example, add these goals and approve the label `Spring Fair`.
 

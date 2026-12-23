@@ -157,6 +157,11 @@ test('a company connects Pane to its Business and its agent runs the website und
  }
  assert.match((await label(['marta@example.test'])).result.content[0].text,/site\.campaigns: Campaign names must be/)
  assert.deepEqual(ok(await agent('pane.site.pages')).site.campaigns,['spring-offer','June newsletter'])
+ // It also says what counts as a result. A goal that is live stays as it is.
+ const goal=async goals=>act('pane.site.prepare_links',{version:ok(await agent('pane.site.pages')).version,site:{pages:[{slug:'home'}],goals}}),priceRequest={name:'Price request',type:'form',page:'contact'}
+ const measured=ok(await goal([priceRequest]));assert.equal(ok(await act('pane.site.publish',{version:measured.version,revision:measured.id})).state,'live')
+ assert.deepEqual(ok(await agent('pane.site.pages')).site.goals,[{id:'price-request',...priceRequest}])
+ assert.match((await goal([{name:'Price request',type:'phone'}])).result.content[0].text,/site\.goals: Each goal needs a different name/)
  // The owner connects Vane. From then on the agent knows which Vane site counts the same visits.
  const {live}=await (await a.request('/api/pane',{headers:{Cookie:a.cookie}})).json(),vane={origin:'https://vane.example.test',site:'site-7'}
  await a.owner('/api/pane/publish',{revision:(await a.owner('/api/pane/prepare',{site:{...live.site,analytics:{vane}}})).id})
