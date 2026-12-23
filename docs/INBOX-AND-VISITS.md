@@ -175,7 +175,9 @@ if you ever have to restore one.
 **Visits by page** on **Sites** shows recorded views for each page, by its title
 and `/site` path, in the same order as the page bricks. Pane records aggregate counts per page
 and day, without cookies or visitor IDs. It does not store an IP address, user
-agent or referrer with a visit. Requests with Do Not Track or Global Privacy
+agent or the address of the page a visitor came from. It counts only that page's
+domain, by name for up to 200 domains a day and together for all others. Requests
+with Do Not Track or Global Privacy
 Control enabled are excluded. Draft previews are excluded too. So is any browser
 that signed in to this Pane: neither its visits nor a test message sent from it
 counts. An agent that opens the website or tries the form sends `Sec-GPC: 1`
