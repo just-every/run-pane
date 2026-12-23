@@ -1,7 +1,14 @@
-# Move in a static site
+# Move in a website
 
-The move-in importer accepts one UTF-8 JSON object in the `static-site-json-v1`
-format. See [the complete fixture](../fixtures/static-site.json).
+| You come from | Read |
+| --- | --- |
+| WordPress | [Move a WordPress site](#move-a-wordpress-site) |
+| Squarespace | [Move from Squarespace](MOVE-FROM-SQUARESPACE.md) |
+| Wix, Webflow, Framer or Durable | [Offline published-site captures](#offline-published-site-captures), or a [controlled crawl](#controlled-published-site-crawls) |
+| Another service | [One JSON file](#export-format) with your pages |
+
+The importer always makes an unpublished draft of a whole website. For the last row it accepts one UTF-8 JSON object
+in the `static-site-json-v1` format. See [the complete fixture](../fixtures/static-site.json).
 
 ## Move in through the workspace
 
@@ -28,7 +35,7 @@ The additional documented WXR and capture formats are described below. For anoth
 ## Move a WordPress site
 
 An agent with an `imports:write` token does the import, or one your Business
-connected [through its own tools](AGENT.md#move-a-wordpress-site-through-the-business).
+connected [through its own tools](AGENT.md#move-a-website-through-the-business).
 The owner downloads the files, publishes and moves the domain. In this section `pane_import` stands for
 `node scripts/pane.mjs` with `--origin` and a private `--token-file`.
 
@@ -99,6 +106,9 @@ The old website goes on answering until step 6, and its form with it.
 5. **Owner:** deploy with `PUBLIC_ORIGIN=https://www.example.com`. Sign-in,
    forms and links then belong to that address. After step 6 sign in
    again at `/app` there, because the bare address shows the published website.
+   An agent connected through a Business stops working at this step, and in this version
+   connecting again does not bring it back. Let it finish first, or give an agent
+   a token under **Sites → Agent publishing** for the rest.
 6. **Owner:** delete the website's own `A`, `AAAA` or `CNAME` records for `www`
    and the bare domain. Right after that, add both names under **Workers & Pages →
    this Worker → Settings → Domains & Routes → Add → Custom Domain**. Cloudflare
@@ -289,6 +299,10 @@ custody and shows zero applied content.
 ## Offline published-site captures
 
 ### Squarespace
+
+For a whole website with a blog, forms and old addresses, follow
+[Move from Squarespace](MOVE-FROM-SQUARESPACE.md): it sends the XML export as it is. The capture described here is for a
+few pages that the export leaves out. It brings no post and no redirect.
 
 In **Moves → Import from Squarespace**, upload the Squarespace WXR XML export
 and a capture JSON file for the same origin. Start with the published site's

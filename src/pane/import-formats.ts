@@ -287,7 +287,7 @@ export function parseImportDocument(source:string):ImportDocument{
 function exportAdvice(source:string):string{
  if(/^\uFEFF?"?source"?,"?target"?,"?regex/.test(source))return 'This is the Redirection plug-in’s CSV. Send it with the WordPress XML export: import-plan --input EXPORT.xml --redirects REDIRECTS.csv.'
  if(/^\uFEFF?"[^\r\n]*,"Date"\r?\n/.test(source))return 'This looks like Flamingo’s CSV of messages. It leaves out the answers given on older forms. In WordPress choose Tools, Export, All content or Flamingo Inbound Messages, and send that XML file.'
- return 'Move-in expects a JSON site object or a WordPress WXR XML export.'
+ return 'Move-in expects the XML export of WordPress or Squarespace, or a JSON site object. docs/MOVE-IN.md describes each.'
 }
 
 export async function squarespaceUpload(form:FormData):Promise<string>{

@@ -31,7 +31,7 @@ themselves and `tools/list` shows only what this agent was granted.
 | Offer [places on a class or event](PLACES.md), and keep its list and payments | `pane:places.read`, `pane:places.write`. Separately `pane:places.offer` for the event and its price, and `pane:places.message` to [write to the people on the list](PLACES.md#write-to-the-people-on-a-list) | `pane.places.events` |
 | Read what each page and version brought | `pane:results.read`, `pane:analytics.read` | `pane.results.outcomes` |
 | Read or save a whole-site draft | `pane:workspace.read`, `pane:workspace.draft` | `pane.workspace.status` |
-| Import a site as a draft, [WordPress included](#move-a-wordpress-site-through-the-business) | `pane:imports.write` | `pane.imports.plan` |
+| Move a whole website in from WordPress, [Squarespace](MOVE-FROM-SQUARESPACE.md) or an export, as a draft: [the steps](#move-a-website-through-the-business) | `pane:imports.write` | `pane.imports.plan` |
 
 The company's policy decides every call. It can allow an action, let it through for
 later review, hold it until a person approves, or block it. Publishing, restoring,
@@ -82,23 +82,24 @@ the agent again in the Business to restore it. An agent whose permissions change
 access: it prepares its page draft again, and the owner can
 [transfer its private posts](#transfer-one-private-draft).
 
-### Move a WordPress site through the Business
+### Move a website through the Business
 
-Ask the owner for [the files](MOVE-IN.md#what-to-ask-the-owner-for), then:
+Ask the owner for the files, [from WordPress](MOVE-IN.md#what-to-ask-the-owner-for) or [from Squarespace](MOVE-FROM-SQUARESPACE.md#ask-the-owner-once), then:
 
 1. Call `pane.imports.plan` with `source`
    `{"format":"wordpress-export-v1","xml":"…","redirects":"…","filesAt":"https://old.example.com"}`.
    An export can have 8 MB. Above about 7 MB, or above 1.8 MB when a person must approve
    the import, send `packed` instead: base64 of the gzip of the same JSON text. `summary` counts what comes and what stays behind.
    `kind`, such as `redirect` or `page`, also lists each item of that kind.
-2. Compare the counts with WordPress, and tell the owner what stays behind and why.
+2. Compare the counts with the old website, and tell the owner what stays behind and why.
 3. Call `pane.imports.apply` with the same source and the `fingerprint`. This makes a
    private draft and stores past inquiries, closed. Nobody is written to.
 4. The owner looks at the draft, publishes it in Pane under **Sites** and moves the
    domain. No tool publishes an imported site. Then open the old addresses and check
    where they lead.
 
-`pane.imports.undo` takes the import back while it is unpublished. Read
+After the owner has looked, `pane.imports.files` lists the old pictures and PDFs and `pane.imports.place_files`
+puts copies in their places. Before that, `pane.imports.undo` takes the import back while it is unpublished. Read
 `pane.imports.plan` with `job` to see its report again. Later, find a past inquiry with
 `find` on `pane.inquiries.list`. Its `imported` field names the old website.
 

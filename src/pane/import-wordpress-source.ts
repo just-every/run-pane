@@ -42,7 +42,7 @@ export function reviewedSource(source:string):{source:string;enquiries:PastEnqui
   const past=bundle.submissions&&pastSubmissions(bundle.submissions,'')
   return past?{source:JSON.stringify({format:wordpressFormat,enquiries:past.summary}),enquiries:past.rows}:{source,enquiries:[]}
  }
- if(new TextEncoder().encode(bundle.xml).byteLength>fullExportBytes)throw Error('Move-in accepts a WordPress export up to 8,000,000 bytes. Take entries that can stay behind, such as old spam in Flamingo, out of a copy of the file.')
+ if(new TextEncoder().encode(bundle.xml).byteLength>fullExportBytes)throw Error('Move-in accepts an export up to 8,000,000 bytes. Take entries that can stay behind, such as old spam in Flamingo, out of a copy of the file.')
  const {xml}=bundle,kept:string[]=[],messages:string[]=[];let from=0,trimmed=false,people=0
  for(const {start,end} of exportItems(bundle.xml)){
   const item=bundle.xml.slice(start,end),type=typeOf(item)
