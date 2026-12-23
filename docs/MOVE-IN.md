@@ -76,6 +76,9 @@ download a fresh export.
 | Comments | Listed. The owner can [bring them in per post](#wxr-comment-carrier) from an export of Posts only |
 | Pictures and files | Listed. Their old addresses lead to `--files-at` |
 
+An import leaves this website's own site password, coming-soon page and page
+rules as they are. A page keeps its rule when the imported one has the same address.
+
 Nobody is written to because of an import. Imported enquiries get no
 acknowledgment or reminder, count in no report and never go to the sales tool. To look one up, use
 `inquiries --find NAME`. To answer one that still waits, use `reply`.

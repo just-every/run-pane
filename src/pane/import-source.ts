@@ -2,6 +2,7 @@ import { readFileSource } from '../modules/import-kit/src/readers/file.ts'
 import { sha256 } from '../modules/import-kit/src/provenance/identity.ts'
 import type { ImportMapping, SourceBundle } from '../modules/import-kit/src/types.ts'
 import { contentHash } from './content'
+import type { Site } from './model'
 import { parseImportDocument } from './import-formats'
 import { reviewedSource } from './import-wordpress-source'
 import { importingPerson } from './import-wordpress'
@@ -20,7 +21,7 @@ export function importTarget(source:string,actor:string){
 }
 /** Original bytes stay under Base custody. A snapshot, not outbound requests,
  * determines the reviewed operation and its deterministic source identity. */
-export async function moveInSource(received: string, actor: string, retained=false): Promise<{ source: SourceBundle; mapping: ImportMapping; document: ImportDocument; targetId: string; enquiries: PastEnquiry[]; reviewed: string }> {
+export async function moveInSource(received: string, actor: string, retained=false, stored:(site:Site,targetId:string)=>Promise<Site>=async site=>site): Promise<{ source: SourceBundle; mapping: ImportMapping; document: ImportDocument; targetId: string; enquiries: PastEnquiry[]; reviewed: string }> {
  // A retained source already names its past enquiries by count and digest only.
  const {source,enquiries}=retained?{source:received,enquiries:[]}:reviewedSource(received)
  const document=parseImportDocument(source)
@@ -34,6 +35,6 @@ export async function moveInSource(received: string, actor: string, retained=fal
  const { Buffer }=await import('node:buffer')
  bundle.artifacts=[{name:artifactName,sha256:artifactHash,size:new TextEncoder().encode(source).byteLength,original:{status:'available',base64:Buffer.from(source).toString('base64')}}]
  for(const record of bundle.records){record.artifactHash=artifactHash;record.location.artifact=artifactName}
- const hash=document.site?await contentHash(document.site):null
- return {source:bundle,document,targetId,enquiries,reviewed:source,mapping:{version:mappingVersion,map:()=>({effects:document.site?[{targetKind,targetId,value:{site:JSON.stringify(document.site),hash,actor}}]:[],unmapped:document.items.filter(item=>item.reason).map(item=>({field:item.id,reason:item.reason!}))})}}
+ const draft=document.site?await stored(document.site,targetId):null,hash=draft?await contentHash(draft):null
+ return {source:bundle,document,targetId,enquiries,reviewed:source,mapping:{version:mappingVersion,map:()=>({effects:draft?[{targetKind,targetId,value:{site:JSON.stringify(draft),hash,actor}}]:[],unmapped:document.items.filter(item=>item.reason).map(item=>({field:item.id,reason:item.reason!}))})}}
 }

@@ -42,6 +42,16 @@ export function opensAccess(before:Site,after:Site):boolean{
   return stood.some(old=>pageRules(before,old).some(rule=>!kept.includes(JSON.stringify(rule))))
  })
 }
+/** An import knows nothing of the website's own gate and page rules, so they stay as they are. A page keeps its rule
+ * under the same identity or address, and one that stood in a protected folder takes that rule with it. */
+export function keepAccess(before:Site,imported:Site):Site{
+ if(!before.access&&!before.pages.some(page=>page.access))return imported
+ return {...imported,access:before.access,pages:imported.pages.map(page=>{
+  const old=before.pages.find(old=>pageKey(old)===pageKey(page))??before.pages.find(old=>old.slug===page.slug),rule=old&&(old.access??(old.folder===page.folder?undefined:pageRules(before,old)[0]))
+  return rule?{...page,access:rule}:page
+ })}
+}
+export const withoutAccess=(site:Site):Site=>({...site,access:undefined,pages:site.pages.map(({access:_,...page})=>page)})
 export function isProtected(site:Site,page?:Page){return site.access?.mode&&site.access.mode!=='open'||pageRules(site,page).length>0}
 async function proof(rule:AccessRule,env:Bindings,expires:number){
  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.SESSION_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign'])
