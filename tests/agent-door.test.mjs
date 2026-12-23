@@ -326,6 +326,12 @@ test('an agent moves a WordPress site through the door, the owner publishes it, 
  await a.owner('/api/pane/messages/erase',{id:mine.id,confirm:'erase'})
  assert.ok(!await searches())
  await agent.policy(autonomousPolicy())
+ // The owner sees what goes public when, and that a later change to the draft dropped it.
+ const again=ok(await agent('pane.posts.date_copy',{target:sent.target})),sites=async()=>(await a.request('/app/sites',{headers:{Cookie:a.cookie}})).text()
+ ok(await act('pane.posts.date',{target:again.target,version:again.version,revision:again.revision,hash:again.hash,at}))
+ let shown=await sites();assert.match(shown,/Planned by agents<\/h3><ul><li>First frost · Goes public </);assert.doesNotMatch(shown,/not published<\/strong>/)
+ const standing=(await a.owner('/api/pane')).draft;await a.owner('/api/pane/prepare',{base:standing.id,site:{...standing.site,description:standing.site.description+' Since 1998.'}})
+ shown=await sites();assert.match(shown,/Planned by an agent, but not published<\/strong><ul><li>First frost, planned for [\s\S]*?was changed after this was planned/);assert.doesNotMatch(shown,/Planned by agents</)
 
  // A credential the Business retires while a call runs ends that call at its write.
  const claims={jti:'retired-while-running',exp:Math.floor(Date.now()/1000)+300},late=await agent.issue(claims),{installationId,issuer}=a.signer
