@@ -7,7 +7,7 @@ document.querySelectorAll('[data-typed-form]').forEach(form=>{
    const error=document.getElementById(field.id+'-error');if(!error)continue
    let message=field.validity.valueMissing?'Complete this required field.':field.validity.typeMismatch?'Enter a valid email address.':field.validity.badInput?'Enter a valid date.':''
    if(field.type==='tel'&&field.validity.patternMismatch)message='Enter a phone number with its area code, or starting with + and the country code.'
-   if(field.type==='file'&&field.files[0]){const file=field.files[0];if(file.size>5*1024*1024)message='Choose a file of 5 MB or smaller.';else if(file.type!=='application/pdf'||!file.name.toLowerCase().endsWith('.pdf'))message='Choose a PDF file.'}
+   if(field.type==='file'&&field.files[0]){const file=field.files[0];if(file.size>5*1024*1024)message='Choose a file of 5 MB or smaller.';else{const accepted=field.accept.split(','),name=file.name.toLowerCase();if(!accepted.includes(file.type)||!accepted.some(end=>end.startsWith('.')&&name.endsWith(end)))message=accepted.includes('application/pdf')?'Choose a PDF file.':'Choose a JPEG or PNG photo.'}}
    if(message&&field.dataset.errorMessage)message=field.dataset.errorMessage
    error.textContent=message;error.hidden=!message
    const descriptions=(field.getAttribute('aria-describedby')||'').split(' ').filter(id=>id&&id!==error.id)

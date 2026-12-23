@@ -3,6 +3,7 @@ import { escape,key,hidden } from './ui/kit'
 import {phoneNumber,phonePattern} from './phone.mjs'
 import {marketingField,consentLabel,consentSchema} from './marketing-consent'
 import {fieldTypes} from './form-rules'
+import {isUpload,uploadAccept,uploadAsk,uploadHelp,uploadType} from './form-uploads'
 export {fieldTypes,normalizeForms} from './form-rules'
 export type FormField={key:string;type:typeof fieldTypes[number];label:string;help:string;placeholder:string;required:boolean;error?:string;options?:string[];business?:string;frequency?:string}
 export type SiteForm={id:string;name:string;submit:string;confirmation:string;redirect?:string;fields:FormField[]}
@@ -15,8 +16,8 @@ export function formMarkup(form:SiteForm,path:string,slug:string,live:boolean,tu
  const fields=form.fields.map(field=>{
   const id='field-'+field.key,error=state?.errors[field.key],value=state?.values[field.key]??'',described=[field.help?id+'-help':'',error?id+'-error':''].filter(Boolean).join(' ')
   const attrs=`id="${id}" name="${field.key}"${field.error?` data-error-message="${escape(field.error)}"`:''}${field.required?' required aria-required="true"':''}${described?` aria-describedby="${described}"`:''}${error?' aria-invalid="true"':''}`
-  const control=field.type==='choice'?`<select ${attrs}><option value="">Choose an option</option>${field.options!.map(option=>`<option${option===value?' selected':''}>${escape(option)}</option>`).join('')}</select>`:field.type==='address'?`<textarea ${attrs} rows="3" maxlength="500" placeholder="${escape(field.placeholder)}">${escape(value)}</textarea>`:field.type==='consent'||marketingField(field)?`<input ${attrs} type="checkbox" value="yes"${value==='yes'?' checked':''}>`:`<input ${attrs} type="${field.type==='phone'?'tel':field.type==='file'?'file':field.type==='date'?'date':field.type==='email'?'email':'text'}"${field.type==='file'?' accept="application/pdf,.pdf"':` value="${escape(value)}" maxlength="${field.type==='text'?2000:254}" placeholder="${escape(field.placeholder)}"`}${field.type==='phone'?` autocomplete="tel" inputmode="tel" pattern="${escape(phonePattern)}"`:''}>`
-  return `<div class="field"><label for="${id}">${escape(consentLabel(field))}${field.required?' (required)':''}</label>${control}${field.help?`<p class="help" id="${id}-help">${escape(field.help)}</p>`:''}${field.type==='file'?'<p class="help">PDF only, up to 5 MB. Files are private to the inbox. Choose the file again after an error.</p>':''}<p class="field-error" id="${id}-error"${error?' role="alert"':' hidden'}>${escape(error??'')}</p></div>`
+  const control=field.type==='choice'?`<select ${attrs}><option value="">Choose an option</option>${field.options!.map(option=>`<option${option===value?' selected':''}>${escape(option)}</option>`).join('')}</select>`:field.type==='address'?`<textarea ${attrs} rows="3" maxlength="500" placeholder="${escape(field.placeholder)}">${escape(value)}</textarea>`:field.type==='consent'||marketingField(field)?`<input ${attrs} type="checkbox" value="yes"${value==='yes'?' checked':''}>`:`<input ${attrs} type="${field.type==='phone'?'tel':isUpload(field.type)?'file':field.type==='date'?'date':field.type==='email'?'email':'text'}"${isUpload(field.type)?` accept="${uploadAccept(field.type)}"`:` value="${escape(value)}" maxlength="${field.type==='text'?2000:254}" placeholder="${escape(field.placeholder)}"`}${field.type==='phone'?` autocomplete="tel" inputmode="tel" pattern="${escape(phonePattern)}"`:''}>`
+  return `<div class="field"><label for="${id}">${escape(consentLabel(field))}${field.required?' (required)':''}</label>${control}${field.help?`<p class="help" id="${id}-help">${escape(field.help)}</p>`:''}${isUpload(field.type)?`<p class="help">${uploadHelp(field.type)}</p>`:''}<p class="field-error" id="${id}-error"${error?' role="alert"':' hidden'}>${escape(error??'')}</p></div>`
  }).join('')
  return `<section class="contact-section" aria-label="${escape(form.name)}"><h2>${escape(form.name)}</h2>${!live?'<p class="notice">Draft preview: submissions are disabled.</p>':''}<form method="post" enctype="multipart/form-data" action="${escape(path)}" class="contact-form" data-typed-form${live?` data-turnstile-key="${escape(turnstileKey??'')}" data-form="${escape(slug)}"`:''}>${key()}${renderProof?hidden('pane-render',renderProof):''}<input type="hidden" name="attribution">${form.fields.some(marketingField)?`<input type="hidden" name="consent_schema" value="${consentSchema(form)}">`:''}<fieldset${live?'':' disabled'}>${fields}<div class="honeypot" aria-hidden="true"><label>Leave this field empty<input name="website" tabindex="-1" autocomplete="off"></label></div>${live?'<p class="help">Sending uses Cloudflare Turnstile to prevent spam without image puzzles.</p><div data-turnstile-slot></div><p role="status" data-verification-status></p>':''}${replyPrompt(replySentence)}<button type="submit"${replySentence?' aria-describedby="reply-sentence"':''}>${escape(form.submit)}</button></fieldset></form></section>`
 }
@@ -24,15 +25,15 @@ export async function validateForm(form:SiteForm,fields:FormData,id:string){
  const state:FormState={values:{},errors:{}},uploads:Upload[]=[],answers:string[]=[]
  for(const field of form.fields){
   const raw=fields.get(field.key),value=typeof raw==='string'?raw.trim():'';state.values[field.key]=value
-  if(field.type==='file'){
-   if(!raw||typeof raw==='string'||!raw.size){if(field.required)state.errors[field.key]='Choose a PDF file.';continue}
+  if(isUpload(field.type)){
+   if(!raw||typeof raw==='string'||!raw.size){if(field.required)state.errors[field.key]=uploadAsk(field.type);continue}
    if(raw.size>5*1024*1024){state.errors[field.key]='Choose a file of 5 MB or smaller.';continue}
-   const bytes=new Uint8Array(await raw.arrayBuffer())
-   if(raw.type!=='application/pdf'||!raw.name.toLowerCase().endsWith('.pdf')||new TextDecoder().decode(bytes.slice(0,5))!=='%PDF-'){state.errors[field.key]='Choose a PDF file.';continue}
+   const bytes=new Uint8Array(await raw.arrayBuffer()),type=uploadType(field.type,raw,bytes)
+   if(!type){state.errors[field.key]=uploadAsk(field.type);continue}
    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join(''),chunks:string[]=[]
    for(let i=0;i<bytes.length;i+=65536)chunks.push(btoa(String.fromCharCode(...bytes.slice(i,i+65536))))
    const name=raw.name.replace(/[\x00-\x1f\x7f]/g,'').slice(0,200)
-   uploads.push({id:id+'-'+field.key,name,type:'application/pdf',size:bytes.length,hash,chunks});answers.push(field.label+': '+name+' ('+bytes.length+' bytes)');continue
+   uploads.push({id:id+'-'+field.key,name,type,size:bytes.length,hash,chunks});answers.push(field.label+': '+name+' ('+bytes.length+' bytes)');continue
   }
   if(field.required&&!value)state.errors[field.key]='Complete this required field.'
   else if(value.length> (field.type==='address'?500:field.type==='text'?2000:254))state.errors[field.key]='Shorten this answer.'

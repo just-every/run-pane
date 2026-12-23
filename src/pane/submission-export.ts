@@ -1,5 +1,6 @@
 import type { Site } from './model'
 import { uploadStatements, type SiteForm, type Upload } from './forms'
+import { isUpload } from './form-uploads'
 import type { MarketingConsent } from './marketing-consent'
 import type { VisitDimensions } from './visit-dimensions'
 import { isUtcDay, outcomeStatements, type Outcome } from './outcomes'
@@ -11,7 +12,7 @@ export type Submission = {agreed?:Agreed;formId:string;formName:string;page:stri
 /** Capture the published schema and validated values before inbox text is flattened. */
 export function submissionRecord(form:SiteForm|undefined,page:string,values:Record<string,string>,uploads:Upload[]=[],agreed?:Agreed):Submission {
  return {...(agreed?{agreed}:{}),formId:form?.id??'native:contact',formName:form?.name??'Contact',page,
-  fields:form?form.fields.map(field=>({key:field.key,label:field.label,type:field.type,value:field.type==='file'?uploads.find(file=>file.id.endsWith('-'+field.key))?.name??'':values[field.key]??''})):
+  fields:form?form.fields.map(field=>({key:field.key,label:field.label,type:field.type,value:isUpload(field.type)?uploads.find(file=>file.id.endsWith('-'+field.key))?.name??'':values[field.key]??''})):
    ['name','email','message'].map(key=>({key,label:key,type:key==='email'?'email':'text',value:values[key]??''}))}
 }
 export type Enquiry = {
