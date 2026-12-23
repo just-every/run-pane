@@ -11,7 +11,7 @@ export interface Tool{
  readOnly?:boolean;classes?:ToolDefinition['classes'];facts?:(args:Args,ctx:ToolContext)=>Facts|Promise<Facts>
  /** The native input, when it is not the arguments themselves. */
  input?:(args:Args,ctx:ToolContext)=>Args|Promise<Args>;blog?:true
- summary?:Summary;kind?:string;untrusted?:true;standing?:ToolDefinition['standing'];output?:(result:Args,args:Args,ctx:ToolContext)=>Args|Promise<Args>
+ summary?:Summary;kind?:string;untrusted?:true;/** Brings records in: refused while the owner of a paired Pane has that turned off. */imports?:true;standing?:ToolDefinition['standing'];output?:(result:Args,args:Args,ctx:ToolContext)=>Args|Promise<Args>
 }
 export const text=(description:string,extra:object={})=>({type:'string',minLength:1,description,...extra})
 export const live:Facts[number]={class:'live',facts:{measure:1,service:'website'}}
