@@ -45,7 +45,7 @@ function applySuggestion(site:Site,slug:string,suggestion:Suggestion){
  else if(kind==='text'){
   if(page.importedHtml){if(!replaceHtmlSelection(page,suggestion.before!,after))throw Error('The selected imported text no longer exists.')}
   else if(page.sections){const block=page.sections.flatMap(section=>section.blocks).find(block=>['text','quote'].includes(block.kind)&&block.text===suggestion.before);if(!block)throw Error('The selected text no longer exists.');detachTarget(page,'block:'+block.id);replaceText(page,'block:'+block.id,after)}
-  else {if(!suggestion.before||!page.body.includes(suggestion.before))throw Error('The selected text no longer exists.');page.body=page.body.replace(suggestion.before,after)}
+  else {if(!suggestion.before||!page.body.includes(suggestion.before))throw Error('The selected text no longer exists.');page.body=page.body.replace(suggestion.before,()=>after)}
  }else if(kind==='alt'){
   detachTarget(page,target)
   const image=imageTargets(site,page).find(image=>image.target===target)

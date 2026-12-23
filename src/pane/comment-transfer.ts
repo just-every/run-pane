@@ -12,7 +12,7 @@ export async function exportCommentWxr(env:Bindings){
  const current=await latestContent(env.DB);if(!current)throw Error('Save a site first.')
  const rows=await commentList(env.DB),posts=[...new Map([...(current.site.blogPosts??[]),...(current.site.posts??[])].map(post=>[post.id,post])).values()],numbers=new Map(rows.map((row,i)=>[row.id,String(i+1)]))
  for(const id of new Set(rows.map(row=>row.post)))if(!posts.some(post=>post.id===id))posts.push({id,blog:'',content:{slug:'former-post-'+posts.length,title:'Former post',body:''}} as typeof posts[number])
- const items=posts.map((post,i)=>tag('item','').replace('</item>',[
+ const items=posts.map((post,i)=>'<item>'+([
   tag('title',post.content.title),tag('link',new URL(current.site.blogs?.some(blog=>blog.id===post.blog)?blogPostPath(current.site,post):'/site',env.AUTH_ORIGIN).href),tag('wp:post_id',String(i+1)),tag('wp:post_name',post.content.slug),tag('wp:post_type','post'),tag('wp:status','draft'),tag('content:encoded',post.content.body),
   ...rows.filter(row=>row.post===post.id).map(row=>'<wp:comment>'+[
    tag('wp:comment_id',numbers.get(row.id)!),tag('pane:comment_key',row.id),tag('wp:comment_author',row.name),tag('wp:comment_author_email',row.email),tag('wp:comment_author_url',row.website),tag('wp:comment_date_gmt',row.created_at.replace('T',' ').replace(/\.000Z$|Z$/,'')),tag('wp:comment_content',row.body),tag('wp:comment_approved',row.state==='approved'?'1':row.state==='pending'?'0':'spam'),tag('wp:comment_parent',row.parent?numbers.get(row.parent)??'0':'0'),tag('wp:comment_type','comment')
