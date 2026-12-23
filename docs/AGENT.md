@@ -582,12 +582,23 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.31 use the [switch checklist](../CHANGELOG.md). Pause and drain before each
-switch. It has no migration, so both versions run on the same store. Keep both stores, the
+For 0.1.32 use the [switch checklist](../CHANGELOG.md). Pause and drain before each
+switch. It applies `0065_form_notices.sql` once, before its Worker serves. Keep both stores, the
 full ledger, audit, receipts and access controls. Decide everything that waits at `/agents`
 before each switch, in both directions. A yes afterwards can answer
 `approval_evidence_changed`: nothing was done, and the agent asks again. After the update
-look first at the planned dates of pages, posts and items that were closed or put in the
+read under **Inquiries → Email when a form arrives** who is emailed: the choice from before stands there.
+
+Before an undo to 0.1.31, and while 0.1.32 still serves, let the mail on its way finish and
+change every form question of the type `message` to `text`, and publish that: 0.1.31 does not
+know the type and saves no change of the website while it is there. It does not read the lists
+of people either, and emails the owner or nobody, as it did before the update. A website
+moved in with 0.1.32 shows no imported pictures there, and its PDF links lead to the old
+service again. All of it stays stored and shows again on the return. Then go back as
+[Go back](../OPERATIONS.md#go-back) says for new migrations, and leave 0065 recorded.
+
+**Earlier 0.1.31 switch.** It has no migration. After the update look first at the planned
+dates of pages, posts and items that were closed or put in the
 trash, at the live menu, and signed out at each closed page.
 
 Before an undo to 0.1.30, and while 0.1.31 still serves, cancel the planned date of every
