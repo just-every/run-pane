@@ -203,9 +203,11 @@ a new backup and, once it is proven, destroy the older ones.
   rer import --input /private/path/older.rer --journal exports/later.rer --yes
   ```
 
-  If the older archive holds anything that was erased later, the whole import is refused
-  with `erasure_epoch`. It does not take the person out for you. After a refusal run
-  `rer reset --yes` before you import anything else.
+  If a person was erased between the two, the import is refused with `erasure_epoch`
+  before anything is written. Restore the later archive alone, as the message says. If only
+  single inquiries were erased, the older archive is restored without them. A place cancelled,
+  an approval revoked or access closed since then is not in it: do those again before
+  anybody uses it.
 - **You have only the older one, or need something from it:** a fresh destination
   cannot know about the erasure, so the person comes back. Restore it on your own computer
   without `--journal` and sign in with the link that `rer preview` prints. Before

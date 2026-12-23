@@ -33,6 +33,8 @@ export async function migrate(db,include=()=>true) {
  for(const [name,queries] of migrations)if(include(name))batches.push(queries)
  await fixture(db,'migrate',{batches})
 }
+/** The archive as the file a person keeps. */
+export async function exportBytes(db) { return new Uint8Array(await (await fixture(db,'export')).arrayBuffer()) }
 export async function exportData(db) {
  const records=[]
  for await(const record of readArchive((await fixture(db,'export')).body))records.push(record)

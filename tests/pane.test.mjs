@@ -1,8 +1,10 @@
 import {createHash,createHmac} from 'node:crypto'
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
-import { exportData, restore, runtime, origin, settings, moveInSnapshot } from './runtime.mjs'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { exportBytes, exportData, restore, runtime, origin, settings, moveInSnapshot } from './runtime.mjs'
 import { createOperatorAuth } from '../src/modules/operator-auth/index.mjs'
 import { validateSmoke } from '@runeditrun/rer/internal/cli/smoke-declaration.mjs'
 import { runSmokeSteps } from '@runeditrun/rer/internal/cli/smoke-steps.mjs'
@@ -4135,6 +4137,22 @@ test('a page agent works beside posts, takes back page copy without them and add
  assert.ok(open.id)
  await write('Elms')
  assert.equal((await added(agent,{slug:'home',title:'Over the editor'})).status,409)
+})
+
+test('an older backup is refused before anything is written when a person was erased since',async t=>{
+ const {app,owner}=await publishingFixture(t),directory=await mkdtemp(join(tmpdir(),'pane-backups-'));t.after(()=>rm(directory,{recursive:true}))
+ const {withLaterErasures}=await import('../scripts/installer/older-restore.mjs')
+ const person=crypto.randomUUID(),keep=async name=>{const path=join(directory,name);await writeFile(path,await exportBytes(app.db));return path}
+ await app.db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) VALUES(?,'theo@example.test','Synthetic person','member','active',1,?)").bind(person,Date.now()).run()
+ const older=await keep('older.rer'),same=await keep('same.rer')
+ assert.equal((await owner('people/erase',{id:person,confirm:'erase-person'})).status,200)
+ const later=await keep('later.rer'),restored=[],lines=[]
+ const portability=withLaterErasures({import:async({path})=>{restored.push(path);return 'receipt'}})
+ const run=(path,journal)=>portability.import({root:directory,path,journal,store:{report:line=>lines.push(line)}})
+ await assert.rejects(run(older,later),error=>error.exitCode===4&&/erasure_epoch[\s\S]*Nothing was restored[\s\S]*rer import --input "later\.rer" --yes/.test(error.message))
+ assert.deepEqual(restored,[])
+ for(const [path,journal] of [[later],[older],[older,same],[later,older]])assert.equal(await run(path,journal),'receipt')
+ assert.deepEqual(restored,[later,older,older,later]);assert.deepEqual(lines,[])
 })
 
 test('a grant that adds pages cannot take the front page or open a public form',async t=>{
