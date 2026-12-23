@@ -91,7 +91,7 @@ test('a company connects Pane to its Business and its agent runs the website und
 
  // A first website, drafted, looked at, approved by the owner and published.
  const empty=ok(await agent('pane.site.status'))
- assert.deepEqual([empty.live,empty.draft],[null,null])
+ assert.deepEqual([empty.live,empty.draft,empty.visitCounting.state],[null,null,'not_connected']);assert.match(empty.visitCounting.who,/owner/)
  // The shape of the business facts is in the tool, and a refusal names each fact and its rule.
  const {version,currency}=ok(await agent('pane.site.pages')),shape=(await (await agent.connect()).rpc('tools/list')).tools.find(tool=>tool.name==='pane.site.prepare').inputSchema.properties.site.properties.pages.items.properties.business
  assert.equal(currency,'USD')
@@ -164,6 +164,10 @@ test('a company connects Pane to its Business and its agent runs the website und
  }
  assert.match((await label(['marta@example.test'])).result.content[0].text,/site\.campaigns: Campaign names must be/)
  assert.deepEqual(ok(await agent('pane.site.pages')).site.campaigns,['spring-offer','June newsletter'])
+ // The owner connects Vane. From then on the agent knows which Vane site counts the same visits.
+ const {live}=await (await a.request('/api/pane',{headers:{Cookie:a.cookie}})).json(),vane={origin:'https://vane.example.test',site:'site-7'}
+ await a.owner('/api/pane/publish',{revision:(await a.owner('/api/pane/prepare',{site:{...live.site,analytics:{vane}}})).id})
+ assert.deepEqual(ok(await agent('pane.site.status')).visitCounting,{state:'connected',vane,next:null,who:null})
  for(const campaign of ['spring-offer','someone-elses'])assert.equal((await a.post('/site/visit',{path:'home',campaign,utm_source:'bluesky',utm_medium:'social'})).status,204)
  assert.deepEqual((await a.owner('/api/pane')).traffic.campaign,[{label:'Unapproved campaign tag',count:1},{label:'spring-offer',count:1}])
 

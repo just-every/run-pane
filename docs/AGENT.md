@@ -339,6 +339,9 @@ pane_agent verify --revision DRAFT_ID
   every message. `open` means a visitor's message came in during the last 30
   days. `unknown` means nothing shows that yet, so ask a person to send one message
   from the live page. The spam check may ask them to tick a box. `none` means no public page has a form.
+- `visitCounting` in `status` names the `vane` address and site ID that count the
+  live website. `not_connected` comes with the `next` step for the owner. Ask for it
+  before the first newsletter or post goes out, since Vane counts nothing afterwards.
 - **Exit 1** means an error. A refused `prepare` names the rule or the fields
   this grant cannot change. For 409, read status again, compare the latest
   pages, then prepare afresh. Never substitute a newer version into an old
