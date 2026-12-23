@@ -45,12 +45,12 @@ export function movein(): string {
     </div>
     <ol class="pn-timeline">
       <li><strong>Check</strong> · a report, nothing changed yet</li>
-      <li><strong>Apply</strong> · a private draft you can undo</li>
+      <li><strong>Apply</strong> · a private draft you can undo until its pictures go in</li>
       <li><strong>Publish</strong> · at a test address, while the old site stays up</li>
       <li><strong>Switch</strong> · you point your domain ${nb(`here ${ok}`)}</li>
     </ol>
-    <p class="pn-strip">WordPress exports work the same way. From Wix, Webflow, Framer and Durable, Pane reads the text of up to 100 pages.</p>
-    <p class="pn-fine">Tested with sample files so far, not with a real Squarespace account. Compare the counts with your old site before you switch. <a href="/docs/move-from-squarespace">Read the guide</a></p>
+    <p class="pn-strip">WordPress exports work the same way. From Wix, Webflow, Framer and Durable, Pane reads the text of up to 100 pages. Your agent runs the commands, and you add a record to your domain that shows the site is yours.</p>
+    <p class="pn-fine">All of this is tested with sample files so far, not with a real account at any of them. Compare the counts with your old site before you switch. <a href="/docs/move-from-squarespace">Read the guide</a></p>
   </div>
 </section>`
 }

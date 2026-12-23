@@ -15,7 +15,7 @@ export function visits(): string {
   <div class="pn-wrap">
     <div class="pn-split-head">
       <div>${eyebrow('sky', ['Visits &amp; search', 'Delgado Plumbing'])}${heading('pn-visits-title', 'See what works,', 'without cookies.')}</div>
-      <p class="pn-lede">Pane counts page views, where they came from and what they led to: a form, a phone number, an email address. It sets no cookies for that and stores no visitor IDs.</p>
+      <p class="pn-lede">Pane counts page views and where they came from. Name your goals, such as a form, a phone number or an email address, and it counts those too. It sets no cookies for that and stores no visitor IDs.</p>
     </div>
     <div class="pn-visits-grid">
       <article class="pn-card pn-chart" aria-label="Visits by day, October 5 to 19">
@@ -24,16 +24,14 @@ export function visits(): string {
           <ul class="pn-chart-y" aria-hidden="true"><li>${top}</li><li>150</li><li>100</li><li>50</li><li>0</li></ul>
           <div class="pn-chart-plot"><ol class="pn-bars">${bars}</ol></div>
         </div>
-        <p class="pn-chart-sum">${total} visits in 15 days · a visit is a page view, and the count is approximate</p>
+        <p class="pn-chart-sum">${total} visits in 15 days · a visit is a page view, and the count is approximate. Drawn as bars here. In Pane it is a list, day by day</p>
       </article>
       <article class="pn-card pn-find" aria-label="Sources, goals and search checks">
         <h3>On the Sites screen</h3>
         <ul>
           <li>${tick()}<p><b>Where from</b> · Search 1,174 · Direct 486 · Local and review 231 · Social 112 · ${nb('AI assistants 57')}</p></li>
           <li>${tick()}<p><b>Goals</b> · 68 phone number clicks · 41 quote forms, each by page and source</p></li>
-          <li>${tick()}<p><b>Search checks</b> · 2 pages share a search title, 1 link leads nowhere. Fixed before publishing</p></li>
-          <li>${tick()}<p><b>Old addresses</b> · a list of redirects you edit yourself, and a not-found page of your own</p></li>
-        </ul>
+          <li>${tick()}<p><b>Search checks</b> · 2 pages share a search title, 1 link leads nowhere. Fixed before publishing</p></li>        </ul>
       </article>
     </div>
   </div>

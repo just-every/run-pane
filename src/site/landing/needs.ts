@@ -3,9 +3,9 @@
 import { eyebrow, heading } from './parts'
 
 const cards: [when: string, what: string, why: string][] = [
-  ['To try it', 'Your computer', 'A Mac, Linux or Windows with WSL2, and Git. One line in a terminal starts Pane. Only you can open it there, and its forms stay closed.'],
+  ['To try it', 'Your computer', 'A Mac, Linux or Windows with WSL2, and Git. One line in a terminal starts Pane. Only you can open it there. Its forms stay closed, and you set up classes, email notices and the sales tool once it is online.'],
   ['To go online', 'Your own Cloudflare account', 'You or your agent run <code>rer deploy</code>. It puts the site online and sets up the spam check your forms need. Pane costs nothing. If Cloudflare charges you, you pay Cloudflare.'],
-  ['For email', 'A mail service', 'For notices, reminders and replies: Resend, SendGrid, Cloudflare Email or the managed mail of rer, the tool that runs Pane.'],
+  ['For email', 'A mail service', 'For notices, reminders and replies: Resend, SendGrid or Cloudflare Email, in an account of your own. You choose it when you set Pane up.'],
   ['If you like', 'Your own agent', 'Give Claude Code, Codex or another agent a key: Look only, or Look and work. Stop ends it at once. It publishes by itself until you choose Ask first.'],
 ]
 

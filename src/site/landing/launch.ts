@@ -5,7 +5,7 @@ import { eyebrow, heading, nb, ok, picture } from './parts'
 const stops: [string, string][] = [
   ['Domain', "Registered in Naomi's own account"],
   ['Online', '<code>rer deploy</code> puts Pane in her own Cloudflare account'],
-  ['Address', 'She adds the domain at Cloudflare, which makes the HTTPS certificate'],
+  ['Address', 'She adds the domain to the spam check, deploys again with it and connects it at Cloudflare, which makes the HTTPS certificate'],
   ['Publish', `Approve &amp; publish · live ${ok}`],
   ['Search', 'A sitemap and her business details are there for search engines to read'],
 ]
@@ -17,7 +17,7 @@ export function launch(): string {
   <div class="pn-wrap pn-center">
     ${eyebrow('violet', ['Domain &amp; places', 'Brightside Yoga'])}
     ${heading('pn-launch-title', 'Live Friday.', 'Busy Saturday.')}
-    <p class="pn-lede"><strong>brightsideyoga.com</strong> runs in an account Naomi owns. Visitors take a place in a class right on her page and pay on her own payment page. When a class is full, Pane keeps the waiting list.</p>
+    <p class="pn-lede"><strong>brightsideyoga.com</strong> runs in an account Naomi owns. Visitors take a place in a class right on her page and pay on her own payment page. When a class is full, Pane keeps the waiting list. She, or her agent, writes to the next person when a place comes free.</p>
     <div class="pn-domain">
       ${picture('tile-brightside', '', 189, 192, { className: 'pn-domain-tile' })}
       <p class="pn-domain-pill"><span>https://brightsideyoga.com</span><span class="pn-gdisc" aria-label="live"></span></p>

@@ -10,7 +10,7 @@ const log: [time: string, kind: Kind, text: string][] = [
   ['Tue 10:14', 'reminder', 'No reply yet · reminder to Dana: “Enquiry needs a reply”'],
   ['Wed 10:14', 'escalated', 'Still no reply · email to Grace, who owns the site: “Unanswered enquiry escalated”'],
   ['Wed 11:42', 'ok', `Grace replied from Pane ${ok} · status Replied · the reminders stop`],
-  ['Thu 2:00', 'ok', 'Marcus chose a day · Grace set the status to Booked'],
+  ['Thu 14:00', 'ok', 'Marcus chose a day · Grace set the status to Booked'],
 ]
 const route = ['Stored in your own Pane', 'Email to up to five people', 'A reminder, then the site owner', 'Your sales tool, Orbit or Glove, if you use one']
 

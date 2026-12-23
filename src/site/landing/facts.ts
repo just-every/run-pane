@@ -45,12 +45,13 @@ export function facts(): string {
           </div>
           <div class="pn-draft-notes">
             <p class="pn-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4.5h18v15h-18z M3 16l5-5 4 4 3-3 6 6 M15.5 9.5a1.5 1.5 0 1 0 0-.01"/></svg><span>The draft marks where a photo goes. Naomi put in her own ${ok}</span></p>
+            <p class="pn-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5h18v13h-18z M3 6l9 7 9-7"/></svg><span>The draft has no contact page. Naomi added one with a form, her sixth page ${ok}</span></p>
             <p class="pn-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.5h8l4.5 4.5v14.5h-12.5z M14 2.5v4.5h4.5 M9 11h6 M9 14.5h6 M9 18h4"/></svg><span>Rather start from a layout? There are 40 templates.</span></p>
           </div>
         </div>
       </article>
     </div>
-    <p class="pn-strip">Nobody sees the draft until the owner chooses Approve &amp; publish</p>
+    <p class="pn-strip">Visitors never see a draft. The owner publishes it, or an agent the owner allows to</p>
   </div>
 </section>`
 }

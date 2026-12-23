@@ -14,9 +14,9 @@ export function interlude(): string {
 const versions: [id: string, live: boolean][] = [['9782ffb7', false], ['4d40800b', true], ['ee075573', false]]
 const files: [string, string][] = [
   ['WXR', "Pages, posts and comments, in WordPress's format"],
-  ['CSV', 'Every inquiry, one file per form'],
+  ['CSV', 'Every message from your forms, one file per form'],
   ['CSV', 'The list of old addresses'],
-  ['RER', 'A backup of the whole Pane, pictures and inbox included'],
+  ['SQL', 'The whole Pane, pictures and inbox included, exported from your Cloudflare account'],
 ]
 const update = ['Back up', 'Get the release', '<code>rer deploy</code>']
 

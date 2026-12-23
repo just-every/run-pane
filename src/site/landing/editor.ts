@@ -16,13 +16,13 @@ export function editor(): string {
     block('Columns 2:1', `<div class="pn-ed-cols"><div><p class="pn-ed-h">Tastings Tuesday to Saturday</p><span class="pn-ed-link">Wedding cake price list (PDF)</span></div><div class="pn-ed-slice">${picture('04-slice', '', 104, 82)}</div></div>`),
     block('Gallery · 6 photos · 3 columns · click to enlarge', `<div class="pn-ed-gal">${cakes}</div>`),
     block('FAQ · 6 questions', `<div class="pn-ed-faq">${[62, 48].map(w => `<span class="pn-faq-row"><i style="width:${w}%"></i></span>`).join('')}<span class="pn-faq-more">and 4 more questions</span></div>`),
-    block('Form · Cake inquiry', `<div class="pn-ed-form">${field('Names', 'text')}${field('Wedding date', 'date')}${field('Guests', 'select')}${field('Tiers', 'select')}${field('Flavors', 'select')}${field('Inspiration photo', 'file')}</div><p class="pn-ed-route">→ Inquiries, your inbox in Pane</p>`),
+    block('Below the blocks · Cake inquiry, the form chosen under Form placement', `<div class="pn-ed-form">${field('Names', 'text')}${field('Wedding date', 'date')}${field('Guests', 'select')}${field('Tiers', 'select')}${field('Flavors', 'select')}${field('Inspiration photo', 'file')}</div><p class="pn-ed-route">→ Inquiries, your inbox in Pane</p>`),
   ].join('')
   return `<section class="pn-sec pn-tint pn-edit" aria-labelledby="pn-edit-title">
   <div class="pn-wrap pn-center">
     ${eyebrow('fuchsia', ['Edit &amp; publish', 'Ortega Bakery'])}
     ${heading('pn-edit-title', 'A new page,', 'block by block.')}
-    <p class="pn-lede">Mateo built the wedding cakes page on the visual canvas, gave it its own phone layout and sent it for review. Elena opened Pane on her phone and approved that one page.</p>
+    <p class="pn-lede">Mateo built the wedding cakes page on the visual canvas with photos already on the site, gave it its own phone layout and sent it for review. Elena opened Pane on her phone and approved that one page.</p>
   </div>
   <div class="pn-wrap pn-ed-stage">
     <div class="pn-ed" aria-label="Pane's visual canvas with Ortega Bakery's wedding cakes page">
@@ -56,6 +56,7 @@ export function editor(): string {
       </div>
     </div>
     <p class="pn-publish">${tick()}<span>Published on its own ${ok} · other changes stay a private draft · its Spanish page is linked for visitors and search engines</span></p>
+    <p class="pn-fine">New pictures go live with the whole site. After that, a page that uses them can go live alone.</p>
   </div>
 </section>`
 }
