@@ -43,6 +43,10 @@ export async function dateCopy(db:D1Database,publisher:Publisher,query:URLSearch
   checkSubmission(JSON.parse(current.scopes),target,current.postHash,draft.site,live.site)
   await db.batch([publisherCheck(db,publisher,current,{decision:'read'},undefined,draft.id)])
  }
+ else if(target.startsWith('post:')&&draft.site.posts?.find(post=>post.id===target.slice(5))?.author!==publisher.actor&&await db.prepare(`SELECT 1 FROM pane_door_grants g
+  JOIN pane_api_tokens t ON t.id=g.token JOIN oa_operators o ON o.id=t.operator_id WHERE g.token=? AND o.role NOT IN ('owner','admin')`).bind(publisher.agent).first())
+  // Through the Business an agent reads what its person reads. A grant the owner issued for named posts says so itself.
+  throw new PublishingError('The person this agent acts for cannot read this post. Ask its author, or an owner or admin.',403)
  return {target,revision:draft.id,version:current.version,hash:draft.hash,copy:selectedCopy(draft.site,target)}
 }
 
