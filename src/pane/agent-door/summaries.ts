@@ -55,6 +55,7 @@ export const dateSummary:Summary=async(args,ctx)=>{
  const values=Object.entries(copy.values??{}).map(([key,value])=>key+': '+words(typeof value==='string'?value:JSON.stringify(value)))
  return {target:{id:args.target,name:title},items:[`Publish this copy at ${args.at}`,...(args.replace?['Replaces date '+args.replace]:[]),'Title: '+title,
   ...(copy.byline?['By: '+copy.byline]:[]),...(copy.excerpt?['Excerpt: '+words(copy.excerpt)]:[]),...(content.body?['Text: '+words(content.body)]:[]),
+  ...(content.slug&&copy.blogSettings?[`Address: /site/${copy.blogSettings.prefix}/${content.slug}`]:[]),...(copy.categories?.length?['Categories: '+copy.categories.join(', ')]:[]),...(copy.tags?.length?['Tags: '+copy.tags.join(', ')]:[]),...unseen({...content,title} as Page),
   ...(content.sections?.length||copy.featuredImage?['It also has pictures or other blocks. Look at it in Pane under Posts.']:[]),...first(values,100)]}
 }
 export const inquiry=(verb:string):Summary=>async(args,ctx)=>{
