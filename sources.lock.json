@@ -812,7 +812,7 @@
       "executable": false
     },
     "public/pane-forms.js": {
-      "sha256": "04f99468a1eac8e7cf404b7c2520cb97787256257e728d9cca634f46b848fed2",
+      "sha256": "6786efd80682b4cfeb98aa848072d668a57b2a617e0f6d7610e9bbe917a8a6fe",
       "executable": false
     },
     "public/pane-gallery-editor.mjs": {
@@ -1496,7 +1496,7 @@
       "executable": false
     },
     "scripts/gates-journey.mjs": {
-      "sha256": "464b808449fa76530b03dd66c1fa6ad4dae248b6a343c080afcde0839157cb84",
+      "sha256": "018aa74f054a7ae69cf0cc166ee3021f55055e5c335acd26a9fe0d0dcd8cf751",
       "executable": false
     },
     "scripts/health-browser-journey.mjs": {

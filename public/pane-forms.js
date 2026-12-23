@@ -18,8 +18,9 @@ document.querySelectorAll('[data-typed-form]').forEach(form=>{
   const wrong=[...form.querySelectorAll('input:not([type=hidden]),select,textarea')].filter(check)
   if(wrong.length){event.preventDefault();wrong[0].focus()}
  },true)
- // A corrected answer loses its message at once, not only when the form is sent.
- form.addEventListener('change',({target})=>{if(target.getAttribute('aria-invalid')==='true')check(target)})
+ // A corrected answer loses its message while it is typed. On change it would go as the send button is pressed, and the
+ // button would move away under the click.
+ form.addEventListener('input',({target})=>{if(target.getAttribute('aria-invalid')==='true')check(target)})
 })
 document.querySelectorAll('[data-form-builder]').forEach(form=>{
  const list=form.querySelector('[data-fields]'),template=form.querySelector('template')
