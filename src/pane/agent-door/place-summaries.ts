@@ -98,6 +98,8 @@ export const personSummary=(verb:(args:Args)=>string):Summary=>async(args,ctx)=>
 }
 
 const came=(attended:unknown)=>attended===null?'unknown':attended?'came':'did not come'
+/** A name as somebody typed it, in a line with more facts. With signs that could end it, it stands in quotation marks. */
+export const typed=(name:string)=>/[,:;“”"@]|\p{Cc}|\p{Cf}/u.test(name.normalize('NFKC'))?`“${name.replace(/[“”"]/g,'\'')}”`:name
 /** Every entry, with what is recorded now: a yes must not write over a newer record.
  * The address in each line makes the record of a finished call drop it. */
 export const attendanceSummary:Summary=async(args,ctx)=>{
@@ -108,7 +110,7 @@ export const attendanceSummary:Summary=async(args,ctx)=>{
  const known=new Map(rows.map(row=>[row.id,row]))
  return {target:{id:args.event,name:event?.title??args.event},items:[...(event?eventLines(event,ctx.now()):[]),...people.map(item=>{
   const place=known.get(item.id)
-  return place?`${place.name}, ${place.email}: now ${came(place.attended)}, record ${came(item.attended)}`:`${item.id}: not on this event`
+  return place?`${typed(place.name)}, ${place.email}: now ${came(place.attended)}, record ${came(item.attended)}`:`${item.id}: not on this event`
  })]}
 }
 

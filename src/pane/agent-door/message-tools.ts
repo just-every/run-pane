@@ -1,7 +1,7 @@
 import {ToolRefusal,type ToolContext} from '../../modules/agent-door/index.ts'
 import {sendable} from '../places/message-send'
 import {added,audiences,endedDays,groupWords,hasLeft,linkFor,toWhom,type Who} from '../places/message-text'
-import {dateLines,forInbox} from './place-summaries'
+import {dateLines,forInbox,typed} from './place-summaries'
 import type {Args,Summary} from './summaries'
 import {messages} from './standing'
 import {live,text,type Facts,type Tool} from './tool'
@@ -22,7 +22,7 @@ async function open(args:Args,ctx:ToolContext){
 const summary:Summary=async(args,ctx)=>{
  await forInbox(ctx)
  const {message,event,sets,waiting:left}=await open(args,ctx),link=linkFor(message.facts,message.who),extra=added(message.body,message.facts,message.who),paid=message.facts.paid
- return {target:{id:message.id,name:event.title},recipients:left.map(person=>`${person.name}, ${person.email}`),text:message.body,
+ return {target:{id:message.id,name:event.title},recipients:left.map(person=>`${typed(person.name)}, ${person.email}`),text:message.body,
   items:[...(sets?[`First set the new joining link: ${link}`,event.joining_link?`It replaces: ${event.joining_link}`:'The event has none yet.',
    `Everybody with a place then sees it on their own page${paid?', once their first payment is settled':''}, also somebody who gets no mail. If it cannot be set, no mail is sent.`]:[]),
    `${sets?'Then send':'Send'} this mail once to each of ${left.length} ${left.length===1?'person':'people'}. ${hasLeft(message.who)?`Each one ${groupWords[message.who]}. Whoever this is not true for at that moment gets nothing.`:`At that moment each one still ${groupWords[message.who]}, or gets nothing.`}`,`Event: ${event.title}`,...dateLines(event),...(message.facts.state==='cancelled'?['This event is cancelled.']:[]),
