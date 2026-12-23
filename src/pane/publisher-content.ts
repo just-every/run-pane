@@ -8,6 +8,7 @@ import { normalizeSite } from './content'
 import { formLabel, label, normalizeForms, ownerOnly } from './form-rules'
 import { normalizeSections } from './sections'
 import type { Page, Site } from './model'
+import { normalizeGoals } from './goals'
 import { normalizeCampaigns } from './visit-dimensions'
 
 export class PublishingError extends Error {
@@ -67,7 +68,7 @@ export function publisherCopy(site:Site,scopes:string[]){
  const gallery=publicGallery(site)
  return {name:site.name,description:site.description,
   ...(scopes.includes('site:forms')?{forms:site.forms?.filter(form=>publicForm(site,form.id))}:{}),
-  ...(scopes.includes('site:upkeep')?{campaigns:site.analyticsCampaigns??[]}:{}),
+  ...(scopes.includes('site:upkeep')?{campaigns:site.analyticsCampaigns??[],goals:(site.goals??[]).filter(({page})=>!page||site.pages.some(at=>at.slug===page&&editable(site,at)))}:{}),
   pages:site.pages.filter(page=>editable(site,page)).map(page=>{
    const {slug,title,body,business,search,searchBox,links,sections,formId,kind}=page
    return {slug,title,...(kind==='service'?{kind}:{}),body:page.importedHtml===undefined?body:importedParagraphs(page.importedHtml),business,
@@ -107,10 +108,24 @@ function withCampaigns(base:Site|null,campaigns:unknown){
  return written(()=>normalizeCampaigns([...(base?.analyticsCampaigns??[]),...campaigns]),'site.campaigns: ')
 }
 
-/** Overlay only named public pages, forms and added campaign labels. All other data stays server-side. */
+/** The goals a site has and the supplied ones after them. One that is there already may be sent again unchanged. */
+function withGoals(site:Site,goals:unknown){
+ if(!Array.isArray(goals))throw new PublishingError('site.goals must be a list of conversion goals, such as [{name:"Quote", type:"form", page:"contact"}].',400)
+ for(const [index,goal] of goals.entries())onlyFields(goal,['id','name','type','page','target'],`goals[${index}]`)
+ const had=site.goals??[],fresh=goals.filter(goal=>!had.some(old=>old.name===goal.name&&old.type===goal.type&&old.page===goal.page&&old.target===goal.target))
+ for(const {page} of fresh)if(page!==undefined&&!site.pages.some(old=>old.slug===page&&editable(site,old)))throw new PublishingError('site.goals: a goal can name only a public page.',400)
+ return fresh.length?written(()=>normalizeGoals([...had,...fresh],site.pages),'site.goals: '):site.goals
+}
+
+/** Overlay only named public pages, forms, and added campaign labels and goals. All other data stays server-side. */
 export function applyCopy(base:Site|null, supplied:Site&{campaigns?:unknown}, scopes:string[]){
+ if(supplied?.goals===undefined||!scopes.includes('site:upkeep'))return overlay(base,supplied,scopes)
+ const {goals,...rest}=supplied,result=overlay(base,rest,scopes)
+ return {...result,goals:withGoals(result,goals)}
+}
+function overlay(base:Site|null, supplied:Site&{campaigns?:unknown}, scopes:string[]):Site{
  const forms=scopes.includes('site:forms'),upkeep=scopes.includes('site:upkeep')
- onlyFields(supplied,['schemaVersion','name','description','pages',...(forms?['forms']:[]),...(upkeep?['campaigns']:[])],'site')
+ onlyFields(supplied,['schemaVersion','name','description','pages',...(forms?['forms']:[]),...(upkeep?['campaigns','goals']:[])],'site')
  const {campaigns,...copy}=supplied
  const input:Site=campaigns===undefined?copy:{...copy,analyticsCampaigns:withCampaigns(base,campaigns)}
  if(!Array.isArray(input.pages)||!input.pages.length)throw new PublishingError('site.pages must be a list with at least one page, such as [{slug, title, body}].',400)
@@ -251,9 +266,11 @@ function withoutAdded(target:Site,live:Site,forms:boolean){
 export function checkPublicationScope(target:Site,live:Site|null,scopes:string[],action?:'publish'|'rollback'){
  const gallery=live?publicGallery(live):new Map()
  const paged=live&&scopes.includes('site:pages')?withoutAdded(target,live,scopes.includes('site:forms')):target
- // Labels this grant may add. Losing one that is live stays a protected change.
- const labelled=live&&scopes.includes('site:upkeep')&&(live.analyticsCampaigns??[]).every(label=>target.analyticsCampaigns?.includes(label))
- const compared=labelled?{...paged,analyticsCampaigns:live.analyticsCampaigns}:paged
+ // Labels and goals this grant may add. Losing or changing one that is live stays a protected change.
+ const upkeep=live&&scopes.includes('site:upkeep')
+ const labelled=upkeep&&(live.analyticsCampaigns??[]).every(label=>target.analyticsCampaigns?.includes(label))
+ const counted=upkeep&&(live.goals??[]).every(goal=>target.goals?.some(kept=>JSON.stringify(kept)===JSON.stringify(goal)))
+ const compared={...paged,...(labelled?{analyticsCampaigns:live.analyticsCampaigns}:{}),...(counted?{goals:live.goals}:{})}
  if(isProtected(target)||live&&outsideCopy(compared,scopes,gallery,target)!==outsideCopy(live,scopes,gallery)
     ||!live&&target.forms?.some(form=>!ordinary(form)||!publicForm(target,form.id)))
   throw new PublishingError('This revision changes protected content or settings outside the publishing grant.'+
