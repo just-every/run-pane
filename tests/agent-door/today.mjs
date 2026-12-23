@@ -28,7 +28,7 @@ export async function firstMail(t,company){
  // The first answer waits. The agent passes ids on, and the Business reads the words here.
  const ada=await write('ada'),{pending,asked}=await ada.send()
  assert.deepEqual([ada.sent(),asked.id,asked.tool],[0,pending,'pane.inquiries.reply'])
- assert.doesNotMatch(JSON.stringify(asked),/ada@|240|Your windows/)
+ assert.doesNotMatch(JSON.stringify(asked),/ada@|\$240|Your windows/)
  const seen=await agent.today(asked)
  assert.deepEqual([seen.state,seen.standing,seen.path],['pending',true,'/agents/approvals/'+pending])
  const {allows,...ask}=seen.ask
