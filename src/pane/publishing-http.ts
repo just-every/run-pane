@@ -4,6 +4,7 @@ import {dateCopy,dates,proposeDate,changeDate} from './publisher-dates'
 import {schedule,schedules,changeSchedule} from './publisher-schedules'
 import type { Bindings } from '../auth.server'
 import type { ApiIdentity } from './api-tokens'
+import { visitCounting } from './analytics'
 import { dashboardData } from './data'
 import { formStatus } from './form-status'
 import { liveSnapshot, liveStore } from './outage'
@@ -66,7 +67,7 @@ async function publisherCall(request:Request,env:Bindings,session:ApiIdentity,ur
   if(path==='/api/pane/schedules')return json(await schedules(env.DB,publisher,url.searchParams))
   if(path==='/api/pane'){
    const status=await publisherStatus(env.DB,publisher,url.searchParams)
-   return json(session.scopes?.includes('site:publish')?{...status,formStatus:await formStatus(env)}:status)
+   return json(session.scopes?.includes('site:publish')?{...status,formStatus:await formStatus(env),visitCounting:await visitCounting(env.DB)}:status)
   }
   if(path==='/api/pane/library')return json(await publisherLibrary(env.DB,publisher))
   if(path==='/api/pane/pages')return json(await publisherPages(env.DB,publisher,url.searchParams.get('revision')))

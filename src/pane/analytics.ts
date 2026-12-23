@@ -39,6 +39,15 @@ export function analyticsFromForm(input: Record<string, unknown>, saved?: Analyt
   }
 }
 
+/** Which Vane site counts the live website. Only a person connects one, because it loads a script from another address. */
+export async function visitCounting(db: D1Database) {
+  const row = await db.prepare("SELECT json_extract(r.site,'$.analytics.vane') AS vane FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1").first<{ vane: string | null }>()
+  if (row?.vane) return { state: 'connected', vane: JSON.parse(row.vane) as Analytics['vane'], next: null, who: null }
+  return { state: 'not_connected', vane: null,
+    next: 'Vane does not count this website. If the company has Vane, add the website there. Then enter Vane’s address and its site ID under Site name and description on the home page in Pane, and publish. Pane keeps its own visit counts either way.',
+    who: 'The owner. No agent can connect it.' }
+}
+
 const googleScripts = ['https://www.googletagmanager.com']
 const googleConnections = ['https://*.google-analytics.com', 'https://*.analytics.google.com', 'https://*.googletagmanager.com']
 const googleImages = ['https://*.google-analytics.com', 'https://*.googletagmanager.com']
