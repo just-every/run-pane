@@ -30,6 +30,11 @@ it before the first `rer dev`. It then is the same installation, with its agents
 and connections. Never run both at once: planned publications, reminders and
 deliveries to the sales tool would happen twice.
 
+To try the copy while the original is still in use, delete the `INSTALLATION_KEY` line from
+the `.dev.vars` of the trial before its first start. Its sales tool and Stripe connection then stay
+closed, and nothing reaches them. Give it another port with
+`rer setup --owner-email THE_OWNER --port N`, compare as in [Prove it](#prove-it), and delete the trial afterwards.
+
 ## An archive
 
 Let the last messages arrive and stop Pane as above, then:
@@ -43,8 +48,11 @@ public listener. An absolute path outside the checkout is also accepted.
 
 If the output says `NOT IN THIS ARCHIVE`, accepted messages are still waiting.
 Start `rer dev`, wait for `RER_SCHEDULED` with `ok`, stop it and export again to a new
-name. Keep `.dev.vars` beside the archive: it holds the settings and the
-`INSTALLATION_KEY`.
+name. Keep `.dev.vars` beside the archive: it holds the settings, such as those for mail.
+After a restore, copy the lines you still need into the new `.dev.vars`.
+
+In `rer dev` started without a terminal, that line reads `"event":"scheduled"` with `"ok":true` in
+the log that it names.
 
 ### What an archive leaves out
 
@@ -56,6 +64,9 @@ name. Keep `.dev.vars` beside the archive: it holds the settings and the
 - The settings for keeping rejected messages and suspected spam. They come back off.
 - The record of which comment notifications were sent.
 - Messages that had not reached the inbox when you exported.
+- The result of an unsent message about a place: it shows `unknown`, so that nobody sends it twice.
+
+Attached files are in the archive's rows, so `0 files` in the output is no loss.
 
 Everything else comes back, including what the owner approved for a later date,
 each person's marketing choice, closed and refused states, and erasure marks.
@@ -156,9 +167,9 @@ the backup goes into a new environment:
    its data while you work.
 2. If the old installation still runs, make a last backup and delete its cron trigger in the
    Cloudflare dashboard (the Worker, Settings, Triggers), or both send and publish the same.
-3. In a checkout of the commit in `commit.txt`, write a private file with mode 0600 that holds the mail
-   settings and `INSTALLATION_KEY=` with the key from the saved
-   `production.secrets.env`. Then:
+3. In a checkout of the commit in `commit.txt`, write `.rer/deploy/restored.secrets.env` with mode 0600
+   and one line in it: `INSTALLATION_KEY=` from the saved `production.secrets.env`. rer then uses that key
+   and does not make a new one. Put the mail settings in a second private file. Then:
 
    ```sh
    rer install
@@ -201,7 +212,14 @@ a new backup and, once it is proven, destroy the older ones.
   anybody uses it, erase everybody on your list again under Inquiries → Person
   privacy request, and search for them once more. Repeat what else people asked
   for since that backup: withdrawn marketing agreement, cancelled places, closed grants.
+  If agents were stopped, press Stop agents again under Sites → Agent publishing.
   Then export it, and destroy the older file.
+
+Erased text can stay readable inside the local database file, although no table holds
+it any more. An archive does not contain it, but a full copy does. So after an erasure keep an
+archive. To clean the installation itself, make a full copy, run
+`rer export`, `rer reset --yes`, and [import the archive](#restore-an-archive); when it is
+proven, destroy that full copy too. This loses [what an archive leaves out](#what-an-archive-leaves-out).
 
 Pane erases its own copy only. Its answer names a sales tool that has one too, and the mail
 service may keep sent mail.
