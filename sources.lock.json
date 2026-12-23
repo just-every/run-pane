@@ -192,7 +192,7 @@
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
-      "sha256": "f01d0823d46758471c0cdb2adce018347b950488a7d72f93126eaad49285d9c1",
+      "sha256": "2b6713016d0022ccf328725519b5f3d87a281620d40b5a22cd9939c3f3695613",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -596,7 +596,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "658f03326344868568df81ea738503c935271e35392ca215b8e5336a1b8963f1",
+      "sha256": "2f3f7d74d5308be710f816b6b7cfebc9239aea3c3d408e1acab2400998a1a625",
       "executable": false
     },
     "package.json": {
@@ -1244,7 +1244,7 @@
       "executable": false
     },
     "scripts/archive-transport-journey.mjs": {
-      "sha256": "26be29e7ce3696789245c77f28451083fcaf4ce04b3abc92e66ea625f663d5b1",
+      "sha256": "71c23b524d50f01d5044a203c3fc20fd1f0de47e56847392eaba9d0145aa9a6a",
       "executable": false
     },
     "scripts/browser-journey.mjs": {
@@ -1472,7 +1472,7 @@
       "executable": false
     },
     "scripts/hosted-copy.mjs": {
-      "sha256": "d42d1ebff4498b13a4d2b3628e6716b02b1dc21dbfbd86200f5d0382bf8ee54a",
+      "sha256": "87db957f310ac9a3a8e3c62239b0714efac28f2bea990760765a47a8870c81ba",
       "executable": false
     },
     "scripts/hosted-outage-journey.mjs": {
