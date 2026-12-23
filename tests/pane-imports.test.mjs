@@ -552,9 +552,18 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
  await ok(await f.request('/api/pane/prepare',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({base:formed.id,site:{...live.site,navigation:{...live.site.navigation,main:[{label:'Journal',url:'https://elsewhere.example.test/'},{label:'Mats',page:'classes'}]},redirects:[...live.site.redirects,{from:'/mats',to:'/site/classes',status:301}]}})}))
  const led=await screen('/app/sites');for(const line of ['Menu: Journal, /site/blog → Menu: Journal, https://elsewhere.example.test/','Menu: Mats → /site/classes','Forwarded address: /mats → /site/classes'])assert.ok(led.includes('<li>'+line+'</li>'),line)
  assert.doesNotMatch(led,/Also changed: /)
+ // A post that a later import would bring, change or take away is read by name.
+ const again=async change=>{const later=JSON.stringify({...JSON.parse(source),xml:change(xml)}),plan=await ok(await call('dry-run',{source:later})),job=await ok(await call('apply',{source:later,fingerprint:plan.fingerprint})),shown=await screen('/app/sites');await ok(await call('undo',{job:job.id}));return shown}
+ assert.match(await again(xml=>xml.replace('Bring nothing.','Bring a friend.')),/<li>Changed post: Your first class\.[^<]*“Bring nothing\.” → “Bring a friend\.”/)
+ const other=await again(xml=>xml.replace('/first-class</link>','/second-class</link>').replace('>first-class</wp:post_name>','>second-class</wp:post_name>').replace('>Your first class<','>Your second class<').replace('<wp:post_id>4<','<wp:post_id>5<'))
+ assert.match(other,/<li>New post: Your second class, \/site\/blog\/second-class<\/li><li>Post no longer on the website: Your first class, \/site\/blog\/first-class<\/li>/)
  const relinked=await propose(page=>({...page,importedHtml:page.importedHtml.replace(/href="[^"]*\.pdf"/i,'href="https://elsewhere.example.test/list.pdf"')}))
  assert.match(relinked,/<li>Link on Classes: [^<]+, [^ ]+\.pdf → [^<]+, https:\/\/elsewhere\.example\.test\/list\.pdf<\/li>/);assert.doesNotMatch(relinked,/Also changed on Classes/)
  assert.match(await propose(page=>({...page,deleted:true})),/No longer on the website: Classes, \/site\/classes<\/li><li>These forwarded addresses led to Classes and then find nothing: [^<]*\/classes/)
+ // Once that is published, a draft that brings the page back says where it was.
+ await ok(await f.request('/api/pane/publish',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({revision:(await data()).draft.id})}))
+ assert.match(await propose(page=>page),/<li>Back from the trash: Classes, \/site\/classes<\/li>/)
+ await ok(await f.request('/api/pane/publish',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({revision:(await data()).draft.id})}))
  // Out of the trash it comes back as it went in, so its own link is put back after that.
  await propose(page=>page);await propose(page=>page)
  // A page the owner has closed since leaves as private, and once that is live the old address of its PDF opens nothing.

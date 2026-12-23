@@ -11,7 +11,8 @@ export function draftChanges(draft: Site, live: Site): string[] {
   const forms = new Map([...live.forms ?? [], ...draft.forms ?? []].map(form => [form.id, form.name])), currency = draft.locale?.currency ?? usDefaults.currency
   const place = (old: Page, now: Page) => values([[`Address of ${now.title}`, pagePath(live, old.slug), pagePath(draft, now.slug)], [`${now.title} is hidden from menus`, old.hidden ? 'yes' : 'no', now.hidden ? 'yes' : 'no']])
   return [
-    ...after.filter(page => !before.has(pageId(page))).map(page => `New page: ${page.title}, ${pagePath(draft, page.slug)}`),
+    // A second import can bring back what the owner put in the trash. That is no new page.
+    ...after.filter(page => !before.has(pageId(page))).map(page => `${live.pages.some(old => old.deleted && (pageId(old) === pageId(page) || old.slug === page.slug)) ? 'Back from the trash' : 'New page'}: ${page.title}, ${pagePath(draft, page.slug)}`),
     ...[...before].filter(([id]) => !kept.has(id)).flatMap(([, page]) => {
       const path = pagePath(live, page.slug), old = (draft.redirects ?? []).filter(row => row.to === path).map(row => row.from)
       return [`No longer on the website: ${page.title}, ${path}`, ...(old.length ? [`These forwarded addresses led to ${page.title} and then find nothing: ${old.join(', ')}`] : [])]

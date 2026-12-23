@@ -7,6 +7,8 @@ import type {FormField,SiteForm} from '../forms'
 import type {Page,Site} from '../model'
 import {normalizeNavigation,type MenuItem} from '../navigation'
 import {activePages,pageId,pagePath} from '../pages'
+import type {PublishedPost} from '../blogs'
+import {blogPostPath} from '../post-links'
 import type {Redirect} from '../redirects'
 import type {TextBlock} from '../sections'
 import {measurementChanges} from './measurement-changes'
@@ -161,18 +163,31 @@ function accessChanges(old:Site,now:Site):string[]{
   }),
   ...(same(old.access?.members??[],now.access?.members??[])?[]:['Other members than before may open the pages for members'])]
 }
+/** Published posts by name: which come, which go and what differs in the others. A preview of the pages shows none of it. */
+function postChanges(old:Site,now:Site,currency:string):string[]{
+ const before=new Map((old.blogPosts??[]).map(post=>[post.id,post])),kept=new Set((now.blogPosts??[]).map(post=>post.id)),at=(site:Site,post:PublishedPost)=>site.blogs?.some(blog=>blog.id===post.blog)?', '+blogPostPath(site,post):''
+ const listed=(lines:string[],rest:string)=>[...lines.slice(0,perPage),...(lines.length>perPage?[`And ${lines.length-perPage} more ${rest}, not listed here.`]:[])]
+ return [...listed((now.blogPosts??[]).filter(post=>!before.has(post.id)).map(post=>`New post: ${post.content.title}${at(now,post)}`),'new posts'),
+  ...listed([...before.values()].filter(post=>!kept.has(post.id)).map(post=>`Post no longer on the website: ${post.content.title}${at(old,post)}`),'posts that are no longer on the website'),
+  ...listed((now.blogPosts??[]).flatMap(post=>{
+   const was=before.get(post.id)
+   if(!was)return []
+   const lines=[...values([['Address',at(old,was).slice(2),at(now,post).slice(2)],['Author',was.byline,post.byline]]),...(was.excerpt===post.excerpt?[]:[`Summary: ${fromTo(was.excerpt,post.excerpt)}`]),...(samePage(was.content,post.content)?[]:pageChanges(was.content,post.content,currency,new Map()).slice(1))]
+   return lines.length?[[`Changed post: ${post.content.title}`,...lines].join('. ')]:[]
+  }),'changed posts')]
+}
 /** What differs for the website as a whole, forms and formats included. */
 export function siteChanges(old:Site,now:Site):string[]{
  const before=new Map(old.forms?.map(form=>[form.id,form])),money=(site:Site)=>site.locale?.currency??usDefaults.currency,language=(site:Site)=>site.locale?.locale??usDefaults.locale
  const formats=(site:Site)=>{const {locale:_,currency:__,...rest}=site.locale??{} as Partial<NonNullable<Site['locale']>>;return rest}
- const kept=new Set(now.forms?.map(form=>form.id)),menu=menuChanges(old,now),other=(Object.entries(parts) as [keyof Site,string][]).filter(([key])=>key==='navigation'&&menu.length||key==='customCode'&&!holdsCode(old.customCode)&&!holdsCode(now.customCode)?false:!same(filled(old[key]),filled(now[key]))).map(([,word])=>word)
+ const kept=new Set(now.forms?.map(form=>form.id)),menu=menuChanges(old,now),posts=postChanges(old,now,money(now)),other=(Object.entries(parts) as [keyof Site,string][]).filter(([key])=>key==='navigation'&&menu.length||key==='blogPosts'&&posts.length||key==='customCode'&&!holdsCode(old.customCode)&&!holdsCode(now.customCode)?false:!same(filled(old[key]),filled(now[key]))).map(([,word])=>word)
  if(old.locale&&now.locale&&!same(formats(old),formats(now)))other.push('formats for phone numbers, addresses or weeks')
  return [
   ...(old.name===now.name?[]:[`Website name: ${fromTo(old.name,now.name)}`]),...(old.description===now.description?[]:[`Website description: ${fromTo(old.description,now.description)}`]),
   ...values([['Language',language(old),language(now)],['Currency',money(old),money(now)]]),...(money(old)===money(now)?[]:['Every price keeps its number in the new currency.']),
   ...(now.forms??[]).flatMap(form=>{const was=before.get(form.id);return !was?[newForm(form)]:same(was,form)?[]:formChanges(was,form)}),
   ...(old.forms??[]).filter(form=>!kept.has(form.id)).map(form=>`Form removed: ${form.name}`),
-  ...measurementChanges(old,now),...accessChanges(old,now),...menu,...forwardChanges(old.redirects,now.redirects),
+  ...posts,...measurementChanges(old,now),...accessChanges(old,now),...menu,...forwardChanges(old.redirects,now.redirects),
   ...(other.length?[`Also changed: ${other.join(', ')}. The preview shows what visitors see.`]:[])]
 }
 export const newForm=(form:SiteForm)=>`New form: ${form.name}. Asks for ${form.fields.map(field=>field.label).join(', ')}. Button: ${form.submit}. Thank-you text: ${form.confirmation}`
