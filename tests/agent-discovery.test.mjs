@@ -73,7 +73,7 @@ function withChanges(previousTools) {
     'pane.integration.import_undo':{effect:current('pane.integration.import_undo').effect},
     'pane.integration.triage':{effect:current('pane.integration.triage').effect},
     'pane.publisher.pages':{usage,effect,optionalScopes},
-    'pane.publisher.prepare':{optionalScopes:['site:upkeep','site:media','site:forms','site:pages']},
+    'pane.publisher.prepare':{optionalScopes:['site:upkeep','site:media','site:forms','site:pages','site:measure']},
     'pane.publisher.status':{effect:current('pane.publisher.status').effect},
     'pane.integration.status':{effect:current('pane.integration.status').effect},
   }

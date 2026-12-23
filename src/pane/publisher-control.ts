@@ -66,7 +66,7 @@ export async function publishingControls(db:D1Database){
 export async function issuePublisher(db:D1Database,owner:OwnerProof,input:Record<string,unknown>){
  const postGrant=input.postBlog!==undefined
  onlyFields(input,['name','operatorId','policy','days','generation','schedule',
-  ...(postGrant?['postBlog']:['rollback','forms','media','upkeep','pages','dates'])])
+  ...(postGrant?['postBlog']:['rollback','forms','media','upkeep','pages','measure','dates'])])
  const {name,operatorId,policy,generation,days=7,rollback=false}=input
  if(typeof name!=='string'||!name.trim()||name.length>80||typeof operatorId!=='string'||!Number.isSafeInteger(generation))
   throw new PublishingError('Name the agent, choose a current writer and supply the control generation.',400)
@@ -74,7 +74,7 @@ export async function issuePublisher(db:D1Database,owner:OwnerProof,input:Record
   throw new PublishingError('Choose a review policy and whether to allow rollback.',400)
  if(days!=='until-revoked'&&(typeof days!=='number'||!Number.isInteger(days)||days<1||days>30))
   throw new PublishingError('Choose 1 to 30 days or until-revoked.',400)
- const extras=['forms','media','upkeep','pages','schedule']
+ const extras=['forms','media','upkeep','pages','measure','schedule']
  if(extras.some(key=>input[key]!==undefined&&typeof input[key]!=='boolean'))throw new PublishingError('Choose each additional permission explicitly.',400)
  const {id,token,hash}=await newCredential(),now=Date.now()
  const expiresAt=days==='until-revoked'?null:now+days*86400000

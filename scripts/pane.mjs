@@ -55,6 +55,7 @@ Review waits for owner approval. Autonomous publication can go live immediately.
     A new page cannot become the front page. A page at contact also needs site:forms.
     With site:forms send forms and place each with formId on a page. Run --forms for the shape.
     With both, one draft takes a new page with formId and its form under forms.
+    With site:measure send goals and the company's own Vane under analytics.
   publish --version N --revision ID   Use the ID and new version returned by prepare
   preview --revision ID               Get private 15-minute page addresses for your own draft
     Open each url in a browser 390 and 1280 pixels wide. No token or sign-in needed.

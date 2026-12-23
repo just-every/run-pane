@@ -4239,6 +4239,13 @@ test('publishing says what is wrong with the caller’s own input and keeps its 
  const ready={version:saved.version,revision:saved.id}
  await answer(400,agent.request('/publish',ready),'about: ')
  await answer(409,agent.request('/schedules',{...ready,at:new Date(Date.now()+3600000).toISOString()}),'about: ')
+ // What the website counts is a permission of its own, for a token as for a company's agent.
+ const goals=[{name:'Asked us',type:'form',page:'contact'}],current=(await agent.status()).version
+ await answer(400,agent.request('/prepare',{version:current,site:{goals}}),'goals')
+ const counting=await issue({measure:true})
+ const measured=await (await counting.request('/prepare',{version:(await counting.status()).version,site:{goals}})).json()
+ assert.ok(measured.id,measured.error)
+ assert.deepEqual((await (await counting.request('/pages')).json()).site.goals.map(goal=>goal.name),['Asked us'])
  // A fault that is Pane's own shows no table, column or code.
  const inside=async(status,path)=>{
   const response=await agent.request(path),{error}=await response.json()

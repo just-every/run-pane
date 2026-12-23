@@ -37,7 +37,7 @@ async function body(request:Request,api:boolean){
  else delete fields.dates
  if(fields.generation!==undefined)fields.generation=Number(fields.generation)
  if(fields.days!==undefined&&fields.days!=='until-revoked')fields.days=Number(fields.days)
- for(const key of ['rollback','forms','media','upkeep','pages','schedule'])if(fields[key]!==undefined)fields[key]=fields[key]==='yes'
+ for(const key of ['rollback','forms','media','upkeep','pages','measure','schedule'])if(fields[key]!==undefined)fields[key]=fields[key]==='yes'
  return fields
 }
 
