@@ -240,7 +240,8 @@ time. `attention` lists those.
 Unknown attendance stays `unknown`, and an unproven payment stays `not confirmed`.
 Never record a payment because somebody says they paid.
 
-With another mail tool, read `pane.places.recipients` right before you send, because the list changes. Each
+With another mail tool, read `pane.places.recipients` right before you send, because the list changes. `saidStop`
+names who told your company to stop, without an address: write to none of them. Each
 `privatePage` belongs to one person: put it only in the message to them.
 
 Saving an event counts as sending to the public and changing a live service. With a price it is also a

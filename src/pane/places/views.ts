@@ -6,6 +6,8 @@ import {pageExists} from './change'
 import {hour,storedEvent,type PaneEvent,type Payment,type Place} from './model'
 import {amount,late,linkOnRecord,linkWait,linkWaitWords,open,owed,owes,payAddress,paymentState,paymentsOf} from './money'
 import {readEvent,unanswered,undecided} from './queue'
+import {aboutPlace,type Who} from './message-text'
+import {stopsOf,stopWhy} from '../stops/stops'
 
 const iso=(at:number|null)=>at===null?null:new Date(at).toISOString()
 const local=(at:number,event:PaneEvent)=>localAt(at,event.zone)+' '+event.zone
@@ -148,7 +150,10 @@ export async function recipients(db:D1Database,origin:string,id:string,who:strin
  if(!groups.includes(who as typeof groups[number]))throw Error('who is one of '+groups.join(', ')+'.')
  const event=await readEvent(db,id)
  if(!event)return null
- const list=(await people(db,id)).filter(({place,payments})=>place.email&&(who==='owing'?owed(event,place,payments)>0:who==='late'?owes(event,place)&&payments.some(payment=>late(payment,now)):place.state===who))
+ const group=(await people(db,id)).filter(({place,payments})=>place.email&&(who==='owing'?owed(event,place,payments)>0:who==='late'?owes(event,place)&&payments.some(payment=>late(payment,now)):place.state===who))
+ // Another mail tool would not know who told the company to stop, so they are named here without an address.
+ const stops=aboutPlace(who as Who)?new Map():await stopsOf(db,group.map(({place})=>place.email)),list=group.filter(({place})=>!stops.has(place.email))
+ const saidStop=group.flatMap(({place})=>{const stop=stops.get(place.email);return stop?[{name:place.name,why:stopWhy(stop)}]:[]})
  // Where the link waits for the first payment, each row says for itself whether it goes with the mail.
  const paid=who==='place'&&event.link_when==='first_payment'&&!!event.joining_link
  const rows=list.map(({place,payments})=>{
@@ -159,7 +164,7 @@ export async function recipients(db:D1Database,origin:string,id:string,who:strin
  })
  const columns=['name','email','privatePage','offerUntil','owed','for','due','payAt','joiningLink','withoutJoiningLink'] as const
  const used=columns.filter(column=>rows.some(row=>row[column as keyof typeof row]))
- return {event:event.title,who,total:rows.length,...(paid?{joiningLinkNote:'Only for the rows that carry it: the first payment of these people is settled. Do not send it to the others. Their own page shows it as soon as their first payment is confirmed.'}:who==='place'?{joiningLink:event.joining_link}:{}),
+ return {event:event.title,who,total:rows.length,...(saidStop.length?{saidStop}:{}),...(paid?{joiningLinkNote:'Only for the rows that carry it: the first payment of these people is settled. Do not send it to the others. Their own page shows it as soon as their first payment is confirmed.'}:who==='place'?{joiningLink:event.joining_link}:{}),
   ...(who==='offered'?{offerNote:`offerUntil is when an unheard offer runs out. ${wholeTime(event)} Opening privatePage counts as the person having read it, so leave that to them.`}:{}),recipients:rows,
   csv:csv([[...used],...rows.map(row=>used.map(column=>String(row[column as keyof typeof row]??'')))])}
 }
