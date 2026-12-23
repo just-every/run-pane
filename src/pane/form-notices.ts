@@ -73,7 +73,8 @@ export async function deliverNotice(env:Bindings,id:string){
  // The rer relay takes no Reply-To, so there the sender's address stands in the text only.
  const answerable=env.MAIL_PROVIDER!=='rer'&&address.test(row.email)
  const text=[`${submission.formName}, sent from ${page} at ${row.created_at.slice(0,16).replace('T',' ')} UTC`,
-  submission.fields.filter(field=>field.value).map(field=>`${field.label}: ${field.type==='file'?field.value+' (open it in Pane)':field.value}`).join('\n'),
+  // A box left empty is said, so that nobody takes the person for a subscriber.
+  submission.fields.filter(field=>field.value||field.type.endsWith('consent')).map(field=>`${field.label}: ${field.type==='file'?field.value+' (open it in Pane)':field.value||'not ticked'}`).join('\n'),
   `${answerable?`Reply to this email to answer ${row.email} from your own mail, then mark the message as replied in Pane. Until then Pane counts it as unanswered.`:`Answer ${row.email} in Pane.`}\n${new URL('/app/inquiries',env.AUTH_ORIGIN).href}`].join('\n\n')
  const subject=`${submission.formName}: ${row.name}`.replace(/[\x00-\x1f\x7f\u2028\u2029]+/g,' ').slice(0,200)
  const from=env.MAIL_FROM,mail=sender
