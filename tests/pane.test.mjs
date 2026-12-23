@@ -440,6 +440,11 @@ test('traffic groups real public visit events without retaining raw referrers or
    [{referrerHost: 'synthetic-pane-5.github.io'}, desktop, 'Other website', 'synthetic-pane-5.github.io'],
    [{utm_medium: 'EMAIL', utm_source: 'summer-WORKSHOP'}, desktop, 'Email', ''],
    [{utm_medium: 'cpc', utm_source: 'GOOGLE'}, desktop, 'Search', ''],
+   // The names and hosts a company's own posts and newsletter arrive with.
+   [{utm_source: 'bluesky', referrerHost: 'go.bsky.app'}, desktop, 'Social', 'bsky.app'],
+   [{referrerHost: 't.co'}, desktop, 'Social', 't.co'],
+   [{utm_medium: 'community', utm_source: 'mastodon'}, desktop, 'Social', ''],
+   [{utm_source: 'mango'}, desktop, 'Email', ''],
    [{campaign: 'synthetic-pane-6', utm_source: 'synthetic-pane-7', utm_medium: 'synthetic-pane-8', utm_term: 'synthetic-pane-9', utm_content: 'synthetic-pane-10'}, desktop, 'Other website', ''],
    ...['social', 'display', 'referral', 'affiliate'].map(medium => [{utm_medium: medium}, desktop, medium === 'social' ? 'Social' : 'Other website', '']),
    [{}, desktop, 'Direct', ''],
@@ -461,7 +466,8 @@ test('traffic groups real public visit events without retaining raw referrers or
   has(data.traffic, 'campaign', 'Unapproved campaign tag', 3)
   has(data.traffic, 'campaign', '', total - 5)
   for (const medium of ['email', 'paid search', 'social', 'display', 'referral', 'affiliate', 'other']) has(data.traffic, 'medium', medium)
-  has(data.traffic, 'campaignSource', 'summer-workshop'); has(data.traffic, 'campaignSource', 'Google')
+  for (const name of ['summer-workshop', 'Google', 'Bluesky', 'Mastodon', 'Mango']) has(data.traffic, 'campaignSource', name)
+  has(data.traffic, 'medium', 'community')
   has(data.traffic, 'device', 'phone'); has(data.traffic, 'device', 'desktop', total - 1)
   assert.deepEqual(data.traffic.location, [{label: 'US-CO', count: total}])
   assert.deepEqual(data.traffic.day, [{label: new Date().toISOString().slice(0, 10), count: total}])
