@@ -29,6 +29,7 @@ themselves and `tools/list` shows only what this agent was granted.
 | Date one post or collection item | `pane:dates.write` | `pane.dates.date_copy` |
 | Write and date its own posts | `pane:posts.write`, `pane:posts.schedule` | `pane.posts.list` |
 | Read, answer and sort inquiries, or send one to the sales tool | `pane:inquiries.read`, `pane:inquiries.reply`, `pane:inquiries.triage`, `pane:inquiries.send` | `pane.inquiries.list` |
+| [Carry stops](#people-who-said-stop) between the company's tools, so that nobody who said stop gets another letter | `stops:read`, `stops:write` | `pane.stops.take` |
 | Offer [places on a class or event](PLACES.md), and keep its list and payments | `pane:places.read`, `pane:places.write`. Separately `pane:places.offer` for the event and its price, and `pane:places.message` to [write to the people on the list](PLACES.md#write-to-the-people-on-a-list) | `pane.places.events` |
 | Read what each page and version brought | `pane:results.read`, `pane:analytics.read` | `pane.results.outcomes` |
 | Read or save a whole-site draft | `pane:workspace.read`, `pane:workspace.draft` | `pane.workspace.status` |
@@ -206,6 +207,7 @@ on the command line. Keep `nativeOnly` commands with the signed-in person.
 | [Answer inquiries](#answer-an-inquiry) | Inbox assignment and separate `inquiries:reply` permission, with `inquiries:read` | `inquiries`, then `reply` |
 | [Carry inquiries into a CRM](#carry-inquiries-into-a-crm) | Inbox assignment, `inquiries:read` and `inquiries:triage`, plus the CRM's own access | `inquiries --limit 50` |
 | [See and repair delivery to the sales tool](#check-delivery-to-the-sales-tool) | Inbox assignment and separate `inquiries:send` permission, with `inquiries:read` | `inquiries`, then `send-again` |
+| [Carry stops between the company's tools](#people-who-said-stop) | Inbox assignment, `stops:read` and separate `stops:write` permission | `stops`, then `stops-take` |
 | Save a whole site without publication rights | Page writer and `draft:write` integration | Obtain the current full site and base from its editor before `prepare` |
 | [Continue a predecessor’s draft](#transfer-one-private-draft) | Explicit owner transfer to an active grant for the same blog | `status`, then `posts` with the successor file |
 | [Write and schedule a post](#write-and-schedule-a-post) | One live blog, `posts:write` and optional `posts:schedule` | `status`, then `posts` |
@@ -1293,12 +1295,14 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   reference under **Replies**. The reference allows 200 characters without
   spaces or `@`. Pane records your report and cannot check the other tool.
 - A person who writes "stop mailing me" is asking the whole company. Close the
-  inquiry with `"stopMail":true`. Where the company's mail goes through its
-  Business, Pane gives the address there first, and that service then holds back
-  mail to it from every tool that sends through it. `stopMail` reads `recorded`
-  in the answer. An error means the inquiry is still open and the stop is not
-  confirmed. The stop covers only the address the person wrote from. Still record
-  it in a tool that sends in another way, or that holds them under another address.
+  inquiry with `"stopMail":true`. Pane keeps the stop first and sends them no more
+  [letters](#people-who-said-stop). Where the company's mail goes through its
+  Business, Pane then gives the stop to it, and that service holds back
+  mail to them from every tool that sends through it. `stopMail` reads `recorded`
+  in the answer. An error means the inquiry is still open and the mail service has not
+  confirmed the stop. Pane tells it again by itself. Where the mail goes another way,
+  `next` says to take the stop to the other tools. The stop covers only the address
+  the person wrote from.
 - `spam` works on a `new` or `closed` inquiry. `outcomes` stops counting it,
   and counts it again if a person changes the status back. Erasing spam does not
   bring it back. Spam stored by an older Worker without a reporting link stays
@@ -1318,6 +1322,44 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   Match the live ID from `verify` to `rows[].revisionId`. Compare like periods,
   then read `pages` again before preparing the next revision. A status change
   never creates a second conversion.
+
+### People who said stop
+
+A person who tells one tool of the company to stop writing is written to by none.
+Pane keeps each stop with the day and the place where it was said.
+
+| | After a stop |
+| --- | --- |
+| Messages to `waiting`, `offered`, `cancelled`, `released` and `lapsed` people on an event | Not sent, also when prepared or approved before |
+| An answer to an inquiry from before the stop | Not sent |
+| An answer to an inquiry the person sent after the stop | Sent. The company's Business still refuses it while it holds the stop |
+| The automatic receipt for an inquiry, and mail about a place the person holds or money owed for it | Sent |
+| Sign-in mail and mail to the company's own team | Sent |
+
+Through the Business the calls are `pane.stops.read` (`stops:read`) and
+`pane.stops.take` (`stops:write`). The helper has the same two:
+
+```sh
+node scripts/pane.mjs stops --origin http://127.0.0.1:8787 --token-file /private/inbox --since MARK
+node scripts/pane.mjs stops-take --origin http://127.0.0.1:8787 --token-file /private/inbox --input /private/stops.json
+```
+
+The file holds up to 1,000 stops:
+`{"stops":[{"email":"ned@example.com","at":"2026-03-31","said_to":"Newsletter, unsubscribe link"}]}`.
+
+- `at` is when the person said it, a day or a time with its zone. `said_to` is where.
+  Pass both on as you read them.
+- `taken` counts the new stops and `already` those Pane had. The same stop again changes nothing.
+  `unreadable` names the row and what is wrong with it.
+- `newer_yes` lists people who ticked the box for email on a form here after that stop. Their yes stays, for
+  Pane alone. Pane never passes a yes on.
+- Keep `mark` and send it as `since` next time. Read again at once while `more` is true.
+- `address_unknown` counts stops of people who were erased. Pane still holds letters back from them and
+  can no longer name them.
+- Neither call lifts a stop.
+
+Pane tells the company's mail relay each stop it hears or takes, and asks the relay before it writes to
+people who hold no place. An installation without the relay needs you to carry stops between the tools, at least once a day.
 
 ### Answer an inquiry
 
@@ -1858,6 +1900,8 @@ Every token call also needs its bound person's current server permissions:
 | `inquiries:triage` | `triage` marks a current receipt answered elsewhere, booked, closed or spam |
 | `inquiries:reply` | `reply` emails the person who inquired |
 | `inquiries:send` | `send-again` sends an undelivered inquiry to the connected sales tool |
+| `stops:read` | `stops` reads who said not to write to them, when and where |
+| `stops:write` | `stops-take` gives Pane the stops said elsewhere |
 | `pages:read` | `pages`: current draft page inventory |
 | `collections:read` | `collections` reads the collection draft for authorized writers |
 | `draft:write` | `prepare` / autosave. A page's `replySentence` is the sentence beside its form's send button, up to 300 characters |

@@ -1,6 +1,9 @@
 import { operatorAuth, type Bindings } from '../auth.server'
 import { placeRoutes } from './places/routes'
-export const tokenScopes=['status:read','reports:read','analytics:read','pages:read','collections:read','draft:write','imports:write','inquiries:read','inquiries:triage','inquiries:reply','inquiries:send'] as const
+import { stopRoutes } from './stops/routes'
+export const tokenScopes=['status:read','reports:read','analytics:read','pages:read','collections:read','draft:write','imports:write','inquiries:read','inquiries:triage','inquiries:reply','inquiries:send','stops:read','stops:write'] as const
+/** Names people, so it needs the inbox role and never goes with changes to the site. */
+const personal=(scope:string)=>/^(inquiries|stops):/.test(scope)
 export type ApiIdentity={operator:{id:string;displayName:string;role:string;version:number};id?:string;kind?:string;scopes?:string[];tokenId?:string;generation?:number
  /** The person whose approval at the Business door released this exact call. */
  approvedBy?:string
@@ -35,10 +38,10 @@ export async function createToken(db:D1Database,actorId:string,input:Record<stri
   throw Error('Use explicit integration scopes. Publication policy belongs on a publishing grant.')
  if(typeof input.name!=='string'||!input.name.trim()||input.name.length>80)throw Error('Name this agent or integration (up to 80 characters).')
  if(!Array.isArray(input.scopes)||!input.scopes.length||input.scopes.some(s=>!tokenScopes.includes(s)))throw Error('Choose explicit supported scopes.')
- if(input.scopes.some(s=>s.startsWith('inquiries:'))&&input.scopes.some(s=>s==='draft:write'||s==='imports:write'))
+ if(input.scopes.some(personal)&&input.scopes.some(s=>s==='draft:write'||s==='imports:write'))
   throw Error('Keep inbox access separate from site changes.')
  if(input.generation!==undefined&&!Number.isSafeInteger(input.generation))throw Error('Reload agent controls.')
- const inbox=input.scopes.some(scope=>scope.startsWith('inquiries:'))
+ const inbox=input.scopes.some(personal)
  const operatorId=typeof input.operatorId==='string'?input.operatorId:actorId
  const operator=await db.prepare("SELECT id,version FROM oa_operators WHERE id=? AND status='active'").bind(operatorId).first<{id:string;version:number}>()
  if(!operator)throw Error('Choose an active person.')
@@ -75,11 +78,11 @@ export async function recordApi(db:D1Database,identity:ApiIdentity|null,request:
  const actor=identity?.operator.id??null,agent=identity?.tokenId??await presentedTokenId(db,request)
  // A caller with neither a session nor a stored token has nothing to attribute, so it never grows the log.
  if(!actor&&!agent)return
- known.push(...placeRoutes)
- const classes=route==='places/events/save'?['external','live']:route==='places/joining-link'?['live']:route==='inquiries'||placeRoutes.includes(route)&&!['places/events','places/messages/send'].includes(route)?['standard','sensitive']:['inquiries/reply','inquiries/send','places/messages/send'].includes(route)?['external','sensitive']:route==='dates'&&method==='POST'?['external','live']:
+ known.push(...placeRoutes,...stopRoutes)
+ const classes=route==='places/events/save'?['external','live']:route==='places/joining-link'?['live']:route==='inquiries'||stopRoutes.includes(route)||placeRoutes.includes(route)&&!['places/events','places/messages/send'].includes(route)?['standard','sensitive']:['inquiries/reply','inquiries/send','places/messages/send'].includes(route)?['external','sensitive']:route==='dates'&&method==='POST'?['external','live']:
   route==='dates/cancel'?['live']:['standard']
  const details=agent&&['posts','posts/save','posts/submit','date-copy','dates','dates/cancel','verify','preview',
-  'inquiries','inquiries/triage','inquiries/reply','inquiries/send','library','analytics','outcomes',...placeRoutes].includes(route)
+  'inquiries','inquiries/triage','inquiries/reply','inquiries/send','library','analytics','outcomes',...placeRoutes,...stopRoutes].includes(route)
   ?JSON.stringify({classes,decision:status===202?'pending':status<400?'allowed':'refused'}):null
  await db.prepare(`INSERT INTO pane_activity(actor,action,subject,created_at,agent,details) VALUES(
   CASE WHEN ? IN (SELECT id FROM pane_anonymized_people) THEN NULL ELSE ? END,?,?,?,

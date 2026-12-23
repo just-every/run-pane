@@ -125,6 +125,8 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>&{
  <label><input type="checkbox" name="scopes" value="inquiries:triage"> Mark inquiries answered elsewhere, booked, closed or spam without review</label>
  <label><input type="checkbox" name="scopes" value="inquiries:reply"> Email replies to people who inquired, without review</label>
  <label><input type="checkbox" name="scopes" value="inquiries:send"> Send an undelivered inquiry to the connected sales tool again</label>
+ <label><input type="checkbox" name="scopes" value="stops:read"> Read the addresses of people who said not to write to them</label>
+ <label><input type="checkbox" name="scopes" value="stops:write"> Bring the stops people said to other tools, so that Pane sends them no letter</label>
  <label><input type="checkbox" name="scopes" value="reports:read"> Read aggregate outcomes</label>
  <label><input type="checkbox" name="scopes" value="analytics:read"> Read lifetime traffic, published goals and campaign counts by UTC date</label>
  ${lifetime}

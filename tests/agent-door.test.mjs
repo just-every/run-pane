@@ -16,10 +16,11 @@ const origin='https://harrowlane.example.test'
 // synthetic. The Worker, its storage, the door and every page are the built ones.
 async function company(t,options={},people=async()=>{}){
  const ring=await businessRing(origin),mail=[],letters=[]
- const app=await runtime({isolatedLive:true,now:options.now,company:options.company,bindings:{...ring.vars,AUTH_ORIGIN:origin,AUTH_LOCAL:'false',MAIL_PROVIDER:'sendgrid',MAIL_API_KEY:'synthetic-pane-1',MAIL_FROM:'hello@example.test',...(options.relay?{MAIL_PROVIDER:'rer',MAIL_RELAY_URL:'https://relay.example.test/send'}:{})},outboundService:async request=>{
+ const app=await runtime({isolatedLive:true,now:options.now,company:options.company,bindings:{...ring.vars,AUTH_ORIGIN:origin,AUTH_LOCAL:'false',MAIL_PROVIDER:'sendgrid',MAIL_API_KEY:'synthetic-pane-1',MAIL_FROM:'hello@example.test',...(options.relay?{MAIL_PROVIDER:'rer',MAIL_RELAY_URL:'https://relay.example.test/api/managed-mail/send'}:{})},outboundService:async request=>{
   if(options.relay&&request.url==='https://relay.example.test/api/managed-mail/outside/opt-outs')return options.stopAnswer(await request.json())
+  if(options.relay&&request.url==='https://relay.example.test/api/managed-mail/outside/status')return options.askAnswer?.(await request.json())??Response.json({opted_out:[],opt_outs:[]})
   if(options.relay){
-   assert.equal(request.url,'https://relay.example.test/send')
+   assert.equal(request.url,'https://relay.example.test/api/managed-mail/send')
    const sent=await request.json()
    mail.push([sent.to,sent.subject]);letters.push(sent.text)
    return await options.mailAnswer?.(sent.to,sent)??Response.json({messageId:`<synthetic-${mail.length}@mail.example.test>`},{status:202})
@@ -914,7 +915,8 @@ test('the owner says yes once to a new joining link and the mail about it, sees 
  stop=()=>new Response(null,{status:503});assert.match(said(await stopped()),/stays open/)
  assert.equal(ok(await agent('pane.inquiries.list',{limit:5})).items[0].status,'new')
  let given;stop=body=>{given=body;return Response.json({opted_out:1,invalid:[]})}
- const closed=ok(await stopped());assert.deepEqual([closed.status,closed.stopMail,given],['closed','recorded',{emails:['marta@example.test']}])
+ const closed=ok(await stopped()),[said_stop]=given.opt_outs;assert.deepEqual([closed.status,closed.stopMail,closed.next,given],['closed','recorded',undefined,{opt_outs:[{email:'marta@example.test',at:said_stop.at}]}])
+ assert.ok(Math.abs(Date.parse(said_stop.at)-Date.now())<60000)
  out.delete('marta@example.test')
  const {id:glaze}=ok(await act('pane.places.save_event',{page:'home',title:'Glaze class',zone:'Etc/UTC',dates,places:2,payments:[{label:'Fee',cents:5000,dueHours:72,ifLate:'ask'}]}))
  const join=async(name,extra={})=>ok(await act('pane.places.add',{event:glaze,name,email:name.toLowerCase()+'@example.test',reason:'Phoned',...extra})).id
@@ -941,6 +943,116 @@ test('the owner says yes once to a new joining link and the mail about it, sees 
  await a.db.prepare('UPDATE pane_places SET offer_until=? WHERE id IN (?,?)').bind(Date.now()-1,ned,ola).run()
  const pia=await join('Pia'),quin=await join('Quin');await held('lapsed',['Ned','Ola'])
  await leave(pia,'release');await leave(quin,'release');await held('released',['Pia','Quin'])
+})
+
+/** A class with a waiting list, for people who tell some tool of the company to stop. */
+async function waitingList(a,day=86400000){
+ const {agent,act}=a,site={name:'Harrow Lane',description:'Classes.',pages:[{slug:'home',title:'Classes',body:'Small classes.'},{slug:'contact',title:'Contact us',body:'Write to us.'}]}
+ const {id:revision}=await a.owner('/api/pane/prepare',{site});await a.owner('/api/pane/publish',{revision})
+ const local=days=>new Date(Date.now()+days*day).toISOString().slice(0,16)
+ const {id:event}=ok(await act('pane.places.save_event',{page:'home',title:'Clay class',zone:'Etc/UTC',dates:[{start:local(20),end:local(21)}],places:1,payments:[]}))
+ const join=async(name,waiting=true)=>ok(await act('pane.places.add',{event,name,email:name.toLowerCase()+'@example.test',reason:'Phoned',waiting})).id
+ // Lea has the one place. Everybody else waits.
+ await join('Lea',false)
+ return {event,join,ago:days=>new Date(Date.now()-days*day).toISOString(),
+  prepare:(who='waiting',extra={})=>act('pane.places.prepare_message',{event,who,subject:'Clay class',text:'Hi {name}, about the class.',...extra}),
+  send:({id})=>act('pane.places.send_message',{id}),
+  results:async({id})=>Object.fromEntries(ok(await agent('pane.places.messages',{event,id})).messages[0].people.map(({name,result,why})=>[name,why?[result,why]:[result]])),
+  take:(stops,extra={})=>act('pane.stops.take',{stops,...extra}),read:async since=>ok(await agent('pane.stops.read',since===undefined?{}:{since}))}
+}
+
+test('a person who tells any tool of the company to stop gets no letter from Pane, whatever was written or approved before',async t=>{
+ const a=await company(t),{agent,act}=a,{event,ago,join,prepare,send,results,take,read}=await waitingList(a)
+ const said=result=>JSON.stringify(result.result),words='Newsletter, unsubscribe link',sentTo=()=>a.mail.map(([to])=>to).sort()
+ // Without the company's relay the stops travel with the agent, and the door says so before anybody is written to.
+ assert.match((await (await agent.connect()).rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'test',version:'1'}})).instructions,/stops travel with you.*pane\.stops\.take/)
+ for(const name of ['Ned','Ola','Uma'])await join(name)
+ assert.deepEqual(await read(),{stops:[],mark:'',more:false,address_unknown:0})
+
+ // The owner is asked about a mail to three people. One of them says stop elsewhere, in another spelling, before the yes.
+ const asks={...autonomousPolicy(),rules:[{id:'external',class:'external',do:'approval',approver:['role:owner'],wait:'P1D'},...autonomousPolicy().rules]}
+ await agent.policy(asks)
+ const approved=ok(await prepare()),{pending}=await send(approved)
+ const stop={email:'mailto:NED@Example.Test',at:'2026-03-31',said_to:words},kept={email:'ned@example.test',at:'2026-03-31T23:59:59.999Z',said_to:words}
+ assert.deepEqual(ok(await take([stop,{email:'nobody',at:'2026-03-31',said_to:words}])),{taken:1,already:0,newer_yes:[],unreadable:[{row:1,why:'address'}]})
+ await a.approve(pending);assert.deepEqual(sentTo(),['ola@example.test','uma@example.test'])
+ const [result,why]=(await results(approved)).Ned;assert.equal(result,'not tried');assert.match(why,/said on 2026-03-31 .*Newsletter, unsubscribe link\. Nothing was sent/)
+ await agent.policy(mails())
+
+ // The same stop twice, or late, changes nothing, and the mark finds only what came since.
+ const first=await read();assert.deepEqual([first.stops,first.more],[[kept],false])
+ assert.deepEqual(ok(await take([stop],{since:first.mark})),{taken:0,already:1,newer_yes:[],unreadable:[],stops:[],mark:first.mark,more:false,address_unknown:0})
+ assert.deepEqual((await read()).stops,[kept])
+
+ // A new message leaves the person out and says so. Naming them is refused with who, where and when.
+ a.mail.length=0
+ const next=ok(await prepare());assert.deepEqual([next.recipients.map(person=>person.name),next.saidStop.map(person=>person.name)],[['Ola','Uma'],['Ned']])
+ assert.match(said(await prepare('waiting',{people:[next.saidStop[0].id]})),new RegExp(next.saidStop[0].id+'.*2026-03-31.*'+words))
+ ok(await take([{email:'ola@example.test',at:ago(1),said_to:'Phone'}]));ok(await send(next));assert.deepEqual(sentTo(),['uma@example.test'])
+ // Mail about a place she holds still goes.
+ ok(await take([{email:'lea@example.test',at:ago(1),said_to:'Phone'}]));ok(await send(ok(await prepare('place'))));assert.deepEqual(sentTo(),['lea@example.test','uma@example.test'])
+
+ // An inquiry from before the stop gets no letter any more. Who writes again afterwards asked for an answer.
+ const inquiry=async(name,at,consent=null)=>{
+  const id=name+'-'+randomUUID();await a.db.prepare('INSERT INTO pane_messages(id,name,email,message,created_at,marketing_consent) VALUES(?,?,?,?,?,?)').bind(id,name,name+'@example.test',question,at,consent&&JSON.stringify(consent)).run()
+  const {version}=ok(await agent('pane.inquiries.list',{limit:100})).items.find(item=>item.id===id)
+  return ()=>act('pane.inquiries.reply',{id,version,subject:'Your windows',body:'It is $240.'})
+ }
+ a.mail.length=0
+ assert.match(said(await (await inquiry('ola',ago(2)))()),/company should not write to them.*Where they said it: Phone/);assert.equal(a.mail.length,0)
+ assert.equal(ok(await (await inquiry('ola',ago(0)))()).delivery,'accepted')
+
+ // She writes on the website that all mail must stop. Pane keeps it, and says to take it to the other tools.
+ const wrote='wim-'+randomUUID();await a.db.prepare("INSERT INTO pane_messages(id,name,email,message,created_at) VALUES(?,'wim','wim@example.test','Stop mailing me',?)").bind(wrote,ago(0)).run()
+ const {version:unread}=ok(await agent('pane.inquiries.list',{find:'wim@example.test'})).items[0],closed=ok(await act('pane.inquiries.triage',{id:wrote,version:unread,status:'closed',stopMail:true}))
+ assert.deepEqual([closed.status,closed.stopMail],['closed','recorded']);assert.match(closed.next,/every other tool/)
+ // An integration outside the Business reads and brings stops with a key of its own, and nothing else.
+ const {token}=await a.owner('/api/pane/tokens/create',{name:'Stops',scopes:['stops:read','stops:write']}),bearer={Authorization:'Bearer '+token}
+ const listed=await (await a.request('/api/pane/stops',{headers:bearer})).json();assert.match(listed.stops.find(({email})=>email==='wim@example.test').said_to,/inquiry on the website/)
+ assert.deepEqual(await (await a.post('/api/pane/stops/take',{stops:[]},bearer)).json(),{taken:0,already:0,newer_yes:[],unreadable:[]})
+ assert.equal((await a.request('/api/pane/inquiries',{headers:bearer})).status,403)
+
+ // A yes given here after the stop stays, and Pane keeps it to itself.
+ await inquiry('vic',ago(3),{version:1,choices:[{channel:'email',fieldKey:'news',granted:true,wording:'Send me news'}]})
+ const yes=ok(await take([{email:'vic@example.test',at:ago(5),said_to:words}]));assert.deepEqual([yes.taken,yes.newer_yes.map(({email})=>email)],[0,['vic@example.test']])
+ assert.equal(ok(await take([{email:'vic@example.test',at:ago(1),said_to:words}])).taken,1,'A stop after the yes holds')
+
+ // A company's old list of a thousand, read back page by page.
+ const {mark}=await read(),old=Array.from({length:1000},(_,i)=>({email:`old${i}@example.test`,at:'2024-05-01',said_to:'Old list'}))
+ assert.equal(ok(await take(old)).taken,1000);assert.equal((await read(mark)).stops.length,1000)
+ const page=await read(),rest=await read(page.mark);assert.deepEqual([page.stops.length,page.more,rest.stops.length,rest.more],[1000,true,5,false])
+ assert.equal(new Set([...page.stops,...rest.stops].map(row=>row.email)).size,1005)
+ assert.equal((await read('99999.gone')).stops.length,1000,'An unknown mark starts again')
+
+ // Erased people stay erased. Their stop holds without the address, and one that comes later does not bring it back.
+ for(const email of ['ned@example.test','uma@example.test'])assert.equal((await a.post('/api/pane/privacy/erase',{email,confirm:'erase-person-data'},{Cookie:await a.signIn()})).status,200)
+ assert.deepEqual([(await read()).address_unknown,ok(await take([stop,{...stop,email:'uma@example.test'}])).taken,(await read()).address_unknown],[1,1,2])
+ assert.equal((await a.db.prepare("SELECT COUNT(*) AS n FROM pane_stops WHERE email LIKE 'ned@%' OR email LIKE 'uma@%'").first()).n,0)
+ // Where he said it goes with him. Nothing in the record of the message still tells.
+ assert.equal((await a.db.prepare("SELECT COUNT(*) AS n FROM pane_place_mail x JOIN pane_places p ON p.id=x.place WHERE p.email='' AND x.why LIKE '%unsubscribe%'").first()).n,0)
+ await join('Ned');a.mail.length=0;assert.match(said(await prepare('waiting',{people:[ok(await agent('pane.places.list',{event})).people.find(person=>person.email==='ned@example.test').id]})),/2026-03-31/)
+ // The backup carries them.
+ const copy=await runtime();t.after(()=>copy.mf.dispose());assert.equal((await restore(copy.db,await exportData(a.db))).phase,'complete')
+ assert.deepEqual(await copy.db.prepare('SELECT COUNT(*) AS n FROM pane_stops').first(),await a.db.prepare('SELECT COUNT(*) AS n FROM pane_stops').first())
+})
+
+test('Pane tells the company’s mail relay each stop and asks it before a letter',async t=>{
+ const told=[],asked=[],known=new Map();let up=true
+ const a=await company(t,{relay:true,stopAnswer:body=>{if(!up)return new Response(null,{status:503});told.push(...body.opt_outs);return Response.json({opted_out:body.opt_outs.length,invalid:[]})},
+  askAnswer:({emails})=>{asked.push(...emails);const out=emails.filter(email=>known.has(email));return Response.json({opted_out:out,opt_outs:out.map(email=>({email,at:known.get(email)}))})}})
+ const {agent}=a,{ago,join,prepare,send,results,take,read}=await waitingList(a),sweep=async()=>assert.equal((await (await a.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'* * * * *'})).outcome,'ok')
+ await agent.policy(mails())
+ for(const name of ['Ned','Ola','Uma'])await join(name)
+ // Ola told another tool. Pane learns it from the relay, with the day, and does not tell it back.
+ const at=ago(9);known.set('ola@example.test',at)
+ const message=ok(await prepare());assert.deepEqual([message.recipients.map(person=>person.name),message.saidStop.map(person=>person.name)],[['Ned','Uma'],['Ola']])
+ assert.match(message.saidStop[0].why,new RegExp(at.slice(0,10)+'.*mail relay'));assert.deepEqual(asked.sort(),['ned@example.test','ola@example.test','uma@example.test'])
+ // Uma tells another tool after the message was written.
+ known.set('uma@example.test',ago(0));ok(await send(message));assert.deepEqual(a.mail.map(([to])=>to),['ned@example.test']);assert.equal((await results(message)).Uma[0],'not tried')
+ assert.deepEqual((await read()).stops.map(row=>[row.email,row.said_to]),[['ola@example.test','The company’s mail relay'],['uma@example.test','The company’s mail relay']])
+ // A stop taken while the relay is down is told later, once.
+ up=false;const stop={email:'ned@example.test',at:ago(1),said_to:'Phone'};assert.equal(ok(await take([stop])).taken,1);assert.deepEqual(told,[])
+ up=true;await sweep();await sweep();assert.deepEqual(told,[{email:stop.email,at:stop.at}])
 })
 
 test('an answer to an inquiry through the Business is called accepted, never sent, and a refused one says why',async t=>{

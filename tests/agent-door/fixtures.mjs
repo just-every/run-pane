@@ -63,7 +63,7 @@ export default async function agentDoorFixtures({request,origin,cookie,database,
  const local=days=>new Date(Math.floor(Date.now()/60000)*60000+days*86400000).toISOString().slice(0,16),starts=local(30),ends=local(31),email='noor-'+mark+'@example.test'
  const {id:event}=await owner('places/events/save',{page:'home',title:'Window class '+mark,zone:'America/Chicago',dates:[{start:starts,end:ends}],places:12,payments:[{label:'Class',cents:24000,dueHours:72,ifLate:'ask'}],idempotency:crypto.randomUUID()})
  for(const name of ['Marta Oyelaran','Ilse Brandt'])await owner('places/add',{event,name,email:name.split(' ')[0].toLowerCase()+'-'+mark+'@example.test',reason:'Asked by phone',idempotency:crypto.randomUUID()})
- return {values:{site:{event,starts,ends,email,live:posted,
+ return {values:{site:{event,starts,ends,email,stopped:'stopped-'+mark+'@example.test',live:posted,
   // A page an earlier import left, with the place of a picture that has not come yet.
   site:{...site,name:'Harrow Lane Windows',pages:[...site.pages,{slug:'before-and-after',title:'Before and after',body:'One street, one morning.',importedHtml:'<p>One street, one morning.</p><img src="https://old.example/street.png" alt="A row of clean windows">'}]},later,posted:dated,slug:'offer-'+mark,post:'second-'+mark,inquiries,
   source:exportOf(mark),from:new Date(Date.now()-86400000).toISOString().slice(0,10),to:new Date().toISOString().slice(0,10)}}}

@@ -8,6 +8,8 @@ export type Facts=Awaited<ReturnType<ToolDefinition['classify']>>
 export interface Tool{
  name:string;title:string;description:string;scope:string;route:Route;clauses:string[]
  properties?:Schemas;required?:string[]
+ /** The exact shapes of a call that all tools of a company share. */
+ schemas?:{readonly input:object;readonly output:object}
  readOnly?:boolean;classes?:ToolDefinition['classes'];facts?:(args:Args,ctx:ToolContext)=>Facts|Promise<Facts>
  /** The native input, when it is not the arguments themselves. */
  input?:(args:Args,ctx:ToolContext)=>Args|Promise<Args>;blog?:true

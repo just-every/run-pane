@@ -5,7 +5,7 @@ import { constants } from 'node:fs'
 import { basename } from 'node:path'
 // Session credentials stay in a private file and never in command arguments.
 const [command,...args]=process.argv.slice(2),options={}
-const routes={date:'/dates','date-copy':'/date-copy',dates:'/dates','cancel-date':'/dates/cancel',schedule:'/schedules',schedules:'/schedules','cancel-schedule':'/schedules/cancel',analytics:'/analytics',library:'/library',inquiries:'/inquiries',triage:'/inquiries/triage',reply:'/inquiries/reply','send-again':'/inquiries/send',verify:'/verify',preview:'/preview',outcomes:'/outcomes','ai-history':'/ai/history',posts:'/posts','post-save':'/posts/save','post-submit':'/posts/submit','ai-propose':'/ai/propose','ai-decide':'/ai/decide','ai-undo':'/ai/undo',status:'',prepare:'/prepare',publish:'/publish',rollback:'/rollback','import-crawl-challenge':'/import/crawl-challenge','import-crawl':'/import/crawl','import-plan':'/import/dry-run','import-apply':'/import/apply','import-undo':'/import/undo','import-files':'/import/files','import-place-files':'/import/place-files',erase:'/messages/erase',pages:'/pages',collections:'/collections'}
+const routes={date:'/dates','date-copy':'/date-copy',dates:'/dates','cancel-date':'/dates/cancel',schedule:'/schedules',schedules:'/schedules','cancel-schedule':'/schedules/cancel',analytics:'/analytics',library:'/library',inquiries:'/inquiries',triage:'/inquiries/triage',reply:'/inquiries/reply','send-again':'/inquiries/send',stops:'/stops','stops-take':'/stops/take',verify:'/verify',preview:'/preview',outcomes:'/outcomes','ai-history':'/ai/history',posts:'/posts','post-save':'/posts/save','post-submit':'/posts/submit','ai-propose':'/ai/propose','ai-decide':'/ai/decide','ai-undo':'/ai/undo',status:'',prepare:'/prepare',publish:'/publish',rollback:'/rollback','import-crawl-challenge':'/import/crawl-challenge','import-crawl':'/import/crawl','import-plan':'/import/dry-run','import-apply':'/import/apply','import-undo':'/import/undo','import-files':'/import/files','import-place-files':'/import/place-files',erase:'/messages/erase',pages:'/pages',collections:'/collections'}
 if(command==='--surface'){
  process.stdout.write(await readFile(new URL('../docs/agent-surface.json',import.meta.url)))
 }else if(command==='--forms'){
@@ -126,6 +126,11 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
     (inquiries:reply). Sends at once. Only delivery accepted marks the inquiry replied. Other deliveries exit 1.
   send-again --id ID                  Send one undelivered inquiry to the connected sales tool now (inquiries:send)
     Safe to repeat. The same inquiry ID never makes a second one there. Exits 1 unless delivered.
+  stops [--since MARK]                People who said not to write to them, to Pane or elsewhere (stops:read)
+    Keep mark from the answer and send it as --since next time. When more is true, read again at once.
+  stops-take --input FILE             Give Pane stops said elsewhere (stops:write). FILE is
+    {"stops":[{"email":"…","at":"2026-03-31","said_to":"Newsletter, unsubscribe link"}]}, up to 1,000. Only ever adds.
+    With "since":"MARK" in it the answer also has the stops Pane learned of since.
   analytics                           Lifetime traffic and published goals (analytics:read)
   analytics --view goals             Find published goal IDs and revision (analytics:read)
   analytics --view campaigns --revision ID --goal ID --from DAY --to DAY
@@ -141,8 +146,8 @@ async function run(){
 for(let i=0;i<args.length;i+=2) {
  if(!args[i]?.startsWith('--')||!args[i+1])throw Error('Expected --flag value')
  const flag=args[i].slice(2)
- if(['posts','post-save','post-submit','date','date-copy','dates','cancel-date','schedule','schedules','cancel-schedule','analytics','library','inquiries','triage','reply','send-again','status','pages','verify','preview','prepare','publish','rollback'].includes(command)){
-  const flags={posts:[],'post-save':['input'],'post-submit':['input'],analytics:['view','revision','goal','from','to','limit','cursor'],date:['target','version','revision','hash','at','replace'],'date-copy':['target'],dates:['id','state','target','limit','cursor'],'cancel-date':['id'],schedule:['version','revision','at','replace'],schedules:['id'],'cancel-schedule':['id'],status:['offset'],inquiries:['limit','cursor','find'],triage:['input'],reply:['input'],'send-again':['id'],pages:['revision'],prepare:['version','input','base'],publish:['version','revision'],rollback:['version','revision'],verify:['revision'],preview:['revision']}
+ if(['posts','post-save','post-submit','date','date-copy','dates','cancel-date','schedule','schedules','cancel-schedule','analytics','library','inquiries','triage','reply','send-again','stops','stops-take','status','pages','verify','preview','prepare','publish','rollback'].includes(command)){
+  const flags={posts:[],'post-save':['input'],'post-submit':['input'],analytics:['view','revision','goal','from','to','limit','cursor'],date:['target','version','revision','hash','at','replace'],'date-copy':['target'],dates:['id','state','target','limit','cursor'],'cancel-date':['id'],schedule:['version','revision','at','replace'],schedules:['id'],'cancel-schedule':['id'],status:['offset'],inquiries:['limit','cursor','find'],triage:['input'],reply:['input'],'send-again':['id'],stops:['since'],'stops-take':['input'],pages:['revision'],prepare:['version','input','base'],publish:['version','revision'],rollback:['version','revision'],verify:['revision'],preview:['revision']}
   if(!['origin','session-file','token-file',...(flags[command]??[])].includes(flag)||Object.hasOwn(options,flag))throw Error('Unexpected or repeated option. See --help.')
  }
  if(command==='outcomes'&&(!['origin','session-file','token-file','from','to','breakdown','bookings'].includes(flag)||Object.hasOwn(options,flag)))throw Error('Expected unique outcomes options. Use --from YYYY-MM-DD --to YYYY-MM-DD for a UTC window.')
@@ -171,11 +176,12 @@ if(command==='date'&&(!options.target||!options.hash||!options.version||!options
 if(['cancel-date','cancel-schedule'].includes(command)&&!options.id)throw Error('Supply --id.')
 if(command==='preview'&&!options['token-file'])throw Error('Use a publisher token. A signed-in person opens /preview/REVISION/home.')
 if(command==='library'&&!options['token-file'])throw Error('Use a publisher token with media permission.')
-if(['inquiries','triage','reply','send-again'].includes(command)&&!options['token-file'])throw Error('Use a private inbox token file.')
+if(['inquiries','triage','reply','send-again','stops','stops-take'].includes(command)&&!options['token-file'])throw Error('Use a private inbox token file.')
 if(command==='send-again'&&!options.id)throw Error('Supply --id with the inquiry ID.')
 if(['post-save','post-submit'].includes(command)&&!options.input)throw Error('Supply --input FILE. See docs/AGENT.md.')
 if(command==='triage'&&!options.input)throw Error('Supply --input FILE with id, version and status, plus reference for replied.')
 if(command==='reply'&&!options.input)throw Error('Supply --input FILE with id, version, idempotency, subject and body.')
+if(command==='stops-take'&&!options.input)throw Error('Supply --input FILE with stops. See --help.')
 if(command==='import-place-files'&&!options.input)throw Error('Supply --input FILE with pictures or pdfs. See --help.')
 if(command==='pages'&&options.revision&&!options['token-file'])throw Error('Use a publisher token with rollback permission.')
 if(['publish','rollback','verify','preview'].includes(command)&&!options.revision)throw Error('Supply --revision ID.')
@@ -191,9 +197,9 @@ try {
  if(!credential||/[\r\n\0]/.test(credential))throw Error('Invalid credential file.')
 }finally{await file.close()}
 const authorization=options['token-file']?{Authorization:'Bearer '+credential}:{Cookie:credential}
-const read=['date-copy','dates','schedules','analytics','library','inquiries','verify','preview','status','outcomes','pages','collections','posts','ai-history','import-files'].includes(command)
+const read=['date-copy','dates','schedules','analytics','library','inquiries','stops','verify','preview','status','outcomes','pages','collections','posts','ai-history','import-files'].includes(command)
 let body={target:options.target,hash:options.hash,at:options.at,replace:options.replace,version:options.version?Number(options.version):undefined,base:options.base,revision:options.revision,fingerprint:options.fingerprint,job:options.job,id:options.id}
-if(options.input){const value=await readFile(options.input,'utf8');if(['triage','reply','import-place-files'].includes(command)||command.startsWith('import-crawl'))body=JSON.parse(value);else if(command==='prepare')body.site=JSON.parse(value);else if(command.startsWith('post-')||command.startsWith('ai-'))body=JSON.parse(value);else body.source=value}
+if(options.input){const value=await readFile(options.input,'utf8');if(['triage','reply','stops-take','import-place-files'].includes(command)||command.startsWith('import-crawl'))body=JSON.parse(value);else if(command==='prepare')body.site=JSON.parse(value);else if(command.startsWith('post-')||command.startsWith('ai-'))body=JSON.parse(value);else body.source=value}
 if(options.redirects||options['files-at']||options.submissions||options['time-zone']||options['date-order']||options.service||options.save){
  if(!['import-plan','import-apply'].includes(command))throw Error('Use --redirects, --files-at, --submissions, --time-zone, --date-order, --service and --save with import-plan or import-apply.')
  const wordpress=options.redirects||options['files-at']
@@ -206,6 +212,7 @@ const target=new URL('/api/pane'+(routes[command]??''),origin)
 if(analytics)for(const key of ['view','revision','goal','from','to','limit','cursor'])if(options[key])target.searchParams.set(key,options[key])
 if(command==='dates')for(const key of ['cursor','limit','state','target'])if(options[key])target.searchParams.set(key,options[key])
 if(command==='inquiries')for(const key of ['cursor','limit','find'])if(options[key])target.searchParams.set(key,options[key])
+if(command==='stops'&&options.since)target.searchParams.set('since',options.since)
 if(command==='status'&&options.offset)target.searchParams.set('offset',options.offset)
 if(command==='date-copy')target.searchParams.set('target',options.target)
 if(['dates','schedules'].includes(command)&&options.id)target.searchParams.set('id',options.id)
