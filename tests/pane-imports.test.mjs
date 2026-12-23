@@ -514,6 +514,17 @@ test('past form submissions arrive closed at the hour they were sent, and a late
  assert.equal((await ok(await call('undo',{job:job.id}))).enquiries.removed,1);assert.equal((await kept()).length,3)
 })
 
+test('the owner gives an agent a move-in token on screen, and it neither reads the inbox nor publishes',async()=>{
+ const {operators,generation}=await ok(await f.request('/api/pane/publishers',{headers:{Cookie:owner}})),screen=await (await f.request('/app/publishers',{headers:{Cookie:owner}})).text()
+ assert.match(screen,/Delegate moving in/)
+ const issue=scopes=>{const body=new URLSearchParams({name:'Mover',operatorId:operators[0].id,generation:String(generation),days:'7'});for(const scope of scopes)body.append('scopes',scope);return f.request('/app/tokens/create',{method:'POST',headers:{Origin:origin,Cookie:owner,'Content-Type':'application/x-www-form-urlencoded'},body:String(body)})}
+ for(const scopes of [['imports:write','inquiries:read'],['imports:write','status:read','draft:write'],['draft:write']])assert.notEqual((await issue(scopes)).headers.get('content-type'),'application/octet-stream',scopes.join())
+ const issued=await issue([...screen.matchAll(/type="hidden" name="scopes" value="([^"]+)"/g)].map(match=>match[1]));assert.equal(issued.status,200)
+ const token=await issued.text(),agent=(path,body)=>f.request('/api/pane'+path,{method:body?'POST':'GET',headers:{Origin:origin,'Content-Type':'application/json',Authorization:'Bearer '+token},...(body?{body:JSON.stringify(body)}:{})})
+ assert.ok((await ok(await agent('/import/dry-run',{source}))).fingerprint);await ok(await agent(''))
+ assert.equal((await agent('/inquiries')).status,403);assert.equal((await agent('/publish',{revision:'any'})).status,403)
+})
+
 test('a large WordPress site in another script moves with its newest posts, and nothing that was unpublished shows',async()=>{
  const item=(id,type,fields)=>`<item><wp:post_id>${id}</wp:post_id><wp:post_type>${type}</wp:post_type>${Object.entries({'wp:status':'publish',title:'Запись '+id,'wp:post_name':'n'+id,...fields}).map(([name,value])=>`<${name}><![CDATA[${value}]]></${name}>`).join('')}`
  const words='<p>'+'Мы чистим трубы по всему городу. '.repeat(90)+'</p>',entry=(...from)=>item(...from)+'</item>'
