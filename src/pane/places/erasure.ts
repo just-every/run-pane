@@ -3,10 +3,15 @@ import {advance} from './queue'
 
 /** SQLite puts only A to Z in small letters. This does the same for the other letters of one address that is
  * already in small letters, so that JOSÉ@ and josé@ are one person here. The text holds no part of the address but numbers. */
-export const lowered=(email:string,column:string)=>[...new Set(email)].filter(letter=>letter>'\x7f').slice(0,60).reduce((sql,letter)=>{
- const capital=letter.toUpperCase()
- return capital===letter||[...capital].length>1?sql:`replace(${sql},char(${capital.codePointAt(0)}),char(${letter.codePointAt(0)}))`
-},`lower(${column})`)
+export function lowered(email:string,column:string){
+ const written=(text:string)=>`char(${[...text].map(letter=>letter.codePointAt(0)).join()})`
+ const pairs=[...new Set(email)].filter(letter=>letter>'\x7f').slice(0,60).map(letter=>[letter.toUpperCase(),letter]).filter(([capital,letter])=>capital!==letter&&capital.toLowerCase()===letter)
+ // Two letters go another way: Σ is ς at the end of a word, and İ becomes an i and a dot.
+ const ends=[...new Set(email.match(/ς[^\p{L}]/gu)??[])]
+ if(ends.length)pairs.push(['Σ','σ'],...ends.map(end=>['σ'+end.slice(1),end]))
+ if(email.includes('i\u0307'))pairs.push(['İ','i\u0307'])
+ return pairs.reduce((sql,[from,to])=>`replace(${sql},${written(from)},${written(to)})`,`lower(${column})`)
+}
 /** Everything held about one person's places, for the person and for the erasure that follows. */
 export async function personPlaces(db:D1Database,email:string){
  const places=(await db.prepare(`SELECT p.*,e.title AS event_title FROM pane_places p JOIN pane_events e ON e.id=p.event WHERE ${lowered(email,'p.email')}=? ORDER BY p.created_at,p.id`).bind(email).all<Place&{event_title:string}>()).results
