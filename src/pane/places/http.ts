@@ -43,7 +43,7 @@ export async function placesPrivateResponse(request:Request,env:Bindings,session
    if(route==='/events')return json({mail,...await listEvents(db,live,{id:query.get('id')??undefined,past:query.get('past')==='true'},now)})
    if(route==='/export'){const file=await placesCsv(db,event,now);return file===null?json({error:'No event has this id.'},404):api?json({file:'places.csv',csv:file}):csvResponse(file,'pane-places.csv')}
    if(route==='/messages'){const found=await readMessages(db,event,query.get('id')??undefined);return found?json({mail,...found}):json({error:'No event or message has this id.'},404)}
-   const found=route==='/recipients'?await recipients(db,new URL(env.AUTH_ORIGIN).origin,event,query.get('who')??'',now):await listPlaces(db,live,event,{state:query.get('state')??undefined,place:query.get('id')??undefined},now)
+   const found=route==='/recipients'?await recipients(db,new URL(env.AUTH_ORIGIN).origin,event,query.get('who')??'',now,caps.includes('inbox:write')):await listPlaces(db,live,event,{state:query.get('state')??undefined,place:query.get('id')??undefined},now)
    return found?json({mail,...found}):json({error:'No event or person has this id.'},404)
   }
   if(Number(request.headers.get('content-length')??0)>262144)return json({error:'Input too large.'},413)

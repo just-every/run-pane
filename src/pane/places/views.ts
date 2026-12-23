@@ -142,8 +142,9 @@ export async function placesCsv(db:D1Database,id:string,now:number){
 }
 
 export const groups=['place','waiting','offered','owing','late','cancelled','released','lapsed'] as const
-/** Exactly the people one message is for. Pane sends nothing. The joining link goes only with people who have a place. */
-export async function recipients(db:D1Database,origin:string,id:string,who:string,now:number){
+/** Exactly the people one message is for. Pane sends nothing. The joining link goes only with people who have a place.
+ * Whoever opens a private page can cancel that place, so its address is only for those who may change places. */
+export async function recipients(db:D1Database,origin:string,id:string,who:string,now:number,mayChange:boolean){
  if(!groups.includes(who as typeof groups[number]))throw Error('who is one of '+groups.join(', ')+'.')
  const event=await readEvent(db,id)
  if(!event)return null
@@ -153,7 +154,7 @@ export async function recipients(db:D1Database,origin:string,id:string,who:strin
  const rows=list.map(({place,payments})=>{
   const wait=paid?linkWait(event,payments):null
   const next=owes(event,place)?payments.filter(payment=>open(payment)>0&&(who!=='late'||late(payment,now))).sort((a,b)=>a.due_at-b.due_at)[0]:undefined
-  return {name:place.name,email:place.email,privatePage:origin+'/place/'+place.token,...(place.state==='offered'?{offerUntil:local(place.offer_until!,event)}:{}),
+  return {name:place.name,email:place.email,...(mayChange?{privatePage:origin+'/place/'+place.token}:{}),...(place.state==='offered'?{offerUntil:local(place.offer_until!,event)}:{}),
    ...(next?{owed:amount(open(next),next.currency),for:next.label,due:local(next.due_at,event),payAt:payAddress(next)}:{}),...(wait?{withoutJoiningLink:linkWaitWords[wait]}:paid||who==='place'&&event.joining_link?{joiningLink:event.joining_link!}:{})}
  })
  const columns=['name','email','privatePage','offerUntil','owed','for','due','payAt','joiningLink','withoutJoiningLink'] as const
