@@ -867,7 +867,7 @@ test('the owner says yes once to a new joining link and the mail about it, sees 
  assert.deepEqual(ok(await act('pane.places.send_message',{id:kit.id})).changedSincePrepared.joinedSince.map(item=>item.name),['Jo','Kim'])
  const lost=(text,extra={})=>act('pane.places.prepare_message',{event,who:'cancelled',subject:'Your refund',text,...extra})
  assert.match(said(await lost('Join at {joiningLink}')),/joiningLink/);assert.match(said(await lost('Join at https://meet.example.test/two')),/only to people with a place/)
- assert.match(said(await lost('Hi.',{people:[people.Ivy.id]})),/Ivy is not in the group cancelled/)
+ assert.ok(said(await lost('Hi.',{people:[people.Ivy.id]})).includes(people.Ivy.id+' is not in the group cancelled'))
  const refund=ok(await lost('Hi {name}, your money is on its way.'))
  assert.deepEqual([refund.recipients.map(item=>item.name),refund.leftOut.people.map(item=>item.name)],[['Gil'],['Ivy','Jo']]);a.letters.length=0
  assert.equal(ok(await act('pane.places.send_message',{id:refund.id})).accepted,1)

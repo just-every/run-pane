@@ -112,8 +112,9 @@ function pick(ids:unknown,all:Listed[],group:Listed[],who:Who){
  if(!Array.isArray(ids)||!ids.length||ids.some(id=>typeof id!=='string'))throw Error('people needs a list of person ids from pane.places.list. Leave it out to write to the whole group.')
  for(const id of ids)if(!group.some(({place})=>place.id===id)){
   const known=all.find(({place})=>place.id===id)
-  if(hasLeft(who)&&known?.place.state===who)throw Error(known.place.email?`${known.place.name} is not in the group ${who}. ${endedWhy}`:'This person was erased.')
-  throw Error(known?`${known.place.name} is not in the group ${who}: the state is ${known.place.state}.`:`${id} is not on the list of this event.`)
+  // The name is what a stranger typed, and an agent reads a refusal as Pane's own words. So it says the id.
+  if(hasLeft(who)&&known?.place.state===who)throw Error(known.place.email?`${id} is not in the group ${who}. ${endedWhy}`:'This person was erased.')
+  throw Error(known?`${id} is not in the group ${who}: the state is ${known.place.state}.`:`${id} is not on the list of this event.`)
  }
  return group.filter(({place})=>ids.includes(place.id))
 }
