@@ -37,7 +37,7 @@ The company's policy decides every call. It can allow an action, let it through 
 later review, hold it until a person approves, or block it. Publishing, restoring,
 scheduling and dating count as sending to the public and changing a live service.
 While public pages carry prices, changing the whole site also counts as a commitment,
-with the highest price as its value.
+with the highest price as its value. So does dating a collection item that has a price.
 Answering an inquiry counts as sending outside the company and reading personal data,
 and an import that brings past inquiries counts as reading personal data.
 Offering an event counts as sending to the public, changing a live service and, with a price, a commitment.

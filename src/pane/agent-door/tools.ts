@@ -9,7 +9,7 @@ import {callPane,type Route} from './call'
 import {importInput,importResult,importSource,importSummary,pastInquiries} from './import-tools'
 import {messageTools} from './message-tools'
 import {placeTools} from './place-tools'
-import {copySummary,dateSummary,inquiry,liveSite,named,open,publication,publicationSummary,type Args} from './summaries'
+import {copySummary,dateSummary,inquiry,liveSite,named,open,publication,publicationSummary,snapshot,type Args} from './summaries'
 import {everyone,live,text,type Facts,type Schemas,type Tool} from './tool'
 import {waiting} from './waiting'
 
@@ -81,6 +81,17 @@ async function publicationFacts(args:Args,ctx:ToolContext):Promise<Facts>{
   ?[everyone,live,{class:'commitment',facts:{measure:Math.max(...prices),currency:next.site.locale?.currency??usDefaults.currency,counterparty:'public'}}]:[everyone,live]
 }
 
+/** The price of a dated item is a published price too, before and after the date. */
+async function dateFacts(args:Args,ctx:ToolContext):Promise<Facts>{
+ const [,collection,id]=String(args.target??'').split(':'),sites=[(await snapshot(ctx.db,args.revision))?.site,(await liveSite(ctx.db))?.site]
+ const prices=sites.flatMap(site=>{
+  const from=site?.collections?.find(entry=>entry.id===collection),item=from?.items.find(entry=>entry.id===id)
+  return item?from!.fields.filter(field=>field.type==='price').map(field=>item.values[field.id]).filter(value=>typeof value==='number'):[]
+ })
+ // Collections show every price in dollars, whatever the pages use.
+ return prices.length?[everyone,live,{class:'commitment',facts:{measure:Math.round(Math.max(...prices)*100),currency:'USD',counterparty:'public'}}]:[everyone,live]
+}
+
 // Company policy and tools/list say what this agent may do, never the grant's own command names.
 const access=(grant:Route['grant'])=>async({publishing:{publishable,rollback},...result}:Args,{offset}:Args,ctx:ToolContext)=>
  ({...result,...(publishable===undefined?{}:{publishable,rollback}),
@@ -100,7 +111,7 @@ const dateTools=(prefix:string,grant:'site'|'post',scope:string,clauses:string[]
  return [
   {...common,name:prefix+'date_copy',title:'Read the copy to date',route:get(grant,'/date-copy'),readOnly:true,properties:{target,...own},required:['target'],
    description:'Read the exact submitted copy of one '+(grant==='post'?'of your posts':'post or collection item')+' with the revision, version and hash that setting a date needs.'},
-  {...common,name:prefix+'date',title:'Publish one item at a time',route:post(grant,'/dates'),classes:['external','live'],facts:()=>[everyone,live],
+  {...common,name:prefix+'date',title:'Publish one item at a time',route:post(grant,'/dates'),...(grant==='site'?{classes:['external','live','commitment'],facts:dateFacts}:{classes:['external','live'],facts:()=>[everyone,live]}),
    description:'Publish only this exact copy at a set time. '+(grant==='post'?'A person can still edit or withdraw it before then.':'Nothing else in the draft goes live.')+' Check the outcome with '+prefix+'dates after that time.',
    properties:{target,version,revision,hash:text('hash from '+prefix+'date_copy.'),at,replace:text('Id of the open date this one replaces.'),...own},required:['target','version','revision','hash','at'],summary:dateSummary,kind:'date'},
   {...common,name:prefix+'dates',title:'Read dates',route:get(grant,'/dates'),readOnly:true,properties:{id:text('One date id, used alone.'),state:text('open or one exact state.'),target,...page,...own},

@@ -28,7 +28,7 @@ export default async function agentDoorFixtures({request,origin,cookie,database,
   {slug:'home',title:'Clear windows '+mark,body:'We clean windows for homes across Madison.',business},
   {slug:'contact',title:'Contact us',body:'Tell us about your home.'}],
   blogs:[{id:'news',title:'Notes',prefix:'notes'}],
-  collections:[{id:'offers',prefix:'offers',title:'Offers',fields:[{id:'details',label:'Details',type:'text'}],items:[{id:'spring',slug:'spring',title:'Spring clean',values:{details:'Two visits.'}}]}]}
+  collections:[{id:'offers',prefix:'offers',title:'Offers',fields:[{id:'details',label:'Details',type:'text'},{id:'price',label:'Price',type:'price'}],items:[{id:'spring',slug:'spring',title:'Spring clean',values:{details:'Two visits.',price:180}}]}]}
  // The first round removes what an earlier phase published and offers redirects for it. The second leaves the offers unused.
  let live
  for(let round=0;round<2;round++){
