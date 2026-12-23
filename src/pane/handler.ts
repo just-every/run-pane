@@ -44,6 +44,7 @@ import { ownerCheck } from './publisher-control'
 import { publishingResponse } from './publishing-http'
 import { type ApiIdentity, createToken } from './api-tokens'
 import { oldFiles, placeOldFiles } from './import-pictures'
+import { exportSite } from './site-export'
 import { activity, erasePerson } from './audit'
 import { agentErasure } from './agent-door/erasure'
 import { markReviewed } from './schedules'
@@ -164,6 +165,11 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    const settings=owner&&current?await commentSettingsMarkup(env.DB,current.site)+transferForm(current.site):''
    const replies=current&&selected?await authorCommentMarkup(env.DB,current.site,selected,actor.id,owner):''
    return document('Posts',shell(data,'posts',postsEditor(data,selected).replace('<details><summary>PDF library',settings+'<details><summary>PDF library')+replies))
+  }
+  if(request.method==='GET'&&['/app/site/export','/api/pane/site/export'].includes(path)){
+   if(!owner||scopes)return json({error:'Native owner only.'},403)
+   await operatorAuth(env).requireStepUp(request,'export')
+   return new Response(await exportSite(env),{headers:{'content-type':'application/xml; charset=utf-8','content-disposition':'attachment; filename="pane-website.xml"','cache-control':'no-store'}})
   }
   if(request.method==='GET'&&['/app/comments/export','/api/pane/comments/export'].includes(path)){
    if(!owner||scopes)return json({error:'Native owner only.'},403)

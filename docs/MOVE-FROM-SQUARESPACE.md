@@ -137,3 +137,9 @@ Check all of these before the owner cancels, and say which part each one frees.
 
 Then the **website plan** can go. The **domain**, **Google Workspace mailboxes** and **Email Campaigns** are separate:
 cancelling the website does not end them, and cancelling the domain or the mailboxes would stop the mail. Transfer or keep those on purpose.
+
+## To leave again
+
+[Take your website with you](MOVE-IN.md#take-your-website-with-you) lists the files that Pane gives. The XML file is in the
+format that Squarespace's own WordPress import reads. Going back within the first weeks is quicker: point the domain at the
+Squarespace plan while it is still paid, and copy over what was written since.

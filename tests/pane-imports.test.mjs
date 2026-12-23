@@ -504,6 +504,19 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
  // A later export is a whole site again. The review names what its draft would take away.
  const {note,...taken}=(await ok(await call('dry-run',{source:JSON.stringify({...JSON.parse(source),xml:xml.replace('Bring nothing.','Bring a friend.')})}))).report.summary.replaces
  assert.match(note,/takes the site that is here now away/);assert.deepEqual(taken,{pages:[],changed:[],posts:[],pictures:2,pdfs:1,forms:[],menu:false})
+ // The owner can leave with it all: the file reads back as the same pages and posts, and its pictures and PDF are where it says.
+ const download=cookie=>f.request('/api/pane/site/export',{headers:cookie?{Cookie:cookie}:{}})
+ assert.equal((await download()).status,401);assert.equal((await download(member)).status,403);assert.equal((await download(owner)).status,400,'It holds commenters’ addresses, so it needs a recent sign-in')
+ let mail
+ const native=createOperatorAuth({db:f.db,config:{...settings,origin,local:true},clientIp:()=>'127.0.0.1',mailSender:{send:async message=>{mail=message;return {status:'accepted',provider:'test-network-edge',providerMessageId:null}}}})
+ await native.requestMagicLink(new Request(origin+'/auth/magic-link',{method:'POST',headers:{Host:new URL(origin).host,Origin:origin}}),{email:settings.OWNER_EMAIL})
+ const signed=await f.request('/auth/confirm',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({token:new URL(mail.text.match(/http:\/\/[^\s]+/)[0]).searchParams.get('token')})})
+ const exported=await download(signed.headers.get('set-cookie').split(';')[0]),leaving=await exported.text();assert.equal(exported.status,200,leaving);assert.equal(exported.headers.get('cache-control'),'no-store')
+ const back=await ok(await call('dry-run',{source:leaving})),went=kind=>back.report.inventory.filter(row=>row.kind===kind).map(row=>row.title).sort()
+ assert.deepEqual(went('page'),['Classes','Contact','Home']);assert.deepEqual(went('post'),['Your first class'])
+ assert.match(leaving,/<wp:post_date_gmt>2030-09-03 16:00:00</);assert.match(leaving,/nicename="studio-life"/);assert.match(leaving,/domain="post_tag"/);assert.match(leaving,/<dc:creator>/)
+ const kept=[...leaving.matchAll(/<wp:attachment_url>([^<]+)</g)].map(match=>new URL(match[1].replaceAll('&amp;','&')));assert.equal(kept.length,3)
+ for(const {pathname,search} of kept)assert.equal((await f.request(pathname+search)).status,200,pathname+search)
 })
 
 test('past form submissions arrive closed at the hour they were sent, and a later file adds only what is new',async()=>{
