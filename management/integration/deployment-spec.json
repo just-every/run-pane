@@ -414,6 +414,12 @@
       "name": "0065_form_notices.sql",
       "sha256": "9ae4341359fd118a0f15a40329d2640a5be21c2992d94163bf72d17d6afbf1ee",
       "sql": "-- Who gets an email when a form is sent, as the owner chose. The built-in contact\n-- form is 'native:contact' and '*' is every form without a row of its own. The\n-- list [\"owner\"] is the site owner, told without the answers. An empty one is\n-- nobody. While '*' has no row, the published site's own setting counts.\nCREATE TABLE pane_form_notices(\n form_id TEXT PRIMARY KEY,\n recipients TEXT NOT NULL CHECK(json_valid(recipients) AND json_type(recipients)='array'),\n changed_at TEXT NOT NULL\n);\n\nCREATE TRIGGER pane_form_notice_set AFTER INSERT ON pane_form_notices WHEN EXISTS(SELECT 1 FROM pane_audit_context) BEGIN\n INSERT INTO pane_activity(actor,action,subject,created_at) VALUES((SELECT actor FROM pane_audit_context),'form.notice','form:'||NEW.form_id,strftime('%Y-%m-%dT%H:%M:%fZ','now'));\nEND;\nCREATE TRIGGER pane_form_notice_changed AFTER UPDATE ON pane_form_notices WHEN EXISTS(SELECT 1 FROM pane_audit_context) BEGIN\n INSERT INTO pane_activity(actor,action,subject,created_at) VALUES((SELECT actor FROM pane_audit_context),'form.notice','form:'||NEW.form_id,strftime('%Y-%m-%dT%H:%M:%fZ','now'));\nEND;\nCREATE TRIGGER pane_form_notice_removed AFTER DELETE ON pane_form_notices WHEN EXISTS(SELECT 1 FROM pane_audit_context) BEGIN\n INSERT INTO pane_activity(actor,action,subject,created_at) VALUES((SELECT actor FROM pane_audit_context),'form.notice','form:'||OLD.form_id,strftime('%Y-%m-%dT%H:%M:%fZ','now'));\nEND;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0066_stops.sql",
+      "sha256": "1cb9923e82c6975294761bedd2403430207aba979498637e07a32df1ecbe42bf",
+      "sql": "-- People who told the company not to write to them, once for each address. Pane heard it\n-- itself, took it from another tool, or read it from the company's mail relay. Hash is the\n-- SHA-256 of the address in its one spelling. An erased person keeps only that: a stop then\n-- still holds, and one that comes later does not bring the address back. Source 'erased' is\n-- such a mark without any stop. Told names the relay that has heard of the stop.\nCREATE TABLE pane_stops(\n seq INTEGER NOT NULL UNIQUE, id TEXT NOT NULL UNIQUE, hash TEXT PRIMARY KEY,\n email TEXT, at TEXT NOT NULL, said_to TEXT NOT NULL,\n source TEXT NOT NULL CHECK(source IN ('pane','taken','relay','erased')), told TEXT\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

@@ -1,0 +1,111 @@
+// Who told the company not to write to them, as Pane knows it. Only ever added to. A yes the
+// person ticked on a form here after their stop counts for Pane alone, and is never passed on.
+import type {Bindings} from '../../auth.server'
+import {relayStops,stopAddress,stopTime,STOPS_AT_ONCE,type Stop} from './company-stops'
+
+type Source='pane'|'taken'|'relay'
+type Row=Stop&{seq:number;id:string;hash:string;source:Source|'erased';told:string|null}
+type Kept=Omit<Row,'email'>&{email:string|null}
+const relaySaid='The company’s mail relay',inboxSaid='Pane, noted with their inquiry on the website'
+
+const digest=async(value:string)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))].map(byte=>byte.toString(16).padStart(2,'0')).join('')
+/** Pane keeps an address as it was typed. Other tools and the relay know it by its one spelling. */
+const spelled=(email:string)=>stopAddress(email)??email.trim().toLowerCase()
+const hashed=<T extends {email:string}>(rows:readonly T[])=>Promise.all(rows.map(async row=>({...row,hash:await digest(spelled(row.email))})))
+
+/** When each of these last ticked a box for email here. An address with other letters is compared by its one spelling. */
+async function yeses(db:D1Database,emails:readonly string[]){
+ const {results}=await db.prepare(`SELECT email,MAX(created_at) AS at FROM pane_messages m WHERE marketing_consent IS NOT NULL
+  AND EXISTS(SELECT 1 FROM json_each(m.marketing_consent,'$.choices') j WHERE json_extract(j.value,'$.channel')='email' AND json_extract(j.value,'$.granted')=1)
+  AND (lower(trim(email)) IN (SELECT value FROM json_each(?)) OR email GLOB '*[^ -~]*') GROUP BY email`).bind(JSON.stringify(emails)).all<{email:string;at:string}>()
+ const latest=new Map<string,string>()
+ for(const {email,at} of results)if(at>(latest.get(spelled(email))??''))latest.set(spelled(email),at)
+ return latest
+}
+const rowsOf=async(db:D1Database,hashes:string[])=>new Map((await db.prepare('SELECT * FROM pane_stops WHERE hash IN (SELECT value FROM json_each(?))').bind(JSON.stringify(hashes)).all<Kept>()).results.map(row=>[row.hash,row]))
+const stands=(row:Kept|undefined,yes=''):row is Kept=>!!row&&row.source!=='erased'&&row.at>=yes
+
+/** The stop that holds for each of these addresses, by the address as it was asked. */
+export async function stopsOf(db:D1Database,emails:readonly string[]):Promise<Map<string,Pick<Stop,'at'|'said_to'>>>{
+ if(!emails.length)return new Map()
+ const people=await hashed([...new Set(emails)].map(email=>({email}))),rows=await rowsOf(db,people.map(person=>person.hash))
+ if(!rows.size)return new Map()
+ const yes=await yeses(db,people.map(person=>spelled(person.email)))
+ return new Map(people.flatMap(({email,hash})=>{const row=rows.get(hash);return stands(row,yes.get(spelled(email)))?[[email,{at:row.at,said_to:row.said_to}] as const]:[]}))
+}
+/** For a letter that is held back: who said stop, where and when. */
+export const stopWhy=({at,said_to}:Pick<Stop,'at'|'said_to'>)=>`This person said on ${at.slice(0,10)} that the company should not write to them${said_to?`. Where they said it: ${said_to}`:''}. Nothing was sent. Do not send them the same from another mail tool.`
+
+/** Record stops. The same stop again, also as a bare day, changes nothing. One from a later day takes its place, so that a
+ * yes another tool got in between does not outlast it. A yes given here after `at` stays. */
+export async function addStops(db:D1Database,stops:readonly Stop[],source:Source,checks:D1PreparedStatement[]=[]){
+ const people=await hashed(stops),rows=await rowsOf(db,people.map(person=>person.hash)),yes=await yeses(db,people.map(person=>person.email))
+ const newer_yes:{email:string;yes_at:string}[]=[],add:object[]=[]
+ for(const {email,at,said_to,hash} of people){
+  const row=rows.get(hash),said=yes.get(email)
+  if(stands(row,said)&&(source==='relay'||at.slice(0,10)<=row.at.slice(0,10)))continue
+  if(said&&said>at){newer_yes.push({email,yes_at:said});continue}
+  // An erased person's address is not written down again, unless they came back by their own hand.
+  add.push({id:crypto.randomUUID(),hash,email:row&&row.email===null&&source!=='pane'&&!said?null:email,at,said_to})
+ }
+ const field=(name:string)=>`json_extract(j.value,'$.${name}')`
+ const saved=await db.batch([...checks,db.prepare(`INSERT INTO pane_stops(seq,id,hash,email,at,said_to,source)
+  SELECT (SELECT COALESCE(MAX(seq),0) FROM pane_stops)+j.key+1,${['id','hash','email','at','said_to'].map(field).join()},? FROM json_each(?) j WHERE 1
+  ON CONFLICT(hash) DO UPDATE SET seq=excluded.seq,id=excluded.id,email=excluded.email,at=excluded.at,said_to=excluded.said_to,source=excluded.source,told=NULL
+  WHERE pane_stops.source='erased' OR excluded.at>pane_stops.at RETURNING hash`).bind(source,JSON.stringify(add))])
+ const taken=saved.at(-1)!.results.length
+ return {taken,already:people.length-taken-newer_yes.length,newer_yes}
+}
+
+/** The people who said stop, in the order Pane learned of them. A yes given here since does not take one off: it counts for Pane alone. */
+export async function stopsSince(db:D1Database,since='',without:readonly string[]=[]){
+ // The mark names one row. When that row is gone (an older backup, a later stop of the same person), start again: a repeat is safe, a gap is not.
+ const [,seq,id]=/^(\d{1,15})\.(.+)$/.exec(since)??[null,'0','']
+ const [found,newest,lost]=await db.batch([
+  db.prepare(`SELECT * FROM pane_stops WHERE source!='erased' AND email IS NOT NULL AND seq>COALESCE((SELECT seq FROM pane_stops WHERE seq=? AND id=?),0) ORDER BY seq LIMIT ?`).bind(Number(seq),id,STOPS_AT_ONCE+1),
+  db.prepare('SELECT seq,id FROM pane_stops ORDER BY seq DESC LIMIT 1'),
+  db.prepare("SELECT COUNT(*) AS n FROM pane_stops WHERE source!='erased' AND email IS NULL")])
+ const more=found.results.length>STOPS_AT_ONCE,rows=(found.results as Row[]).slice(0,STOPS_AT_ONCE),last=(more?rows.at(-1):newest.results[0]) as Row|undefined
+ const given=new Set(without)
+ return {stops:rows.filter(row=>!given.has(row.email)).map(({email,at,said_to})=>({email,at,said_to})),
+  mark:last?`${last.seq}.${last.id}`:'',more,address_unknown:(lost.results[0] as {n:number}).n}
+}
+
+const companyRelay=(env:Bindings)=>env.AUTH_LOCAL==='true'?undefined:relayStops(env)
+export const throughRelay=(env:Bindings)=>!!companyRelay(env)
+/** Tell the company's mail relay each stop heard here. One counts as told only once the relay has answered. False while some wait. */
+export async function tellStops(env:Bindings):Promise<boolean>{
+ const relay=companyRelay(env),db=env.DB
+ if(!relay)return true
+ // Another relay key or another installation starts from the first stop again. The relay takes a repeat without a change.
+ const to=await digest(`${env.SESSION_SECRET}\nrelay\n${env.MAIL_RELAY_URL}\n${env.MAIL_API_KEY}`)
+ for(;;){
+  const {results}=await db.prepare("SELECT id,email,at FROM pane_stops WHERE source IN ('pane','taken') AND email IS NOT NULL AND told IS NOT ? ORDER BY seq LIMIT ?").bind(to,STOPS_AT_ONCE).all<{id:string;email:string;at:string}>()
+  if(!results.length)return true
+  if('problem' in await relay.tell(results))return false
+  await db.prepare('UPDATE pane_stops SET told=? WHERE id IN (SELECT value FROM json_each(?))').bind(to,JSON.stringify(results.map(row=>row.id))).run()
+ }
+}
+/** Before letters go out: keep what the relay knows of these people. Without an answer it still refuses the letter itself. */
+export async function askRelay(env:Bindings,emails:readonly string[]){
+ const relay=companyRelay(env),asked=[...new Set(emails.map(spelled))],now=Date.now()
+ for(let i=0;i<asked.length&&relay;i+=STOPS_AT_ONCE){
+  const answer=await relay.ask(asked.slice(i,i+STOPS_AT_ONCE))
+  if('problem' in answer)return
+  const stops=[...answer.stopped].map(([email,at])=>({email,at:stopTime(at,now)??new Date(now).toISOString(),said_to:relaySaid}))
+  if(stops.length)await addStops(env.DB,stops,'relay')
+ }
+}
+/** Somebody who inquired wrote that the mail must stop. Kept here first, then told. False while the relay has not confirmed it. */
+export async function hearStop(env:Bindings,email:string){
+ await addStops(env.DB,[{email:spelled(email),at:new Date().toISOString(),said_to:inboxSaid}],'pane')
+ return tellStops(env)
+}
+
+/** The row for the person's own copy, and what the erasure leaves of it: a mark that holds the stop and names nobody. */
+export async function personStop(db:D1Database,email:string){
+ const row=(await rowsOf(db,[await digest(spelled(email))])).values().next().value
+ return row&&row.source!=='erased'?{at:row.at,said_to:row.said_to}:null
+}
+export const forgetStop=async(db:Pick<D1Database,'prepare'>,email:string)=>db.prepare(`INSERT INTO pane_stops(seq,id,hash,email,at,said_to,source) SELECT COALESCE(MAX(seq),0)+1,?,?,NULL,'','','erased' FROM pane_stops WHERE 1
+ ON CONFLICT(hash) DO UPDATE SET email=NULL,said_to=''`).bind(crypto.randomUUID(),await digest(spelled(email)))

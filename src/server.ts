@@ -16,6 +16,7 @@ import { runSchedules } from './pane/schedules'
 import { runFollowUps } from './pane/followups'
 import { sendAcknowledgments } from './pane/acknowledgment'
 import { sendInquiryNotices } from './pane/form-notices'
+import { tellStops } from './pane/stops/stops'
 import { collectOutcomes,deliverEnquiries } from './pane/sales-tool'
 import { documentPermissions } from './pane/document-security'
 import { withDemo } from './modules/demo/index.mjs'
@@ -70,7 +71,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>(withFirstRun<Bindin
     const placeSweep=await Promise.allSettled([runPlaces(bindings.DB,controller.scheduledTime),...(env.PANE_LIVE?[eventPages(env.DB,controller.scheduledTime).then(pages=>liveCall(bindings,'/event-pages',{pages}))]:[])])
     // Last, so that it takes what was just drained and a slow receiver holds nothing else up.
     const mails={...bindings,DB:auditedDatabase(env.DB,null,'enquiry.delivery')}
-    const deliverySweep=await Promise.allSettled([deliverEnquiries(sales,controller.scheduledTime),sendInquiryNotices(mails),sendAcknowledgments(mails)])
+    const deliverySweep=await Promise.allSettled([deliverEnquiries(sales,controller.scheduledTime),sendInquiryNotices(mails),sendAcknowledgments(mails),tellStops(mails)])
     for(const sweep of [...postSweep,...pageSweep,...itemSweep,...sweeps,...bannerSweep,...placeSweep,...deliverySweep]) if(sweep.status==='rejected') throw sweep.reason
   },
   async fetch(request, env, execution) {
