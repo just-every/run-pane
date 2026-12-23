@@ -148,7 +148,7 @@ export async function scheduleOverview(db:D1Database, draft?:Revision|null, supp
  const posts=await postSchedules(db)
  for(const entry of posts)if(entry.cancelled_at===null&&!entry.approved_by&&entry.executed_at===null&&lastTick!==null&&entry.occurrence_at<=lastTick)draftDue.push('Post: '+(draft?.site.posts?.find(post=>post.id===entry.post_id)?.content.title??entry.post_id))
  const pageRows=await pageScheduleRows(db)
- for(const row of pageRows)if(!row.actor&&lastTick!==null&&row.starts_at<=lastTick)draftDue.push('Page awaiting approval: '+(draft?.site.pages.find(page=>pageId(page)===row.page)?.title??row.page))
+ for(const row of pageRows)if(!row.actor&&!row.expired_revision&&lastTick!==null&&row.starts_at<=lastTick)draftDue.push('Page awaiting approval: '+(draft?.site.pages.find(page=>pageId(page)===row.page)?.title??row.page))
  const itemOverview=await itemScheduleOverview(db,draft,lastTick);draftDue.push(...itemOverview.due)
  const currentPages = new Map(pages.map(page => [page.id,page]))
  const reminders = reminderRows.results.map(row => ({id:row.id,revision:row.revision,occurrence:row.occurrence,timeZone:row.time_zone,

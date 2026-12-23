@@ -2,7 +2,7 @@ import {LeavesOpen} from './page-review'
 import {runDates} from './publisher-dates'
 import {runPublisherSchedules} from './publisher-schedules'
 import {latestContent,PostDenied} from './posts'
-import {pageVersionMatches,publishPage} from './page-review'
+import {endPageSchedule,pageVersionMatches,publishPage} from './page-review'
 import {DraftConflict,revision,normalizeSite,contentHash,revisionStatement,approvalStatements} from './content'
 import {pageId} from './pages'
 import {localInstant,normalizeTimeZone} from './schedule-time'
@@ -12,6 +12,10 @@ export async function pageScheduleRows(db:D1Database){return(await db.prepare('S
 export async function savePageSchedule(db:D1Database,actor:{id:string;role:string},input:Record<string,any>,approve:boolean){
  if(actor.role!=='owner'||!await db.prepare("SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active'").bind(actor.id).first())throw new PostDenied('Only the native owner schedules page publication.')
  const draft=await latestContent(db);if(!draft||draft.id!==input.base)throw new DraftConflict(draft)
+ if(input.cancel==='yes'){
+  await db.batch([endPageSchedule(db,String(input.page)),db.prepare("INSERT INTO pane_activity(actor,action,subject,created_at) SELECT actor,'page.schedule-cancel',?,? FROM pane_audit_context WHERE id=1 AND changes()=1").bind('page:'+input.page,new Date().toISOString())])
+  return {cancelled:true}
+ }
  const id=String(input.page),request=String(input.request),zone=normalizeTimeZone(input.timeZone),starts=String(input.start),at=localInstant(starts,zone)
  if(at<=Date.now())throw Error('Choose a future business-local publication time.')
  await publishPage(db,actor.id,draft.id,id,request,{source:draft.id,at,preview:true})

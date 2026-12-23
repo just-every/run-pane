@@ -30,6 +30,7 @@ export function pageVersionMatches(site:Site|undefined,previous:Site|undefined,i
  const old=previous?.pages.find(candidate=>pageId(candidate)===id)
  return Boolean(page) && JSON.stringify(page)===JSON.stringify(old) && translationSource(site,id)===translationSource(previous,id)
 }
+export const endPageSchedule=(db:D1Database,page:string,only='')=>db.prepare('UPDATE pane_page_schedules SET expired_revision=source WHERE page=? AND expired_revision IS NULL'+only).bind(page)
 /** A selected approval starts from live content, retaining all unrelated drafts. */
 export async function publishPage(db:D1Database,actor:string,base:string,id:string,requestId:string,scheduled?:{source:string;at:number;preview?:boolean;queue?:string;finish?:D1PreparedStatement[]}) {
  const [latest,liveRow,request]=await Promise.all([
@@ -75,7 +76,8 @@ export async function publishPage(db:D1Database,actor:string,base:string,id:stri
     AND (SELECT live FROM pane_state WHERE id=1)=?
     AND (? IS NULL OR EXISTS(SELECT 1 FROM pane_page_schedules WHERE id=? AND actor=? AND executed_revision IS NULL AND starts_at<=?))`).bind(published.id,JSON.stringify(site),published.hash,actor,published.created_at,base,live.id,scheduled?.queue??null,scheduled?.queue??null,actor,scheduled?.at??0),
    ...approvalStatements(db,{id:crypto.randomUUID(),action:'publish',revision:published.id,actor,created_at:published.created_at}),
-   revisionStatement(db,retained),...(scheduled?.finish??[]),
+   // As for posts and items: approved on its own, a page is not replaced later by the version that waited for its date.
+   revisionStatement(db,retained),...(scheduled?.finish??[endPageSchedule(db,id,' AND executed_revision IS NULL')]),
   ])
  }catch(error){
   const current=await db.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
