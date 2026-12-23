@@ -2228,7 +2228,7 @@ const quoteDefinition={id:'synthetic-pane-60',name:'Request a quote',submit:'Sen
  {key:'service',type:'choice',label:'Service',help:'',placeholder:'',required:true,options:['Repair','New furniture']},
  {key:'date',type:'date',label:'Preferred date',help:'',placeholder:'',required:false},
  {key:'consent',type:'consent',label:'You may contact me about this request.',help:'',placeholder:'',required:true},
- {key:'message',type:'text',label:'Project details',help:'',placeholder:'',required:true},
+ {key:'message',type:'message',label:'Project details',help:'',placeholder:'',required:true},
  {key:'file',type:'file',label:'Project PDF',help:'Private project information.',placeholder:'',required:false},
 ]}
 const marketingFields=[
@@ -2619,9 +2619,10 @@ test('reusable typed forms preserve invalid answers, enforce every field type, a
   assert.match(html,/id="field-phone"[^>]*aria-describedby="field-phone-help field-phone-error"[^>]*aria-invalid="true"/);assert.match(html,/Enter a valid email address/);assert.match(html,/value="Synthetic visitor"/);assert.match(html,/Please repair my chair/);assert.match(html,/role="alert"/)
   for(const changes of [{phone:'111'}, {date:'2030-02-30'}, {service:'Unknown'}, {consent:'no'}])assert.equal((await submit('about',changes)).status,400)
   const pdf=new Uint8Array(5*1024*1024);pdf.set(new TextEncoder().encode('%PDF-1.7\nsynthetic-pane-62'));pdf.fill(32,32)
-  const id=crypto.randomUUID(),accepted=await submit('about',{},new File([pdf],'project.pdf',{type:'application/pdf'}),id);assert.equal(accepted.status,303,await accepted.text())
+  const lines='First line.\n\nSecond line, '+'long '.repeat(500)+'end';assert.equal((await submit('contact',{message:'x'.repeat(5001)})).status,400)
+  const id=crypto.randomUUID(),accepted=await submit('about',{message:lines},new File([pdf],'project.pdf',{type:'application/pdf'}),id);assert.equal(accepted.status,303,await accepted.text())
   const dashboard=await (await app.request('/api/pane',{headers:{Cookie:cookie}})).json(),message=dashboard.messages.find(message=>message.id===id),file=message.files[0]
-  assert.equal(file.size,pdf.length);assert.match(message.message,/US phone: 312 555 0123/)
+  assert.equal(file.size,pdf.length);assert.match(message.message,/US phone: 312 555 0123/);assert.ok(message.message.replaceAll('\r','').includes('Project details: '+lines),'A long answer keeps its lines')
   assert.equal((await app.request('/app/files/'+file.id)).status,303)
   assert.equal((await app.request('/api/pane/files/'+file.id)).status,401)
   const downloaded=await app.request('/app/files/'+file.id,{headers:{Cookie:cookie}});assert.equal(downloaded.status,200);assert.match(downloaded.headers.get('cache-control'),/private, no-store/);assert.match(downloaded.headers.get('content-disposition'),/attachment/);assert.deepEqual(new Uint8Array(await downloaded.arrayBuffer()),pdf)

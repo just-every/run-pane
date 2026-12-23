@@ -83,7 +83,7 @@ With the import published at the `workers.dev` address, do the rest with
 [the page and form tools](AGENT.md):
 
 - **Classes with places:** to sell or keep a list of places, use [places on a class](PLACES.md).
-- **Forms:** make each form with the same questions and place it on its page. If visitors used to get a
+- **Forms:** make each form with the same questions, of type `message` where people write more than a line, and place it on its page. If visitors used to get a
   confirmation by email, the owner switches on **Acknowledgment email** in that page's settings. Pane does not email
   the owner each message. It reminds them of one that waits too long, so look in the Inbox every day.
 - **Mappings to another website:** the owner adds them to the redirect map under Sites. Give the exact rows.
