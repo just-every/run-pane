@@ -6,6 +6,7 @@ import type { VisitDimensions } from './visit-dimensions'
 import { isUtcDay, outcomeStatements, type Outcome } from './outcomes'
 import type { Agreed } from './reply-sentence'
 import { goalStatement, revisionGoals } from './goal-data'
+import { noticeAtReceipt } from './form-notices'
 
 /** `agreed` is absent when the visitor saw no reply sentence. */
 export type Submission = {agreed?:Agreed;formId:string;formName:string;page:string;fields:{key:string;label:string;type:string;value:string}[]}
@@ -22,8 +23,8 @@ export type Enquiry = {
 /** Commit the immutable receipt, its anonymous counters and uploads together,
  * whether accepting directly or draining the durable outage queue. */
 export async function storeEnquiry(db:D1Database,message:Enquiry,uploads:Upload[]) {
- const receipt=db.prepare('INSERT OR IGNORE INTO pane_messages(id,name,email,message,created_at,acknowledgment,acknowledgment_status,notice_status,follow_up_at,form_id,submission,marketing_consent) SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM pane_erased_messages WHERE id=?)')
-  .bind(message.id,message.name,message.email,message.message,message.received,message.acknowledgment?JSON.stringify(message.acknowledgment):null,message.acknowledgment?'pending':'not_requested',message.notice?'pending':'not_requested',message.followUp,message.submission?.formId??null,message.submission?JSON.stringify(message.submission):null,message.consent?JSON.stringify(message.consent):null,message.id)
+ const receipt=db.prepare(`INSERT OR IGNORE INTO pane_messages(id,name,email,message,created_at,acknowledgment,acknowledgment_status,notice_status,follow_up_at,form_id,submission,marketing_consent) SELECT ?,?,?,?,?,?,?,${noticeAtReceipt},?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM pane_erased_messages WHERE id=?)`)
+  .bind(message.id,message.name,message.email,message.message,message.received,message.acknowledgment?JSON.stringify(message.acknowledgment):null,message.acknowledgment?'pending':'not_requested',message.submission?.formId??null,message.notice?1:0,message.followUp,message.submission?.formId??null,message.submission?JSON.stringify(message.submission):null,message.consent?JSON.stringify(message.consent):null,message.id)
  const statements=[receipt]
  if(message.dimensions){
   const day=message.received.slice(0,10)

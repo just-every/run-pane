@@ -5,6 +5,7 @@ import {takesReply} from '../agent-inquiries'
 import {selectedCopy} from '../date-targets'
 import {usDefaults} from '../locale'
 import type {Page,Revision,Site} from '../model'
+import {noticeChanges} from '../form-notices'
 import {editable} from '../publisher-content'
 import {newButtons,newForm,newPrices,pageChanges,siteChanges} from './differences'
 import {measurementChanges} from './measurement-changes'
@@ -41,6 +42,7 @@ export const publicationSummary=(verb:string):Summary=>async(args,ctx)=>{
  const forms=new Map([...current?.site.forms??[],...site.forms??[]].map(form=>[form.id,form.name]))
  const changes=[...after.flatMap(page=>{const old=before.get(page.slug);return old&&!same(old,page)?pageChanges(old,page,currency,forms):[]}),
   ...(current?siteChanges(current.site,site):[...(site.description?['Website description: '+site.description]:[]),...(site.forms??[]).map(newForm),...measurementChanges(undefined,site)]),
+  ...await noticeChanges(ctx.db,site,current?.site),
   ...added.flatMap(page=>[...newPrices(page,currency),...unseen(page)]),...added.map(page=>'New page: '+page.title),
   ...open(current?.site).filter(page=>!kept.has(page.slug)).map(page=>'No longer public: '+page.title)]
  // The preview shows changed text and new pages, so only those are ever cut. Link addresses, prices and forms are always here.

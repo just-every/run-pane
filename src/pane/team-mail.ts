@@ -8,15 +8,22 @@ export type TeamDelivery = 'accepted' | 'suppressed' | 'failed' | 'uncertain'
 export const operators = async (db: D1Database) => (await db.prepare("SELECT id,email,display_name,role FROM oa_operators WHERE status='active' ORDER BY created_at,id").all<Operator>()).results
 export const siteOwner = (all: Operator[]) => all.find(operator => operator.role === 'owner')
 
-/** One attempt. The words may name the enquirer but never carry their message or contact details. */
-export async function mailOperator(env: Bindings, to: Operator, mail: { deliveryId: string; subject: string; words: string }): Promise<TeamDelivery> {
+/** Whether mail really leaves this installation. */
+export const mailOn = (env: Bindings) => env.RER_DEMO !== '1' && env.AUTH_LOCAL !== 'true' && !!env.MAIL_FROM?.trim() && !!env.MAIL_PROVIDER && !['none', 'development'].includes(env.MAIL_PROVIDER)
+export const inboxLink = (env: Bindings) => `Open the inbox: ${new URL('/app/inquiries', env.AUTH_ORIGIN).href}`
+
+/** The words may name the enquirer but never carry their message or contact details. */
+export const mailOperator = (env: Bindings, to: Operator, mail: { deliveryId: string; subject: string; words: string }) =>
+ mailTeam(env, to.email, {deliveryId: mail.deliveryId, subject: mail.subject, text: `${mail.words}\n\n${inboxLink(env)}`})
+
+/** One attempt. */
+export async function mailTeam(env: Bindings, to: string, mail: { deliveryId: string; subject: string; text: string; replyTo?: string }): Promise<TeamDelivery> {
  let sender: ReturnType<typeof operatorMail>
  try { sender = operatorMail(env) } catch { return 'failed' }
  if (!sender || !env.MAIL_FROM?.trim()) return 'failed'
- const text = `${mail.words}\n\nOpen the inbox: ${new URL('/app/inquiries', env.AUTH_ORIGIN).href}`
- const html = `<p>${text.replace(/[&<>"']/g, char => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[char]!)).replace(/\n/g, '<br>')}</p>`
+ const html = `<p>${mail.text.replace(/[&<>"']/g, char => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[char]!)).replace(/\n/g, '<br>')}</p>`
  try {
-  const result = await sender.send({deliveryId: mail.deliveryId, from: env.MAIL_FROM, to: [to.email], subject: mail.subject, text, html, headers: {}})
+  const result = await sender.send({...mail, from: env.MAIL_FROM, to: [to], html, headers: {}})
   return result.status === 'accepted' ? 'accepted' : result.status === 'development' ? 'suppressed' : result.status === 'uncertain' ? 'uncertain' : 'failed'
  } catch (error) {
   return error instanceof Error && error.name === 'MailValidationError' ? 'failed' : 'uncertain'

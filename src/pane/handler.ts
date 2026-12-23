@@ -65,6 +65,7 @@ import { replacedBy } from './import-replaces'
 import { planMoveIn, applyMoveIn, undoMoveIn, readMoveInReport } from './imports'
 import { replyToInquiry } from './inquiry-replies'
 import { reminderStatus, updateInquiry } from './followups'
+import { noticeForms, noticeStatus, saveFormNotice } from './form-notices'
 import { formStatus } from './form-status'
 // The command in scripts/pane.mjs for each permission an inbox token can hold.
 const inboxCommands:Record<string,string>={'inquiries:read':'inquiries','inquiries:triage':'triage','inquiries:reply':'reply','inquiries:send':'send-again',
@@ -102,7 +103,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    if(!session.tokenId||!scopes?.includes(reading?'inquiries:read':replying?'inquiries:reply':sending?'inquiries:send':'inquiries:triage')||!caps.includes('inbox:write'))
     return json({error:'Requires an inbox grant and current inbox assignment.'},403)
    if(request.method!==(reading?'GET':'POST'))return json({error:'Method not allowed.'},405)
-   if(reading)return json({...await inquiries(env.DB,session,url.searchParams),formStatus:await formStatus(env),reminders:await reminderStatus(env)})
+   if(reading){const notices=await noticeStatus(env);return json({...await inquiries(env.DB,session,url.searchParams),formStatus:await formStatus(env),notices,reminders:await reminderStatus(env,notices)})}
    if(Number(request.headers.get('content-length')??0)>(replying?65536:4096))return json({error:'Input too large.'},413)
    const input=await request.json() as Record<string,unknown>
    const changed=replying?await reply(env,session,input):sending?await sendAgain(env,input.id,session):await triage(env,session,input)
@@ -111,7 +112,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
   const places=await placesPrivateResponse(request,env,session,caps);if(places)return places
   // An inbox token reads what it may do, never the draft or live ids.
   if(scopes&&path==='/api/pane'&&request.method==='GET'&&!scopes.includes('status:read')&&scopes.some(scope=>scope.startsWith('inquiries:')))
-   return json({role:actor.role,scopes,commands:['status',...scopes.flatMap(scope=>inboxCommands[scope]??[])],formStatus:await formStatus(env),reminders:await reminderStatus(env)})
+   {const notices=await noticeStatus(env);return json({role:actor.role,scopes,commands:['status',...scopes.flatMap(scope=>inboxCommands[scope]??[])],formStatus:await formStatus(env),notices,reminders:await reminderStatus(env,notices)})}
   if(scopes){
    const required=request.method==='GET'?({'/api/pane':'status:read','/api/pane/outcomes':'reports:read','/api/pane/analytics':'analytics:read','/api/pane/pages':'pages:read','/api/pane/collections':'collections:read','/api/pane/import/files':'imports:write'} as Record<string,string>)[path]:
     path==='/api/pane/prepare'||path==='/api/pane/autosave'?'draft:write':path.startsWith('/api/pane/import/')?'imports:write':undefined
@@ -228,7 +229,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    if(api)return json({...(scopes?{role:actor.role,draft:data.draft?{id:data.draft.id}:null,live:data.live?{id:data.live.id}:null}:{...data,activity:undefined}),formStatus:await formStatus(env)})
    if(!screens[path])return json({error:'Not found.'},404)
    if(path==='/app'||path==='/app/inquiries')data.formStatus=await formStatus(env)
-   if(path==='/app/inquiries')Object.assign(data,{submissionForms:await submissionForms(env.DB,(data.live??data.draft)?.site),reminders:await reminderStatus(env)})
+   if(path==='/app/inquiries'){const notices=await noticeStatus(env);Object.assign(data,{submissionForms:await submissionForms(env.DB,(data.live??data.draft)?.site),notices,noticeForms:await noticeForms(env.DB),reminders:await reminderStatus(env,notices)})}
    data.notice=url.searchParams.get('notice')??undefined
    return adobeResponse(await document(screens[path][1],workspace(data,path,url.searchParams.get('page')??''),'app',undefined,undefined,data.locale),path==='/app'?data.draft?.site.styles:undefined)
   }
@@ -489,6 +490,10 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    const sent=await sendAgain(env,input.id)
    if(!sent)throw Error('Nothing was sent. The inquiry is gone, marked as spam, or only the owner can send it.')
    result=sent;back='/app/inquiries';notice=sent.salesTool?.state==='delivered'?'The sales tool has this inquiry.':'Not delivered. '+(sent.salesTool?.reason??'It is being sent now.')
+  } else if(action==='form-notices') {
+   if(!owner||!session.id||!session.kind||['dev','review'].includes(session.kind))return json({error:'Use a native owner sign-in to choose who gets an email.'},403)
+   const saved=await saveFormNotice(env.DB,input,ownerCheck(env.DB,{actor:actor.id,session:session.id}))
+   result=saved;back='/app/inquiries';notice='Saved. From the next message on, '+(saved.who==='same'?'this form emails the same people as every other form.':saved.who==='nobody'?'nobody gets an email.':'Pane emails '+(saved.who==='owner'?'the site owner':saved.recipients.join(', '))+'.')
   } else if(action.startsWith('sales-tool')) {
    if(!owner||!session.id||!session.kind||['dev','review'].includes(session.kind))return json({error:'Use a native owner sign-in to change the sales tool.'},403)
    const check=ownerCheck(env.DB,{actor:actor.id,session:session.id});back='/app/inquiries'

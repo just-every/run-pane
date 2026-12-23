@@ -1234,9 +1234,18 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   asking anyone to resubmit.
 - `formStatus` says whether [visitors can send a message](#publish-and-check-the-exact-version).
   While it is `closed`, an empty list does not mean that nobody wanted to write.
+- `notices` says who gets an email when a form arrives. `notices.forms` lists the
+  forms with a choice of their own, and `notices.otherForms` who is emailed for every
+  other form. An empty list is nobody. The word `owner` in place of an address is the
+  site owner, who gets the sender's name and a link without the answers. Only the
+  owner changes this, in **Inquiries → [Email when a form arrives](INBOX-AND-VISITS.md#email-when-a-form-arrives)**.
+  `noticeStatus` on an item is `accepted` when the mail service took that email,
+  `pending` until then, `failed`, `uncertain` or `suppressed` when it did not or
+  nobody knows, and `off` when nobody was to be emailed.
 - `reminders.email` is false where mail is off. Pane then reminds nobody about an
   unanswered inquiry, so read the inbox regularly. `reminders.onArrival` says
-  whether the site owner gets an email as soon as an inquiry arrives.
+  whether somebody gets an email as soon as an inquiry arrives, from every form
+  that has no choice of its own.
 - `agreed` on each item holds the exact sentence (`text`) that stood beside the
   send button when this person sent the form, and the time (`at`). It agrees to an
   answer by email, never to marketing. It is null when their page showed none,

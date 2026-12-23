@@ -5,6 +5,7 @@ import type { QueuedEnquiry } from './outage'
 import { discountSpam } from './outcomes'
 import { copiesElsewhere } from './sales-tool'
 import { agentErasure } from './agent-door/erasure'
+import { forgetRecipient,listsWith } from './form-notices'
 import { erasePlaces,lowered,personPlaces,stopWriting,textsAbout } from './places/erasure'
 export const personEmail=(value:unknown)=>{
  const email=typeof value==='string'?value.trim().toLowerCase():''
@@ -45,7 +46,8 @@ export async function findPersonData(db:D1Database,email:string,queued:QueuedEnq
  downstream.push(...elsewhere.map(row=>({service:'Another tool, reported by an agent',kind:'answer',messageId:row.message_id,status:'reported',receipt:row.reference})))
  const events=await personPlaces(db,email)
  downstream.push(...events.messages.flatMap(mail=>mail.provider?[{service:mail.provider,kind:'message about a place',messageId:mail.message,status:mail.status,receipt:mail.receipt}]:[]))
- return {version:1,email,events,comments,rejected,messages,marketingConsents,files,fileChunks,replies,queued:pending,accounts,roles,externalIdentities,credentials,sessions,signInLinks,nativeCredentials,activity,downstream,downstreamNext:downstream.length?'These services may hold copies. Pane has asked none of them to erase anything: that is still for the owner to do, in each service.':'Pane knows of no copy in another service.',crmDeliveries,notHeld:['Analytics and embed choices are browser-local and are not associated with an email address.','Marketing choices are recorded locally; no subscription is initiated.'+(crmDeliveries.length?' Agreed wording went with the inquiry to the listed sales tool.':' No CRM delivery is recorded.')],retainedAfterErasure:['Value-free message replay receipts and portability tombstones.','Anonymized account placeholder and activity metadata.',...(events.places.length?['Places on events without name, address, answers or payment references, so that counts and amounts stay right.']:[]),...(events.messages.length?['Whether a message about an event was accepted for a place that names nobody. Its text stays when others got it too and it does not hold this person’s full name or address.']:[])],canErase:!accounts.some(account=>account.role==='owner')}
+ const emailedForms=await listsWith(db,email)
+ return {version:1,email,emailedForms,events,comments,rejected,messages,marketingConsents,files,fileChunks,replies,queued:pending,accounts,roles,externalIdentities,credentials,sessions,signInLinks,nativeCredentials,activity,downstream,downstreamNext:downstream.length?'These services may hold copies. Pane has asked none of them to erase anything: that is still for the owner to do, in each service.':'Pane knows of no copy in another service.',crmDeliveries,notHeld:['Analytics and embed choices are browser-local and are not associated with an email address.','Marketing choices are recorded locally; no subscription is initiated.'+(crmDeliveries.length?' Agreed wording went with the inquiry to the listed sales tool.':' No CRM delivery is recorded.')],retainedAfterErasure:['Value-free message replay receipts and portability tombstones.','Anonymized account placeholder and activity metadata.',...(events.places.length?['Places on events without name, address, answers or payment references, so that counts and amounts stay right.']:[]),...(events.messages.length?['Whether a message about an event was accepted for a place that names nobody. Its text stays when others got it too and it does not hold this person’s full name or address.']:[])],canErase:!accounts.some(account=>account.role==='owner')}
 }
 export type PersonPrivacy=Awaited<ReturnType<typeof findPersonData>>
 /** All current rows are one guarded D1 batch. A concurrent new record aborts the
@@ -85,6 +87,7 @@ export async function erasePersonData(db:D1Database,email:string,confirm:unknown
  statements.push(...await erasureStatements(wire,'rer_portability_state',{id:1}),...await invalidateTransfersStatements(wire),
   wire.prepare(`DELETE FROM pane_rejected_content WHERE ${lowered(email,'trim(email)')}=?`).bind(email),
   wire.prepare('DELETE FROM pane_comments WHERE email=?').bind(email),
+  forgetRecipient(wire as unknown as D1Database,email),
   ...inquiryErasure(wire,found.messages.map(row=>row.id)),
   wire.prepare('DELETE FROM pane_messages WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
   wire.prepare('INSERT OR IGNORE INTO pane_anonymized_people(id) SELECT value FROM json_each(?)').bind(people),

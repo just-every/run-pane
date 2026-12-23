@@ -12,7 +12,7 @@ summary counts the full inbox. The owner can [delegate private reading,
 triage, replies, sending again and aggregate reporting separately](AGENT.md). **Visits by page** is on **Sites**.
 
 Messages are stored in your installation's database. Pane can
-[email you when one arrives](#know-at-once-that-an-inquiry-arrived), and it emails a
+[email people when one arrives](#email-when-a-form-arrives), and it emails a
 person when an inquiry [stays unanswered](#reminders-about-unanswered-inquiries). **Reply to enquiry** sends an
 email from your configured sender and marks the message **Replied** once the
 provider accepts it. You can also answer from your usual mail application or
@@ -28,16 +28,35 @@ inquiry shows the exact sentence its sender saw, with the time. The draft
 preview disables this form, so send a message from the live Contact page when
 checking your inbox.
 
-## Know at once that an inquiry arrived
+## Email when a form arrives
 
-On your home page in the editor, open **Site name and description**, set **Email the
-site owner when an enquiry arrives** to **On** and publish. From then on the site owner
-gets “New enquiry from your website” within a minute of each accepted inquiry. It
-names the sender and links to the inbox, without the message or contact details. The
-inquiry shows whether the mail service accepted it. Refused spam sends nothing.
+The owner opens **Inquiries → Email when a form arrives** and chooses who is told.
+The first row counts for every form. Give a form a choice of its own when somebody
+else answers it, so that quote requests go to one person and contact messages to another.
 
-A website that Pane set up from your company's answers starts with this on. Everywhere
-else it is off until you choose it. While mail is off, nobody is told.
+| Choice | What is sent |
+| --- | --- |
+| The addresses below | Up to five people each get the answers, the form and the page. A consent box that was left empty reads **not ticked**. Uploaded files are named and stay in the inbox |
+| The site owner | “New enquiry from your website” with the sender's name and a link to the inbox, without the message or contact details |
+| Nobody | Nothing. [Reminders](#reminders-about-unanswered-inquiries) still go out |
+
+Each person gets one email for an inquiry, within a minute. A choice applies from the next
+message on, without publishing. Imported messages and refused spam send nothing.
+Somebody who left the team or whose data you erased gets nothing more.
+
+Replying to an email with the answers writes to that person from your own mail. Then
+mark the inquiry **Replied**, or Pane still reminds you. With the `rer` mail provider
+a reply does not reach the person, because the relay takes no reply address. The email
+then asks you to answer in Pane.
+
+The inquiry shows what became of the email. With several addresses it says accepted
+only when the mail service took every one. Pane never sends it a second time, and the
+message stays in the inbox whatever happens to the email. While mail is off, nobody
+is told.
+
+A website that Pane set up from your company's answers starts with the site owner. So does
+one where the owner switched on **Email the site owner when an enquiry arrives** in
+an earlier version. Everywhere else it is nobody until the owner chooses.
 
 ## Reminders about unanswered inquiries
 

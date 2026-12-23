@@ -3,6 +3,8 @@ import { addBusinessDays, localInstant } from './schedule-time'
 import { mailOperator, operators, siteOwner, type Operator } from './team-mail'
 import type { Site } from './model'
 import { mailName } from './visitor-text'
+import { noticeStatus, type NoticeStatus } from './form-notices'
+export { mailOn } from './team-mail'
 
 export const inquiryStatuses = ['new', 'replied', 'booked', 'closed', 'spam'] as const
 export type InquiryStatus = typeof inquiryStatuses[number]
@@ -50,15 +52,12 @@ export async function updateInquiry(db: D1Database, input: Record<string, unknow
  return {id, status}
 }
 
-/** email: about an inquiry nobody answered in time. onArrival: about each new one, as the published site chose. */
+/** email: about an inquiry nobody answered in time. onArrival: about each new one, from any form without a list of its own. */
 export type ReminderStatus = { email: boolean; onArrival: boolean; note: string }
-/** Whether mail really leaves this installation. */
-export const mailOn = (env: Bindings) => env.RER_DEMO !== '1' && env.AUTH_LOCAL !== 'true' && !!env.MAIL_FROM?.trim() && !!env.MAIL_PROVIDER && !['none', 'development'].includes(env.MAIL_PROVIDER)
 /** Whether a new or an unanswered enquiry makes Pane email anyone here. */
-export async function reminderStatus(env: Bindings): Promise<ReminderStatus> {
- const email = mailOn(env)
- const onArrival = email && !!await env.DB.prepare("SELECT 1 FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1 AND json_extract(r.site,'$.inquiryNotice')").first()
- return email ? {email, onArrival, note: `Pane emails the person responsible about an inquiry nobody answered in time. The Inquiries screen shows whether the mail service accepted each reminder. ${onArrival ? 'It also emails the site owner as soon as an inquiry arrives.' : 'It emails nobody when an inquiry arrives. The owner can choose that in the page editor under Site name and description, and publish.'}`}
+export async function reminderStatus(env: Bindings, notices?: NoticeStatus): Promise<ReminderStatus> {
+ const {email, forms, otherForms} = notices ?? await noticeStatus(env), onArrival = email && otherForms.length > 0
+ return email ? {email, onArrival, note: `Pane emails the person responsible about an inquiry nobody answered in time. The Inquiries screen shows whether the mail service accepted each reminder. ${onArrival ? 'It also emails somebody as soon as an inquiry arrives.' : forms.some(form => form.recipients.length) ? 'When an inquiry arrives it emails somebody for some forms only.' : 'It emails nobody when an inquiry arrives. The owner can choose who in Inquiries, under Email when a form arrives.'}`}
   : {email, onArrival, note: 'Mail is off here, so Pane reminds nobody about an unanswered inquiry. Look at the inbox regularly.'}
 }
 
