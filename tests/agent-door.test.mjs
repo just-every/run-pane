@@ -157,8 +157,16 @@ test('a company connects Pane to its Business and its agent runs the website und
  assert.doesNotMatch((await publicPage('/site')).html,/in Madison<\/h1>|240/)
  // The owner's own yes on Sites covers whatever the draft holds, so the agent's price stands there with its amount.
  assert.match(await (await a.request('/app/sites',{headers:{Cookie:a.cookie}})).text(),/What approving changes for visitors:.*Title: “Clear windows” → “Clear windows in Madison”.*New price on Clear windows in Madison: Inside and outside, up to 20 windows 240\.00 USD/)
+ // After a no the price is still in the draft, and the owner's button would publish it. Both places with that button say so.
+ await agent.policy({...autonomousPolicy(),rules:[{id:'ask-live',class:'live',do:'approval',approver:['role:owner'],wait:'P1D'},...autonomousPolicy().rules]})
+ const asOwner=async path=>(await a.request(path,{headers:{Cookie:a.cookie}})).text(),declined=/You said no to this, and it is still in the draft.*New price on Clear windows in Madison: Inside and outside, up to 20 windows 240\.00 USD/
+ const {pending:unwanted}=await act('pane.site.publish',{version:priced.version,revision:priced.id})
+ assert.doesNotMatch(await asOwner('/app/sites'),declined)
+ await a.answer(unwanted,'reject')
+ for(const path of ['/app/sites','/app'])assert.match(await asOwner(path),declined)
  await agent.policy(autonomousPolicy())
  assert.equal(ok(await act('pane.site.publish',{version:priced.version,revision:priced.id})).state,'live')
+ assert.doesNotMatch(await asOwner('/app/sites'),/You said no to this/)
  assert.match((await publicPage('/site')).html,/240/)
  const outcomes=ok(await agent('pane.results.outcomes'))
  assert.ok(JSON.stringify(outcomes).includes(draft.id))

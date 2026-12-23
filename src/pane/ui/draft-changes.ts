@@ -32,6 +32,9 @@ export const changedPages = (draft: Site, live: Site) => activePages(draft).filt
   return !old || pagePath(live, old.slug) !== pagePath(draft, page.slug) || !old.hidden !== !page.hidden || !samePage(old, page)
 })
 
+/** A no ends the agent's request. What it asked for stays in the draft, and the owner's own yes to the draft would publish it. */
+export const declinedNote = (lines: string[] = []) => lines.length ? `<div class="notice" role="alert"><strong>You said no to this, and it is still in the draft</strong><ul>${lines.map(line => `<li>${escape(line)}</li>`).join('')}</ul><p>“Approve &amp; publish” would publish it. To take it out, ask your agent, or change it back under Pages.</p></div>` : ''
+
 const open = 12
 export function changeList(lines: string[]): string {
   if (!lines.length) return ''
