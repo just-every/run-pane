@@ -4,6 +4,7 @@
   "specialist": "website steward",
   "capabilities": ["tools", "policy", "pause", "audit", "idempotency"],
   "tools": [
+    {"name":"pane.outside.list","scope":"events:read","readOnly":true,"classes":["standard"],"clauses":["INBOX-001","CMS-009"]},
     {"name":"pane.site.status","scope":"pane:site.read","readOnly":true,"classes":["standard"],"clauses":["API-001"]},
     {"name":"pane.site.pages","scope":"pane:site.read","readOnly":true,"classes":["standard"],"clauses":["API-001"]},
     {"name":"pane.site.library","scope":"pane:site.media","readOnly":true,"classes":["standard"],"clauses":["API-001"]},
@@ -96,6 +97,7 @@
     {"id":"post_date","tool":"pane.posts.date","args":{"target":{"$from":"post_copy","pointer":"/target"},"version":{"$from":"post_copy","pointer":"/version"},"revision":{"$from":"post_copy","pointer":"/revision"},"hash":{"$from":"post_copy","pointer":"/hash"},"at":{"$fixture":"site","pointer":"/later"}},"expect":[{"class":"external"},{"class":"live"}]},
     {"id":"post_dates","tool":"pane.posts.dates","args":{},"expect":[{"class":"standard"}]},
     {"id":"post_cancel","tool":"pane.posts.cancel_date","args":{"id":{"$from":"post_date","pointer":"/id"}},"expect":[{"class":"live"}]},
+    {"id":"outside","tool":"pane.outside.list","args":{"since":{"$fixture":"site","pointer":"/since"}},"expect":[{"class":"standard"}]},
     {"id":"inquiries","tool":"pane.inquiries.list","args":{"limit":3},"expect":[{"class":"standard"},{"class":"sensitive"}]},
     {"id":"reply","tool":"pane.inquiries.reply","args":{"id":{"$from":"inquiries","pointer":"/items/0/id"},"version":{"$from":"inquiries","pointer":"/items/0/version"},"subject":"Your 18 windows","body":"Inside and outside is $240."},"expect":[{"class":"external"},{"class":"sensitive"}]},
     {"id":"triage","tool":"pane.inquiries.triage","args":{"id":{"$from":"inquiries","pointer":"/items/1/id"},"version":{"$from":"inquiries","pointer":"/items/1/version"},"status":"booked"},"expect":[{"class":"standard"}]},

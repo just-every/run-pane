@@ -6,7 +6,7 @@ export async function expireAgentAuthority(db: D1Database) {
   const now = new Date().toISOString()
   await db.batch([
     db.prepare(`UPDATE agent_door_approvals SET state='expired', version=version+1
-      WHERE state='pending' AND json_extract(saved,'$.businessAuthority') IS NOT NULL
+      WHERE state='pending' AND (json_extract(saved,'$.businessAuthority') IS NOT NULL OR json_extract(saved,'$.principal.source')='local')
         AND json_extract(saved,'$.expires_at')<=?`).bind(now),
     db.prepare(`UPDATE agent_door_approvals SET saved=json_remove(saved,'$.businessAuthority')
       WHERE state='executed' AND json_extract(saved,'$.key') IS NULL

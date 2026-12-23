@@ -30,13 +30,15 @@ async function control(db:D1Database):Promise<Control>{
   {next:'Stop calling tools here and tell the owner. Agent schedules were cancelled. After the owner resumes agents, read pane.site.status and prepare again.'})
  return row
 }
-const revoked=()=>new ToolRefusal('grant_revoked','This agent’s access was revoked in Pane.',
- {next:'Tell the owner. Only connecting the agent again from the Business gives it new access.'})
+/** An agent the owner let in with a key from /agents/keys, not through a Business. */
+export const ownAgent=(ctx:ToolContext)=>ctx.agent.id.startsWith('own:')
+const revoked=(ctx:ToolContext)=>new ToolRefusal('grant_revoked','This agent’s access was revoked in Pane.',
+ {next:'Tell the owner. Only '+(ownAgent(ctx)?'a new key, made in Pane at '+ctx.origin+'/agents/keys,':'connecting the agent again from the Business')+' gives it new access.'})
 /** Refuse a call that access in Pane already ended, before anybody is asked for a yes. */
 export async function refuseClosed(ctx:ToolContext,kind:Grant){
  await control(ctx.db)
  if(await ctx.db.prepare(`SELECT 1 FROM pane_door_grants g JOIN pane_api_tokens t ON t.id=g.token
-   WHERE g.agent=? AND g.consent=? AND g.kind=? AND t.operator_id=? AND t.revoked_at IS NOT NULL`).bind(ctx.agent.id,ctx.consent??'',kind,ctx.person.id).first())throw revoked()
+   WHERE g.agent=? AND g.consent=? AND g.kind=? AND t.operator_id=? AND t.revoked_at IS NOT NULL`).bind(ctx.agent.id,ctx.consent??'',kind,ctx.person.id).first())throw revoked(ctx)
 }
 
 /** The person's current Pane grant for this agent, consent and exact permissions.
@@ -58,7 +60,7 @@ export async function doorIdentity(db:D1Database,ctx:ToolContext,grant:Grant,blo
    FROM pane_door_grants g JOIN pane_api_tokens t ON t.id=g.token JOIN oa_operators o ON o.id=t.operator_id
    WHERE g.agent=? AND g.consent=? AND g.kind=? AND t.operator_id=? ORDER BY t.created_at DESC,t.id`).bind(ctx.agent.id,consent,kind,person.id).all<Row>()).results
  const usable=(all:Row[])=>{
-  if(all.some(row=>row.revoked_at!==null))throw revoked()
+  if(all.some(row=>row.revoked_at!==null))throw revoked(ctx)
   return all.find(row=>row.current&&row.scopes===scopes)
  }
  let row=usable(await rows())
@@ -67,12 +69,12 @@ export async function doorIdentity(db:D1Database,ctx:ToolContext,grant:Grant,blo
   await auditedDatabase(db,person.id,'workspace.change').batch([
    // The credential itself is discarded here, so the row works only through this door.
    db.prepare(`INSERT INTO pane_api_tokens(id,name,operator_id,operator_version,token_hash,scopes,created_at,expires_at,publication,issued_by,issuer_version)
-    SELECT ?1,?2,p.id,p.version,?3,?4,?5,0,?6,o.id,o.version
+    SELECT ?1,?2,p.id,p.version,?3,?4,?5,COALESCE((SELECT k.expires_at FROM agent_door_installer_grants k WHERE k.agent=?9 AND ?9 GLOB 'own:*'),0),?6,o.id,o.version
     FROM oa_operators p JOIN oa_operators o ON o.role='owner' AND o.status='active' JOIN pane_agent_control c ON c.id=1 AND c.stopped=0
     WHERE p.id=?7 AND p.version=?8 AND p.status='active' AND NOT EXISTS(SELECT 1 FROM pane_door_grants g JOIN pane_api_tokens t ON t.id=g.token
      WHERE g.agent=?9 AND g.consent=?10 AND g.kind=?11 AND t.operator_id=p.id AND t.operator_version=p.version
      AND t.issued_by=o.id AND t.issuer_version=o.version AND t.scopes=?4)`)
-    .bind(id,ctx.agent.name.slice(0,54)+' · through your Business',hash,scopes,ctx.now(),grant==='site'||grant==='post'?'autonomous':null,person.id,person.version,ctx.agent.id,consent,kind),
+    .bind(id,ctx.agent.name.slice(0,54)+(ownAgent(ctx)?' · your own agent':' · through your Business'),hash,scopes,ctx.now(),grant==='site'||grant==='post'?'autonomous':null,person.id,person.version,ctx.agent.id,consent,kind),
    db.prepare('INSERT INTO pane_door_grants(token,agent,consent,kind) SELECT id,?,?,? FROM pane_api_tokens WHERE id=?').bind(ctx.agent.id,consent,kind,id),
   ])
   row=usable(await rows())

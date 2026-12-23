@@ -15,7 +15,7 @@ export async function waiting(tools:readonly Tool[],current:(args:Args)=>boolean
   FROM agent_door_approvals a LEFT JOIN agent_door_audit log ON log.id=json_extract(a.saved,'$.decision_id')
   WHERE a.state='pending' AND json_extract(a.saved,'$.tool') IN (SELECT value FROM json_each(?1))
    AND json_extract(a.saved,'$.principal.agent.id')=?2 AND json_extract(a.saved,'$.principal.person.id')=?3
-   AND json_type(a.saved,'$.args')='object' AND json_type(a.saved,'$.businessAuthority')='object' AND json_extract(a.saved,'$.withdrawn') IS NULL
+   AND json_type(a.saved,'$.args')='object' AND (json_type(a.saved,'$.businessAuthority')='object' OR json_extract(a.saved,'$.principal.source')='local') AND json_extract(a.saved,'$.withdrawn') IS NULL
    AND json_extract(a.saved,'$.expires_at')>?4
   ORDER BY expires DESC,a.id LIMIT ?5`).bind(JSON.stringify([...titles.keys()]),ctx.agent.id,ctx.person.id,new Date(ctx.now()).toISOString(),shown+1).all<Held>()
  return {

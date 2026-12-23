@@ -27,7 +27,8 @@ export async function publishingControls(db:D1Database){
   db.prepare(`SELECT t.id,t.name,t.operator_id,t.publication,t.scopes,t.expires_at,t.revoked_at,
    EXISTS(SELECT 1 FROM json_each(t.scopes) WHERE value='site:rollback') AS rollback_allowed,
    p.id IS NOT NULL AND (t.expires_at=0 OR t.expires_at>?) AS active,
-   EXISTS(SELECT 1 FROM pane_door_grants WHERE token=t.id) AS business
+   EXISTS(SELECT 1 FROM pane_door_grants WHERE token=t.id AND agent NOT GLOB 'own:*') AS business,
+   (SELECT k.job FROM pane_door_grants g JOIN agent_door_installer_grants k ON k.agent=g.agent WHERE g.token=t.id AND g.agent GLOB 'own:*') AS own_key
    FROM pane_api_tokens t LEFT JOIN pane_current_publishers p ON p.id=t.id
    WHERE t.publication IS NOT NULL ORDER BY t.created_at DESC,t.id`).bind(Date.now()),
   db.prepare(`SELECT r.id,r.agent,r.action,r.revision,r.created_at
@@ -58,7 +59,7 @@ export async function publishingControls(db:D1Database){
   operators:operators.results as {id:string;display_name:string;role:string;roles:string|null}[],
   ...control.results[0] as {stopped:number;generation:number},
   people:people.results as {id:string;display_name:string;role:string}[],
-  grants:grants.results as {id:string;name:string;operator_id:string;publication:Policy;scopes:string;expires_at:number;revoked_at:number|null;rollback_allowed:number;active:number;business:number}[],
+  grants:grants.results as {id:string;name:string;operator_id:string;publication:Policy;scopes:string;expires_at:number;revoked_at:number|null;rollback_allowed:number;active:number;business:number;own_key:'look'|'work'|null}[],
   requests:requests.results as {id:string;agent:string;action:Action;revision:string;created_at:string}[],
  }
 }
@@ -128,7 +129,7 @@ export async function changeAccess(db:D1Database,owner:OwnerProof,verb:string,in
   db.prepare(`UPDATE agent_door_approvals SET saved=json_set(saved,'$.withdrawn','approval_authority_lost')
    WHERE ?=1 AND (state='pending' OR state='executed' AND json_extract(saved,'$.key') IS NULL)
     AND json_extract(saved,'$.withdrawn') IS NULL AND json_extract(saved,'$.nativeCommitted') IS NULL
-    AND json_extract(saved,'$.businessAuthority') IS NOT NULL`).bind(stopped),
+    AND (json_extract(saved,'$.businessAuthority') IS NOT NULL OR json_extract(saved,'$.principal.source')='local')`).bind(stopped),
  ])
  return {stopped:!!stopped}
 }

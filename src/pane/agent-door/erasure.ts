@@ -24,7 +24,7 @@ export const agentArtifacts:AgentArtifactMap={artifacts:[
  {table:'agent_door_access_revocations',columns:['issuer','origin','business','installation_id','token_id','token_exp'],unrelated:'Retired signed tokens, without a person.'},
  {table:'agent_door_replay_aliases',columns:['agent','alias','call_id','tombstone'],unrelated:'Value-free replay aliases.'},
  {table:'agent_door_standing_approvals',columns:['id','business','installation','owner','native_owner','surface','rule','classes','granted_at','granted_by_approval','revoked_at','revoked_by'],unrelated:'The owner’s lasting yes to a kind of customer mail. It names no customer, and ends with an erased person who gave it.'},
- {table:'agent_door_installer_grants',columns:['id','token_hash','request_jti','kid','agent','agent_name','job','scopes','sponsor','issued_at','expires_at','revoked_at','revoked_by','revoked_person'],unrelated:'Pane issues no installer grants.'},
+ {table:'agent_door_installer_grants',columns:['id','token_hash','request_jti','kid','agent','agent_name','job','scopes','sponsor','issued_at','expires_at','revoked_at','revoked_by','revoked_person'],unrelated:'The owner’s own agent keys: a digest of each, the name the owner gave the agent and the owner’s id. A key ends when its maker is no longer an active owner.'},
 ]}
 
 /** For the caller's own erasure batch, which already carries the archive checkpoint. */

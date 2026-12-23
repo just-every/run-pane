@@ -22,7 +22,7 @@ function tile(data: Dashboard, owner: boolean, canPreview: boolean): string {
   const site = data.draft?.site ?? data.live?.site
   const pending = data.draft && data.draft.id !== data.live?.id ? data.draft : null
   const actions = [
-    owner ? '<a class="button secondary" href="/app/publishers">Agent publishing</a>' : '',
+    owner ? '<a class="button secondary" href="/agents/keys">Let your own agent in</a><a class="button secondary" href="/app/publishers">Agent publishing</a>' : '',
     data.live ? '<a class="button secondary" href="/site">Open live site</a>' : '',
     pending && canPreview ? `<a class="button secondary" href="/preview/${encodeURIComponent(pending.id)}/${homeSlug(pending.site)}">Preview draft</a>` : '',
     pending && owner ? form('/app/publish', hidden('revision', pending.id), 'Approve & publish', 'primary') : '',

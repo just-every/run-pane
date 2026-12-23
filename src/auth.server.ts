@@ -2,6 +2,8 @@ import { documentPermissions } from './pane/document-security'
 import { rejectedResponse } from './base/rejected-response'
 import { createDependencies } from './modules/dependencies/index.mjs'
 import { createIdpOwnerClaimHandler, createOwnerClaimHandler } from './modules/owner-claim/index.mjs'
+import { businessOpenProof } from './modules/owner-claim/business-open.mjs'
+import type { Trust } from './modules/agent-door/types.ts'
 import { finishOwnerClaim, firstRunResponse } from './base/setup'
 import { fontHead } from './base/font-head'
 import { fontDocumentResponse } from './base/font-response'
@@ -54,8 +56,23 @@ export interface Bindings {
 
 export const runtimeBindings = (env: Bindings): Bindings => env.RER_DEV_ORIGIN && env.AUTH_LOCAL === 'true' ? { ...env, AUTH_ORIGIN: env.RER_DEV_ORIGIN } : env
 export const authConfig = (env: Bindings): AuthConfig => ({ dependencies: true, origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET, INSTALLATION_KEY: env.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: env.INSTALLATION_KEY_PREVIOUS, SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: env.MAIL_FROM, branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/signin', theme: theme.href } })
+/** The issuer whose signatures this installation takes, or null where nobody signs for it. */
+export function businessTrust(env: Bindings): Trust | null {
+ const issuer = env.RER_OWNER_CLAIM_ISSUER, installationId = env.RER_OWNER_CLAIM_INSTALLATION_ID, keys = env.RER_OWNER_CLAIM_PUBLIC_KEYS
+ if (!issuer && !installationId && !keys) return null
+ if (!issuer || !installationId || !keys) throw Error('Incomplete agent door trust')
+ return { issuer, installationId, appOrigin: env.AUTH_ORIGIN, publicKeys: JSON.parse(keys) }
+}
+/** With it, opening Pane from the Business proves the owner without mail. Broken trust settings close
+ * the agent door and prove nobody, but they never keep people from signing in. */
+function openProof(env: Bindings) {
+ try {
+  const trust = businessTrust(env)
+  return trust ? { businessOpenProof: businessOpenProof({ db: env.DB, trust }) } : {}
+ } catch { return {} }
+}
 export function operatorAuth(env: Bindings, mailSender?: MailSender) {
- return createOperatorAuth({ db: env.DB, config: authConfig(env), mailSender: mailSender ?? operatorAuthMail(env), mailProofDeployment: env, clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
+ return createOperatorAuth({ ...openProof(env), db: env.DB, config: authConfig(env), mailSender: mailSender ?? operatorAuthMail(env), mailProofDeployment: env, clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
 }
 
 const privateHeaders = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex, nofollow' }

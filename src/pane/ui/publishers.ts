@@ -56,12 +56,14 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>&{
  const grants=data.grants.map(grant=>{
   const person=data.operators.find(person=>person.id===grant.operator_id)
   const scopes:string[]=JSON.parse(grant.scopes)
-  const policy=grant.business?'Decided by your <a href="/agents">company policy</a>':scopes.includes('posts:write')&&!scopes.includes('posts:schedule')?'Private writing only':
+  // The door gives a look-only key no tool that writes, whatever this grant would allow.
+  const looks=grant.own_key==='look'
+  const policy=grant.own_key?`${looks?'Looks only':'Looks and works'}, with a key from <a href="/agents/keys">your agents’ keys</a>`:grant.business?'Decided by your <a href="/agents">company policy</a>':scopes.includes('posts:write')&&!scopes.includes('posts:schedule')?'Private writing only':
    grant.publication==='review'?'Review every revision':'Autonomous publishing'
   const status=grant.revoked_at?'Revoked':grant.expires_at&&grant.expires_at<=Date.now()?'Expired':data.stopped?'Stopped':grant.active?'Active':'Inactive'
   return `<article class="card"><h3>${escape(grant.name)} · ${status}</h3>
     <p>${escape(person?.display_name??'Former writer')} · ${policy} · ${grant.rollback_allowed?'Can restore':'No rollback'}</p>
-    <p>Permissions · ${escape(scopes.join(', '))}</p>
+    <p>Permissions · ${looks?'read this website':escape(scopes.join(', '))}</p>
     <p>${grant.expires_at?'Expires '+when(new Date(grant.expires_at),'full',zone,locale):'Until revoked'} · Agent <code>${escape(grant.id)}</code></p>
     ${grant.revoked_at?'':form('/app/publishers/revoke',hidden('id',grant.id),'Revoke '+grant.name,'secondary small')}</article>`
  }).join('')
@@ -70,6 +72,9 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>&{
   <p>${grant.revoked_at?'Revoked':grant.expires_at?'Expires '+when(new Date(grant.expires_at),'full',zone,locale):'Until revoked'} · <code>${escape(grant.id)}</code></p>
   ${grant.revoked_at?'':form('/app/tokens/revoke',hidden('id',grant.id),'Revoke '+grant.name,'secondary small')}</article>`).join('')
  return `<div class="publishers"><h1>Agent publishing</h1>
+ <section class="card"><h2>The agent on your own computer</h2>
+ <p>Make a key for it, see what it did last and stop it at any time. It needs no Business account.</p>
+ <p><a class="button secondary" href="/agents/keys">Let your own agent in</a></p></section>
  <section class="card agent-stop"><div><h2>${data.stopped?'Agent access is stopped':'Emergency stop'}</h2>
  <p>Stop suspends all Pane tokens, including reporting and imports. It cancels agent schedules and pending reviews and leaves the live site in place. Resume restores unexpired, unrevoked access. Agents must prepare again.</p></div>
  ${form('/app/publishers/'+stop,generation,data.stopped?'Resume agents':'Stop agents','secondary')}</section>
