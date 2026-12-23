@@ -2259,7 +2259,8 @@ test('page and folder gates require passwords or explicitly admitted active nati
   assert.equal((await app.request('/site/services',{headers:{Cookie:cookie}})).status,403,'Owner is not automatically a site member')
   const memberBody=fixture.pages.find(p=>p.slug==='services').body
   const preview=await app.request('/preview/'+proof.draft.id+'/services',{headers:{Cookie:cookie}})
-  assert.equal(preview.status,200);assert.ok((await preview.text()).includes(memberBody))
+  const shown=await preview.text();assert.equal(preview.status,200);assert.ok(shown.includes(memberBody))
+  assert.match(shown,/Only members who are signed in can open this page\./);assert.match(await (await app.request('/preview/'+proof.draft.id+'/hours',{headers:{Cookie:cookie}})).text(),/Visitors need the password to open this page\./)
   assert.equal((await app.request('/site/services',{headers:{Cookie:cookie}})).status,403,'Preview grants no member access')
   assert.deepEqual((await (await app.request('/api/pane',{headers:{Cookie:cookie}})).json()).live.site.access.members,[person.id],'Preview leaves member admission unchanged')
   await auth.invite(new Request(origin+'/auth/invite',{method:'POST',headers:{Origin:origin,Host:new URL(origin).host,Cookie:cookie}}),{email:'synthetic-pane-48@example.test',displayName:'Unadmitted reader',role:'member'})

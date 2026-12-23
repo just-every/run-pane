@@ -2,7 +2,7 @@ import {createHmac,timingSafeEqual} from 'node:crypto'
 import {Buffer} from 'node:buffer'
 import type {Bindings} from '../auth.server'
 import {layoutCss} from '../../public/pane-layout.mjs'
-import {isProtected} from './access'
+import {isProtected,pageRules} from './access'
 import {adobeResponse} from './adobe-fonts'
 import {collectionPages} from './collection-page'
 import {libraryDownload} from './library-files'
@@ -42,7 +42,8 @@ export async function wholePreview(draft:Site,parts:string[],request:Request,url
  const site={...draft,pages:[...draft.pages,...collectionPages(draft),...blogPages(draft)]},slug=parts.length?decodeURIComponent(parts.join('/')):homeSlug(draft)!,page=activePages(site).find(page=>page.slug===slug)
  if(page){
   const response=await previewPage(site,slug,request,url,true)
-  return isProtected(draft,page)?new HTMLRewriter().on('.preview-banner span',{element(note){note.append(' Visitors need a password or a membership to open this page.')}}).transform(response):response
+  const note=draft.access?.mode==='coming-soon'?' Visitors read a notice until you open the website.':pageRules(draft,page).some(rule=>rule.mode==='members')?' Only members who are signed in can open this page.':' Visitors need the password to open this page.'
+  return isProtected(draft,page)?new HTMLRewriter().on('.preview-banner span',{element(banner){banner.append(note)}}).transform(response):response
  }
  const path='/site/'+parts.join('/'),row=draft.redirects?.find(row=>row.from===path)
  if('/'+parts[0]+'/'==='/files/'){const file=libraryDownload(draft,parts[1]??'',request.method==='HEAD');if(file.ok)return file}
