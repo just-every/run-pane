@@ -8,8 +8,9 @@ import {unpacked} from '../packed-json'
 type Args=Record<string,any>
 
 export const importSource={
- source:{type:['string','object'],description:'The export itself: the text of the file, or for WordPress {"format":"wordpress-export-v1","xml":"…","redirects":"…","filesAt":"https://old.example.com"}. '+
-  'xml is Tools → Export → All content. redirects is the Redirection plug-in’s CSV and filesAt the address where the old pictures and files stay reachable. Leave out what the company does not have.'},
+ source:{type:['string','object'],description:'The export itself: the text of the file, or for WordPress and Squarespace {"format":"wordpress-export-v1","xml":"…","redirects":"…","filesAt":"https://old.example.com","submissions":{"timeZone":"America/New_York","files":[{"form":"Contact","csv":"…"}]}}. '+
+  'xml is WordPress’s Tools → Export → All content, or the XML file Squarespace exports. redirects is the Redirection plug-in’s CSV or the text of Squarespace’s URL mappings, and filesAt the address where the old pictures and files stay reachable. '+
+  'submissions are the CSV files of messages past visitors sent through each form, with the time zone of their dates. They can come without xml, and a later file adds only what is new. Leave out what the company does not have. docs/MOVE-IN.md says what to ask the owner for and what does not come.'},
  packed:{type:'string',minLength:1,description:'Instead of source: base64 of the gzip of the same source text. Use it for an export above about 7 MB, or above 1.8 MB when a person must approve the import. An export can have 8 MB.'},
 }
 /** The native source. A whole WordPress export packs to about a tenth. */

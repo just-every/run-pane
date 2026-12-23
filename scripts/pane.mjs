@@ -2,6 +2,7 @@
 import { readFile, writeFile, open } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
 import { constants } from 'node:fs'
+import { basename } from 'node:path'
 // Session credentials stay in a private file and never in command arguments.
 const [command,...args]=process.argv.slice(2),options={}
 const routes={date:'/dates','date-copy':'/date-copy',dates:'/dates','cancel-date':'/dates/cancel',schedule:'/schedules',schedules:'/schedules','cancel-schedule':'/schedules/cancel',analytics:'/analytics',library:'/library',inquiries:'/inquiries',triage:'/inquiries/triage',reply:'/inquiries/reply','send-again':'/inquiries/send',verify:'/verify',preview:'/preview',outcomes:'/outcomes','ai-history':'/ai/history',posts:'/posts','post-save':'/posts/save','post-submit':'/posts/submit','ai-propose':'/ai/propose','ai-decide':'/ai/decide','ai-undo':'/ai/undo',status:'',prepare:'/prepare',publish:'/publish',rollback:'/rollback','import-crawl-challenge':'/import/crawl-challenge','import-crawl':'/import/crawl','import-plan':'/import/dry-run','import-apply':'/import/apply','import-undo':'/import/undo',erase:'/messages/erase',pages:'/pages',collections:'/collections'}
@@ -93,10 +94,14 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
   collections                         Draft collections (collections:read)
   prepare --input FILE [--base ID]    Whole-site draft only (draft:write)
   import-plan --input FILE | --job ID Review move-in or saved report (imports:write)
-    From WordPress send the All content XML. Add --redirects FILE for the Redirection plug-in's CSV.
+    From WordPress send the All content XML, from Squarespace the XML it exports. docs/MOVE-IN.md says for each
+    what to ask the owner for, what does not come, how to move the domain and when the old service can go.
+    Add --redirects FILE for the Redirection plug-in's CSV or the text of Squarespace's URL mappings.
+    Add --submissions FORM.csv for each form's past messages, and --time-zone America/New_York for their dates.
+    Submissions can also come alone, without --input. A later file adds only what is new.
     Pictures and PDFs are not copied. --files-at https://old.example.com sends their old addresses there.
   import-apply --input FILE --fingerprint HASH   Apply reviewed import (imports:write)
-    Repeat the same --redirects and --files-at.
+    Repeat the same --redirects, --files-at, --submissions and --time-zone.
     --save FILE keeps the whole answer there and prints its summary: what came, what is left and why.
   import-undo --job ID                Reverse eligible import (imports:write)
   inquiries [--limit N] [--cursor C]  Private inbox page (inquiries:read). cameFrom names the page and campaign,
@@ -130,7 +135,9 @@ for(let i=0;i<args.length;i+=2) {
   if(!['origin','session-file','token-file',...(flags[command]??[])].includes(flag)||Object.hasOwn(options,flag))throw Error('Unexpected or repeated option. See --help.')
  }
  if(command==='outcomes'&&(!['origin','session-file','token-file','from','to','breakdown','bookings'].includes(flag)||Object.hasOwn(options,flag)))throw Error('Expected unique outcomes options. Use --from YYYY-MM-DD --to YYYY-MM-DD for a UTC window.')
- options[flag]=args[i+1]
+ // A company has one file of submissions for each form.
+ if(flag==='submissions')(options.submissions??=[]).push(args[i+1])
+ else options[flag]=args[i+1]
 }
 const analytics=command==='analytics'&&options.view
 if(command==='analytics'){
@@ -175,11 +182,13 @@ const authorization=options['token-file']?{Authorization:'Bearer '+credential}:{
 const read=['date-copy','dates','schedules','analytics','library','inquiries','verify','preview','status','outcomes','pages','collections','posts','ai-history'].includes(command)
 let body={target:options.target,hash:options.hash,at:options.at,replace:options.replace,version:options.version?Number(options.version):undefined,base:options.base,revision:options.revision,fingerprint:options.fingerprint,job:options.job,id:options.id}
 if(options.input){const value=await readFile(options.input,'utf8');if(['triage','reply'].includes(command)||command.startsWith('import-crawl'))body=JSON.parse(value);else if(command==='prepare')body.site=JSON.parse(value);else if(command.startsWith('post-')||command.startsWith('ai-'))body=JSON.parse(value);else body.source=value}
-if(options.redirects||options['files-at']||options.save){
- if(!['import-plan','import-apply'].includes(command))throw Error('Use --redirects, --files-at and --save with import-plan or import-apply.')
+if(options.redirects||options['files-at']||options.submissions||options['time-zone']||options.save){
+ if(!['import-plan','import-apply'].includes(command))throw Error('Use --redirects, --files-at, --submissions, --time-zone and --save with import-plan or import-apply.')
  const wordpress=options.redirects||options['files-at']
- if(wordpress&&!options.input)throw Error('Send --redirects and --files-at with the WordPress XML as --input.')
- if(wordpress)body.source=JSON.stringify({format:'wordpress-export-v1',xml:body.source,redirects:options.redirects?await readFile(options.redirects,'utf8'):undefined,filesAt:options['files-at']})
+ if(wordpress&&!options.input)throw Error('Send --redirects and --files-at with the WordPress or Squarespace XML as --input.')
+ if(options['time-zone']&&!options.submissions)throw Error('--time-zone says how to read the dates in --submissions FILE.')
+ const submissions=options.submissions&&{timeZone:options['time-zone'],files:await Promise.all(options.submissions.map(async file=>({form:basename(file).replace(/\.csv$/i,''),csv:await readFile(file,'utf8')})))}
+ if(wordpress||submissions)body.source=JSON.stringify({format:'wordpress-export-v1',xml:body.source,redirects:options.redirects?await readFile(options.redirects,'utf8'):undefined,filesAt:options['files-at'],submissions})
 }
 const target=new URL('/api/pane'+(routes[command]??''),origin)
 if(analytics)for(const key of ['view','revision','goal','from','to','limit','cursor'])if(options[key])target.searchParams.set(key,options[key])

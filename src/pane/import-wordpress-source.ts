@@ -1,17 +1,21 @@
 import { originUrl, tags } from './import-wxr'
-import { pastEnquiries, type PastEnquiry, type PastEnquirySummary } from './import-enquiries'
+import { enquirySummary, pastEnquiries, type PastEnquiry, type PastEnquirySummary } from './import-enquiries'
+import { pastSubmissions, submissionFiles, type SubmissionFiles } from './import-submissions'
 
 export const wordpressFormat='wordpress-export-v1'
-/** One WordPress move: its XML export, the Redirection plug-in's CSV when it had
- * one, and the host where the old site's pictures and files stay reachable. */
-export type WordpressBundle={format?:string;xml:string;redirects?:string;filesAt?:string;enquiries?:PastEnquirySummary}
+/** One WordPress or Squarespace move: its XML export, the old site's redirects when
+ * it had some, the host where its pictures and files stay reachable, and the CSV
+ * files of past form submissions. Submissions can also come alone. */
+export type WordpressBundle={format?:string;xml?:string;redirects?:string;filesAt?:string;submissions?:SubmissionFiles;enquiries?:PastEnquirySummary}
 export const fullExportBytes=8000000
 
 export function wordpressBundle(source:string):WordpressBundle|undefined{
  if(!source.trimStart().startsWith('{')||!source.includes(wordpressFormat))return undefined
  let raw:any;try{raw=JSON.parse(source)}catch{return undefined}
  if(raw?.format!==wordpressFormat)return undefined
- if(typeof raw.xml!=='string'||raw.redirects!==undefined&&typeof raw.redirects!=='string'||Object.keys(raw).some(key=>!['format','xml','redirects','filesAt','enquiries'].includes(key)))throw Error('A WordPress move needs xml text and, if there is one, redirects CSV text.')
+ const alone=raw.xml===undefined&&(raw.submissions||raw.enquiries)&&raw.redirects===undefined&&raw.filesAt===undefined
+ if(!alone&&typeof raw.xml!=='string'||raw.redirects!==undefined&&typeof raw.redirects!=='string'||Object.keys(raw).some(key=>!['format','xml','redirects','filesAt','submissions','enquiries'].includes(key)))throw Error('A WordPress or Squarespace move needs the export’s xml text and, if there are any, redirects text and submissions. Only submissions can come without xml.')
+ if(raw.submissions!==undefined)raw.submissions=submissionFiles(raw.submissions)
  if(raw.filesAt!==undefined&&!/^https:\/\/(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(raw.filesAt))throw Error('Say where the old files stay reachable as a public https address without a path, such as https://old.example.com.')
  return raw
 }
@@ -32,10 +36,14 @@ const read=/^(?:_yoast_wpseo_(?:title|metadesc|meta-robots-noindex)|_menu_item_\
 /** What the import keeps and fingerprints. Past enquiries leave the retained
  * source, so a person's words live only in the inbox where they can be erased. */
 export function reviewedSource(source:string):{source:string;enquiries:PastEnquiry[]}{
- const wxr=source.trimStart().startsWith('<'),bundle=wxr?{xml:source}:wordpressBundle(source)
+ const wxr=source.trimStart().startsWith('<'),bundle:WordpressBundle|undefined=wxr?{xml:source}:wordpressBundle(source)
  if(!bundle)return {source,enquiries:[]}
+ if(bundle.xml===undefined){
+  const past=bundle.submissions&&pastSubmissions(bundle.submissions,'')
+  return past?{source:JSON.stringify({format:wordpressFormat,enquiries:past.summary}),enquiries:past.rows}:{source,enquiries:[]}
+ }
  if(new TextEncoder().encode(bundle.xml).byteLength>fullExportBytes)throw Error('Move-in accepts a WordPress export up to 8,000,000 bytes. Take entries that can stay behind, such as old spam in Flamingo, out of a copy of the file.')
- const kept:string[]=[],messages:string[]=[];let from=0,trimmed=false,people=0
+ const {xml}=bundle,kept:string[]=[],messages:string[]=[];let from=0,trimmed=false,people=0
  for(const {start,end} of exportItems(bundle.xml)){
   const item=bundle.xml.slice(start,end),type=typeOf(item)
   kept.push(bundle.xml.slice(from,start));from=end
@@ -46,8 +54,12 @@ export function reviewedSource(source:string):{source:string;enquiries:PastEnqui
   trimmed||=smaller!==item
   kept.push(smaller)
  }
- if(!messages.length&&!people&&!trimmed&&bundle.redirects===undefined&&bundle.filesAt===undefined)return {source:wxr?source:JSON.stringify({format:wordpressFormat,xml:bundle.xml}),enquiries:[]}
- const base=['blog','site'].map(name=>bundle.xml.match(new RegExp('<wp:base_'+name+'_url>\\s*(?:<!\\[CDATA\\[)?\\s*([^<\\]\\s]+)'))?.[1]).find(Boolean)??bundle.xml.match(/<link>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/)?.[1]
- const past=messages.length||people?pastEnquiries(messages.join(''),originUrl(base)??'https://source.invalid',people):undefined
+ if(!messages.length&&!people&&!trimmed&&bundle.redirects===undefined&&bundle.filesAt===undefined&&!bundle.submissions)return {source:wxr?source:JSON.stringify({format:wordpressFormat,xml:bundle.xml}),enquiries:[]}
+ const base=['blog','site'].map(name=>xml.match(new RegExp('<wp:base_'+name+'_url>\\s*(?:<!\\[CDATA\\[)?\\s*([^<\\]\\s]+)'))?.[1]).find(Boolean)??bundle.xml.match(/<link>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/)?.[1]
+ let past=messages.length||people?pastEnquiries(messages.join(''),originUrl(base)??'https://source.invalid',people):undefined
+ if(bundle.submissions){
+  const more=pastSubmissions(bundle.submissions,originUrl(base)??''),rows=[...past?.rows??[],...more.rows]
+  past={rows,summary:enquirySummary(rows,{...past?.summary.forms,...more.summary.forms},(past?.summary.unreadable??0)+more.summary.unreadable,people)}
+ }
  return {enquiries:past?.rows??[],source:JSON.stringify({format:wordpressFormat,xml:kept.join('')+bundle.xml.slice(from),...(bundle.redirects!==undefined?{redirects:bundle.redirects}:{}),...(bundle.filesAt?{filesAt:bundle.filesAt}:{}),...(past?{enquiries:past.summary}:{})})}
 }
