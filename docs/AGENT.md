@@ -577,11 +577,24 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.29 use the [switch checklist](../CHANGELOG.md). Pause and drain before each
-switch. It has no migration, so both versions run on the same store. Keep both stores, the
-full ledger, audit, receipts and access controls. Decide everything that waits at `/agents`
+For 0.1.30 use the [switch checklist](../CHANGELOG.md). Pause and drain before each
+switch. It applies `0063_agent_door_standing_approvals.sql` and `0064_inquiry_notice.sql` once,
+in this order, before its Worker serves. Keep both stores, the full ledger, audit,
+receipts and access controls. Decide everything that waits at `/agents`
 before each switch, in both directions. A yes afterwards can answer
-`approval_evidence_changed`: nothing was done, and the agent asks again. A drafting key or an integration
+`approval_evidence_changed`: nothing was done, and the agent asks again. Then read which
+`external` rules the company's policy has. Where none lets customer mail go, the first mail
+of each kind waits for the owner.
+
+Before an undo to 0.1.29, take a photo question off every form and publish that: 0.1.29 does
+not know it and saves no change of the website while it is there. Publish or replace a
+private first draft from setup, because 0.1.29 lets no agent change it. Then go back as
+[Go back](../OPERATIONS.md#go-back) says for new migrations, and leave 0063 and 0064 recorded.
+0.1.29 knows no lasting yes: the company's policy alone decides each mail, and a `*` rule
+that allows everything lets customer mail go without asking. So first give the policy an
+`external` rule that says what the owner wants.
+
+**Earlier 0.1.29 switch.** It has no migration. A drafting key or an integration
 no longer changes forms, blogs, posts or access.
 
 Before an undo to 0.1.28, and while 0.1.29 still serves, look under **Places** for money that
