@@ -348,6 +348,10 @@ test('an approved form acknowledgment reaches the provider once with owner wordi
   assert.match(html, /Accepted by provider/)
   assert.match(html, /uncertain/)
   assert.match(html, /failed/)
+  const {generation, operators} = await (await app.request(hosted + '/api/pane/publishers', {headers: {Cookie: cookie}})).json()
+  const {token} = await (await call('/api/pane/tokens/create', {name: 'Inbox', operatorId: operators[0].id, generation, scopes: ['inquiries:read']})).json()
+  const {items} = await (await app.request(hosted + '/api/pane/inquiries', {headers: {Authorization: 'Bearer ' + token}})).json()
+  assert.deepEqual(items.map(item => item.acknowledgment).sort(), ['accepted', 'failed', 'off', 'off', 'uncertain'], 'An agent can tell the owner who got the message')
   assert.equal((await call('/api/pane/messages/erase', {id})).status, 200)
   const count = deliveries.length
   await submit(id)

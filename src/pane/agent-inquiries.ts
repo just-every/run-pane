@@ -65,7 +65,7 @@ export async function inquiries(db:D1Database,session:ApiIdentity,query:URLSearc
  const [,tool,count,page]=await db.batch([inboxCheck(db,session,'inquiries:read'),statusStatement(db),
   db.prepare(`SELECT COUNT(*) AS total FROM pane_messages m WHERE ${retained} AND ${matches}`).bind(find,find),
   db.prepare(`WITH receipts AS MATERIALIZED (
-    SELECT id,name,email,message,created_at,form_id,status,follow_up_at,json_extract(submission,'$.agreed') AS agreed,json_extract(submission,'$.imported') AS imported
+    SELECT id,name,email,message,created_at,form_id,status,follow_up_at,CASE acknowledgment_status WHEN 'not_requested' THEN 'off' ELSE acknowledgment_status END AS acknowledgment,json_extract(submission,'$.agreed') AS agreed,json_extract(submission,'$.imported') AS imported
     FROM pane_messages m WHERE ${retained} AND ${matches} AND (?='' OR (created_at,id)<(?,?))
     ORDER BY created_at DESC,id DESC LIMIT ?),
    writers AS MATERIALIZED (SELECT id,email,message,form_id,created_at FROM pane_messages m WHERE ${retained} AND email IN (SELECT email FROM receipts))

@@ -72,7 +72,9 @@ With the import published at the `workers.dev` address, do the rest with
 - **Timetable and events:** one new page with the usual week and the coming dates. To sell or keep a
   list of places, use [places on a class](PLACES.md). Copy upcoming events first.
   Old event addresses are in `/sitemap.xml`: write one redirect row for each to the new page.
-- **Forms:** make each form with the same questions and place it on its page.
+- **Forms:** make each form with the same questions and place it on its page. If visitors used to get a
+  confirmation by email, the owner switches on **Acknowledgment email** in that page's settings. Pane does not email
+  the owner each message. It reminds them of one that waits too long, so look in the Inbox every day.
 - **Accordions and other blocks:** write the missing words into the page.
 - **Menu and redirects:** the owner sets these in the settings of the Home page. Give the exact rows.
   Add the mappings that the report left out, now that their page exists.
