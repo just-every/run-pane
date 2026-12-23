@@ -216,6 +216,18 @@ export async function besideBusiness(t,company){
  ok(await a.agent('pane.site.status'))
  assert.deepEqual(await names(),['through your Business'])
 
+ // Where mail reaches the owner, a key needs a confirmation of the last ten minutes. A mailed link gives it.
+ const make=()=>a.post('/agents/api/keys',{name:'Later',access:'look',days:7},{Cookie:a.cookie}),age=()=>a.db.prepare('UPDATE oa_sessions SET created_at=created_at-3600000').run()
+ await age()
+ const asks403=await make();assert.deepEqual([asks403.status,(await asks403.json()).code],[403,'step_up_required'])
+ assert.match(await (await a.request('/agents/keys',{headers:{Cookie:a.cookie}})).text(),/confirm it is you/)
+
+ // The owner turns records coming in off: no agent can apply an import, everything else goes on.
+ const imports=choice=>a.post('/agents/api/imports/'+choice,{},{Cookie:a.cookie}),apply=()=>a.act('pane.imports.apply',{source:'none',fingerprint:'none'})
+ assert.equal((await imports('off')).status,200)
+ assert.equal((await apply()).error,'imports_closed')
+ ok(await a.agent('pane.site.status'))
+
  const surface=JSON.parse(await readFile('agent-surface.json','utf8')),writes=new Set(surface.tools.filter(tool=>!tool.readOnly).map(tool=>tool.scope))
  assert.deepEqual(ownKeys.look.filter(scope=>writes.has(scope)),[])
  // Every scope of the door belongs to exactly one of the two, so a new tool cannot be forgotten.

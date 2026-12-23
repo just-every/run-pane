@@ -24,6 +24,9 @@ Never give an agent a person's sign-in link, session or browser profile.
    speaks MCP over HTTP.
 4. Start a new session of the agent and ask it something, such as *What is on my website in Pane?*
 
+Where Pane can mail you, step 3 needs a sign-in or a confirmation from the last ten minutes. The page
+then offers **Mail me a link**: open it, confirm, and make the key.
+
 A copy on your own computer answers only there and only while it runs, so the agent has to
 run on the same computer.
 
@@ -239,6 +242,9 @@ Ask the owner for the files, [from WordPress](MOVE-IN.md#what-to-ask-the-owner-f
 4. The owner looks at the draft, publishes it in Pane under **Sites** and moves the
    domain. No tool publishes an imported site. Then open the old addresses and check
    where they lead.
+
+The answer `imports_closed` means that the owner turned **Records coming in** off at `/agents`.
+Nothing was imported. Ask the owner to turn it on again there. A Pane without a Business has no such switch.
 
 Past answers from HubSpot forms or another form service come through the same two
 tools, whatever the old website was: [Bring past form answers](MOVE-IN.md#bring-past-form-answers).

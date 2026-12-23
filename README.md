@@ -20,6 +20,7 @@ from now. You need no Business account and no mail set-up. It works the same in 
    (the address ends in `/agents/keys`).
 2. Name the agent and choose **Look only**, which reads and can change nothing, or
    **Look and work**, which also drafts, publishes and answers. Then choose **Make key**.
+   Where Pane can mail you, it may first ask you to confirm by a link that it is you.
 3. Copy what the page shows: one line to run in a terminal for Claude Code, or a few lines
    for the settings file of Codex. Start a new session of your agent and ask it: *What is
    on my website in Pane?*
