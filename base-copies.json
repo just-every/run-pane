@@ -402,6 +402,15 @@
       },
       "modes": {
         "scripts/delivery/base/native-export.mjs": "100644"
+      },
+      "adapted": {
+        "scripts/delivery/base/native-export.mjs": "11f94fec479228d71ba6d7dd6ea7796c0d42c544"
+      },
+      "acknowledged": {
+        "scripts/delivery/base/native-export.mjs": {
+          "sha256": "bc673e3a65020e12c34c7a8b9b72e7d553c2edc1e5ece73353dd82b863ea3b3f",
+          "mode": "100644"
+        }
       }
     },
     {
