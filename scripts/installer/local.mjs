@@ -1,4 +1,5 @@
 import { productPolicy } from '../pane-policy.mjs';
+import { withCoverage } from './backup-coverage.mjs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { operatorInstaller, developmentTarget, previewTarget } from '@runeditrun/rer/operator-installer';
@@ -22,7 +23,7 @@ export const adapter = lifecycle;
 export const { install } = lifecycle;
 export const commandAdapter = createCommandAdapter(lifecycle, {
  dev: developmentTarget, preview: previewTarget, verify: ['pnpm', ['run', 'verify:app']], deploy: ownerDeploy('deploy.json', lifecycle),
- portability: localPortability({ database: 'foundation', policy: productPolicy, transient: ['local runtime caches and logs'] }),
+ portability: withCoverage(localPortability({ database: 'foundation', policy: productPolicy, transient: ['local runtime caches and logs'] })),
  mailOffSignIn: 'rer signin',
  setup: { manifestFile: 'rer-setup.json' }, browserModule: 'scripts/installer/ui/seed.mjs',
  // The run site (rer build --site, rer deploy --site, RER_SITE): pages from
