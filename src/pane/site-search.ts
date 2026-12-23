@@ -11,8 +11,9 @@ import { escape } from './ui/kit'
 const comparable = (value: string) => value.normalize('NFKC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('en-US')
 type SearchResult = { title: string; body: string; path: string }
 
+/** Every word has to be there, in any order. What holds them side by side comes first. */
 function matchingResults(site: Site, term: string): SearchResult[] {
- const matches = (text: string) => comparable(text).includes(term)
+ const words = term.split(' '), matches = (text: string) => words.every(word => comparable(text).includes(word))
  const results: SearchResult[] = []
  for (const page of activePages(site)) {
   if (!page.hidden && page.slug !== site.notFound && matches(`${page.title} ${page.body}`)) {
@@ -40,7 +41,8 @@ function matchingResults(site: Site, term: string): SearchResult[] {
  }
  // Public routing honors redirects before serving content at the matched path.
  const redirectedPaths = new Set(site.redirects?.map(redirect => redirect.from))
- return results.filter(result => !redirectedPaths.has(result.path))
+ const apart = ({title, body}: SearchResult) => words.length < 2 || comparable(`${title} ${body}`).includes(term) ? 0 : 1
+ return results.filter(result => !redirectedPaths.has(result.path)).sort((a, b) => apart(a) - apart(b))
 }
 
 /** Search only the immutable live snapshot supplied by publicResponse. */

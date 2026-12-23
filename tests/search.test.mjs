@@ -386,6 +386,9 @@ test('CMS-008: visitors search published pages, follow results, and never find u
  assert.match(matches, /<h2><a href="\/site\/about">/)
  assert.match(await search('CAFE\u0301'), /1 result found/)
  assert.match(await search('furniture   repairs'), /1 result found/)
+ // Words that stand apart are found too, and a page that holds them side by side comes first.
+ assert.match(await search('restoration furniture'), /1 result found/)
+ assert.match(await search('cedar workshop'), /<ul aria-label="Search results"><li><h2><a href="\/site\/about">/)
  for (const path of [...matches.matchAll(/<h2><a href="([^"]+)"/g)].map(m => m[1])) assert.equal((await f.request(path)).status, 200)
  assert.match(await search(''), /Enter a word or phrase/)
  assert.doesNotMatch(await search(''), /aria-label="Search results"/)
