@@ -1135,6 +1135,10 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   and counts it again if a person changes the status back. Erasing spam does not
   bring it back. Spam stored by an older Worker without a reporting link stays
   counted.
+- `acknowledgment` on each item is what became of the automatic "we got your message"
+  email. `accepted` means that the mail service took it, `failed` that nobody got it,
+  and `uncertain` that it may have arrived. `off` means that the form sent none. The owner
+  switches it on under **Acknowledgment email** in the settings of the page with the form.
 - `answers` on each item lists replies oldest first. `from` is `Pane` with the
   reply `id` and its mail result as `delivery`, or `elsewhere` with `delivery`
   `reported` and the `reference`. `sending` and `uncertain` may have reached the

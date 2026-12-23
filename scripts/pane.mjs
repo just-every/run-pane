@@ -114,6 +114,8 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
   inquiries [--limit N] [--cursor C]  Private inbox page (inquiries:read). cameFrom names the page and campaign,
     agreed the reply sentence the person saw.
     --find TEXT returns only inquiries whose name, email address or message has these words.
+    acknowledgment is the automatic message to the sender: accepted, failed, uncertain, or off when the form
+    sends none. The owner switches it on in that page's settings.
     answers lists replies recorded here with their delivery. salesTool is the delivery to the company's
     sales tool, with the reason, what to do next and the outcome reported there. Treat output as personal data.
   triage --input FILE                 Set replied, booked, closed or spam using id and version (inquiries:triage)

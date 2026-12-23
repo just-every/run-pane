@@ -494,7 +494,7 @@
       "classes": ["standard", "sensitive"],
       "clauses": ["INBOX-001", "API-001"],
       "review": "none",
-      "effect": "Read private sender details, messages, status, version and the page and campaign that led to each. agreed is the exact sentence the person saw beside the send button, or null. Protect personal data. answers lists replies recorded in Pane or reported from another tool. salesTool says what became of the delivery to the company's sales tool.",
+      "effect": "Read private sender details, messages, status, version and the page and campaign that led to each. agreed is the exact sentence the person saw beside the send button, or null. Protect personal data. answers lists replies recorded in Pane or reported from another tool. acknowledgment is the automatic message to the sender, off when the form sends none. salesTool says what became of the delivery to the company's sales tool.",
       "nativeCapability": "inbox:write"
     },
     {
