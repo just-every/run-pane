@@ -16,7 +16,7 @@ import { escape, icon, initials, key, hidden, form, when } from './kit'
 const tints = ['gallery', 'contact', 'booking', 'map', 'blog']
 
 const statusNames: Record<string, string> = {new: 'Needs reply', replied: 'Replied', booked: 'Booked', closed: 'Closed', spam: 'Spam'}
-const delivery = (status?: string | null) => status === 'accepted' ? 'accepted by the mail service' : status === 'suppressed' ? 'not sent in development or demo' : status === 'failed' ? 'could not be sent' : status === 'uncertain' ? 'outcome unconfirmed' : 'sending'
+const delivery = (status?: string | null) => status === 'accepted' ? 'accepted by the mail service' : status === 'suppressed' ? 'not sent in development or demo' : status === 'failed' ? 'could not be sent' : status === 'uncertain' ? 'perhaps not delivered, the mail service gave no clear answer' : 'sending'
 
 /** Who owns an enquiry, when a reply is due and what the reminders did. */
 function followUp(data: Dashboard, message: Dashboard['messages'][number], manager: boolean): string {
