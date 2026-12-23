@@ -37,6 +37,8 @@ const answers=`(SELECT id,json_group_array(json(answer)) AS answers FROM (
 /** Where an enquiry was received before the company moved here. Null for this site's own. */
 const importedFrom=(value:string|null)=>{if(!value)return null;const {from,site}=JSON.parse(value);return {from,site}}
 const retained="NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=m.id)"
+/** An agent's answer may go out: the inquiry `m` is still as the agent read it. */
+export const takesReply=`m.status!='spam' AND ${retained} AND ${version}=?`
 
 const matches="(?='[]' OR EXISTS(SELECT 1 FROM json_each(?) t WHERE instr(lower(m.name||char(10)||m.email||char(10)||m.message),t.value)>0))"
 /** SQLite folds A to Z only, so an accented letter is looked for in both cases. */
@@ -106,7 +108,7 @@ export async function reply(env:Bindings,session:ApiIdentity,input:Record<string
  const db=env.DB
  const sent=await replyToInquiry(env,session.operator.id,{id,...message,confirm:'send-reply'},{agent:session.tokenId!,
   checks:[inboxCheck(db,session,'inquiries:reply')],
-  condition:`m.status!='spam' AND ${retained} AND ${version}=?`,values:[expected],
+  condition:takesReply,values:[expected],
   after:[db.prepare(`UPDATE pane_activity SET agent=?,details=? WHERE sequence=(SELECT MAX(sequence) FROM pane_activity)
    AND action='enquiry.reply' AND agent IS NULL AND EXISTS(SELECT 1 FROM pane_inquiry_replies r WHERE r.id=? AND r.status='sending' AND pane_activity.subject='enquiry:'||r.message_id)`)
    .bind(session.tokenId,JSON.stringify({classes:['external','sensitive'],decision:'authorized',items:1}),input.idempotency)]})

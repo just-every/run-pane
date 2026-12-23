@@ -1,6 +1,7 @@
 import {ToolRefusal,type ToolContext,type ToolDefinition} from '../../modules/agent-door/index.ts'
 import {isProtected} from '../access'
 import {revision as stored} from '../content'
+import {takesReply} from '../agent-inquiries'
 import {selectedCopy} from '../date-targets'
 import {usDefaults} from '../locale'
 import type {Page,Revision,Site} from '../model'
@@ -58,10 +59,19 @@ export const dateSummary:Summary=async(args,ctx)=>{
   ...(content.slug&&copy.blogSettings?[`Address: /site/${copy.blogSettings.prefix}/${content.slug}`]:[]),...(copy.categories?.length?['Categories: '+copy.categories.join(', ')]:[]),...(copy.tags?.length?['Tags: '+copy.tags.join(', ')]:[]),...unseen({...content,title} as Page),
   ...(content.sections?.length||copy.featuredImage?['It also has pictures or other blocks. Look at it in Pane under Posts.']:[]),...first(values,100)]}
 }
+const from=(db:D1Database,id:unknown)=>db.prepare('SELECT name,email FROM pane_messages WHERE id=?').bind(String(id)).first<{name:string;email:string}>()
 export const inquiry=(verb:string):Summary=>async(args,ctx)=>{
- const row=await ctx.db.prepare('SELECT name,email FROM pane_messages WHERE id=?').bind(String(args.id)).first<{name:string;email:string}>()
- return {target:{id:String(args.id),...(row?{name:row.name,email:row.email}:{})},...(args.body?{recipients:row?[row.email]:[]}:{}),
-  items:[verb+(args.status?': '+args.status:''),...(args.reference?['Answered elsewhere, message id: '+args.reference]:[]),...(args.subject?['Subject: '+args.subject]:[]),...(args.body?['Message: '+args.body]:[])]}
+ const row=await from(ctx.db,args.id)
+ return {target:{id:String(args.id),...(row?{name:row.name,email:row.email}:{})},
+  items:[verb+(args.status?': '+args.status:''),...(args.reference?['Answered elsewhere, message id: '+args.reference]:[])]}
+}
+/** Whether this inquiry still takes an answer at this version, as the send itself decides it. */
+export const answerable=async(db:D1Database,{id,version}:Args)=>!!await db.prepare(`SELECT 1 FROM pane_messages m WHERE id=? AND ${takesReply}`).bind(String(id),version).first()
+/** The answer and whom it goes to. Refuses what can no longer go out before anybody is asked for a yes. */
+export const replySummary:Summary=async(args,ctx)=>{
+ const row=await from(ctx.db,args.id)
+ if(!row||!await answerable(ctx.db,args))throw new ToolRefusal('changed','Inquiry unavailable or changed, or its status does not allow this. Read again.',{next:'Read pane.inquiries.list again before you decide what to do. Nothing was sent.'})
+ return {target:{id:String(args.id),...row},recipients:[row.email],text:args.body,items:['Email this answer','Subject: '+args.subject]}
 }
 export const named=(verb:string):Summary=>args=>({items:[verb,...['id','target','at','revision'].flatMap(key=>args[key]?[key+': '+args[key]]:[])]})
 export const copySummary=(verb:string):Summary=>args=>({...(args.site?.name?{target:{name:args.site.name}}:{}),items:[verb,...first((args.site?.pages??[]).map((page:Args)=>'Page: '+(page?.title??page?.slug)),40)]})

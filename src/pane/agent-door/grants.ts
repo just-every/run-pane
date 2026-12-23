@@ -23,13 +23,27 @@ export const nativeScopes=(grant:Grant,scopes:readonly string[],blog?:string)=>
 const writers={site:['pane_publishing_people','edit pages (an owner, admin or editor)'],post:['pane_post_writers','write posts (an owner, admin or author)']} as const
 type Row={id:string;scopes:string;revoked_at:number|null;current:number}
 
+type Control={stopped:number;generation:number}
+async function control(db:D1Database):Promise<Control>{
+ const row=await db.prepare('SELECT stopped,generation FROM pane_agent_control WHERE id=1').first<Control>()
+ if(!row||row.stopped)throw new ToolRefusal('agents_stopped','The owner stopped all agents in Pane under Sites → Agent publishing.',
+  {next:'Stop calling tools here and tell the owner. Agent schedules were cancelled. After the owner resumes agents, read pane.site.status and prepare again.'})
+ return row
+}
+const revoked=()=>new ToolRefusal('grant_revoked','This agent’s access was revoked in Pane.',
+ {next:'Tell the owner. Only connecting the agent again from the Business gives it new access.'})
+/** Refuse a call that access in Pane already ended, before anybody is asked for a yes. */
+export async function refuseClosed(ctx:ToolContext,kind:Grant){
+ await control(ctx.db)
+ if(await ctx.db.prepare(`SELECT 1 FROM pane_door_grants g JOIN pane_api_tokens t ON t.id=g.token
+   WHERE g.agent=? AND g.consent=? AND g.kind=? AND t.operator_id=? AND t.revoked_at IS NOT NULL`).bind(ctx.agent.id,ctx.consent??'',kind,ctx.person.id).first())throw revoked()
+}
+
 /** The person's current Pane grant for this agent, consent and exact permissions.
  * It is an ordinary row in the grants list, so revoking it there, Stop agents,
  * a role change and the activity record all work on it unchanged. */
 export async function doorIdentity(db:D1Database,ctx:ToolContext,grant:Grant,blog?:string):Promise<ApiIdentity>{
- const control=await db.prepare('SELECT stopped,generation FROM pane_agent_control WHERE id=1').first<{stopped:number;generation:number}>()
- if(!control||control.stopped)throw new ToolRefusal('agents_stopped','The owner stopped all agents in Pane under Sites → Agent publishing.',
-  {next:'Stop calling tools here and tell the owner. Agent schedules were cancelled. After the owner resumes agents, read pane.site.status and prepare again.'})
+ const {generation}=await control(db)
  const person=await db.prepare("SELECT id,display_name,role,version FROM oa_operators WHERE id=? AND status='active'").bind(ctx.person.id)
   .first<{id:string;display_name:string;role:string;version:number}>()
  if(!person)throw new ToolRefusal('sponsor_unavailable','The person this agent acts for is no longer active in Pane.')
@@ -44,8 +58,7 @@ export async function doorIdentity(db:D1Database,ctx:ToolContext,grant:Grant,blo
    FROM pane_door_grants g JOIN pane_api_tokens t ON t.id=g.token JOIN oa_operators o ON o.id=t.operator_id
    WHERE g.agent=? AND g.consent=? AND g.kind=? AND t.operator_id=? ORDER BY t.created_at DESC,t.id`).bind(ctx.agent.id,consent,kind,person.id).all<Row>()).results
  const usable=(all:Row[])=>{
-  if(all.some(row=>row.revoked_at!==null))throw new ToolRefusal('grant_revoked','This agent’s access was revoked in Pane.',
-   {next:'Tell the owner. Only connecting the agent again from the Business gives it new access.'})
+  if(all.some(row=>row.revoked_at!==null))throw revoked()
   return all.find(row=>row.current&&row.scopes===scopes)
  }
  let row=usable(await rows())
@@ -66,5 +79,5 @@ export async function doorIdentity(db:D1Database,ctx:ToolContext,grant:Grant,blo
   if(!row)throw new ToolRefusal('access_changed','Access changed while this call was starting.',{next:'Read pane.site.status and try once more.'})
  }
  return {operator:{id:person.id,displayName:person.display_name,role:person.role,version:person.version},scopes:JSON.parse(row.scopes),tokenId:row.id,
-  generation:control.generation,...(ctx.approvers.length?{approvedBy:ctx.approvers.at(-1)!.id}:{})}
+  generation,...(ctx.approvers.length?{approvedBy:ctx.approvers.at(-1)!.id}:{})}
 }

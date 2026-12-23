@@ -26,8 +26,9 @@ export async function callPane(env:Bindings,ctx:ToolContext,route:Route,input:Re
  }else for(const [key,value] of Object.entries(input))if(value!==undefined)url.searchParams.set(key,String(value))
  const request=new Request(url,{method:route.method,headers,body})
  // Pause, Stop, withdrawal and roles are read in each commit already. This adds
- // the one credential the Business retired while the call was running.
- if(writes)identity.fence=prepareBearerWrite(ctx,'UPDATE pane_audit_context SET valid=0 WHERE id=1 AND NOT')
+ // the one credential the Business retired while the call was running, and the
+ // owner's lasting yes the call runs on: once it is taken back, no further mail leaves.
+ if(writes)identity.fence=prepareBearerWrite(ctx,`UPDATE pane_audit_context SET valid=0 WHERE ${ctx.standing?`id=1 AND NOT (${ctx.standing.sql}) OR `:''}id=1 AND NOT`,...ctx.standing?.values??[])
  const response=await paneResponse(request,{...env,DB:auditedDatabase(env.DB,identity.operator.id,'workspace.change',identity)},identity)
  if(!response)throw Error('Unknown Pane route.')
  await recordApi(env.DB,identity,request,response.status)

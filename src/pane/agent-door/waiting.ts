@@ -8,7 +8,7 @@ const shown=20
 /** The calls of this agent to these tools, for the person it acts for, that still wait for a yes.
  * Another agent's or person's requests are left out. A caller that lost its first answer
  * finds here everything it needs to repeat that call instead of asking a second time. */
-export async function waiting(tools:readonly Tool[],version:unknown,ctx:ToolContext):Promise<Args>{
+export async function waiting(tools:readonly Tool[],current:(args:Args)=>boolean|Promise<boolean>,ctx:ToolContext):Promise<Args>{
  const titles=new Map(tools.map(tool=>[tool.name,tool.title]))
  const {results}=await ctx.db.prepare(`SELECT a.id,json_extract(a.saved,'$.tool') AS tool,json_extract(a.saved,'$.args') AS args,
    json_extract(a.saved,'$.key') AS key,json_extract(a.saved,'$.expires_at') AS expires,log.at AS asked
@@ -19,13 +19,12 @@ export async function waiting(tools:readonly Tool[],version:unknown,ctx:ToolCont
    AND json_extract(a.saved,'$.expires_at')>?4
   ORDER BY expires DESC,a.id LIMIT ?5`).bind(JSON.stringify([...titles.keys()]),ctx.agent.id,ctx.person.id,new Date(ctx.now()).toISOString(),shown+1).all<Held>()
  return {
-  waiting:results.slice(0,shown).map(row=>{
+  waiting:await Promise.all(results.slice(0,shown).map(async row=>{
    const args:Args=JSON.parse(row.args)
    return {tool:row.tool,title:titles.get(row.tool),arguments:{...args,...(row.key===null?{}:{idempotency_key:row.key})},askedAt:row.asked,
     approval:{url:`${ctx.origin}/agents/approvals/${row.id}`,expires_at:row.expires},
-    // Cancelling names no version, so nothing can overtake it.
-    current:args.version===undefined||args.version===version}
-  }),
+    current:await current(args)}
+  })),
   ...(results.length>shown?{moreWaiting:true}:{}),
  }
 }

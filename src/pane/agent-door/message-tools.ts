@@ -3,6 +3,7 @@ import {sendable} from '../places/message-send'
 import {added,audiences,endedDays,groupWords,hasLeft,linkFor,toWhom,type Who} from '../places/message-text'
 import {dateLines,forInbox} from './place-summaries'
 import type {Args,Summary} from './summaries'
+import {messages} from './standing'
 import {live,text,type Facts,type Tool} from './tool'
 import {waiting} from './waiting'
 
@@ -21,18 +22,18 @@ async function open(args:Args,ctx:ToolContext){
 const summary:Summary=async(args,ctx)=>{
  await forInbox(ctx)
  const {message,event,sets,waiting:left}=await open(args,ctx),link=linkFor(message.facts,message.who),extra=added(message.body,message.facts,message.who),paid=message.facts.paid
- return {target:{id:message.id,name:event.title},recipients:left.map(person=>`${person.name}, ${person.email}`),
+ return {target:{id:message.id,name:event.title},recipients:left.map(person=>`${person.name}, ${person.email}`),text:message.body,
   items:[...(sets?[`First set the new joining link: ${link}`,event.joining_link?`It replaces: ${event.joining_link}`:'The event has none yet.',
    `Everybody with a place then sees it on their own page${paid?', once their first payment is settled':''}, also somebody who gets no mail. If it cannot be set, no mail is sent.`]:[]),
    `${sets?'Then send':'Send'} this mail once to each of ${left.length} ${left.length===1?'person':'people'}. ${hasLeft(message.who)?`Each one ${groupWords[message.who]}. Whoever this is not true for at that moment gets nothing.`:`At that moment each one still ${groupWords[message.who]}, or gets nothing.`}`,`Event: ${event.title}`,...dateLines(event),...(message.facts.state==='cancelled'?['This event is cancelled.']:[]),
-   `Subject: ${message.subject}`,...message.body.split('\n').filter(line=>line.trim()),...(link?[...(sets?[]:[`Joining link: ${link}`]),...(paid?['Only people whose first payment is settled get the link. The others read when their page shows it.']:[])]:[]),...(extra.length?[`Pane adds for each person: ${extra.join('. ')}.`]:[])]}
+   `Subject: ${message.subject}`,...(link?[...(sets?[]:[`Joining link: ${link}`]),...(paid?['Only people whose first payment is settled get the link. The others read when their page shows it.']:[])]:[]),...(extra.length?[`Pane adds for each person: ${extra.join('. ')}.`]:[])]}
 }
 
 const send:Tool={name:'pane.places.send_message',title:'Send a message to people on a list',scope,route:{grant:'places',method:'POST',path:'/places/messages/send'},clauses,classes:['external','sensitive','live'],
  // Counts only. The summary refuses, because only its reason reaches the agent after a yes.
  // A message that sets the joining link also counts as the change that pane.places.set_link is.
  facts:async(args,ctx)=>{const {total,sets}=(await ctx.db.prepare("SELECT (SELECT COUNT(*) FROM pane_place_mail WHERE message=?1 AND status='prepared') AS total,EXISTS(SELECT 1 FROM pane_place_messages WHERE id=?1 AND started_at IS NULL AND json_extract(facts,'$.sets') IS NOT NULL) AS sets").bind(String(args.id??'')).first<{total:number;sets:number}>())!;return [{class:'external',facts:{measure:Math.max(1,total),counterparty:'known'}},people(total),...(sets?[live]:[])]},
- input:(args,ctx)=>({...args,idempotency:ctx.operationId}),summary,kind:'message',untrusted:true,properties:{id:text('Message id from pane.places.prepare_message.')},required:['id'],
+ input:(args,ctx)=>({...args,idempotency:ctx.operationId}),summary,kind:'message',standing:messages,untrusted:true,properties:{id:text('Message id from pane.places.prepare_message.')},required:['id'],
  description:'Email a prepared message, once to each person on it, each with their own private page. Where the message carries setJoiningLink, this first sets that link on the event and then sends: one call and one approval for both, and joiningLinkSet in the answer says that it is set. If the link cannot be set, nobody is written to. Before each mail Pane checks again that the person is still in the group: changedSincePrepared says who was left out for that and who joined since and got nothing. When the date, the joining link or the state of the event changed, nobody is written to and you prepare it again. '+
   'people gives the result for each person. accepted: the mail service took it, which does not prove that it was read. refused: it did not. Mail to place, owing and late also reaches people who opted out of the company’s mail. Mail to any other group does not, so somebody there who opted out is refused, and why says that this may be the cause. unknown: nobody knows whether it went out, and Pane never sends it again by itself: ask that person before you write the same to them again. not tried: nothing left, with the reason. stopped says why the call ended early: call again with the same id and a new idempotency_key, and nobody gets it twice.'}
 
@@ -48,7 +49,7 @@ export const messageTools:Tool[]=[
    'When the joining link is new or changes, send it here as setJoiningLink instead of calling pane.places.set_link first: the owner then decides about the link and the message together, once. The joining link goes only to people with a place, so never write it for others. Where the event shows it after the first payment (joiningLinkWhen), write {joiningLink}: Pane fills it in for people whose first payment is settled and tells the others when their page shows it. withoutJoiningLink names those and why. pane.places.events says under mail whether mail is set up here: when it is off, this tool refuses and you use pane.places.recipients with the company’s mail tool.'},
  send,
  {name:'pane.places.messages',title:'Read messages and their results',scope:'pane:places.read',route:{grant:'places',method:'GET',path:'/places/messages'},readOnly:true,untrusted:true,clauses,classes:['standard','sensitive'],
-  facts:async(args,ctx)=>[{class:'standard',facts:{measure:1}},people(await onList(ctx,args.event))],output:async(result,_,ctx)=>({...result,...await waiting([send],undefined,ctx)}),
+  facts:async(args,ctx)=>[{class:'standard',facts:{measure:1}},people(await onList(ctx,args.event))],output:async(result,_,ctx)=>({...result,...await waiting([send],()=>true,ctx)}),
   properties:{event:text('Event id from pane.places.events.'),id:text('One message id, to read the result for everybody on it.')},required:['event'],
   description:'Read the messages Pane sent to the people of one event, the latest first, with how many mails were accepted, refused, unknown or not tried. notAccepted names everybody without an accepted mail and why. Where the result is unknown, ask the person before you write the same to them again. withoutJoiningLink names who got the mail without the link. waiting lists messages you asked to send that a person has not approved yet, with the arguments to repeat: the same idempotency_key reads the result after the yes, and a new one would ask the person a second time.'},
 ]
