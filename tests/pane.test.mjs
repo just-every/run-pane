@@ -816,8 +816,14 @@ test('enquiries carry an owner, status and follow-up time; unanswered ones are r
   // A site that asks for it tells its owner the moment an enquiry arrives, once and without the visitor's words.
   assert.deepEqual([delta.notice_to, delta.notice_status, recipients().slice(before)], [people.owner, 'accepted', ['owner@example.test']])
   const {token} = await (await call('/api/pane/tokens/create', {name: 'Reader', scopes: ['inquiries:read']})).json()
-  const {reminders} = await (await app.request('/api/pane/inquiries', {headers: {Authorization: 'Bearer ' + token}})).json()
+  const {reminders} = await (await app.request(hosted + '/api/pane/inquiries', {headers: {Authorization: 'Bearer ' + token}})).json()
   assert.deepEqual([reminders.email, reminders.onArrival], [true, true])
+  // A drafting key writes pages. It neither ends that email nor drops it by leaving it out.
+  const drafting = await (await call('/api/pane/tokens/create', {name: 'Drafting', scopes: ['draft:write']})).json()
+  const drafts = changes => app.request(hosted + '/api/pane/prepare', {method: 'POST', headers: {Origin: hosted, Authorization: 'Bearer ' + drafting.token, 'Content-Type': 'application/json'}, body: JSON.stringify({site: {...site, responseDays: 3, ...changes}})})
+  assert.equal((await drafts({inquiryNotice: false})).status, 403)
+  assert.equal((await drafts({})).status, 200)
+  assert.equal((await state()).draft.site.inquiryNotice, true)
   assert.match(JSON.stringify(mails.at(-1)), /Queue Delta sent an enquiry/)
   assert.doesNotMatch(JSON.stringify(mails), /Private visitor words|synthetic-pane@example\.test/)
   assert.equal((await call('/api/pane/messages/erase', {id: alpha.id})).status, 200)
