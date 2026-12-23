@@ -3592,6 +3592,10 @@ async function publishingFixture(t){
 }
 
 test('an accepted inquiry reaches the sales tool signed and once, and its outcome never overwrites a person',async t=>{
+ // The runtime below brings its own key. A deployed installation has only what deploy.json declares.
+ const generated=JSON.parse(await readFile('rer-setup.json','utf8')).fields.filter(field=>field.generate).map(field=>field.name)
+ const deployed=JSON.parse(await readFile('deploy.json','utf8')).secrets.filter(item=>!item.optional).map(item=>item.binding)
+ assert.deepEqual(generated.filter(name=>!deployed.includes(name)),[])
  const secret='synthetic-sales-secret-1',taken=new Map(),hits=[]
  let mode='up',expected=secret,outcomes=null
  const outboundService=async request=>{
