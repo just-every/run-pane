@@ -524,10 +524,15 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
  const kept=[...leaving.matchAll(/<wp:attachment_url>([^<]+)</g)].map(match=>new URL(match[1].replaceAll('&amp;','&')));assert.equal(kept.length,3)
  for(const {href} of kept)assert.ok([...leaving.matchAll(/<content:encoded>(.*?)<\/content:encoded>/gs)].some(([,html])=>html.includes('"'+href+'"')),'WordPress swaps an address it finds letter for letter: '+href)
  for(const {pathname,search} of kept)assert.equal((await f.request(pathname+search)).status,200,pathname+search)
- // An agent that saves the pages it can read as a whole site hears that the journal and the old addresses are not in it.
+ // A page the owner has closed since leaves as private, and once that is live the old address of its PDF opens nothing.
+ const post=(path,body)=>f.request('/api/pane/'+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify(body)}),status=(xml,title)=>xml.split('<item>').find(row=>row.includes('<title><![CDATA['+title+']]>')).match(/<wp:status>(\w+)/)[1]
+ const shut=(await data()).draft,closed=await ok(await post('prepare',{base:shut.id,site:{...shut.site,pages:shut.site.pages.map(page=>page.slug==='classes'?{...page,hidden:true}:page)}}))
+ const later=await (await download(signed.headers.get('set-cookie').split(';')[0])).text();assert.deepEqual(['Home','Classes','Your first class'].map(title=>[status(leaving,title),status(later,title)]),[['publish','publish'],['publish','private'],['publish','publish']])
+ assert.equal((await f.request(file)).status,200);await ok(await post('publish',{revision:closed.id}));assert.equal((await f.request(file)).status,404,'Only a closed page links it');assert.equal(await leads('/prices.pdf'),file)
+ // An agent that saves the pages it can read as a whole site hears that the pictures and the old addresses are not in it.
  const agent=await ok(await f.request('/api/pane/tokens/create',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({name:'Whole site',scopes:['draft:write']})})),{name,description,pages}=(await data()).draft.site
  const saved=await ok(await f.request('/api/pane/prepare',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Authorization:'Bearer '+agent.token},body:JSON.stringify({site:{name,description,pages}})}))
- assert.deepEqual(saved.replaces.posts,['Your first class']);assert.ok(saved.replaces.redirects>3);assert.match(saved.replaces.note,/tell the owner not to publish/)
+ assert.deepEqual(saved.replaces.posts,[],'Posts and forms stay when they are left out');assert.equal((await data()).draft.site.blogPosts[0].content.title,'Your first class');assert.ok(saved.replaces.redirects>3);assert.equal(saved.replaces.pictures,2);assert.match(saved.replaces.note,/tell the owner not to publish/)
 })
 
 test('past form submissions arrive closed at the hour they were sent, and a later file adds only what is new',async()=>{

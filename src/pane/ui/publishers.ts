@@ -132,7 +132,7 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>&{
  <button type="submit" class="primary">Grant and download integration token</button></form>
  <form class="card edit-form" action="/app/tokens/create" method="post">
  <h2>Delegate moving in</h2>${generation}
- <p>For the agent that brings your old website here. This separate token checks an export, makes an unpublished draft of it, keeps past enquiries closed in the inbox and can undo that. It cannot publish, send anything or read the inbox. Moves has the same steps for you.</p>
+ <p>For the agent that brings your old website here. This separate token checks an export and makes an unpublished draft of a whole website from it: pages, posts, forms, menu, redirects from old addresses, pictures and PDFs. It brings past answers into the inbox, closed, and can undo its own import. It reads which pages, posts and forms the draft would replace. It cannot publish, send anything, read the inbox or choose who is emailed. Moves has the same steps for you.</p>
  <input type="hidden" name="scopes" value="imports:write"><input type="hidden" name="scopes" value="status:read">
  <label>Agent name<input name="name" maxlength="80" autocomplete="off" required></label>
  <label>Act for<select name="operatorId" required><option value="">Choose an owner or admin</option>

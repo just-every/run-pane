@@ -26,7 +26,7 @@ export async function publication(args:Args,ctx:ToolContext){
 }
 
 /** A person approves what they can read here, so nothing is left out in silence. */
-const first=(lines:string[],most:number)=>lines.length>most?[...lines.slice(0,most),`And ${lines.length-most} more, not listed here.`]:lines
+export const first=(lines:string[],most:number)=>lines.length>most?[...lines.slice(0,most),`And ${lines.length-most} more, not listed here.`]:lines
 const words=(text:string,most=10000)=>text.length>most?text.slice(0,most)+`… (${text.length-most} more characters)`:text
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
 

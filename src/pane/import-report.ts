@@ -127,7 +127,7 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
  if(phase==='applied'&&JSON.stringify(expected)!==JSON.stringify(actual))failures.push({id:'site',check:'snapshot',reason:'Imported snapshot differs from the reviewed site.'})
  const past=input.enquiries&&enquiries?{...input.enquiries,...enquiries}:undefined
  if(past)counts.enquiry={source:past.count+past.unreadable,planned:past.new??past.stored,applied:phase==='preflight'?null:past.stored,exceptions:past.unreadable+(past.erased??0)}
- const settings=input.site&&input.format==='static-site-json-v1'?siteSettings(input.site):[]
+ const settings=input.site?siteSettings(input.site):[]
  return {phase,format:input.format,counts,inventory,failures,summary:{...migrationSummary(inventory,past),...(settings.length?{settings}:{})},...(past?{enquiries:past}:{}),history:[
   'Traffic and sales analytics history stays with the old platform; no historical metrics are imported.',
   'Source forms and notification destinations are reported only. No recipient, subscriber or marketing permission is activated.',
@@ -149,10 +149,10 @@ function migrationSummary(inventory:MigrationReport['inventory'],past?:PastEnqui
  }
  const brought=[...groups.brought.values()],left=[...groups.left.values()]
  if(past){
-  brought.push({kind:'enquiry',count:past.new||past.stored,reason:'Kept closed in the inbox, marked as imported'+(past.spam?', '+past.spam+' of them spam as on the old site':'')+(past.from&&past.first?', dated '+past.first.slice(0,10)+' to '+past.last?.slice(0,10):'')+'. '+(past.fromEarlierMove?past.fromEarlierMove+' more are here from an earlier move. ':past.elsewhere?past.elsewhere+' more came with an earlier move or were erased here. ':'')+(past.otherDate?past.otherDate+' of them have the words and sender of one that is here under another date. If that is most of them, the time zone or the order of day and month is not the one used before: do not apply. ':'')+(past.changed?past.changed+' are here with other answers than this file has. They stay as they are. ':'')+'The export does not say which still wait for an answer; ask the people who answered them.',examples:Object.entries(past.forms).map(([form,count])=>form+': '+count)})
+  brought.push({kind:'enquiry',count:past.new||past.stored,reason:'Kept closed in the inbox, marked as imported'+(past.spam?', '+past.spam+' of them spam as on the old site':'')+(past.from&&past.first?', dated '+past.first.slice(0,10)+' to '+past.last?.slice(0,10):'')+'. '+(past.fromEarlierMove?past.fromEarlierMove+' more are here from an earlier move. ':past.elsewhere?past.elsewhere+' more came with an earlier move or were erased here. ':'')+(past.otherDate?past.otherDate+' of them have the words and sender of one that is here under another date. If that is most of them, the time zone or the order of day and month is not the one used before: do not apply. ':'')+(past.otherWords?past.otherWords+' of them have the sender and minute of one that is here with other words. If that is most of them, a question or its column has a new name since: do not apply, and give the column its old name in a copy of the file. ':'')+(past.changed?past.changed+' are here with other answers than this file has. They stay as they are. ':'')+'The export does not say which still wait for an answer; ask the people who answered them.',examples:Object.entries(past.forms).map(([form,count])=>form+': '+count)})
   if(past.erased)left.push({kind:'enquiry',count:past.erased,reason:'These people were erased here, so their enquiries are not brought back.',examples:[]})
   if(past.people)left.push({kind:'enquiry',count:past.people,reason:'Flamingo’s address book and sent mail. The people who wrote are on their own enquiries.',examples:[]})
-  if(past.unreadable)left.push({kind:'enquiry',count:past.unreadable,reason:past.from?'Rows without a date or without any answer.':'In the trash, or without a date or answers.',examples:[]})
+  if(past.unreadable)left.push({kind:'enquiry',count:past.unreadable,reason:past.from&&!past.people&&!past.spam?'Rows without a date or without any answer.':'In the trash, or without a date or answers.',examples:[]})
  }
  return {brought,left}
 }
