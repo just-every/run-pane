@@ -5,6 +5,7 @@ import {layoutCss} from '../../public/pane-layout.mjs'
 import {adobeResponse} from './adobe-fonts'
 import {fontResponse} from './fonts'
 import type {Site} from './model'
+import type {MenuItem} from './navigation'
 import {activePages,homeSlug,pagePath} from './pages'
 import {publicPage} from './public-view'
 import {editable,PublishingError} from './publisher-content'
@@ -46,8 +47,14 @@ async function ownDraft(db:D1Database,publisher:Publisher,id:string){
  const current=await publisherState(db,publisher)
  if(current.prepared!==id)throw new PublishingError('Preview only your latest preparation. Read status.',403)
  if(current.draft!==id)throw new PublishingError('A newer draft replaced this preparation. Read pages and prepare again.',403)
- const row=(await snapshot(db,id))!
- return {...row.site,posts:undefined,pages:row.site.pages.filter(page=>editable(row.site,page))}
+ const {site}=(await snapshot(db,id))!,pages=site.pages.filter(page=>editable(site,page)),shown=new Set(pages.map(page=>page.slug))
+ // A menu that also leads to a closed page must not stop the others from opening.
+ const open=(items:MenuItem[]):MenuItem[]=>items.flatMap(item=>{
+  const children=open(item.children??[])
+  if(item.page?!shown.has(item.page):item.children&&!item.url&&!children.length)return []
+  return [{...item,...(item.children?{children}:{})}]
+ })
+ return {...site,posts:undefined,pages,...(site.navigation?{navigation:{...site.navigation,main:open(site.navigation.main),footer:open(site.navigation.footer)}}:{})}
 }
 
 /** Addresses a browser can open without the token. They last 15 minutes and
