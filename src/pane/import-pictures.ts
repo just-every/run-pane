@@ -8,7 +8,7 @@ import { pagePath } from './pages'
 import { oldAddressMap, oldAddressTarget } from './redirects'
 import type { Page, Site } from './model'
 
-const budget=1750000,closedPage='a page that visitors cannot open'
+const budget=1750000,closedPage='a hidden or closed page'
 type Place={from:string;places:string[];here:boolean}
 
 function filesOf(site:Site){

@@ -589,7 +589,7 @@ The owner can leave with everything at any time. These are on screen, for the ow
 
 WordPress reads the XML under **Tools → Import → WordPress**. Choose **Download and import file attachments**: it fetches
 pictures and PDFs from this website, so keep this website running until that is done. Squarespace takes the same format under its
-import from WordPress. Pages and posts that visitors cannot open here are marked private: hidden and password-protected ones,
+import from WordPress. These are marked private: hidden pages, pages with a password or for members,
 everything while the whole website is closed, and those you have closed or put in the trash in your draft since. Look at them
 after the import. Nobody has tried this file with a real WordPress or Squarespace account yet.
 

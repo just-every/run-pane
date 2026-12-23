@@ -19,7 +19,7 @@ const stamp=(at:string)=>new Date(at).toISOString().slice(0,19).replace('T',' ')
 /** The website that is live, with the owner's own drafts, as WordPress's export
  * format (WXR 1.2): pages, posts, comments and the address of every picture and
  * PDF. An importer fetches those files from here, so this site has to answer.
- * What visitors cannot open, or the owner has closed or put in the trash since,
+ * What is hidden or closed to visitors, or the owner has closed or put in the trash since,
  * leaves as private, so that no other website shows it. */
 export function siteWxr(site:Site,newest:Site,comments:Awaited<ReturnType<typeof commentList>>,origin:string):string{
  const open=(site.access?.mode??'open')==='open'&&(newest.access?.mode??'open')==='open'

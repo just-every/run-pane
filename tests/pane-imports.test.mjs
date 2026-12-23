@@ -528,7 +528,7 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
  const post=(path,body)=>f.request('/api/pane/'+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify(body)}),status=(xml,title)=>xml.split('<item>').find(row=>row.includes('<title><![CDATA['+title+']]>')).match(/<wp:status>(\w+)/)[1]
  const shut=(await data()).draft,closed=await ok(await post('prepare',{base:shut.id,site:{...shut.site,pages:shut.site.pages.map(page=>page.slug==='classes'?{...page,hidden:true}:page)}}))
  const later=await (await download(signed.headers.get('set-cookie').split(';')[0])).text();assert.deepEqual(['Home','Classes','Your first class'].map(title=>[status(leaving,title),status(later,title)]),[['publish','publish'],['publish','private'],['publish','publish']])
- assert.deepEqual((await listed()).pdfs.map(row=>row.places),[['a page that visitors cannot open']],'The list does not name a closed page')
+ assert.deepEqual((await listed()).pdfs.map(row=>row.places),[['a hidden or closed page']],'The list does not name a closed page')
  assert.equal((await f.request(file)).status,200);await ok(await post('publish',{revision:closed.id}));assert.equal((await f.request(file)).status,404,'Only a closed page links it');assert.equal(await leads('/prices.pdf'),file)
  // An agent that saves the pages it can read as a whole site hears that the pictures and the old addresses are not in it.
  const agent=await ok(await f.request('/api/pane/tokens/create',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({name:'Whole site',scopes:['draft:write']})})),{name,description,pages}=(await data()).draft.site
