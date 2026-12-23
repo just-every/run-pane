@@ -3,6 +3,7 @@ import { operatorAuth, type Bindings } from '../auth.server'
 import { document } from './views'
 import { escape } from './ui/kit'
 import { limited,visitor } from './form-protection'
+import { boundedForm } from './forms'
 export type AccessRule = {mode:'password';salt:string;hash:string}|{mode:'members'}
 export type SiteAccess = {mode:'open'|'password'|'coming-soon';title:string;message:string;password?:AccessRule;folders:Record<string,AccessRule>;members:string[]}
 const hex=(bytes:ArrayBuffer)=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
@@ -45,7 +46,7 @@ export async function accessResponse(request:Request,env:Bindings,site:Site,page
   if(Number(request.headers.get('content-length')??0)>4096)return new Response(null,{status:413,headers:{'cache-control':'private, no-store','x-robots-tag':'noindex, nofollow'}})
   // Each visitor has their own tries, so nobody can lock the others out by guessing.
   if(await limited(env.DB,'gate-visitor:'+await visitor(request,env.SESSION_SECRET),20)||await limited(env.DB,'gate',1000))return new Response('Please try again in a minute.',{status:429,headers:{'cache-control':'private, no-store','retry-after':'60','x-robots-tag':'noindex, nofollow'}})
-  input=await request.formData()
+  try{input=await boundedForm(request,4096)}catch{return new Response(null,{status:413,headers:{'cache-control':'private, no-store','x-robots-tag':'noindex, nofollow'}})}
  }
  let memberAllowed:boolean|undefined
  for(const [index,rule] of rules.entries()){

@@ -10,7 +10,7 @@ import {blogResponse} from './blog-public'
 import {blogPostPath} from './post-links'
 import {eventResponse,placeCards} from './places/public'
 import { customCodeSource, codeConfirmation } from './custom-code'
-import { typedForm,validateForm,boundedForm,type Upload } from './forms'
+import { typedForm,validateForm,boundedBody,boundedForm,type Upload } from './forms'
 import { accessResponse } from './access'
 import { promotionMarkup } from './promotions'
 import { liveCall, liveSnapshot } from './outage'
@@ -96,7 +96,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
 
  if((path==='/site/visit'||path==='/site/visit/goal') && request.method==='POST') {
   if(optedOut(request))return new Response(null,{status:204})
-  const body=await request.json().catch(()=>null) as Record<string,unknown>
+  const body=await boundedBody(request,20000).then(bytes=>JSON.parse(new TextDecoder().decode(bytes))).catch(()=>null) as Record<string,unknown>
   if(!body||typeof body.path!=='string')return json({error:'Unknown page.'},400)
   const proof=request.headers.get('X-Pane-Render')
   const render=readRender(env.SESSION_SECRET,proof,body.path)
@@ -122,7 +122,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  if(page&&(form||page.kind==='contact'||slug==='contact')&&request.method==='POST') {
   if(!form&&Number(request.headers.get('content-length')??0)>100000)return json({error:'Message too large.'},413)
   let f:FormData
-  try{f=form?await boundedForm(request):await request.formData()}catch{return json({error:'Submission exceeds 6 MB or has invalid form data.'},413)}
+  try{f=form?await boundedForm(request):await boundedForm(request,100000)}catch{return json({error:'Submission exceeds 6 MB or has invalid form data.'},413)}
   const id=String(f.get('idempotency')??'')
   const signed=readRender(env.SESSION_SECRET,f.get('pane-render'),slug)
   const render=signed && signed.page.pageId===pageId(page) && signed.formId===(form?.id??'native:contact') ? signed : undefined

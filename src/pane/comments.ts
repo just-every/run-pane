@@ -3,6 +3,7 @@ import type {Site} from './model'
 import {operatorMail} from '../mail.server.mjs'
 import {latestContent,PostDenied} from './posts'
 import {rejectForm,verifyForm,limited,visitor} from './form-protection'
+import {boundedForm} from './forms'
 import {escape,hidden,key} from './ui/kit'
 import {blogPostPath} from './post-links'
 export type Comment={id:string;post:string;parent:string|null;name:string;email:string;website:string;body:string;state:'pending'|'approved'|'spam';actor:string|null;created_at:string;import_pending?:number}
@@ -26,7 +27,9 @@ async function notify(env:Bindings,id:string,daily=false){
 export async function submitComment(request:Request,env:Bindings,site:Site,post:string){
  if(!await commentsOpen(env.DB,site,post))return Response.json({error:'Comments are closed.'},{status:403})
  if(Number(request.headers.get('content-length')??0)>20000)return Response.json({error:'Comment too large.'},{status:413})
- const form=await request.formData(),id=String(form.get('idempotency')??''),name=String(form.get('name')??'').trim(),email=String(form.get('email')??'').trim().toLowerCase(),body=String(form.get('message')??'').trim(),website=String(form.get('url')??'').trim(),parent=String(form.get('parent')??'')||null,scope='comment:'+post
+ let form:FormData
+ try{form=await boundedForm(request,20000)}catch{return Response.json({error:'Comment too large.'},{status:413})}
+ const id=String(form.get('idempotency')??''),name=String(form.get('name')??'').trim(),email=String(form.get('email')??'').trim().toLowerCase(),body=String(form.get('message')??'').trim(),website=String(form.get('url')??'').trim(),parent=String(form.get('parent')??'')||null,scope='comment:'+post
  if(!/^[a-f0-9-]{36}$/.test(id)||!name||name.length>120||!/^\S+@\S+\.\S+$/.test(email)||email.length>254||!body||body.length>5000||website.length>500||website&&!/^https?:\/\//.test(website))return Response.json({error:'Enter your name, email and a comment up to 5,000 characters.'},{status:400})
  if(await env.DB.prepare('SELECT id FROM pane_erased_comments WHERE id=? UNION ALL SELECT id FROM pane_erased_messages WHERE id=? UNION ALL SELECT id FROM pane_comments WHERE id=?').bind(id,id,id).first())return Response.json({received:true})
  if(String(form.get('website')??''))return rejectForm(env,scope,'honeypot',form)

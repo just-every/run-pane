@@ -139,7 +139,9 @@ export async function placeResponse(request:Request,original:Bindings,now=Date.n
  let place=await read(),note=''
  if(!place)return page(env,live.site,styles,'Page not found','<section class="contact-section"><p>No place has this address. Check that you copied all of it.</p></section>',404)
  if(request.method==='POST'){
-  const fields=await request.formData(),action=String(fields.get('action')??'')
+  let fields:FormData
+  try{fields=await boundedForm(request,20000)}catch{return Response.json({error:'The form could not be read.'},{status:413})}
+  const action=String(fields.get('action')??'')
   if(!['accept_offer','cancel'].includes(action))return Response.json({error:'Unknown action.'},{status:400})
   const current=shown((await readEvent(env.DB,place.event))!)
   if(action==='accept_offer'&&(fields.get('terms')??current)!==current)note=changedTerms
