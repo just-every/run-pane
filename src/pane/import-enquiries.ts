@@ -8,16 +8,16 @@ export type PastEnquiry={id:string;name:string;email:string;message:string;recei
 export type PastEnquirySummary={/** The form service whose CSV files these are. */from?:string;count:number;spam:number;unreadable:number;/** Entries of Flamingo's address book and sent mail, left out. */people:number;sha256:string;first?:string;last?:string;forms:Record<string,number>}
 /** `elsewhere`: in the export but not kept by this move. Reopening a report cannot
  * say which of them an earlier move brought and which were erased since. */
-export type PastEnquiryCounts={inExport:number;stored:number;new?:number;fromEarlierMove?:number;erased?:number;elsewhere?:number;/** Here already with other answers, and kept as stored. */changed?:number;/** New, but the same words from the same sender are here under another date. */otherDate?:number}
+export type PastEnquiryCounts={inExport:number;stored:number;new?:number;fromEarlierMove?:number;erased?:number;elsewhere?:number;/** Here already with other answers, and kept as stored. */changed?:number;/** New, but the same words from the same sender are here under another date. */otherDate?:number;/** New, but the same sender's answer of the same minute is here with other words. */otherWords?:number}
 
 const label=(key:string)=>key.replace(/^your[-_]/,'').replace(/[-_]+/g,' ').trim().replace(/^./,letter=>letter.toUpperCase())||key
 /** One stable identity per old message, so a later export adds only what is new.
  * The site's address is left out: the old site gets another one when its domain moves. */
 const identity=(id:string,received:string)=>enquiryId('flamingo:'+id+':'+received)
 export const enquiryId=(record:string)=>sha256(record).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/,'$1-$2-$3-$4-$5')
-export function enquirySummary(rows:PastEnquiry[],forms:Record<string,number>,unreadable:number,people:number):PastEnquirySummary{
+export function enquirySummary(rows:PastEnquiry[],forms:Record<string,number>,unreadable:number,people:number,from?:string):PastEnquirySummary{
  const dates=rows.map(row=>row.received).sort()
- return {count:rows.length,spam:rows.filter(row=>row.status==='spam').length,unreadable,people,sha256:sha256(JSON.stringify(rows)),...(dates.length?{first:dates[0],last:dates.at(-1)}:{}),forms}
+ return {...(from?{from}:{}),count:rows.length,spam:rows.filter(row=>row.status==='spam').length,unreadable,people,sha256:sha256(JSON.stringify(rows)),...(dates.length?{first:dates[0],last:dates.at(-1)}:{}),forms}
 }
 
 export function pastEnquiries(items:string,origin:string,people:number):{rows:PastEnquiry[];summary:PastEnquirySummary}{
@@ -53,14 +53,17 @@ export async function countPastEnquiries(db:D1Database,summary:PastEnquirySummar
   db.prepare('SELECT COUNT(*) AS n FROM pane_messages WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
   db.prepare('SELECT COUNT(*) AS n FROM pane_erased_messages WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
  ])).map(result=>result.results[0].n)
- return {inExport:summary.count,new:rows.length-here-erased,fromEarlierMove:here-stored,erased,stored,...(summary.from?await compared(db,summary.from,rows):{})}
+ return {inExport:summary.count,new:rows.length-here-erased,fromEarlierMove:here-stored,erased,stored,...(summary.from?await compared(db,rows):{})}
 }
-/** A CSV has no numbers of its own. Another time zone or order of day and month
- * makes old answers look new, and a contact edited since changes what is exported. */
-async function compared(db:D1Database,from:string,rows:PastEnquiry[]){
- const here=(await db.prepare("SELECT id,email,message FROM pane_messages WHERE json_extract(submission,'$.imported.from')=?").bind(from).all<{id:string;email:string;message:string}>()).results
- const stored=new Map(here.map(row=>[row.id,row.message])),words=(row:{email:string;message:string})=>row.email.toLowerCase()+'\n'+row.message,said=new Set(here.map(words))
- return {changed:rows.filter(row=>stored.has(row.id)&&stored.get(row.id)!==row.message).length,otherDate:rows.filter(row=>!stored.has(row.id)&&said.has(words(row))).length}
+/** A CSV has no numbers of its own. Another time zone or order of day and month, or
+ * a question with a new name, makes old answers look new, and a contact edited since
+ * changes what is exported. An answer this file has too is no sign of that. */
+async function compared(db:D1Database,rows:PastEnquiry[]){
+ const here=(await db.prepare("SELECT id,email,message,created_at FROM pane_messages WHERE json_extract(submission,'$.imported') IS NOT NULL").all<{id:string;email:string;message:string;created_at:string}>()).results
+ const stored=new Map(here.map(row=>[row.id,row.message])),coming=new Set(rows.map(row=>row.id)),others=here.filter(row=>!coming.has(row.id)),fresh=rows.filter(row=>!stored.has(row.id))
+ const words=(row:{email:string;message:string})=>row.email.toLowerCase()+'\n'+row.message,moment=(email:string,at:string)=>email.toLowerCase()+'\n'+at.slice(0,16)
+ const said=new Set(others.map(words)),wrote=new Set(others.filter(row=>row.email).map(row=>moment(row.email,row.created_at)))
+ return {changed:rows.filter(row=>stored.has(row.id)&&stored.get(row.id)!==row.message).length,otherDate:fresh.filter(row=>said.has(words(row))).length,otherWords:fresh.filter(row=>!said.has(words(row))&&wrote.has(moment(row.email,row.received))).length}
 }
 /** Stored closed (or as the spam it was), with no acknowledgment, reminder, goal
  * or outcome: nothing is sent to these people and nothing counts as earned here.

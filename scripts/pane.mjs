@@ -98,11 +98,12 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
     what to ask the owner for, what does not come, how to move the domain and when the old service can go.
     Add --redirects FILE for the Redirection plug-in's CSV or the text of Squarespace's URL mappings.
     Add --submissions FORM.csv for each form's past messages, and --time-zone America/New_York for their dates.
-    Submissions can also come alone, without --input. A later file adds only what is new.
+    --service "HubSpot forms" names the old service in the inbox. --date-order month-first or day-first when Pane asks.
+    Submissions can also come alone, without --input. A later file adds only what is new, with the same options.
     Pictures and PDFs come after it, with import-files. --files-at https://old.example.com sends the old addresses
     of those that stay behind there.
   import-apply --input FILE --fingerprint HASH   Apply reviewed import (imports:write)
-    Repeat the same --redirects, --files-at, --submissions and --time-zone.
+    Repeat the same --redirects, --files-at, --submissions, --time-zone, --date-order and --service.
     --save FILE keeps the whole answer there and prints its summary: what came, what is left and why.
   import-files                        Old pictures and PDFs that imported pages, posts and old addresses name: where each
     stands, whether it is here, and the room left in bytes (imports:write)
@@ -193,12 +194,12 @@ const authorization=options['token-file']?{Authorization:'Bearer '+credential}:{
 const read=['date-copy','dates','schedules','analytics','library','inquiries','verify','preview','status','outcomes','pages','collections','posts','ai-history','import-files'].includes(command)
 let body={target:options.target,hash:options.hash,at:options.at,replace:options.replace,version:options.version?Number(options.version):undefined,base:options.base,revision:options.revision,fingerprint:options.fingerprint,job:options.job,id:options.id}
 if(options.input){const value=await readFile(options.input,'utf8');if(['triage','reply','import-place-files'].includes(command)||command.startsWith('import-crawl'))body=JSON.parse(value);else if(command==='prepare')body.site=JSON.parse(value);else if(command.startsWith('post-')||command.startsWith('ai-'))body=JSON.parse(value);else body.source=value}
-if(options.redirects||options['files-at']||options.submissions||options['time-zone']||options.save){
- if(!['import-plan','import-apply'].includes(command))throw Error('Use --redirects, --files-at, --submissions, --time-zone and --save with import-plan or import-apply.')
+if(options.redirects||options['files-at']||options.submissions||options['time-zone']||options['date-order']||options.service||options.save){
+ if(!['import-plan','import-apply'].includes(command))throw Error('Use --redirects, --files-at, --submissions, --time-zone, --date-order, --service and --save with import-plan or import-apply.')
  const wordpress=options.redirects||options['files-at']
  if(wordpress&&!options.input)throw Error('Send --redirects and --files-at with the WordPress or Squarespace XML as --input.')
- if(options['time-zone']&&!options.submissions)throw Error('--time-zone says how to read the dates in --submissions FILE.')
- const submissions=options.submissions&&{timeZone:options['time-zone'],files:await Promise.all(options.submissions.map(async file=>({form:basename(file).replace(/\.csv$/i,''),csv:await readFile(file,'utf8')})))}
+ if((options['time-zone']||options['date-order']||options.service)&&!options.submissions)throw Error('--time-zone, --date-order and --service say how to read --submissions FILE.')
+ const submissions=options.submissions&&{from:options.service,timeZone:options['time-zone'],dateOrder:options['date-order'],files:await Promise.all(options.submissions.map(async file=>({form:basename(file).replace(/\.csv$/i,''),csv:await readFile(file,'utf8')})))}
  if(wordpress||submissions)body.source=JSON.stringify({format:'wordpress-export-v1',xml:body.source,redirects:options.redirects?await readFile(options.redirects,'utf8'):undefined,filesAt:options['files-at'],submissions})
 }
 const target=new URL('/api/pane'+(routes[command]??''),origin)

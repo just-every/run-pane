@@ -408,6 +408,12 @@
       "name": "0064_inquiry_notice.sql",
       "sha256": "04b10c6cddfad3a5698cdf3d49d0f1df0a2b3717ec25f1f93ae09dc65d3572ee",
       "sql": "-- The notice that an inquiry arrived stays on the message row, so erasing a\n-- message erases whom it was announced to.\nALTER TABLE pane_messages ADD COLUMN notice_status TEXT NOT NULL DEFAULT 'not_requested';\nALTER TABLE pane_messages ADD COLUMN notice_to TEXT;\nALTER TABLE pane_messages ADD COLUMN noticed_at INTEGER;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0065_form_notices.sql",
+      "sha256": "9ae4341359fd118a0f15a40329d2640a5be21c2992d94163bf72d17d6afbf1ee",
+      "sql": "-- Who gets an email when a form is sent, as the owner chose. The built-in contact\n-- form is 'native:contact' and '*' is every form without a row of its own. The\n-- list [\"owner\"] is the site owner, told without the answers. An empty one is\n-- nobody. While '*' has no row, the published site's own setting counts.\nCREATE TABLE pane_form_notices(\n form_id TEXT PRIMARY KEY,\n recipients TEXT NOT NULL CHECK(json_valid(recipients) AND json_type(recipients)='array'),\n changed_at TEXT NOT NULL\n);\n\nCREATE TRIGGER pane_form_notice_set AFTER INSERT ON pane_form_notices WHEN EXISTS(SELECT 1 FROM pane_audit_context) BEGIN\n INSERT INTO pane_activity(actor,action,subject,created_at) VALUES((SELECT actor FROM pane_audit_context),'form.notice','form:'||NEW.form_id,strftime('%Y-%m-%dT%H:%M:%fZ','now'));\nEND;\nCREATE TRIGGER pane_form_notice_changed AFTER UPDATE ON pane_form_notices WHEN EXISTS(SELECT 1 FROM pane_audit_context) BEGIN\n INSERT INTO pane_activity(actor,action,subject,created_at) VALUES((SELECT actor FROM pane_audit_context),'form.notice','form:'||NEW.form_id,strftime('%Y-%m-%dT%H:%M:%fZ','now'));\nEND;\nCREATE TRIGGER pane_form_notice_removed AFTER DELETE ON pane_form_notices WHEN EXISTS(SELECT 1 FROM pane_audit_context) BEGIN\n INSERT INTO pane_activity(actor,action,subject,created_at) VALUES((SELECT actor FROM pane_audit_context),'form.notice','form:'||OLD.form_id,strftime('%Y-%m-%dT%H:%M:%fZ','now'));\nEND;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

@@ -1,5 +1,8 @@
 # Move from Squarespace
 
+**Not tried with a real Squarespace website or export.** This was built and tested on invented files of the
+same kind. Names of menus, columns and blocks are partly assumed, so compare every count below with the old website.
+
 For the agent of a company whose website, blog and forms are on Squarespace. The owner
 downloads files, looks, publishes and changes the domain. The agent does the rest.
 Squarespace stays as it is until the last section, so nothing here is hard to take back.
@@ -20,6 +23,7 @@ Send all of this in one message.
 2. **Every form's messages.** Each form keeps its own: the form's storage → Export submissions, one CSV
    for each form. Forms that nobody uses any more may have messages too.
    Ask which time zone the website is set to, because the dates in the file do not say.
+   [Bring past form answers](MOVE-IN.md#bring-past-form-answers) says how the files are read, also those of another form service.
 3. **The URL mappings.** Copy the whole text of the URL mappings panel into a file.
 4. **The mailing list.** Export the list. The zip has separate files for subscribed, unsubscribed
    and cleaned addresses. Keep all three.
@@ -84,8 +88,9 @@ With the import published at the `workers.dev` address, do the rest with
 
 - **Classes with places:** to sell or keep a list of places, use [places on a class](PLACES.md).
 - **Forms:** make each form with the same questions, of type `message` where people write more than a line, and place it on its page. If visitors used to get a
-  confirmation by email, the owner switches on **Acknowledgment email** in that page's settings. Pane does not email
-  the owner each message. It reminds them of one that waits too long, so look in the Inbox every day.
+  confirmation by email, the owner switches on **Acknowledgment email** in that page's settings.
+- **Who hears of each message:** nobody gets an email until the owner chooses, for each form, up to five people under
+  **Inquiries → [Email when a form arrives](INBOX-AND-VISITS.md#email-when-a-form-arrives)**. Do that before the domain moves.
 - **Mappings to another website:** the owner adds them to the redirect map under Sites. Give the exact rows.
 - **Time zone:** the owner chooses it under **Schedules**. Dates otherwise show New York time.
 
@@ -127,7 +132,7 @@ The mail of the domain must go on working, so records come first and nameservers
 
 People still reach the old website for a day or two, and somebody will write there out of habit.
 
-- **Late messages:** export each form again and send the CSV files alone, without `--input`. Only new messages are added:
+- **Late messages:** export each form again and send the CSV files alone, without `--input`, with the same options as before. Only new messages are added:
 
   ```sh
   pane_import import-plan --submissions Contact.csv --time-zone America/Los_Angeles --save late.json

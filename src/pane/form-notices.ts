@@ -63,7 +63,7 @@ export async function noticeChanges(db:D1Database,site:Site,live:Site|undefined)
 
 /** Only the owner decides where visitors' answers go. It applies from the next message on. */
 export async function saveFormNotice(db:D1Database,input:Record<string,unknown>,check:D1PreparedStatement){
- const form=String(input.form??''),recipients=[...new Map(String(input.recipients??'').split(/[\s,;]+/).filter(Boolean).map(to=>[to.toLowerCase(),to])).values()]
+ const form=String(input.form??''),recipients=String(input.recipients??'').split(/[\s,;]+/).filter(Boolean).filter((to,at,all)=>all.findIndex(other=>other.toLowerCase()===to.toLowerCase())===at)
  const who=input.who===undefined?recipients.length?'people':'nobody':String(input.who)
  if(form!==everyOther&&!(await noticeForms(db)).some(known=>known.id===form))throw Error('Choose a form of your website.')
  if(!['people','nobody','owner',...(form===everyOther?[]:['same'])].includes(who))throw Error('Choose who is emailed: the addresses you enter, the site owner or nobody.')

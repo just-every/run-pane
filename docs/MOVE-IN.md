@@ -4,7 +4,7 @@
 | --- | --- |
 | WordPress | [Move a WordPress site](#move-a-wordpress-site) |
 | Squarespace | [Move from Squarespace](MOVE-FROM-SQUARESPACE.md) |
-| HubSpot forms or another form service, on any website | [Past form answers](#bring-past-form-answers) |
+| HubSpot forms or another form service, on any website | [Past form answers](#bring-past-form-answers), beside the row for the website itself |
 | Wix, Webflow, Framer or Durable | [Offline published-site captures](#offline-published-site-captures), or a [controlled crawl](#controlled-published-site-crawls) |
 | Another service | [One JSON file](#export-format) with your pages |
 
@@ -149,26 +149,43 @@ are dealt with. Closing it ends the `--files-at` addresses.
 
 ## Bring past form answers
 
-For a company whose forms came from HubSpot forms or another form service,
+For a company whose forms were on Squarespace, HubSpot forms or another form service,
 whatever its old website was made with. The answers come into the inbox with
-their dates, closed and marked `imported`. This import does not touch the website,
+their dates, closed and marked `imported`. Nobody is written to. This import does not touch the website,
 so it can run before, after and more than once around the move.
+
+**Not tried with a real account.** The reader is proven on invented files. HubSpot and Squarespace
+do not publish the exact column names and dates of their files, so some names below are
+assumed. Pane refuses a file it cannot read and names its columns. It does not guess. Compare
+the counts and the first and last date with the old service before you apply, and look at a few
+answers in the inbox after.
 
 ### Files the owner downloads
 
-- **One CSV for each form.** In HubSpot open **Marketing → Forms**, choose
-  **Export submissions** for a form, then CSV. HubSpot emails a link to the file.
-  Its page [Export form submissions](https://knowledge.hubspot.com/forms/export-form-submissions)
-  says that the file holds the form's fields, the conversion date and the conversion page.
+- **One CSV for each form,** also for forms that nobody uses any more.
+  - **HubSpot:** open **Marketing → Forms**, choose **Export submissions** for a form, then CSV.
+    HubSpot emails a link to the file. Its page
+    [Export form submissions](https://knowledge.hubspot.com/forms/export-form-submissions)
+    says that the file holds the form's fields, the conversion date and the conversion page.
+  - **Squarespace:** open the form's storage and choose **Export submissions**. Its help page is
+    "Form and newsletter storage".
 - **The contacts, with their opt-outs,** when a form signed people up for a
   newsletter. Pane keeps no mailing list, so this file goes to the newsletter tool.
-- The time zone the account is set to, the names of people who still wait for an
+- The time zone the account or website is set to, the names of people who still wait for an
   answer, and who got an email from each form. No export says these.
 
 ### Check and bring them
 
-Send this as `source` to `pane.imports.plan`, or save it as a file for
-`import-plan --input ANSWERS.json`:
+With the helper, name each file after its form:
+
+```sh
+pane_import import-plan --submissions "Contact us.csv" --submissions "Request a quote.csv" \
+  --service "HubSpot forms" --time-zone America/New_York --save plan.json
+pane_import import-apply … the same … --fingerprint HASH --save applied.json
+```
+
+With a website's XML file, add the same options to [its own import](#preview-apply-and-check).
+As a tool call, send this as `source` to `pane.imports.plan` and `pane.imports.apply`:
 
 ```json
 {
@@ -185,18 +202,25 @@ Send this as `source` to `pane.imports.plan`, or save it as a file for
 
 - `from` and `form` are the names people see in the inbox later. `csv` is the text
   of the file as it was exported.
-- `Conversion Date`, `Conversion Page`, `Email`, `First name` and `Last name` are found
-  by themselves. Another service's file names its columns:
-  `{"form":"…","csv":"…","date":"Submitted at","page":"Page","email":"Your email","name":["Your name"]}`.
-- HubSpot does not publish how it writes dates. Pane reads `2026-03-17 16:40`,
-  `3/17/2026 4:40 PM`, `17.03.2026 16:40` and times with their own offset. It asks for `timeZone` when a date
-  has none, and for `dateOrder`, `month-first` or `day-first`, when every date can be read both ways.
-- All other columns with an answer are kept as answers. A tick for a newsletter
+- **Columns.** The date is found under names such as `Conversion Date`, `Submitted On`, `Submission date`, `Timestamp` or
+  `Date`, and the sender under `Email`, `First name`, `Last name` and `Name`. The page is found under `Conversion Page`.
+  Another file names its columns:
+  `{"form":"…","csv":"…","date":"Sent","page":"Page","email":"Your email","name":["Your name"]}`.
+- **Dates.** Pane reads `2026-03-17 16:40`, `3/17/2026 4:40 PM`, `17.03.2026 16:40` and times with
+  their own offset. It asks for `timeZone` when a date has none, and for `dateOrder`
+  (`--date-order`), `month-first` or `day-first`, when every date can be read both ways. Ask the
+  owner. Another date is refused with its row.
+- **Answers.** Every other column with an answer is kept. A tick for a newsletter
   stays an answer: it is not a consent given to this site.
+- **Rows without a date or without any answer** are counted under `unreadable` and stay behind.
 
 The plan's `enquiries` counts what is new, and `first` and `last` are the oldest and newest
-date. Compare them with the files. Then apply with the `fingerprint`. Nobody is
-written to. `import-undo --job ID` takes back what nobody has worked on.
+date. Then apply with the `fingerprint`. `import-undo --job ID` takes back what nobody has worked on.
+
+**Sending a file again** adds only what is new: each row is recognised by its date, its sender and, when the file has no
+page, its answers. Use the same options and column names each time. If the plan says that many have the words of one that is
+here under another date, or its sender and minute with other words, something in the file
+or the options is different: do not apply. An answer that somebody edited in the old service stays as it came first.
 
 The people who still wait arrive closed too. The owner sets them to **Needs reply** under
 **Inquiries**, or somebody answers them from the usual mailbox.
@@ -210,8 +234,8 @@ The people who still wait arrive closed too. The owner sets them to **Needs repl
   that draft.
 - **Old addresses** such as `/pricing.html`: the owner adds each one under **Redirects**
   in the site settings and publishes, before the domain moves.
-- **Who gets each form by email.** Pane emails nobody until the owner enters the
-  addresses under **Inquiries → [Email when a form arrives](INBOX-AND-VISITS.md#email-when-a-form-arrives)**,
+- **Who gets each form by email.** Pane emails nobody until the owner chooses the
+  people under **Inquiries → [Email when a form arrives](INBOX-AND-VISITS.md#email-when-a-form-arrives)**,
   one list for each form. Do this before the switch. The names are on the old
   service's form settings.
 - **A newsletter box** is always a free choice and starts unticked. Somebody can send the
@@ -228,10 +252,8 @@ The people who still wait arrive closed too. The owner sets them to **Needs repl
 1. Bring the answers so far, before anything changes.
 2. Publish the new site, move the domain and send a test through each form at the public
    address. Each test is in the inbox, and its email reached the right person.
-3. A week later export every form again and send the files in the same way. Visitors can
-   have the old page open for days. Only
-   answers that are not here yet are added. If the plan says that many have the words of one that is here
-   under another date, the time zone or `dateOrder` differs from the first time: do not apply.
+3. A week later export every form again and [send the files in the same way](#check-and-bring-them).
+   Visitors can have the old page open for days. Only answers that are not here yet are added.
 4. Close the old service only when a last export brings nothing new, each form's
    test message reached the person who answers it, and the newsletter tool has
    the opt-outs. HubSpot can no longer export the submissions of a form that was deleted.
@@ -568,7 +590,9 @@ The owner can leave with everything at any time. These are on screen, for the ow
 
 WordPress reads the XML under **Tools → Import → WordPress**. Choose **Download and import file attachments**: it fetches
 pictures and PDFs from this website, so keep this website running until that is done. Squarespace takes the same format under its
-import from WordPress. Hidden and password-protected pages are marked private. Look at them after the import.
+import from WordPress. Pages and posts that visitors cannot open here are marked private: hidden and password-protected ones,
+everything while the whole website is closed, and those you have closed or put in the trash in your draft since. Look at them
+after the import. Nobody has tried this file with a real WordPress or Squarespace account yet.
 
 The file has no design, menu, form, booking or collection, because the format has no place for them. A picture has the size
 it has here, so keep your originals. Move the domain last, with [the same care for its mail records](#move-the-domain).

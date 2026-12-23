@@ -172,7 +172,7 @@ tools, whatever the old website was: [Bring past form answers](MOVE-IN.md#bring-
 After the owner has looked, `pane.imports.files` lists the old pictures and PDFs and `pane.imports.place_files`
 puts copies in their places. Before that, `pane.imports.undo` takes the import back while it is unpublished. Read
 `pane.imports.plan` with `job` to see its report again. Later, find a past inquiry with
-`find` on `pane.inquiries.list`. Its `imported` field names the old website.
+`find` on `pane.inquiries.list`. Its `imported` field names the old website or service, and the `page` when the old export told it.
 
 ## Discover calls before requesting access
 
