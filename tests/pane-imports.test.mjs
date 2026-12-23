@@ -562,6 +562,7 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
  assert.match(await propose(page=>({...page,deleted:true})),/No longer on the website: Classes, \/site\/classes<\/li><li>These forwarded addresses led to Classes and then find nothing: [^<]*\/classes/)
  // Once that is published, a draft that brings the page back says where it was.
  await ok(await f.request('/api/pane/publish',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({revision:(await data()).draft.id})}))
+ const offered=(await screen('/app?page=home')).match(/Available pages: ([^.]*)\./)[1];assert.match(offered,/page:contact/);assert.doesNotMatch(offered,/page:classes/,'A page in the trash is not offered for the menu')
  assert.match(await propose(page=>page),/<li>Back from the trash: Classes, \/site\/classes<\/li>/)
  await ok(await f.request('/api/pane/publish',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({revision:(await data()).draft.id})}))
  // Out of the trash it comes back as it went in, so its own link is put back after that.
