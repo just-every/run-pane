@@ -20,7 +20,7 @@ const ownKeyHint=(origin:string)=>({
  unauthenticated:(fields:Parameters<typeof doorAnswers.unauthenticated>[0])=>{const {message,next}=doorAnswers.unauthenticated(fields);return {message,
   next:`If your key starts with rerk_, it was stopped, has ended or was copied wrong: ask your owner for a new one from ${origin}/agents/keys. Otherwise: ${next}`}},
  insufficient_scope:(fields:Parameters<typeof doorAnswers.insufficient_scope>[0])=>{const {message,next}=doorAnswers.insufficient_scope(fields);return {message,
-  next:`If your key starts with rerk_, it opens only what your owner chose, and nothing can be added to it: ask them whether you may have a Look and work key from ${origin}/agents/keys. Otherwise: ${next}`}},
+  next:`If your key starts with rerk_, it opens only what your owner chose, and nothing can be added to it, also not what came with an update: ask them whether you may have a new Look and work key from ${origin}/agents/keys. Otherwise: ${next}`}},
 })
 const settingsPaths=/^\/(?:api\/rer\/|rer-business)/
 

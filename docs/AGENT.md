@@ -32,8 +32,11 @@ run on the same computer.
 
 | Key | What the agent can do |
 | --- | --- |
-| **Look only** | Read the pages and drafts, visits and results, inquiries, and who has a place on a class or event. That includes names, addresses and messages of your customers. It can change nothing. |
-| **Look and work** | Also draft and lay out pages, publish, restore and schedule, write and date posts, answer and sort inquiries, keep events, their lists and payments, write to the people on them, and bring in an earlier website. |
+| **Look only** | Read the pages and drafts, visits and results, inquiries, who has a place on a class or event, and who told your company to stop writing. That includes names, addresses and messages of your customers. It can change nothing. |
+| **Look and work** | Also draft and lay out pages, publish, restore and schedule, write and date posts, answer and sort inquiries, keep events, their lists and payments, write to the people on them, bring in stops that people said to your other tools, and bring in an earlier website. |
+
+A key keeps what it could do on the day you made it. A key from before 0.1.34 neither reads nor
+brings in [who said stop](#people-who-said-stop): make a new key for that, and stop the old one.
 
 No key gives consent, changes legal wording, the domain, roles or access, erases anybody,
 or answers what waits for you.
@@ -76,8 +79,8 @@ the person who made it is no longer an owner. It is never carried in a backup of
 
 Connect to `/mcp` on the address of the owner's Pane, with the key as a bearer token.
 `tools/list` shows only what your key opens, and `pane.site.status` is the first call. If a
-call is refused as `insufficient_scope`, your key only looks: ask the owner for one that
-looks and works. If it is refused as `unauthenticated`, the key was stopped, has ended or
+call is refused as `insufficient_scope`, your key only looks, or is older than the tool: ask the owner
+for a new one that looks and works. If it is refused as `unauthenticated`, the key was stopped, has ended or
 was copied wrong: ask for a new one. `pane.outside.list` names who wrote, took a place or
 gave one back since a time, by ids alone, with the read that shows the words.
 
@@ -1433,8 +1436,9 @@ Pane keeps each stop with the day and the place where it was said.
 | The automatic receipt for an inquiry, and mail about a place the person holds or money owed for it | Sent |
 | Sign-in mail and mail to the company's own team | Sent |
 
-Through the Business the calls are `pane.stops.read` (`stops:read`) and
-`pane.stops.take` (`stops:write`). The helper has the same two:
+At `/mcp` the calls are `pane.stops.read` (`stops:read`) and `pane.stops.take` (`stops:write`).
+The owner grants them in the Business. Of the owner's own keys, **Look only** reads and **Look and work** also
+takes. The helper has the same two:
 
 ```sh
 node scripts/pane.mjs stops --origin http://127.0.0.1:8787 --token-file /private/inbox --since MARK
@@ -1447,6 +1451,7 @@ The file holds up to 1,000 stops:
 - `at` is when the person said it, a day or a time with its zone. `said_to` is where.
   Pass both on as you read them.
 - `taken` counts the new stops and `already` those Pane had. The same stop again changes nothing.
+  Said again on a later day it counts as new, so that your other tools get the later day.
   `unreadable` names the row and what is wrong with it.
 - `newer_yes` lists people who ticked the box for email on a form here after that stop. Their yes stays, for
   Pane alone. Pane never passes a yes on.

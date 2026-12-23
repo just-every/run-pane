@@ -95,6 +95,17 @@ export async function ownAgent(t){
  assert.equal((await work.agent.act('pane.inquiries.reply',{id:letter.id,version:letter.version,subject:'Your windows',body:'$240.'})).error,'mail_off')
  assert.equal((await a.db.prepare("SELECT COUNT(*) AS n FROM agent_door_approvals WHERE state='pending'").first()).n,0)
 
+ // Looking reads who said stop to any tool. Only working brings a stop in.
+ const stop={stops:[{email:'ned@example.test',at:'2026-03-31',said_to:'Newsletter, unsubscribe link'}]}
+ assert.equal((await look.agent.act('pane.stops.take',stop)).error,'insufficient_scope')
+ assert.equal(ok(await work.agent.act('pane.stops.take',stop)).taken,1)
+ assert.deepEqual(ok(await look.agent('pane.stops.read')).stops.map(row=>[row.email,row.said_to]),[['ned@example.test','Newsletter, unsubscribe link']])
+ // A key made before Pane had stops keeps what it opened then, and the refusal says that a new one is needed.
+ const early=await a.makeKey('Early','work');await a.db.prepare("UPDATE agent_door_installer_grants SET scopes=(SELECT json_group_array(value) FROM json_each(scopes) WHERE value NOT GLOB 'stops:*') WHERE agent=?").bind('own:'+early.id).run()
+ ok(await early.agent('pane.site.status'));assert.ok(!(await early.agent.names()).some(name=>name.startsWith('pane.stops.')))
+ assert.match(JSON.stringify(await early.agent.rpc('tools/call',{name:'pane.stops.read',arguments:{}})),/insufficient_scope[\s\S]*came with an update[\s\S]*new Look and work key/)
+ await early.stop()
+
  // Pause holds both, also a date that waits, and lets both go on.
  const later=ok(await work.agent.act('pane.site.prepare',{version:ok(await work.agent('pane.site.pages')).version,site:{pages:[{slug:'home',title:'Clear windows in summer'}]}}))
  const plan=await work.agent.act('pane.site.schedule',{version:later.version,revision:later.id,at:new Date(Date.now()+86400000).toISOString()})
