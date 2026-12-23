@@ -63,7 +63,11 @@ export const dateSummary:Summary=async(args,ctx)=>{
   ...(content.slug&&copy.blogSettings?[`Address: /site/${copy.blogSettings.prefix}/${content.slug}`]:[]),...(copy.categories?.length?['Categories: '+copy.categories.join(', ')]:[]),...(copy.tags?.length?['Tags: '+copy.tags.join(', ')]:[]),...unseen({...content,title} as Page),
   ...(content.sections?.length||copy.featuredImage?['It also has pictures or other blocks. Look at it in Pane under Posts.']:[]),...first(values,100)]}
 }
-const from=(db:D1Database,id:unknown)=>db.prepare('SELECT name,email FROM pane_messages WHERE id=?').bind(String(id)).first<{name:string;email:string}>()
+/** Who sent an inquiry. The name is what somebody typed, up to 2,000 letters in a form of its own. It must not push the answer out of sight. */
+const from=async(db:D1Database,id:unknown)=>{
+ const row=await db.prepare('SELECT name,email FROM pane_messages WHERE id=?').bind(String(id)).first<{name:string;email:string}>()
+ return row&&{name:words(row.name,120),email:row.email}
+}
 export const inquiry=(verb:string):Summary=>async(args,ctx)=>{
  const row=await from(ctx.db,args.id)
  return {target:{id:String(args.id),...(row?{name:row.name,email:row.email}:{})},
