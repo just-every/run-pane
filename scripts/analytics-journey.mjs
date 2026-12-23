@@ -13,11 +13,16 @@ const measurement = 'G-SYNTH12345', vaneAddress = 'https://vane.example.test'
 const goals = ['Quote request | form | contact', 'Phone calls | phone']
 // Network-edge stand-ins for the two providers' scripts. Each follows its provider's documented contract: Vane's
 // script sends nothing under GPC or DNT and reports `vane(name)` events; the Google tag reads dataLayer commands.
+// Like Vane's script it reads its settings first, then runs the calls made meanwhile, then sends its own page load.
+// It drops an event that comes before a page load was accepted and does not count the same address twice.
 const vaneScript = `(()=>{const s=document.currentScript,site=s.dataset.site,base=new URL(s.src).origin
 if(navigator.globalPrivacyControl||navigator.doNotTrack==='1')return
-const send=(path,body)=>fetch(base+path,{method:'POST',keepalive:true,credentials:'omit',headers:{'Content-Type':'text/plain'},body:JSON.stringify({site,...body})}).catch(()=>{})
-send('/api/vane/collect',{path:location.pathname})
-window.vane=(name)=>send('/api/vane/custom',{name,path:location.pathname})})()`
+const send=(path,body)=>fetch(base+path,{method:'POST',keepalive:true,credentials:'omit',headers:{'Content-Type':'text/plain'},body:JSON.stringify({site,...body})})
+let last=null,accepted=false,turn=new Promise(resolve=>setTimeout(resolve,50))
+const view=async()=>{if(location.pathname===last)return;last=location.pathname;accepted=(await send('/api/vane/collect',{path:last})).ok}
+const call=async name=>{if(name==='pageview')await view();else if(accepted)await send('/api/vane/custom',{name,path:location.pathname})}
+window.vane=name=>{turn=turn.then(()=>call(name)).catch(()=>{})}
+setTimeout(()=>window.vane('pageview'),50)})()`
 const gtagScript = `(()=>{const id=new URL(document.currentScript.src).searchParams.get('id'),consent={},config={}
 const ping=(en,extra={})=>navigator.sendBeacon('https://www.google-analytics.com/g/collect?'+new URLSearchParams({v:'2',tid:id,en,gcs:JSON.stringify(consent),...extra}))
 const handle=args=>{
@@ -188,6 +193,7 @@ try {
  await reader.locator('[data-analytics-consent]').waitFor({state: 'visible'})
  await sendQuote(reader); await reader.waitForTimeout(300)
  assert.equal(beside.vane.filter(hit => hit.name === 'Quote request').length, 1, 'Vane hears of the form goal beside custom code')
+ assert.equal(beside.vane.filter(hit => hit.door === '/api/vane/collect').length, 2, 'The form page and its thank-you view are one page load each')
  await both.close()
  console.log('Analytics browser journey passed: published Vane and GA4 connections, Vane page views and goals, zero Google requests before consent or after refusal, consented GA4 page views and goals with advertising storage denied, cookie clearing on withdrawal, zero third-party requests under GPC, and tooltips on icon-only controls at 1440 and 390.')
 } finally { await browser.close(); if (ownsFixture) await fixture.stop() }
