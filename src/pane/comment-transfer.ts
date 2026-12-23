@@ -6,7 +6,8 @@ import {commentList,type Comment} from './comments'
 import {escape,key,hidden} from './ui/kit'
 import {blogPostPath} from './post-links'
 const digest=async(value:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),n=>n.toString(16).padStart(2,'0')).join('')
-const tag=(name:string,value:string)=>`<${name}>${escape(value)}</${name}>`
+/** XML has no way to write these signs, so one of them in a comment would make the whole file unreadable. */
+const tag=(name:string,value:string)=>`<${name}>${escape(value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff\p{Cs}]/gu,''))}</${name}>`
 /** Private owner export: email addresses never enter the public feed. */
 export async function exportCommentWxr(env:Bindings){
  const current=await latestContent(env.DB);if(!current)throw Error('Save a site first.')
