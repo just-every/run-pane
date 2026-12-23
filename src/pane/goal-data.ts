@@ -1,5 +1,6 @@
 import type { Goal, GoalType } from './goals'
 import type { VisitDimensions } from './visit-dimensions'
+import { namedReferrer } from './visit-data'
 
 export type GoalRow = { label: string; visits: number; conversions: number }
 export type GoalReport = { id: string; name: string; type: GoalType; page?: string; visits: number; conversions: number; rate: number | null; byPage: GoalRow[]; bySource: GoalRow[]; byCampaign: GoalRow[] }
@@ -16,7 +17,7 @@ export async function revisionGoals(db: D1Database, revision: string): Promise<G
  * changes one row on acceptance and zero on replay. Clicks are independent. */
 export const goalStatement = (db: D1Database, ids: string[], path: string, dimensions: VisitDimensions, receiptDay?: string) =>
   db.prepare(`INSERT INTO pane_goals(day,goal,path,source,device,country,region,campaign,referrer,medium,campaign_source,count)
-    SELECT ?,value,?,?,?,?,?,?,?,?,?,1 FROM json_each(?) WHERE ? OR changes()=1
+    SELECT ?1,value,?2,?3,?4,?5,?6,?7,${namedReferrer('pane_goals','?1','?8')},?9,?10,1 FROM json_each(?11) WHERE ?12 OR changes()=1
     ON CONFLICT DO UPDATE SET count=count+1`)
     .bind(receiptDay ?? new Date().toISOString().slice(0, 10), path, dimensions.source, dimensions.device, dimensions.country, dimensions.region, dimensions.campaign, dimensions.referrer, dimensions.medium, dimensions.campaignSource, JSON.stringify(ids), receiptDay ? 0 : 1)
 
