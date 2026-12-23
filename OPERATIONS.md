@@ -30,6 +30,8 @@ owner approved for later stays approved and happens once on the new release.
 
 1. Let the last messages arrive. Start `rer dev`, wait until it prints
    `RER_SCHEDULED` with `ok` after the last visitor, then `rer dev --stop`.
+   Started without a terminal, it writes `"event":"scheduled"` with `"ok":true` to
+   the log that it names. That log keeps earlier runs, so check the time.
 2. Copy the stopped installation, as in
    [A full copy](docs/BACKUP-RESTORE.md#a-full-copy). This copy is the way back.
 3. Write down the numbers on the Inquiries and Sites pages, and the planned dates.
@@ -37,12 +39,12 @@ owner approved for later stays approved and happens once on the new release.
 
    ```sh
    git fetch --tags origin
-   git checkout v0.1.28
+   git checkout TAG
    rer install
    rer dev
    ```
 
-   Use the tag of the release you want. `rer dev` applies the new migrations by
+   `TAG` is the release you want, such as `v0.1.28`. `rer dev` applies the new migrations by
    itself, each once, before it starts. Nothing else is needed for them.
 5. Compare the numbers and dates, open the live pages signed out, and wait for
    one more `RER_SCHEDULED` with `ok`.
@@ -100,8 +102,8 @@ Nothing is lost by stopping. Do not edit or delete tables in your only copy.
 
 1. Make a [full copy](docs/BACKUP-RESTORE.md#a-full-copy) of the present state, or
    a hosted backup.
-2. Run the same command again: `rer setup --owner-email THE_OWNER` locally,
-   `rer deploy` when hosted. It continues after the last recorded migration.
+2. Run the same command again: `rer setup --owner-email THE_OWNER` locally
+   (`OWNER_EMAIL` in `.dev.vars` is the address), `rer deploy` when hosted. It continues after the last recorded migration.
    Use `rer setup`, not `rer dev`, because it names the migration that fails.
 3. See what is recorded and what is open. `rer doctor` does not check this.
 
@@ -115,21 +117,33 @@ Nothing is lost by stopping. Do not edit or delete tables in your only copy.
    and update again. Messages that arrived since are only in the copy from step 1.
    Hosted: use [Time Travel](docs/BACKUP-RESTORE.md#undo-damage-in-a-hosted-database)
    to the moment before the update, then `rer deploy`.
-5. Without a copy from before: rehearse on a duplicate. Read the failing file in
-   `migrations/core`. Only a table that this file creates and that holds no row
-   may be dropped there, and then step 2 runs the whole file. Compare the
-   counts of all other tables before you do the same to the original.
+5. Without a copy from before: rehearse in a second checkout with a full copy. There run
+   only the commands below, never `rer dev`, which would send to the sales tool a second time. Read
+   the failing file in `migrations/core`. Only a table that this file creates and that
+   holds no row may be dropped, and then step 2 runs the whole file:
+
+   ```sh
+   pnpm exec wrangler d1 execute foundation --local --persist-to .wrangler/state --command "SELECT count(*) FROM TABLE_NAME"
+   pnpm exec wrangler d1 execute foundation --local --persist-to .wrangler/state --command "DROP TABLE TABLE_NAME"
+   ```
+
+   Run `pnpm exec wrangler d1 export foundation --local --output FILE` before and after, and
+   `node scripts/hosted-copy.mjs compare` on the two files: only the new tables and
+   `d1_migrations` may differ. Then do the same to the original.
+6. Messages that came in just before the stop reach Inquiries with the first minute
+   after the start, so the number may grow. That is right.
 
 ## When something stopped working
 
-Copy first, then look. `/health` and `rer doctor` can be fine in every one of these cases.
+Look first. Make a backup before you change the database; putting back one setting needs
+none. `/health` and `rer doctor` can be fine in every one of these cases.
 
 | What you see | Look at | Mend |
 |---|---|---|
 | Planned publications, reminders or new messages do not appear. Sites says **Planned work stands still**, or **Last checked** is older than ten minutes | The job that runs every minute: `crons` in `deploy.json` and `triggers.crons` in `wrangler.jsonc` must both hold `* * * * *` | Put it back, commit, `rer deploy`. Locally `rer dev` runs it, and nothing runs while Pane is stopped |
-| Answers show **failed**, sign-in links do not arrive | `why` beside the answer, or under it in Inquiries. The mail service refused the key or the sender | Ask the owner for a new key from the mail service. `rer deploy --set-secret MAIL_API_KEY` with the value in a private `--env-file`. Test with a sign-in link to the owner. Send each failed answer again; the ones marked accepted went out |
-| The sales tool or Stripe no longer works, and Pane names `INSTALLATION_KEY` | The key that seals stored secrets is missing or was replaced | Put the earlier key back: `.rer/deploy/production.secrets.env` or your backup has it, locally `.dev.vars`. Then `rer deploy --set-secret INSTALLATION_KEY`. Waiting inquiries go out by themselves |
-| The same, and the earlier key is lost | Nothing can open those two secrets again | Set a new key first. Then the owner enters the secret again under Inquiries → Sales tool, and connects Stripe again. Connections to other services that Pane holds a key for are made again too. The website, inbox, places and payment records do not depend on this key |
+| Answers show **failed**, sign-in links do not arrive | `why` beside the answer, or under it in Inquiries. The mail service refused the key or the sender | Ask the owner for a new key from the mail service. `rer deploy --set-secret MAIL_API_KEY` with the value in a private `--env-file`. Then send one failed answer again. When it is accepted the key works: send the others that failed, and none that was accepted. A sign-in link proves it only in the owner's mailbox, because the page says the same either way, and after a few tries it refuses for 15 minutes |
+| The sales tool or Stripe no longer works, and Pane names `INSTALLATION_KEY` | The key that seals stored secrets is missing or was replaced | Hosted: the line `INSTALLATION_KEY=` in `.rer/deploy/production.secrets.env` must hold the earlier key. Take the file from your backup if it is not there, then `rer deploy`, which gives the Worker a key it lacks. Local: put the line back into `.dev.vars` and start again. Inquiries that failed for this reason go out by themselves. In Stripe, look at the webhook's failed events since then and resend them; Pane counts each once |
+| The same, and the earlier key is lost, or the Worker holds another one | Nothing can open those two secrets again. rer does not replace a key by hand | Without any key: `rer deploy` makes a new one, locally `rer setup --owner-email THE_OWNER`. Then the owner enters the secret again under Inquiries → Sales tool, and connects Stripe again. Connections to other services that Pane holds a key for are made again too. The website, inbox, places and payment records do not depend on this key |
 | The form tells visitors it cannot take messages | `formStatus` names what is missing | Usually Cloudflare Turnstile: `rer deploy` makes the widget and names what it lacks |
 | Pane does not start after an update | `rer setup --owner-email THE_OWNER` names the failing step | [An update that stopped](#an-update-that-stopped) |
 | `This action requires a native owner sign-in` | You used the link of `rer dev` | Stop it and use the link that `rer preview` prints |

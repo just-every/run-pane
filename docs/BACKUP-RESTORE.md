@@ -8,7 +8,7 @@ Copies hold customer data and, some of them, keys: keep them private, outside
 |---|---|---|
 | Local | [A full copy](#a-full-copy) of the stopped folder | Everything, settings and keys too. The best one before an update |
 | Local | [An archive](#an-archive) from `rer export` | Site, inbox, files, places, approvals and history in one checked file. Not the settings and connections [listed below](#what-an-archive-leaves-out) |
-| Hosted | [A database file](#back-up-a-hosted-installation) from Cloudflare | Every table. Not the key that opens its stored secrets: copy `.rer/deploy` too |
+| Hosted | [A database file](#back-up-a-hosted-installation) from Cloudflare | Every table. Not the key that opens its stored secrets, which is in `.rer/deploy`, and not the settings of the Worker, such as the mail key, the sender and the domain. Nobody can read a Worker's secrets back: keep them in your password store |
 
 ## A full copy
 
@@ -114,8 +114,8 @@ git rev-parse HEAD > /private/path/commit.txt
 
 The second line matters. The exported file alone cannot be loaded again: D1 refuses
 SQL statements over 100 KB, and one saved website version is often longer. `prepare` writes
-a file with the same rows that D1 accepts, and checks that they are the same.
-D1 answers no requests while it exports, so choose a quiet minute.
+a file with the same rows that D1 accepts, and checks that they are the same. It refuses a
+file that broke off, or that another release made. D1 answers no requests while it exports, so choose a quiet minute.
 Messages of the last minute may not be in it yet.
 
 Prove it in an empty checkout of the same commit on your own computer:
@@ -144,10 +144,36 @@ pnpm exec wrangler d1 time-travel info DATABASE --timestamp 2026-12-01T08:00:00Z
 pnpm exec wrangler d1 time-travel restore DATABASE --timestamp 2026-12-01T08:00:00Z
 ```
 
-Afterwards [repeat every erasure](#an-older-backup-with-an-erased-person) made since. If the
-database itself is gone, do not deploy over it: `rer deploy` refuses a missing database so that it
-does not start an empty one. Load `pane-restore.sql` into a local checkout as above, so
-that the company can read its data, and then plan the new hosted installation.
+Afterwards [repeat every erasure](#an-older-backup-with-an-erased-person) made since.
+
+### Put a hosted backup back on Cloudflare
+
+Use this when the database or the whole installation is gone, or the damage is older than Time Travel
+reaches. `rer deploy` refuses a missing database so that it does not start an empty one, so
+the backup goes into a new environment:
+
+1. Load the backup [on your own computer](#back-up-a-hosted-installation) first, so that the company can read
+   its data while you work.
+2. If the old installation still runs, make a last backup and delete its cron trigger in the
+   Cloudflare dashboard (the Worker, Settings, Triggers), or both send and publish the same.
+3. In a checkout of the commit in `commit.txt`, write a private file with mode 0600 that holds the mail
+   settings and `INSTALLATION_KEY=` with the key from the saved
+   `production.secrets.env`. Then:
+
+   ```sh
+   rer install
+   rer deploy --environment restored --env-file /private/path/restored.env
+   node scripts/hosted-copy.mjs prepare /private/path/pane.sql /private/path/pane-over.sql --replace
+   pnpm exec wrangler d1 execute NEW_DATABASE --remote --yes --file /private/path/pane-over.sql
+   pnpm exec wrangler d1 export NEW_DATABASE --remote --output /private/path/again.sql
+   node scripts/hosted-copy.mjs compare /private/path/pane.sql /private/path/again.sql
+   ```
+
+   `NEW_DATABASE` is the name that the deployment printed, usually `pane-restored-db`. With `--replace` the
+   file first deletes the tables of the database it is loaded into. Never load it into one whose data
+   you need. The minute job may add a few rows to schedules, activity and visits before you compare.
+4. Sign in with `rer signin --environment restored`, compare the pages and numbers, and only then
+   [move the domain](MOVE-IN.md#move-the-domain).
 
 These hosted commands were checked with a local D1 and the pinned tools. They have
 not been run against a real Cloudflare account.
