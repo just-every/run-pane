@@ -2,7 +2,12 @@ import {createHmac,timingSafeEqual} from 'node:crypto'
 import {Buffer} from 'node:buffer'
 import type {Bindings} from '../auth.server'
 import {layoutCss} from '../../public/pane-layout.mjs'
+import {isProtected} from './access'
 import {adobeResponse} from './adobe-fonts'
+import {collectionPages} from './collection-page'
+import {libraryDownload} from './library-files'
+import {blogPages,siteAnswers} from './site-addresses'
+import {escape} from './ui/kit'
 import {fontResponse} from './fonts'
 import type {Site} from './model'
 import type {MenuItem} from './navigation'
@@ -20,25 +25,42 @@ const mac=(env:Bindings,data:string)=>createHmac('sha256',env.SESSION_SECRET).up
 
 // A link to a page of this draft stays in the draft. The live page behind it
 // has a working form and counts visits.
-function draftLinks(site:Site,url:URL){
+function draftLinks(site:Site,url:URL,whole=false){
  const base=url.pathname.split('/').slice(0,3).join('/')+'/',pages=new Map(activePages(site).map(page=>[pagePath(site,page.slug),page.slug]))
  return new HTMLRewriter().on('a[href]',{element(link){
   const href=link.getAttribute('href')
   if(!href||!URL.canParse(href,url.href))return
   const target=new URL(href,url),slug=target.origin===url.origin?pages.get(target.pathname):undefined
   if(slug!==undefined)link.setAttribute('href',base+encodeURIComponent(slug)+target.search+target.hash)
+  // Whoever decides about the draft stays in it for every other address too, or the live website would answer for it.
+  else if(whole&&target.origin===url.origin&&target.pathname.startsWith('/site/')&&target.pathname!=='/site/search')link.setAttribute('href',base+target.pathname.slice(6)+target.search+target.hash)
  }})
+}
+/** The draft for the people who decide about it: every page, post, event and file it would publish, and for any other
+ * address what visitors would find there. */
+export async function wholePreview(draft:Site,parts:string[],request:Request,url:URL){
+ const site={...draft,pages:[...draft.pages,...collectionPages(draft),...blogPages(draft)]},slug=parts.length?decodeURIComponent(parts.join('/')):homeSlug(draft)!,page=activePages(site).find(page=>page.slug===slug)
+ if(page){
+  const response=await previewPage(site,slug,request,url,true)
+  return isProtected(draft,page)?new HTMLRewriter().on('.preview-banner span',{element(note){note.append(' Visitors need a password or a membership to open this page.')}}).transform(response):response
+ }
+ const path='/site/'+parts.join('/'),row=draft.redirects?.find(row=>row.from===path)
+ if('/'+parts[0]+'/'==='/files/'){const file=libraryDownload(draft,parts[1]??'',request.method==='HEAD');if(file.ok)return file}
+ const answers=siteAnswers(draft,path),words=row?`This address leads visitors on to ${row.to}.`:answers?'This address opens once the draft is published. The preview does not show it.':'Nothing in this draft answers at this address. After it is published, visitors who follow a link to it read “Page not found”.'
+ const body=`<div class="public-site"><div class="public-shell"><main class="public-main" id="main"><h1>${answers?'Not in the preview':'No such page in this draft'}</h1><p><code>${escape(path)}</code></p><p>${escape(words)}</p><p><a href="/preview/${escape(url.pathname.split('/')[2])}">Back to the draft’s front page</a></p></main></div></div>`
+ const response=await document('Preview',body,'site')
+ return new Response(response.body,{status:404,headers:response.headers})
 }
 
 /** One draft page with the styles and fonts it asks for at the same address. */
-export async function previewPage(site:Site,slug:string,request:Request,url:URL){
+export async function previewPage(site:Site,slug:string,request:Request,url:URL,whole=false){
  if(url.searchParams.has('pane-font'))return fontResponse(site.styles?.fonts,url.searchParams.get('pane-font'),request.method)
  if(url.searchParams.has('pane-style-css')){
   const page=site.pages.find(page=>page.slug===slug)
   return new Response(siteStyleCss(site.styles,url.pathname)+(page?.sections?layoutCss(page.sections):''),{headers:{'content-type':'text/css; charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff'}})
  }
  const page=await document('Preview',publicPage(site,slug,'preview',false,false,undefined,undefined,url.pathname),'site',undefined,undefined,pageLocale(site,site.pages.find(page=>page.slug===slug)))
- return adobeResponse(draftLinks(site,url).transform(page),site.styles)
+ return adobeResponse(draftLinks(site,url,whole).transform(page),site.styles)
 }
 
 // Only this grant's own latest preparation while it is the newest draft, and

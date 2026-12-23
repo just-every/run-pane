@@ -8,7 +8,6 @@ import {adobeResponse} from './adobe-fonts'
 import {submissionCsv,submissionForms} from './submission-export'
 import {collectionPrivateResponse} from './collection-handlers'
 import {placesPrivateResponse} from './places/http'
-import {collectionPages} from './collection-page'
 import {contentTrash,contentHistory,deleteContent,restoreContent} from './lifecycle-store'
 import {trashScreen,historyScreen} from './ui/lifecycle'
 import {exportCommentWxr,planCommentTransfer,applyCommentTransfer,transferForm,transferReview} from './comment-transfer'
@@ -49,7 +48,7 @@ import { exportSite } from './site-export'
 import { activity, erasePerson } from './audit'
 import { agentErasure } from './agent-door/erasure'
 import { markReviewed } from './schedules'
-import { activePages, homeSlug } from './pages'
+import { activePages } from './pages'
 import { wireDatabase } from '@runeditrun/rer/internal/modules/d1-transport/index.mjs'
 import { erasureStatements, invalidateTransfersStatements } from '@runeditrun/rer/internal/modules/portability/journal.mjs'
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
@@ -57,7 +56,7 @@ import { dashboardData } from './data'
 import { withReplySentences } from './reply-sentence'
 import { prepare, DraftConflict, revokePublication, publish, revision, normalizeSite, siteFromForm } from './content'
 import { document, screens, workspace } from './views'
-import { openPreview, previewPage } from './preview'
+import { openPreview, wholePreview } from './preview'
 import { shell } from './ui/shell'
 import { moveReview, moveReport } from './ui/moves'
 import { crawlChallenge, crawlSource } from './import-crawl'
@@ -208,10 +207,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    if(!editor)return json({error:'An owner or admin must preview.'},403)
    const [, ,id,...parts]=path.split('/'),row=await env.DB.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(id).first()
    if(!row)return json({error:'Preview not found.'},404)
-   const site=revision(row).site,slug=parts.length ? decodeURIComponent(parts.join('/')) : homeSlug(site)!
-   site.pages=[...site.pages,...collectionPages(site)]
-   if(!activePages(site).some(page=>page.slug===slug))return json({error:'Preview not found.'},404)
-   return previewPage(site,slug,request,url)
+   return wholePreview(revision(row).site,parts,request,url)
   }
   if(request.method==='GET' && ['/api/pane/activity','/api/pane/activity/export'].includes(path)) {
    if(!owner)return json({error:'Owner only.'},403)

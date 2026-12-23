@@ -510,6 +510,12 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
  assert.deepEqual(pictures.map(({places,here})=>[places,here]),[[['/site'],false],[['/site/blog/first-class'],false]]);assert.deepEqual(pdfs.map(row=>[row.places,row.here]),[[['/site/classes','/prices.pdf'],false]]);assert.ok(roomBytes>1000000)
  assert.match((await (await send({pictures:[{from:'https://elsewhere.example/x.png',src:png,width:1,height:1}]})).json()).error,/nothing imported here names/)
  const placed=await ok(await send({pictures:pictures.map(({from})=>({from,src:png,width:1,height:1,alt:'Mats by the window'})),pdfs:[{from:pdfs[0].from,data:Buffer.from('%PDF-1.4\nprices').toString('base64')}]}));assert.equal(placed.left,0)
+ // The owner reads the whole draft before the yes: the list of posts, a post and the price sheet, and what no page answers.
+ const draftAt=path=>f.request('/preview/'+placed.id+path,{headers:{Cookie:owner}}),listOf=await (await draftAt('/blog')).text()
+ assert.match(listOf,/Your first class · Sep 3, 2030/);assert.match(await (await draftAt(listOf.match(/\/preview\/[^/]+(\/blog[^"]*first-class)"/)[1])).text(),/Bring nothing\./)
+ assert.match(await (await draftAt((await (await draftAt('/classes')).text()).match(/\/preview\/[^/]+(\/files\/[^"]+)"/)[1])).text(),/^%PDF-/)
+ const nowhere=await draftAt('/summer');assert.equal(nowhere.status,404);assert.match(await nowhere.text(),/visitors who follow a link to it read “Page not found”/)
+ assert.doesNotMatch(await screen('/app/search'),/Broken internal link: \/site\/blog/)
  assert.doesNotMatch(await (await f.request('/site')).text(),/pane-image/,'A draft shows nothing');await ok(await f.request('/api/pane/publish',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({revision:placed.id})}))
  for(const [path,alt] of [['/site','River light'],['/site/blog/first-class','Mats by the window']]){
   const image=(await (await f.request(path)).text()).match(/<img src="([^"]*pane-image=old-[^"]*)"[^>]*alt="([^"]*)"/);assert.equal(image?.[2],alt,path)
