@@ -2,10 +2,11 @@
 // Works on the SQL files that `wrangler d1 export` writes. It reads and writes
 // files only and never contacts a provider.
 import { createHash } from 'node:crypto';
-import { open, readFile } from 'node:fs/promises';
+import { open, readdir, readFile } from 'node:fs/promises';
 
 const usage = `Usage:
   node scripts/hosted-copy.mjs prepare COPY.sql RESTORE.sql   write a file D1 accepts, with the same rows
+      --replace   the file first deletes those tables where it is loaded: only for a new, still unused installation
   node scripts/hosted-copy.mjs compare COPY.sql OTHER.sql     compare every row of two copies; exit 1 when they differ`;
 // D1 refuses a statement over 100,000 bytes. A site version or a kept original
 // of a moved website is often longer, so its text travels in pieces.
@@ -35,12 +36,31 @@ async function load(path) {
  return { schema, tables, counters };
 }
 
-async function prepare(from, to) {
- const copy = await load(from), file = await open(to, 'wx', 0o600);
+/** An export that broke off is still valid SQL. It then lacks tables, or the indexes and rules that come last. */
+async function whole(path, copy) {
+ const { DatabaseSync } = await import('node:sqlite');
+ const folder = new URL('../migrations/core/', import.meta.url), files = (await readdir(folder)).filter(file => file.endsWith('.sql')).sort();
+ const ledger = copy.tables.find(table => table.name === 'd1_migrations'), recorded = ledger ? Array.from(ledger.rows(), row => row.name) : [];
+ if (!recorded.length) fail(`${path} is not whole: it has no record of its migrations. Export again.`);
+ const unknown = recorded.filter(file => !files.includes(file));
+ if (unknown.length) fail(`${path} was made by another release: this checkout has no ${unknown.join(', ')}. Use the commit that made it.`);
+ const fresh = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false });
+ for (const file of files.filter(file => recorded.includes(file))) fresh.exec(await readFile(new URL(file, folder), 'utf8'));
+ const held = new Set(copy.schema.map(item => item.name));
+ const missing = fresh.prepare("SELECT name FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%'").all().map(item => item.name).filter(item => !held.has(item));
+ if (missing.length) fail(`${path} is not whole: ${missing.length} tables, indexes or rules of this release are missing, such as ${missing.slice(0, 3).join(', ')}. The export broke off. Export again.`);
+}
+
+async function prepare(from, to, replace) {
+ const copy = await load(from);
+ await whole(from, copy);
+ const file = await open(to, 'wx', 0o600);
  const write = statement => file.write(statement + ';\n');
  let rows = 0, split = 0;
  try {
   await write('PRAGMA defer_foreign_keys=TRUE');
+  // Views first and tables in reverse, so nothing that is dropped is still used by something that stays.
+  if (replace) for (const item of [...copy.schema.filter(item => item.type === 'view').reverse(), ...copy.tables.toReversed()]) await write(`DROP ${item.type.toUpperCase()} IF EXISTS ${name(item.name)}`);
   await write('CREATE TABLE pane_restore_pieces(value INTEGER NOT NULL,part INTEGER NOT NULL,text TEXT NOT NULL,PRIMARY KEY(value,part))');
   // Indexes before rows: some rows point to a pair of columns that only an index makes unique.
   for (const item of [...copy.tables, ...copy.schema.filter(item => item.type === 'index')]) await write(item.sql);
@@ -69,7 +89,7 @@ async function prepare(from, to) {
   for (const item of copy.schema.filter(item => !['table', 'index'].includes(item.type))) await write(item.sql);
  } finally { await file.close(); }
  await same(from, to);
- return { restore: to, tables: copy.tables.length, rows, splitRows: split };
+ return { restore: to, tables: copy.tables.length, rows, splitRows: split, ...(replace ? { replaces: true } : {}) };
 }
 
 const digest = table => {
@@ -95,10 +115,10 @@ async function same(first, second) {
  if (result.found.length) fail(`${second} does not hold the same as ${first}: ${result.found.map(item => item.table).join(', ')}.`);
 }
 
-const [command, first, second, ...rest] = process.argv.slice(2);
+const replace = process.argv.includes('--replace'), [command, first, second, ...rest] = process.argv.slice(2).filter(argument => argument !== '--replace');
 try {
- if (!['prepare', 'compare'].includes(command) || !first || !second || rest.length) { console.error(usage); process.exitCode = 2; }
- else if (command === 'prepare') console.log(JSON.stringify(await prepare(first, second)));
+ if (!['prepare', 'compare'].includes(command) || !first || !second || rest.length || replace && command !== 'prepare') { console.error(usage); process.exitCode = 2; }
+ else if (command === 'prepare') console.log(JSON.stringify(await prepare(first, second, replace)));
  else {
   const { found, ...counted } = await differences(first, second);
   console.log(JSON.stringify({ same: !found.length, ...counted, ...(found.length ? { different: found } : {}) }, null, 1));
