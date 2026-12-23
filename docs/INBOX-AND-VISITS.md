@@ -36,8 +36,8 @@ addresses beside a form and chooses **Save**. Each form has its own list, so quo
 requests can go to one person and contact messages to another. It applies from the
 next message on. Imported and earlier messages send nothing.
 
-Each email names the form and the page and holds the person's answers. Uploaded
-files stay in the inbox. Replying to the email writes to that person from your
+Each email names the form and the page and holds the person's answers. A newsletter or
+other consent box that was left empty reads **not ticked**. Uploaded files stay in the inbox. Replying to the email writes to that person from your
 own mail. Then mark the inquiry **Replied**, or Pane still reminds you. With the
 `rer` mail provider a reply does not reach the person, because the relay takes no
 reply address. The email says so by asking you to answer in Pane.
