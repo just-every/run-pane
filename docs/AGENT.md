@@ -921,7 +921,8 @@ with its form, field and rule, so one correction can put all of them right.
 
 Place each new form on a public page, or on a page added in the same draft.
 Include a required email field. Other ordinary fields can be text, phone,
-address, date or choice. A choice lists its answers in `options`. The inbox shows
+address, date or choice. A choice lists its answers in `options`. A text field with
+the key `message` gets a box of several lines, for up to 2,000 characters. The inbox shows
 the answer to the field with the key `name` as the sender, or “Website visitor”
 without one, and the first answered email field as their address. Preserve
 unrelated forms. On forms with consent, uploads or redirects, keep their
