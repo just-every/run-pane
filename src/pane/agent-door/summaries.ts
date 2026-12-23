@@ -43,8 +43,11 @@ export const publicationSummary=(verb:string):Summary=>async(args,ctx)=>{
   ...(current?siteChanges(current.site,site):[...(site.description?['Website description: '+site.description]:[]),...(site.forms??[]).map(newForm),...measurementChanges(undefined,site)]),
   ...added.flatMap(page=>[...newPrices(page,currency),...unseen(page)]),...added.map(page=>'New page: '+page.title),
   ...open(current?.site).filter(page=>!kept.has(page.slug)).map(page=>'No longer public: '+page.title)]
+ // The preview shows changed text and new pages, so only those are ever cut. Link addresses, prices and forms are always here.
+ const seen=(line:string)=>line.startsWith('Text on ')||line.startsWith('New page: '),rest=changes.filter(line=>!seen(line))
+ const listed=changes.length>100?[...rest,...first(changes.filter(seen),Math.max(20,100-rest.length))]:changes
  return {target:{id:next.id,name:next.site.name},items:[verb+(args.at?' at '+args.at:''),...(args.replace?['Replaces schedule '+args.replace]:[]),
-  'See it first: '+new URL('/preview/'+next.id,ctx.origin).href,...first(changes,100)]}
+  'See it first: '+new URL('/preview/'+next.id,ctx.origin).href,...listed]}
 }
 /** The exact copy that becomes public, read from the revision the call names. */
 export const dateSummary:Summary=async(args,ctx)=>{
