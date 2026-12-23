@@ -516,6 +516,7 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
  assert.deepEqual(went('page'),['Classes','Contact','Home']);assert.deepEqual(went('post'),['Your first class'])
  assert.match(leaving,/<wp:post_date_gmt>2030-09-03 16:00:00</);assert.match(leaving,/nicename="studio-life"/);assert.match(leaving,/domain="post_tag"/);assert.match(leaving,/<dc:creator>/)
  const kept=[...leaving.matchAll(/<wp:attachment_url>([^<]+)</g)].map(match=>new URL(match[1].replaceAll('&amp;','&')));assert.equal(kept.length,3)
+ for(const {href} of kept)assert.ok([...leaving.matchAll(/<content:encoded>(.*?)<\/content:encoded>/gs)].some(([,html])=>html.includes('"'+href+'"')),'WordPress swaps an address it finds letter for letter: '+href)
  for(const {pathname,search} of kept)assert.equal((await f.request(pathname+search)).status,200,pathname+search)
 })
 
