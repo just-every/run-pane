@@ -123,6 +123,11 @@ export async function restoreContent(db:D1Database,actor:Actor,input:Record<stri
  if(!source)throw Error('Choose a retained source revision.')
  const original=revision(source).site as LifecycleSite
  if(target.kind==='post'&&original.posts?.find(post=>post.id===target.id)?.author!==site.posts?.find(post=>post.id===target.id)?.author)throw new PostDenied('Historical content cannot change post ownership.')
+ // Only the owner authors custom code, so an older version brings back for others none that the page no longer has.
+ if(target.kind==='page'&&actor.role!=='owner'){
+  const now=site.pages.find(page=>(page.id??page.slug)===target.id),old=original.pages.find(page=>(page.id??page.slug)===target.id)
+  if(now&&old)old.customCode=now.customCode
+ }
  const ctx={actor:actor.id,at},transition=historical?restoreHistorical(site,original,{...target,revision:id},ctx):restoreTrash(site,original,target,ctx)
  return persist(db,actor,base,transition)
 }
