@@ -919,7 +919,8 @@ test('the owner says yes once to a new joining link and the mail about it, sees 
  await a.answer(page,'reject')
  // To ask less money, or none, is a commitment as much as to ask more.
  await agent.policy({...autonomousPolicy(),rules:[{id:'promises',class:'commitment',do:'approval',approver:['role:owner'],wait:'P1D'},...autonomousPolicy().rules]})
- for(const payments of [[],[{label:'Fee',cents:100,dueHours:72,ifLate:'ask'}]]){const {pending}=await save({payments});assert.ok(pending);await a.answer(pending,'reject')}
+ for(const payments of [[],[{label:'Fee',cents:100,dueHours:72,ifLate:'ask'}]]){const {pending}=await save({payments});assert.ok(pending)
+  assert.match(await (await a.request('/agents/approvals/'+pending,{headers:{Cookie:a.cookie}})).text(),/Policy amount USD\s\d+\.\d\d \(/);await a.answer(pending,'reject')}
  await agent.policy(mails())
 
  // Gil, Ivy and Jo cancel. Gil's money goes back. Ivy left long ago with nothing to settle, and Jo is on the list again.

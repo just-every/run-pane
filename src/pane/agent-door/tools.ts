@@ -1,7 +1,8 @@
 import {Buffer} from 'node:buffer'
 import {ToolRefusal,type ToolContext,type ToolDefinition} from '../../modules/agent-door/index.ts'
+import {withMoneyDisplay} from '../../modules/agent-door/page-words.ts'
 import type {Bindings} from '../../auth.server'
-import {businessWeekdays,usDefaults} from '../locale'
+import {businessWeekdays,supportedCurrencies,usDefaults} from '../locale'
 import {fieldTypes,openFieldTypes} from '../form-rules'
 import {publicationClasses} from '../publisher-content'
 import {importKinds} from '../import-report'
@@ -249,8 +250,11 @@ function mailReady(env:Bindings,ctx:ToolContext){
   {next:'Write the answer for the owner, who can send it with the company’s own mail. Once it was really sent, record it with pane.inquiries.triage, status replied.'})
 }
 
+/** Pane has always recorded a promised price in cents, so a request shows it as an amount. */
+const cents:Record<string,'minor'>=Object.fromEntries(supportedCurrencies.map(currency=>[currency,'minor']))
+
 export function paneTools(env:Bindings):ToolDefinition[]{
- return [outside,...list.map(({route,properties={},required=[],readOnly=false,classes=['standard'],facts=standard,input,output,blog,summary,kind,untrusted,...tool}):ToolDefinition=>({
+ return [outside,...list.map(({route,properties={},required=[],readOnly=false,classes=['standard'],facts=standard,input,output,blog,summary,kind,untrusted,...tool}):ToolDefinition=>withMoneyDisplay({
   ...tool,readOnly,classes,
   inputSchema:{type:'object',properties,...(required.length?{required}:{}),additionalProperties:false},
   outputSchema:{type:'object',additionalProperties:true},
@@ -270,5 +274,5 @@ export function paneTools(env:Bindings):ToolDefinition[]{
    const result=await callPane(env,ctx,route,native,!readOnly,chosen)
    return {result:output?await output(result,args,ctx):result}
   },
- }))]
+ },{commitment:cents}))]
 }
