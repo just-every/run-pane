@@ -90,8 +90,13 @@ export function pageChanges(old:Page,now:Page,currency:string,forms:Map<string,s
 }
 
 const asks=(field:FormField)=>`${field.label} (${field.type}, ${field.required?'required':'optional'}${field.options?.length?', '+field.options.join(' / '):''})`
+/** What a visitor reads besides the question itself. */
+const beside=(field:FormField):[string,string][]=>[['hint',field.help??''],['example in the empty field',field.placeholder??''],['message for a wrong answer',field.error??''],['sender named in the consent',field.business??''],['how often, in the consent',field.frequency??'']]
+/** A new question with every word a visitor reads. An event has no preview that would show them. */
+export const question=(field:FormField)=>[asks(field),...beside(field).filter(([,said])=>said).map(([what,said])=>`${what}: ${quoted(said)}`)].join(', ')
 /** Questions of a form or an event. */
-export const questionChanges=(old:FormField[],now:FormField[],name:(field:FormField)=>string,on='')=>pairs(old,now,name).flatMap(([a,b])=>!a?[`New question${on}: ${asks(b!)}`]:!b?[`Question removed${on}: ${asks(a)}`]:asks(a)!==asks(b)?[`Question${on}: ${asks(a)} → ${asks(b)}`]:same({...a,key:''},{...b,key:''})?[]:[`Question${on}: ${b.label}, its hint or its message for a wrong answer`])
+export const questionChanges=(old:FormField[],now:FormField[],name:(field:FormField)=>string,on='')=>pairs(old,now,name).flatMap(([a,b])=>!a?[`New question${on}: ${question(b!)}`]:!b?[`Question removed${on}: ${asks(a)}`]:
+ [...(asks(a)===asks(b)?[]:[`Question${on}: ${asks(a)} → ${asks(b)}`]),...beside(b).flatMap(([what,said],index)=>said===beside(a)[index][1]?[]:[`Question${on}: ${b.label}, ${what}: ${fromTo(beside(a)[index][1],said)}`])])
 function formChanges(old:SiteForm,now:SiteForm){
  return [`Changed form: ${now.name}`,...values([['Name of the form',old.name,now.name],['Button',old.submit,now.submit],['Leads after sending to',old.redirect??'',now.redirect??'']]),
   ...(old.confirmation===now.confirmation?[]:[`Thank-you text: ${fromTo(old.confirmation,now.confirmation)}`]),...questionChanges(old.fields,now.fields,field=>field.key)]

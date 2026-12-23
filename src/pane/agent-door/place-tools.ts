@@ -6,6 +6,7 @@ import {readEvent} from '../places/queue'
 import {groups} from '../places/views'
 import {localAt} from '../schedule-time'
 import {addSummary,attendanceSummary,dateLines,eventChanges,forInbox,personSummary,priceLines} from './place-summaries'
+import {question} from './differences'
 import type {Args,Summary} from './summaries'
 import {everyone,live,text,type Facts,type Tool} from './tool'
 
@@ -46,7 +47,7 @@ const eventSummary:Summary=async(args,ctx)=>{
  }
  const link=event.linkWhen==='first_payment'?['The joining link shows to each person after their first payment']:[]
  return {target:{name:event.title},items:['Offer places on this event',`Page: ${event.page}`,...dateLines(event),`Places: ${event.places}`,...priceLines(event),
-  ...(event.closes===event.starts?[]:[`Closes for new places: ${localAt(event.closes,event.zone)} ${event.zone}`]),`Offers to the waiting list stand for ${event.offerHours} hours`,...link,...event.questions.map(field=>`Asks: ${field.label}`),`State: ${event.state}`]}
+  ...(event.closes===event.starts?[]:[`Closes for new places: ${localAt(event.closes,event.zone)} ${event.zone}`]),`Offers to the waiting list stand for ${event.offerHours} hours`,...link,...event.questions.map(field=>`Asks: ${question(field)}`),`State: ${event.state}`]}
 }
 
 export const placeTools:Tool[]=[
