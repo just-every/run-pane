@@ -6,13 +6,13 @@ your workspace is at the address your terminal prints.
 
 ## Start Pane
 
-This line installs rer, then starts Pane. It is the line on the
-[Run page](https://run-pane.com/run):
+This line installs rer, then starts Pane:
 
 ```sh
 curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-pane
 ```
 
+The [Run page](https://run-pane.com/run) does the same in two lines.
 Git is required; rer brings Node and pnpm. The installer brings its own Node
 when you have no Node 22 or later; if it prints a line that puts rer on your
 PATH, run that line too. With Node 22 or later already installed, this line

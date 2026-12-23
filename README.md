@@ -184,8 +184,8 @@ Backups contain customer data: keep them private. An archive leaves out settings
 sign-ins, agent access and connected services, so keep `.dev.vars` beside it. Do not reset the only
 copy of your data. `rer reset --yes` deletes local state and settings.
 
-Deployment uses your own **RunEditRun Cloudflare account** and the Base owner-account
-kit, never this repository's author credentials:
+Deployment uses your own **Cloudflare account**, never this repository's author
+credentials:
 
 ```sh
 rer deploy --dry-run

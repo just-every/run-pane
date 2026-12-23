@@ -508,8 +508,7 @@ old-domain redirects.
 ## Controlled published-site crawls
 
 A native owner or admin can explicitly capture a Wix, Webflow, Framer or Durable
-published site through the authenticated helper. The adopted conservative default
-is pending ct approval under IMPORT-003/004: scoped tokens and members cannot
+published site through the authenticated helper. Scoped tokens and members cannot
 start crawls; only the exact DNS-controlled public HTTPS origin is fetched;
 there is no automatic capture, form submission, media fetch, redirect following,
 DNS write, cutover or publication. Source requests send no installation cookie
