@@ -367,6 +367,11 @@ test('an agent moves a WordPress site through the door, the owner publishes it, 
  // Once the owner published the post another way, nothing is missing any more.
  const kept=(await a.owner('/api/pane')).draft,post=kept.site.posts.find(post=>post.content.title==='First frost');await a.owner('/api/pane/posts/publish',{base:kept.id,id:post.id,review:post.review})
  assert.doesNotMatch(await sites(),/Planned by an agent, but not published/)
+ // The page editor names when the website went public, not when that draft was saved.
+ const waited=(await a.owner('/api/pane')).draft,prepared=await a.owner('/api/pane/prepare',{base:waited.id,site:{...waited.site,description:waited.site.description+' And 1999.'}})
+ await new Promise(done=>setTimeout(done,1100));await a.owner('/api/pane/publish',{revision:prepared.id})
+ const decision=(await a.db.prepare('SELECT created_at FROM pane_approvals WHERE revision=?').bind(prepared.id).first()).created_at
+ assert.ok((await (await a.request('/app',{headers:{Cookie:a.cookie}})).text()).includes(`Published <time datetime="${new Date(decision).toISOString()}"`))
 
  // A credential the Business retires while a call runs ends that call at its write.
  const claims={jti:'retired-while-running',exp:Math.floor(Date.now()/1000)+300},late=await agent.issue(claims),{installationId,issuer}=a.signer
