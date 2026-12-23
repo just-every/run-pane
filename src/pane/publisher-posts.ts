@@ -44,7 +44,8 @@ function liveBlog(scopes:string[],draft:Site,live:Site){
 
 export function checkSubmission(scopes:string[],target:string,hash:string,draft:Site,live:Site){
  const post=draft.posts?.find(p=>'post:'+p.id===target)
- if(!post||!owned(post,liveBlog(scopes,draft,live).id,hash)||post.state!=='review')throw denied()
+ if(!post||!owned(post,liveBlog(scopes,draft,live).id,hash))throw denied()
+ if(post.state!=='review')throw new PublishingError('Submit this post first. Only submitted copy can get a time.')
 }
 
 export async function workspace(db:D1Database,publisher:Publisher){
