@@ -4145,7 +4145,12 @@ test('a page agent works beside posts, takes back page copy without them and add
  assert.equal((await owner('draft-discard',{base:before.draft.id})).status,200)
  const again=await read('')
  assert.equal(again.live.id,before.live.id);assert.equal(again.draft.site.name,before.live.site.name)
- assert.deepEqual(again.draft.site.pages,before.live.site.pages);assert.deepEqual(again.draft.site.posts,before.draft.site.posts)
+ assert.deepEqual(again.draft.site.pages,before.live.site.pages);
+ // That draft had also deleted two posts. They come back with their words, and nothing stays marked as deleted.
+ assert.deepEqual(before.draft.site.posts.filter(post=>post.deleted).map(post=>post.content.title).sort(),['Maples','Oaks'])
+ assert.deepEqual(again.draft.site.posts,before.draft.site.posts.map(({deleted,...post})=>post))
+ assert.equal(again.draft.site.postDeletions,undefined)
+ assert.match(await (await app.request('/site/news/maples')).text(),/words about Maples/)
  assert.equal((await added(agent,{slug:'home',title:'After the editor'})).status,200)
 })
 

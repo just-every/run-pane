@@ -159,7 +159,11 @@ export async function discardDraft(db:D1Database,actor:string,base:string):Promi
  const draft=revision(draftRow),live=revision(liveRow)
  if(draft.id!==base)throw new DraftConflict(draft)
  if(draft.id===live.id)throw Error('The draft is already the same as the live website.')
- const {posts,postDeletions,blogs=[]}=draft.site,known=new Set(live.site.blogs?.map(blog=>blog.id)),used=new Set(posts?.map(post=>post.blog))
+ // A post deleted since the last publication comes back, as from the trash: its entry there goes with the draft.
+ const gone=new Set(live.site.postDeletions),{blogs=[]}=draft.site
+ const posts=draft.site.posts?.map(({deleted,...post})=>deleted&&gone.has(post.id)?{...post,deleted}:post)
+ const postDeletions=live.site.postDeletions?.filter(id=>!posts?.some(post=>post.id===id&&!('deleted' in post)))
+ const known=new Set(live.site.blogs?.map(blog=>blog.id)),used=new Set(posts?.map(post=>post.blog))
  const kept=blogs.filter(blog=>used.has(blog.id)&&!known.has(blog.id))
  const site=normalizeSite({...live.site,posts,postDeletions,...(kept.length?{blogs:[...live.site.blogs??[],...kept]}:{})})
  const row=await draftRevision(crypto.randomUUID(),actor,site,new Date(Math.max(Date.now(),Date.parse(draft.created_at)+1)).toISOString())

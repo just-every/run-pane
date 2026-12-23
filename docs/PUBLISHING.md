@@ -72,7 +72,7 @@ offers **Approve & publish** in its row instead, recorded as a publication.
 
 To give up a draft instead, the owner opens **Throw this draft away** under
 **Draft** in Sites. The live website is then the draft again. Private posts and
-times already agreed to stay. The old draft stays in the history, where you can
+times already agreed to stay, and posts deleted since the last publication come back. The old draft stays in the history, where you can
 preview it.
 
 The workspace lists the most recent 50 revisions. Saved revisions remain in
