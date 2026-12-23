@@ -58,6 +58,8 @@
     {"name":"pane.workspace.prepare","scope":"pane:workspace.draft","readOnly":false,"classes":["standard"],"clauses":["API-001"]},
     {"name":"pane.imports.plan","scope":"pane:imports.write","readOnly":true,"classes":["standard"],"clauses":["API-001"]},
     {"name":"pane.imports.apply","scope":"pane:imports.write","readOnly":false,"classes":["standard","sensitive"],"clauses":["API-001"]},
+    {"name":"pane.imports.files","scope":"pane:imports.write","readOnly":true,"classes":["standard"],"clauses":["API-001"]},
+    {"name":"pane.imports.place_files","scope":"pane:imports.write","readOnly":false,"classes":["standard"],"clauses":["API-001"]},
     {"name":"pane.imports.undo","scope":"pane:imports.write","readOnly":false,"classes":["standard"],"clauses":["API-001"]}
   ],
   "notTools": [{"clauses":["DEPLOY-001","BACKUP-001","DOMAIN-001","DOMAIN-003"],"reason":"installation"},{"clauses":["ROLE-001","ERASE-001","PRIV-001","PRIV-002","PRIV-003"],"reason":"screen"}],
@@ -117,6 +119,8 @@
     {"id":"inventory","tool":"pane.workspace.pages","args":{},"expect":[{"class":"standard"}]},
     {"id":"collections","tool":"pane.workspace.collections","args":{},"expect":[{"class":"standard"}]},
     {"id":"whole_site","tool":"pane.workspace.prepare","args":{"site":{"$fixture":"site","pointer":"/site"}},"expect":[{"class":"standard"}]},
+    {"id":"old_files","tool":"pane.imports.files","args":{},"expect":[{"class":"standard"}]},
+    {"id":"place_files","tool":"pane.imports.place_files","args":{"pictures":[{"from":{"$from":"old_files","pointer":"/pictures/0/from"},"src":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==","width":1,"height":1}]},"expect":[{"class":"standard"}]},
     {"id":"import_plan","tool":"pane.imports.plan","args":{"source":{"$fixture":"site","pointer":"/source"}},"expect":[{"class":"standard"}]},
     {"id":"import","tool":"pane.imports.apply","args":{"source":{"$fixture":"site","pointer":"/source"},"fingerprint":{"$from":"import_plan","pointer":"/fingerprint"}},"expect":[{"class":"standard"},{"class":"sensitive"}]},
     {"id":"import_undo","tool":"pane.imports.undo","args":{"job":{"$from":"import","pointer":"/id"}},"expect":[{"class":"standard"}]}

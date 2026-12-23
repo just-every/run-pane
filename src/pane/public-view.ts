@@ -9,6 +9,7 @@ import { formMarkup, replyPrompt, typedForm, type FormState } from './forms'
 import { asksForEmail } from './reply-sentence'
 import { businessMarkup } from './locale'
 import { importedBody } from './import-body'
+import { pdfLink, pictureMarkup } from './imported-files'
 import { knownVisitSources, visitMediums } from './visit-dimensions'
 import { homeSlug, pagePath } from './pages'
 import { isSpanishPage, publishedTranslation } from './page-translations'
@@ -34,7 +35,8 @@ export function publicPage(site: Site, slug: string, mode: 'live' | 'preview' | 
   const [, , revisionId, ...previewPath]=(fontBase??'').split('/')
   const previewPrefix=previewPath.length>1?'../'.repeat(previewPath.length-1):revisionId&&!previewPath.length?`./${revisionId}/`:'./'
   const pageUrl = (value: string) => mode === 'preview' ? previewPrefix+encodeURIComponent(value) : mode === 'frame' ? `/app?page=${encodeURIComponent(value)}` : pagePath(site,value)
-  let body = page?.importedHtml ? importedBody(page.importedHtml,{navigation:mode!=='live',prefixIds:mode==='frame'?'pn-imported-':'',link:href=>{
+  let body = page?.importedHtml ? importedBody(page.importedHtml,{navigation:mode!=='live',prefixIds:mode==='frame'?'pn-imported-':'',picture:pictureMarkup(site,mode==='live'?(id,width)=>pagePath(site,slug)+'?pane-image='+id+'&width='+width:undefined),link:old=>{
+   const href=pdfLink(site,old)
    if(!/^\/site(?:[/?#]|$)/.test(href)||mode==='live')return href
    const url=new URL(href,'https://destination.invalid'),target=site.pages.find(candidate=>pagePath(site,candidate.slug)===url.pathname)
    return target?pageUrl(target.slug)+url.search+(mode==='frame'&&url.hash?'#pn-imported-'+url.hash.slice(1):url.hash):href

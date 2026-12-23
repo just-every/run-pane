@@ -44,6 +44,7 @@ import { capabilities, permittedDashboard, visibleRevision, routeCapability, ass
 import { ownerCheck } from './publisher-control'
 import { publishingResponse } from './publishing-http'
 import { type ApiIdentity, createToken } from './api-tokens'
+import { oldFiles, placeOldFiles } from './import-pictures'
 import { activity, erasePerson } from './audit'
 import { agentErasure } from './agent-door/erasure'
 import { markReviewed } from './schedules'
@@ -110,7 +111,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
   if(scopes&&path==='/api/pane'&&request.method==='GET'&&!scopes.includes('status:read')&&scopes.some(scope=>scope.startsWith('inquiries:')))
    return json({role:actor.role,scopes,commands:['status',...scopes.flatMap(scope=>inboxCommands[scope]??[])],formStatus:await formStatus(env),reminders:await reminderStatus(env)})
   if(scopes){
-   const required=request.method==='GET'?({'/api/pane':'status:read','/api/pane/outcomes':'reports:read','/api/pane/analytics':'analytics:read','/api/pane/pages':'pages:read','/api/pane/collections':'collections:read'} as Record<string,string>)[path]:
+   const required=request.method==='GET'?({'/api/pane':'status:read','/api/pane/outcomes':'reports:read','/api/pane/analytics':'analytics:read','/api/pane/pages':'pages:read','/api/pane/collections':'collections:read','/api/pane/import/files':'imports:write'} as Record<string,string>)[path]:
     path==='/api/pane/prepare'||path==='/api/pane/autosave'?'draft:write':path.startsWith('/api/pane/import/')?'imports:write':undefined
    if(!required||!scopes.includes(required))return json({error:'Token scope refused.'},403)
   }
@@ -190,6 +191,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    if(!owner)return json({error:'Owner only.'},403)
    return json((await env.DB.prepare('SELECT id,name,operator_id,scopes,created_at,expires_at,revoked_at FROM pane_api_tokens ORDER BY created_at,id').all()).results)
   }
+  if(request.method==='GET'&&path==='/api/pane/import/files')return json(await oldFiles(env.DB))
   if(request.method==='GET'&&path==='/api/pane/pages'){
    const row=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
    return json({revision:row?.id??null,pages:row?activePages(visibleRevision(revision(row),caps,actor,scopes)!.site):[]})
@@ -467,6 +469,8 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    notice=(result as Awaited<ReturnType<typeof applyMoveIn>>).report.counts.page.planned ? 'Import applied as an unpublished draft. Preview it before publishing.' : 'Import inventory recorded. No supported pages were imported.';back='/app/moves'
   } else if(action==='import/undo') {
    result=await undoMoveIn(env.DB,actor,String(input.job));notice='Import undone. The journal is retained.';back='/app/moves'
+  } else if(action==='import/place-files') {
+   return json(await placeOldFiles(env.DB,actor.id,input))
   } else if(action==='messages/reply') {
    const sent=await replyToInquiry(env,actor.id,input);result=sent;notice=sent&&'why' in sent&&sent.why?'Not sent. '+sent.why:'Reply recorded. Check its delivery status below.';back='/app/inquiries'
   } else if(action==='messages/send') {

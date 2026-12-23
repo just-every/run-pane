@@ -632,6 +632,36 @@
       "nativeCapability": "imports:write"
     },
     {
+      "name": "pane.integration.import_files",
+      "command": "import-files",
+      "usage": "",
+      "method": "GET",
+      "path": "/api/pane/import/files",
+      "grant": "integration",
+      "scope": "imports:write",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["API-001"],
+      "review": "none",
+      "effect": "List old pictures and PDFs that imported pages, posts and old addresses name, and the room left.",
+      "nativeCapability": "imports:write"
+    },
+    {
+      "name": "pane.integration.import_place_files",
+      "command": "import-place-files",
+      "usage": "--input FILE",
+      "method": "POST",
+      "path": "/api/pane/import/place-files",
+      "grant": "integration",
+      "scope": "imports:write",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["API-001"],
+      "review": "none",
+      "effect": "Put copies of old pictures and PDFs in the places an import left open, as an unpublished draft.",
+      "nativeCapability": "imports:write"
+    },
+    {
       "name": "pane.integration.import_undo",
       "command": "import-undo",
       "usage": "--job ID",
@@ -689,6 +719,8 @@
     {"id": "integration.prepare", "tool": "pane.integration.prepare", "args": {"input": "site.json", "base": "BASE_ID"}, "expect": [{"class": "standard"}]},
     {"id": "integration.import_plan", "tool": "pane.integration.import_plan", "args": {"input": "site.json"}, "expect": [{"class": "standard"}]},
     {"id": "integration.import_apply", "tool": "pane.integration.import_apply", "args": {"input": "site.json", "fingerprint": "PLAN_HASH"}, "expect": [{"class": "standard"}]},
+    {"id": "integration.import_files", "tool": "pane.integration.import_files", "args": {}, "expect": [{"class": "standard"}]},
+    {"id": "integration.import_place_files", "tool": "pane.integration.import_place_files", "args": {"input": "files.json"}, "expect": [{"class": "standard"}]},
     {"id": "integration.import_undo", "tool": "pane.integration.import_undo", "args": {"job": "JOB_ID"}, "expect": [{"class": "standard"}]}
   ],
   "witness": {

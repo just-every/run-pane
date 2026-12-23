@@ -5,6 +5,7 @@ import {marketingConsent} from './marketing-consent'
 import {collectionResponse} from './collection-public'
 import {submitComment,likePost} from './comments'
 import {preparedImageResponse,sectionBackgroundImage} from './image-response'
+import {importedPicture} from './imported-files'
 import {tags,tagSource,tagSources} from './tags'
 import {blogResponse} from './blog-public'
 import {blogPostPath} from './post-links'
@@ -91,6 +92,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   if(!['GET','HEAD'].includes(request.method)||!page)return new Response(null,{status:404})
   const selection=url.searchParams.get('pane-image')??''
   if(selection.startsWith('section::'))return preparedImageResponse(sectionBackgroundImage(site,page,selection.slice('section::'.length)),url.searchParams.get('width'),request.method==='HEAD')
+  if(selection.startsWith('old-'))return preparedImageResponse(importedPicture(site,page,selection),url.searchParams.get('width'),request.method==='HEAD')
   const [blockId,assetId]=selection.split(':')
   const block=page.sections?.flatMap(section=>section.blocks).find(block=>block.id===blockId)
   const image=assetId&&block?.gallery?.items.some(item=>item.asset===assetId)?site.media?.find(asset=>asset.id===assetId)?.image:block?.image

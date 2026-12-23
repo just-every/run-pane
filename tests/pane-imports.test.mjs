@@ -479,10 +479,10 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
  const old='https://www.driftwoodstudio.example',block=html=>`<div class="sqs-layout sqs-grid-12"><div class="sqs-block html-block sqs-block-html"><div class="sqs-html-content">${html}</div></div></div>`
  const item=(id,type,link,title,html,more='')=>`<item><title>${title}</title><link>${link}</link><content:encoded><![CDATA[${block(html)}]]></content:encoded><wp:post_id>${id}</wp:post_id><wp:post_type>${type}</wp:post_type><wp:post_name>${link.split('/').at(-1)}</wp:post_name><wp:status>publish</wp:status><pubDate>Tue, 03 Sep 2030 16:00:00 +0000</pubDate><dc:creator>ana@driftwoodstudio.example</dc:creator>${more}</item>`
  const xml=`<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/"><channel><title>Driftwood Studio</title><link>${old}</link><wp:wxr_version>1.2</wp:wxr_version><wp:base_site_url>${old}</wp:base_site_url><wp:author><wp:author_id>1</wp:author_id><wp:author_login>ana@driftwoodstudio.example</wp:author_login><wp:author_display_name>Ana Reyes</wp:author_display_name></wp:author>`+
-  item(1,'page','/classes','Classes','<h1>Classes</h1><p>Every class is for every body [bring socks]. Come ten minutes early and wear what you would nap in.</p>')+
-  item(2,'page','/home','Home','<h1>Breathe out</h1><p>A small studio by the river with twelve mats, five teachers and a kettle that is always on.</p>')+
+  item(1,'page','/classes','Classes','<h1>Classes</h1><p>Every class is for every body [bring socks]. Come ten minutes early and wear what you would nap in. <a href="/s/Prices.pdf">Prices</a></p>')+
+  item(2,'page','/home','Home','<h1>Breathe out</h1><p>A small studio by the river with twelve mats, five teachers and a kettle that is always on.</p><img src="https://images.squarespace-cdn.com/content/v1/1/river+light.jpg" alt="River light">')+
   item(3,'page','/contact','Contact','<h1>Say hello</h1>')+
-  item(4,'post','/journal/2030/9/3/first-class','Your first class','<p>Bring nothing.</p>','<category domain="category" nicename="studio-life"><![CDATA[Studio life]]></category><category domain="post_tag" nicename="home-practice"><![CDATA[home practice]]></category>')+'</channel></rss>'
+  item(4,'post','/journal/2030/9/3/first-class','Your first class','<p>Bring nothing.</p><img src="https://images.squarespace-cdn.com/content/v1/1/mats.jpg" alt="">','<category domain="category" nicename="studio-life"><![CDATA[Studio life]]></category><category domain="post_tag" nicename="home-practice"><![CDATA[home practice]]></category>')+'</channel></rss>'
  const before=await data(),source=JSON.stringify({format:'wordpress-export-v1',xml,filesAt:'https://heron-tulip.squarespace.example',redirects:'/new -> /classes 301\n/blog/[name] -> /journal/[name] 301\n/prices.pdf -> /s/Prices.pdf 302\n/instagram -> https://social.example/driftwood 302\n'})
  const plan=await ok(await call('dry-run',{source})),reason=text=>plan.report.inventory.find(item=>item.title===text)?.reason??''
  assert.match(reason('What Squarespace leaves out of its export'),/forms and the messages they received, calendar events/);assert.match(reason('Contact'),/only a few words/)
@@ -494,6 +494,19 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
  const leads=async path=>(await f.request(path,{redirect:'manual'})).headers.get('location')?.replace(origin,'')
  for(const [from,to] of [['/','/site'],['/home','/site'],['/classes','/site/classes'],['/journal','/site/blog'],['/journal?format=rss','/site/blog/feed.xml'],['/journal/2030/9/3/first-class','/site/blog/first-class'],['/journal/category/Studio+life','/site/blog/category/Studio%20life'],['/journal/tag/home%20practice','/site/blog/tag/home%20practice'],['/s/Prices.pdf','https://heron-tulip.squarespace.example/s/Prices.pdf'],['/new','/site/classes'],['/blog/2030/9/3/first-class','/site/blog/first-class'],['/prices.pdf','https://heron-tulip.squarespace.example/s/Prices.pdf'],['/instagram',undefined]])assert.equal(await leads(from),to,from)
  assert.match(await (await f.request('/site')).text(),/Breathe out/);assert.ok(job.id&&before)
+ // Pictures and the PDF follow. Each fills the place it had, and nothing else gets in.
+ const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',send=body=>call('place-files',body)
+ const listed=async()=>ok(await f.request('/api/pane/import/files',{headers:{Cookie:owner}})),{pictures,pdfs,roomBytes}=await listed()
+ assert.deepEqual(pictures.map(({places,here})=>[places,here]),[[['/site'],false],[['/site/blog/first-class'],false]]);assert.deepEqual(pdfs.map(row=>[row.places,row.here]),[[['/site/classes','/prices.pdf'],false]]);assert.ok(roomBytes>1000000)
+ assert.match((await (await send({pictures:[{from:'https://elsewhere.example/x.png',src:png,width:1,height:1}]})).json()).error,/nothing imported here names/)
+ const placed=await ok(await send({pictures:pictures.map(({from})=>({from,src:png,width:1,height:1,alt:'Mats by the window'})),pdfs:[{from:pdfs[0].from,data:Buffer.from('%PDF-1.4\nprices').toString('base64')}]}));assert.equal(placed.left,0)
+ assert.doesNotMatch(await (await f.request('/site')).text(),/pane-image/,'A draft shows nothing');await ok(await f.request('/api/pane/publish',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({revision:placed.id})}))
+ for(const [path,alt] of [['/site','River light'],['/site/blog/first-class','Mats by the window']]){
+  const image=(await (await f.request(path)).text()).match(/<img src="([^"]*pane-image=old-[^"]*)"[^>]*alt="([^"]*)"/);assert.equal(image?.[2],alt,path)
+  const shown=await f.request(new URL(image[1].replaceAll('&amp;','&'),origin).pathname+new URL(image[1].replaceAll('&amp;','&'),origin).search);assert.equal(shown.status,200);assert.equal(shown.headers.get('content-type'),'image/png')
+  if(path==='/site')assert.equal((await f.request('/site/classes?pane-image='+image[1].match(/old-\w+/)[0]+'&width=0')).status,404,'Only where it stood')
+ }
+ const file=await leads('/prices.pdf');assert.match(file,/^\/site\/files\//);assert.equal(await leads('/s/Prices.pdf'),file);assert.match(await (await f.request('/site/classes')).text(),new RegExp(file));assert.match(await (await f.request(file)).text(),/^%PDF-/)
 })
 
 test('past form submissions arrive closed at the hour they were sent, and a later file adds only what is new',async()=>{

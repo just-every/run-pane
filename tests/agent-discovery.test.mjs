@@ -28,9 +28,9 @@ assert.deepEqual(JSON.parse(output.stdout),surface)
 assert.equal(output.stderr,'')
 const {stdout:help} = await exec(transport.help[0], transport.help.slice(1))
 const tokenCommands = new Set(tools.map(tool => tool.command))
-assert.equal(tokenCommands.size, 28)
-assert.equal(tools.length, 37)
-assert.equal(journey.length, 40)
+assert.equal(tokenCommands.size, 30)
+assert.equal(tools.length, 39)
+assert.equal(journey.length, 42)
 assert.deepEqual(surface.nativeOnly, ['ai-history','ai-propose','ai-decide','ai-undo','import-crawl-challenge','import-crawl','erase'])
 const commands = [...tokenCommands, ...surface.nativeOnly]
 assert.equal(new Set(commands).size, commands.length)
@@ -60,8 +60,10 @@ assert.ok(!/Bearer [\w-]{43}|\b[A-Za-z0-9_-]{43}\b|set-cookie:|RER_OPEN /i.test(
 // Compare the complete existing grants with the repaired bundle, including effects and limits.
 // Preview, reply and send-again are new. Inquiries and triage say more, and a publisher can read earlier copy
 // and be granted new pages. Inquiries can be searched, and a WordPress move takes more files and brings
-// past inquiries. Both status reads also say whether the forms take messages. Nothing else moved since 0.1.19.
-const knownTools = tools.filter(t => !['preview','reply','send-again'].includes(t.command))
+// past inquiries. Both status reads also say whether the forms take messages. Old pictures and PDFs have
+// two tools of their own since 0.1.28. Nothing else moved since 0.1.19.
+const released = tools.filter(t => !['import-files','import-place-files'].includes(t.command))
+const knownTools = released.filter(t => !['preview','reply','send-again'].includes(t.command))
 function withChanges(previousTools) {
   const current = name => tools.find(t => t.name === name)
   const {usage,effect,optionalScopes} = current('pane.publisher.pages')
@@ -87,10 +89,10 @@ export async function checkPrevious(cwd) {
   assert.deepEqual(knownTools.filter(t => t.grant !== 'post'),withChanges(previous.tools))
   assert.deepEqual(previous.nativeOnly,['posts','post-save','post-submit',...surface.nativeOnly])
 }
-/** 0.1.24, 0.1.25 and 0.1.26 already had every helper tool of this version. */
+/** 0.1.24, 0.1.25 and 0.1.26 had every helper tool of this version but the two for old files. */
 export async function checkReleased(cwd) {
   const previous = JSON.parse((await exec(transport.argv[0],[...transport.argv.slice(1),'--surface'],{cwd})).stdout)
-  assert.deepEqual(tools,withChanges(previous.tools))
+  assert.deepEqual(released,withChanges(previous.tools))
   assert.deepEqual(previous.nativeOnly,surface.nativeOnly)
 }
 export {surface,help,discovery,postTools,knownTools,withChanges}
