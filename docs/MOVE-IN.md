@@ -203,6 +203,9 @@ The people who still wait arrive closed too. The owner sets them to **Needs repl
   service's form settings.
 - **A newsletter box** is always a free choice and starts unticked. Somebody can send the
   form without it, so word the thank-you for both. The owner adds the box.
+- **What the owner changes in the draft**, an upload to the library included, closes that draft
+  to agents until the owner publishes. So let the agent finish the pages and forms first, or
+  publish and let it go on from there.
 - **A file to download**, such as a PDF guide of up to 512 KB. The owner uploads it to the
   library and links it from a published page or post. Only then is it public, at
   `/site/files/` and its ID. Redirect the old address of the file there too, and let the form's thank-you lead to the page with the link.
@@ -222,7 +225,10 @@ The people who still wait arrive closed too. The owner sets them to **Needs repl
 
 **Going back.** Under **Inquiries → Download submissions** the owner gets a CSV for each form,
 the imported ones included. HubSpot takes such people back as contacts. We found no
-page that says it takes past submissions.
+page that says it takes past submissions, so keep the old exports and, while you are
+undecided, the old account. Subscribers and opt-outs come from the newsletter tool. Pane
+has no file of the pages for another service. An agent can read their words with
+`pane.site.pages` and the messages with `pane.inquiries.list`.
 
 ## Export format
 
