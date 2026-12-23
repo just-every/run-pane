@@ -7,6 +7,7 @@ export type Dashboard = {
  submissionForms?:{id:string;name:string}[];
  formStatus?: import('./form-status').FormStatus;
  reminders?: import('./followups').ReminderStatus;
+ notices?: {email:boolean;forms:import('./form-notices').FormNotice[];note:string};
  postDestinations?:{id:string;slug:string;title:string}[];
  rejectedContent?: import('./rejected-content').RejectedContent[];
  spamRetention?: boolean;
@@ -22,7 +23,7 @@ export type Dashboard = {
  capabilities?: import('./roles').Capability[];
  activity?: import('./audit').Activity[];
  schedules?: import('./schedules').ScheduleOverview; name: string; role: string; draft: Revision | null; live: Revision | null;
- revisions: Revision[]; messages: {submission?:string|null;marketing_consent?:string|null;id:string;name:string;email:string;message:string;created_at:string; files?:{id:string;name:string;size:number}[]; acknowledgment_status?:string; status?:string; assignee?:string|null; follow_up_at?:number|null; reminded_at?:number|null; reminder_to?:string|null; reminder_status?:string|null; escalated_at?:number|null; escalated_to?:string|null; escalation_status?:string|null; acknowledgment_provider?:string; acknowledgment_provider_id?:string; salesTool?:import('./sales-tool').DeliveryView|null}[]; salesTool:import('./sales-tool').SalesToolStatus|null;
+ revisions: Revision[]; messages: {submission?:string|null;marketing_consent?:string|null;id:string;name:string;email:string;message:string;created_at:string; files?:{id:string;name:string;size:number}[]; acknowledgment_status?:string; notice_status?:string|null; status?:string; assignee?:string|null; follow_up_at?:number|null; reminded_at?:number|null; reminder_to?:string|null; reminder_status?:string|null; escalated_at?:number|null; escalated_to?:string|null; escalation_status?:string|null; acknowledgment_provider?:string; acknowledgment_provider_id?:string; salesTool?:import('./sales-tool').DeliveryView|null}[]; salesTool:import('./sales-tool').SalesToolStatus|null;
  visits: {path:string;count:number}[]; traffic: import('./visit-data').TrafficBreakdowns; goals: import('./goal-data').GoalReport[]; approvals: {id:string;via?:'review'|'autonomous'|null;action:string;revision:string;actor:string;created_at:string}[];
  imports: {id:string;state:string;created_at:string}[]; people: Record<string,string>; assignees: {id:string;name:string;role:string}[]; replyWindow: {zone:string;days:number}; team: {name:string;role:string}[]; notice?:string
 }

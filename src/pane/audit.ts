@@ -1,5 +1,6 @@
 import { tokenAuthority } from './api-tokens'
 import { agentErasure } from './agent-door/erasure'
+import { forgetRecipient } from './form-notices'
 import { wireDatabase } from '@runeditrun/rer/internal/modules/d1-transport/index.mjs'
 import { erasureStatements,invalidateTransfersStatements } from '@runeditrun/rer/internal/modules/portability/journal.mjs'
 const recorders = new WeakMap<object, () => D1Database>()
@@ -59,7 +60,7 @@ export async function activity(db:D1Database) {
  * Native last-owner protection and the shared old-archive erasure checkpoint remain intact. */
 export async function erasePerson(db:D1Database,id:string,confirm:unknown,secret:string) {
  if(confirm!=='erase-person')throw Error('Explicit erase-person confirmation required.')
- const person=await db.prepare("SELECT id FROM oa_operators WHERE id=? AND role!='owner'").bind(id).first()
+ const person=await db.prepare("SELECT id,email FROM oa_operators WHERE id=? AND role!='owner'").bind(id).first<{id:string;email:string}>()
  if(!person)throw Error('Choose a non-owner person.')
  const wire=wireDatabase(db)
  await db.batch([
@@ -69,6 +70,7 @@ export async function erasePerson(db:D1Database,id:string,confirm:unknown,secret
   db.prepare('INSERT OR IGNORE INTO pane_anonymized_people(id) VALUES(?)').bind(id),
   db.prepare('UPDATE pane_activity SET actor=NULL,agent=NULL WHERE actor=? OR agent IN (SELECT id FROM pane_api_tokens WHERE operator_id=?)').bind(id,id),
   db.prepare("UPDATE pane_activity SET subject='erased-person' WHERE subject=?").bind('person:'+id),
+  ...forgetRecipient(db,person.email),
   db.prepare("UPDATE oa_operators SET email=?,display_name='Former person',status='inactive' WHERE id=? AND role!='owner'").bind(id+'@erased.invalid',id),
   db.prepare('UPDATE pane_api_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id=?').bind(Date.now(),id),
   db.prepare('DELETE FROM oa_external_identities WHERE operator_id=?').bind(id),

@@ -25,6 +25,7 @@ import { liveRender, readRender } from './render-attribution'
 import { recordVisit } from './visit-data'
 import { followUpDue } from './followups'
 import { deliverAcknowledgment } from './acknowledgment'
+import { deliverNotice } from './form-notices'
 import { pageEmbedOrigins } from './embeds'
 import { runtimeBindings, type Bindings } from '../auth.server'
 import { baseOwnerClaim } from '../base/setup-state'
@@ -174,6 +175,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   else{
    await storeEnquiry(env.DB,receipt,uploads)
    await deliverAcknowledgment(env,id)
+   await deliverNotice(env,id)
   }
   return new Response(null,{status:303,headers:{location:codeConfirmation(site,slug,form?.redirect)}})
  }

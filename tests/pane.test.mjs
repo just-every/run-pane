@@ -353,6 +353,35 @@ test('an approved form acknowledgment reaches the provider once with owner wordi
   await submit(id)
   assert.equal(deliveries.length, count)
   assert.equal((await dashboard()).messages.some(message => message.id === id), false)
+
+  // The people the owner chose for this form each get the answers once, and can reply to the sender.
+  providerStatus = 202
+  const notice = async (recipients, form = 'native:contact') => call('/api/pane/form-notices', {form, recipients})
+  assert.equal((await notice('not an address')).status, 400)
+  assert.equal((await notice('joss@example.test', 'no-such-form')).status, 400)
+  assert.equal((await notice('joss@example.test, meera@example.test')).status, 200)
+  const told = crypto.randomUUID(), before = deliveries.length
+  await Promise.all([submit(told), submit(told)])
+  await submit(told)
+  const mails = deliveries.slice(before).filter(mail => mail.personalizations[0].to[0].email !== 'avery@example.test')
+  assert.deepEqual(mails.map(mail => mail.personalizations[0].to[0].email).sort(), ['joss@example.test', 'meera@example.test'])
+  for (const mail of mails) {
+   assert.deepEqual(mail.reply_to, {email: 'avery@example.test'})
+   assert.match(mail.content.find(part => part.type === 'text/plain').value, /Visitor text must stay in the inbox\./)
+  }
+  const noticed = async key => (await dashboard()).messages.find(message => message.id === key).notice_status
+  assert.equal(await noticed(told), 'accepted')
+  providerStatus = 400
+  const refused = crypto.randomUUID()
+  assert.equal((await submit(refused)).status, 303, 'A refused email never costs the visitor or the inbox the message')
+  assert.equal(await noticed(refused), 'failed')
+  assert.match(await (await app.request(hosted + '/app/inquiries', {headers: {Cookie: cookie}})).text(), /Email to the people for this form could not be sent/)
+  providerStatus = 202
+  assert.equal((await notice('')).status, 200)
+  const quiet = crypto.randomUUID(), sent = deliveries.length
+  await submit(quiet)
+  assert.equal(await noticed(quiet), null)
+  assert.ok(deliveries.slice(sent).every(mail => mail.personalizations[0].to[0].email === 'avery@example.test'))
  } finally { await app.mf.dispose() }
  // Development exercises the same public door while the shared mail adapter suppresses sends.
  const localSite = structuredClone(fixture)
@@ -1964,9 +1993,11 @@ test('person privacy finds three enquiries, exports portable records, atomically
    assert.equal((await app.request('/site/contact',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({idempotency:id,name:'Synthetic person',email,message:'Synthetic private message '+id,'cf-turnstile-response':'synthetic-pane-3'})})).status,303)
   }
   await post('/api/pane/messages/reply',{id:ids[0],idempotency:crypto.randomUUID(),subject:'Your enquiry',body:'Synthetic response',confirm:'send-reply'},ownerCookie)
+  assert.equal((await post('/api/pane/form-notices',{form:'native:contact',recipients:'Synthetic-Pane-Person@example.test, synthetic-pane-other@example.test'},ownerCookie)).status,200)
   const input={email:' SYNTHETIC-PANE-PERSON@example.test '}
   assert.equal((await post('/api/pane/privacy/find',input,personCookie)).status,403)
   const found=await(await post('/api/pane/privacy/find',input,ownerCookie)).json()
+  assert.deepEqual(found.emailedForms,['native:contact'])
   assert.equal(found.messages.length,3);assert.equal(found.replies.length,1);assert.equal(found.accounts.length,1);assert.deepEqual(found.crmDeliveries,[])
   const exported=await post('/api/pane/privacy/export',input,ownerCookie)
   assert.equal(exported.headers.get('content-disposition'),'attachment; filename="pane-person.json"')
@@ -1977,7 +2008,8 @@ test('person privacy finds three enquiries, exports portable records, atomically
   const erased=await post('/api/pane/privacy/erase',{...input,confirm:'erase-person-data'},ownerCookie)
   assert.equal(erased.status,200,await erased.clone().text());assert.equal((await erased.json()).erasedMessages,3)
   const after=await(await post('/api/pane/privacy/find',input,ownerCookie)).json()
-  for(const field of ['messages','replies','accounts','externalIdentities','credentials','activity'])assert.equal(after[field].length,0,field)
+  for(const field of ['messages','replies','accounts','externalIdentities','credentials','activity','emailedForms'])assert.equal(after[field].length,0,field)
+  assert.equal((await app.db.prepare('SELECT recipients FROM pane_form_notices').first()).recipients,'["synthetic-pane-other@example.test"]','Nobody is emailed after their data was erased')
   assert.equal((await app.db.prepare('SELECT COUNT(*) AS total FROM pane_messages').first()).total,1,'Other people are preserved')
   assert.equal((await app.request('/api/pane',{headers:{Cookie:personCookie}})).status,401)
   assert.equal((await app.db.prepare('SELECT COUNT(*) AS total FROM pane_erased_messages WHERE id IN (?,?,?)').bind(...ids.slice(0,3)).first()).total,3)

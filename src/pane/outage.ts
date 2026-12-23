@@ -15,6 +15,7 @@ import { decidePublication } from './publishing'
 import { PublishingError } from './publisher-content'
 import { auditedDatabase } from './audit'
 import { deliverAcknowledgment } from './acknowledgment'
+import { deliverNotice } from './form-notices'
 import type { FormRejection } from './form-protection'
 export type QueuedEnquiry=Enquiry & {uploads?:Omit<Upload,'chunks'>[]}
 export function liveStore(env:Bindings){if(!env.PANE_LIVE)throw Error('Live storage is not configured.');return env.PANE_LIVE.get(env.PANE_LIVE.idFromName('published-site'))}
@@ -186,6 +187,7 @@ export class PaneLive extends DurableObject<Bindings>{
     const uploads=await Promise.all((message.uploads??[]).map(async file=>({...file,chunks:[...(await storage.list<string>({prefix:'file:'+file.id+':'})).entries()].sort(([a],[b])=>Number(a.split(':').at(-1))-Number(b.split(':').at(-1))).map(([,value])=>value)})))
     await storeEnquiry(db,message,uploads)
     await deliverAcknowledgment({...this.env,DB:db},message.id)
+    await deliverNotice({...this.env,DB:db},message.id)
     // D1 primary-key and erasure fences make a crash before this deletion safe.
     await storage.delete(key)
     for(const file of message.uploads??[])for(const chunk of (await storage.list({prefix:'file:'+file.id+':'})).keys())await storage.delete(chunk)

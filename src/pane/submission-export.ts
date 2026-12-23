@@ -21,8 +21,8 @@ export type Enquiry = {
 /** Commit the immutable receipt, its anonymous counters and uploads together,
  * whether accepting directly or draining the durable outage queue. */
 export async function storeEnquiry(db:D1Database,message:Enquiry,uploads:Upload[]) {
- const receipt=db.prepare('INSERT OR IGNORE INTO pane_messages(id,name,email,message,created_at,acknowledgment,acknowledgment_status,follow_up_at,form_id,submission,marketing_consent) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM pane_erased_messages WHERE id=?)')
-  .bind(message.id,message.name,message.email,message.message,message.received,message.acknowledgment?JSON.stringify(message.acknowledgment):null,message.acknowledgment?'pending':'not_requested',message.followUp,message.submission?.formId??null,message.submission?JSON.stringify(message.submission):null,message.consent?JSON.stringify(message.consent):null,message.id)
+ const receipt=db.prepare("INSERT OR IGNORE INTO pane_messages(id,name,email,message,created_at,acknowledgment,acknowledgment_status,follow_up_at,form_id,submission,marketing_consent,notice_status) SELECT ?,?,?,?,?,?,?,?,?,?,?,(SELECT 'pending' FROM pane_form_notices WHERE form_id=?) WHERE NOT EXISTS(SELECT 1 FROM pane_erased_messages WHERE id=?)")
+  .bind(message.id,message.name,message.email,message.message,message.received,message.acknowledgment?JSON.stringify(message.acknowledgment):null,message.acknowledgment?'pending':'not_requested',message.followUp,message.submission?.formId??null,message.submission?JSON.stringify(message.submission):null,message.consent?JSON.stringify(message.consent):null,message.submission?.formId??null,message.id)
  const statements=[receipt]
  if(message.dimensions){
   const day=message.received.slice(0,10)

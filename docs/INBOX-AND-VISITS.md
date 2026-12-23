@@ -11,8 +11,9 @@ Use **Older inquiries** and **Newer inquiries** to move through them. The
 summary counts the full inbox. The owner can [delegate private reading,
 triage, replies, sending again and aggregate reporting separately](AGENT.md). **Visits by page** is on **Sites**.
 
-Messages are stored in your installation's database. Pane sends no email when a
-message arrives, so check the inbox. It does email a person when an inquiry
+Messages are stored in your installation's database. Pane emails nobody when a
+message arrives until the owner [chooses people for the form](#email-when-a-form-arrives).
+It does email a person when an inquiry
 [stays unanswered](#reminders-about-unanswered-inquiries). **Reply to enquiry** sends an
 email from your configured sender and marks the message **Replied** once the
 provider accepts it. You can also answer from your usual mail application or
@@ -27,6 +28,25 @@ may contain up to 5,000 characters. Beside the send button stands one sentence,
 inquiry shows the exact sentence its sender saw, with the time. The draft
 preview disables this form, so send a message from the live Contact page when
 checking your inbox.
+
+## Email when a form arrives
+
+The owner opens **Inquiries → Email when a form arrives**, enters up to five
+addresses beside a form and chooses **Save**. Each form has its own list, so quote
+requests can go to one person and contact messages to another. It applies from the
+next message on. Imported and earlier messages send nothing.
+
+Each email names the form and the page and holds the person's answers. Uploaded
+files stay in the inbox. Replying to the email writes to that person from your
+own mail. Then mark the inquiry **Replied**, or Pane still reminds you. With the
+`rer` mail provider a reply does not reach the person, because the relay takes no
+reply address. The email says so by asking you to answer in Pane.
+
+The inquiry shows what became of the email: sent, could not be sent or outcome
+unconfirmed. With several addresses it says sent only when the mail service took
+every one. Pane never sends it a second time, and the message stays in the inbox
+whatever happens to the email. Where mail is off, the screen says that nobody is
+emailed.
 
 ## Reminders about unanswered inquiries
 

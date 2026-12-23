@@ -98,7 +98,8 @@ Setup prints what it applied and what it assumed; tell the owner those in one li
    Agent publishing**. Only owners erase inbox messages. `/auth/operators`
    manages invitations.
 3. Send a message from the live Contact page. Return to the inbox at `/app`.
-   Messages stay in D1; there is no email forwarding. The visit totals count
+   Messages stay in D1. Under **Inquiries → Email when a form arrives** the owner
+   chooses who also gets each form by email. The visit totals count
    page views without cookies or visitor IDs, respect DNT/GPC, and are approximate
    (reloads count; bots can count). No IP address, user agent or referrer is stored.
 4. Prepare a changed draft and preview it. Publish it, then choose **Restore live**
