@@ -98,7 +98,7 @@ export async function archiveTransportJourney({browser=false,folder}={}){
  try{
   for(const root of [source,empty,occupied])await installation(root)
   await execute('pnpm',['exec','wrangler','d1','migrations','apply','foundation','--local','--persist-to','.wrangler/state','--config','wrangler.jsonc'],{cwd:source,timeout:120000,maxBuffer:2000000,env:installationEnvironment()})
-  app=await runtime({installation:source})
+  app=await runtime({installation:source,isolatedLive:true})
   const owner=await bootstrap(app),site=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
   site.name='synthetic-pane-live'
   site.pages.push({slug:'es/servicios',title:'Servicios',body:'Restauramos muebles.'})
@@ -118,9 +118,13 @@ export async function archiveTransportJourney({browser=false,folder}={}){
   assert.deepEqual(jobs.map(job=>job.state),['undone','completed'])
   assert.ok(Object.entries(before).some(([name,rows])=>name.startsWith('ik_')&&name.includes('original')&&rows.length),'Import custody contains retained originals')
   for(const row of before.pane_revisions){assert.equal(createHash('sha256').update(row.site).digest('hex'),row.hash);assert.ok(row.actor);assert.ok(Number.isFinite(Date.parse(row.created_at)))}
+  // Accepted a moment before the backup, so still in the live store and not in the database.
+  const sent=await app.request('/site/contact',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({'cf-turnstile-response':'synthetic-pane-3',idempotency:crypto.randomUUID(),name:'Synthetic enquirer',email:'synthetic-pane-waiting@example.test',message:'synthetic-pane-waiting'})})
+  assert.ok(sent.status<400,await sent.text())
   await app.mf.dispose();app=undefined
   await writeFile(join(source,'.dev.vars'),'SESSION_SECRET=synthetic-pane-private-setting\n',{mode:0o600})
-  await command(source,['export','--output',archive])
+  const exported=await command(source,['export','--output',archive])
+  assert.match(exported.stdout+exported.stderr,/NOT IN THIS ARCHIVE: 1 accepted enquiry/,'A backup names the enquiry it does not hold')
   const bytes=await readFile(archive);assert.ok(bytes.byteLength>0,'Documented export writes a real archive')
   assert.ok(!bytes.includes(Buffer.from('synthetic-pane-private-setting')),'Private local settings stay out of the archive')
   await command(empty,['import','--input',archive,'--yes'])
