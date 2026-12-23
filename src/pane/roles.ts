@@ -39,6 +39,8 @@ export function visibleRevision(row:Revision|null,caps:Capability[],actor:{id:st
 }
 export function permittedDashboard(data:Dashboard,caps:Capability[],actor:{id:string;role:string}):Dashboard{
  if(data.schedules&&!caps.includes('collections:write'))data={...data,schedules:{...data.schedules,items:[],draftDue:data.schedules.draftDue.filter(label=>!label.startsWith('Item awaiting approval: ')),history:data.schedules.history.filter(event=>!event.rule.startsWith('item:'))}}
+ // A post stays with its author until it is published, its title included.
+ if(data.schedules&&!['owner','admin'].includes(actor.role))data={...data,schedules:{...data.schedules,draftDue:data.schedules.draftDue.filter(label=>!label.startsWith('Post: '))}}
  data={...data,draft:visibleRevision(data.draft,caps,actor),live:visibleRevision(data.live,caps,actor),revisions:data.revisions.map(row=>visibleRevision(row,caps,actor)!)}
  return {...data,capabilities:caps,...(data.role==='owner'?{}:{rejectedContent:undefined,spamRetention:undefined,formRejections:[]}),
   ...(caps.includes('team')?{}:{ownershipPeople:undefined,privacyRequest:undefined}),
