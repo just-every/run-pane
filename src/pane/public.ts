@@ -12,6 +12,7 @@ import {eventResponse,placeCards} from './places/public'
 import { customCodeSource, codeConfirmation } from './custom-code'
 import { typedForm,validateForm,boundedBody,boundedForm,type Upload } from './forms'
 import { accessResponse } from './access'
+import { isAddress } from './visitor-text'
 import { promotionMarkup } from './promotions'
 import { liveCall, liveSnapshot } from './outage'
 import { rejectForm, verifyForm,limited,contactLimited,visitor } from './form-protection'
@@ -148,7 +149,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   }
   submission??=submissionRecord(undefined,slug,{name,email,message},[],agreed(email))
   const trapped=!!String(f.get('website')??'')
-  if(!trapped&&!form&&(!/^[a-f0-9-]{36}$/.test(id)||!name||name.length>120||!/^\S+@\S+\.\S+$/.test(email)||email.length>254||!message||message.length>5000))return json({error:'Enter a name, valid email and message up to 5,000 characters.'},400)
+  if(!trapped&&!form&&(!/^[a-f0-9-]{36}$/.test(id)||!name||name.length>120||!isAddress(email)||!message||message.length>5000))return json({error:'Enter a name, valid email and message up to 5,000 characters.'},400)
   // Pencil's immutable original receipt: retries cannot replace an earlier answer, and spend no quota.
   // A filled trap is never such a retry, whatever receipt it names.
   const over=async(sender?:string,receipt=trapped?'':id):Promise<boolean>=>env.PANE_LIVE?(await liveCall(env,'/rate',{form:slug,visitor:sender,id:receipt})).limited:contactLimited(env.DB,slug,sender,receipt)

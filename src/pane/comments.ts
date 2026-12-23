@@ -4,6 +4,7 @@ import {operatorMail} from '../mail.server.mjs'
 import {latestContent,PostDenied} from './posts'
 import {rejectForm,verifyForm,limited,visitor} from './form-protection'
 import {boundedForm} from './forms'
+import {isAddress} from './visitor-text'
 import {escape,hidden,key} from './ui/kit'
 import {blogPostPath} from './post-links'
 export type Comment={id:string;post:string;parent:string|null;name:string;email:string;website:string;body:string;state:'pending'|'approved'|'spam';actor:string|null;created_at:string;import_pending?:number}
@@ -30,7 +31,7 @@ export async function submitComment(request:Request,env:Bindings,site:Site,post:
  let form:FormData
  try{form=await boundedForm(request,20000)}catch{return Response.json({error:'Comment too large.'},{status:413})}
  const id=String(form.get('idempotency')??''),name=String(form.get('name')??'').trim(),email=String(form.get('email')??'').trim().toLowerCase(),body=String(form.get('message')??'').trim(),website=String(form.get('url')??'').trim(),parent=String(form.get('parent')??'')||null,scope='comment:'+post
- if(!/^[a-f0-9-]{36}$/.test(id)||!name||name.length>120||!/^\S+@\S+\.\S+$/.test(email)||email.length>254||!body||body.length>5000||website.length>500||website&&!/^https?:\/\//.test(website))return Response.json({error:'Enter your name, email and a comment up to 5,000 characters.'},{status:400})
+ if(!/^[a-f0-9-]{36}$/.test(id)||!name||name.length>120||!isAddress(email)||!body||body.length>5000||website.length>500||website&&!/^https?:\/\//.test(website))return Response.json({error:'Enter your name, email and a comment up to 5,000 characters.'},{status:400})
  if(await env.DB.prepare('SELECT id FROM pane_erased_comments WHERE id=? UNION ALL SELECT id FROM pane_erased_messages WHERE id=? UNION ALL SELECT id FROM pane_comments WHERE id=?').bind(id,id,id).first())return Response.json({received:true})
  const sender=await visitor(request,env.SESSION_SECRET)
  if(await limited(env.DB,'comment-visitor:'+sender+':'+post,20))return rejectForm(env,scope,'rate')

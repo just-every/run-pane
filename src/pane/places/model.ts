@@ -1,6 +1,7 @@
 import type {Site} from '../model'
 import {normalizeForms,type FormField,type SiteForm} from '../forms'
 import {supportedCurrencies,usDefaults} from '../locale'
+import {isAddress} from '../visitor-text'
 import {localInstant,normalizeTimeZone} from '../schedule-time'
 
 export const hour=3600000
@@ -46,7 +47,7 @@ export function httpsLink(value:unknown,what:string){
 }
 export function emailOf(value:unknown){
  const email=typeof value==='string'?value.trim():''
- if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Enter a complete email address.')
+ if(!isAddress(email))throw Error('Enter a complete email address.')
  return email
 }
 

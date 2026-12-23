@@ -1,6 +1,7 @@
 import type { Site } from './model'
 import { escape,key,hidden } from './ui/kit'
 import {phoneNumber,phonePattern} from './phone.mjs'
+import {isAddress} from './visitor-text'
 import {marketingField,consentLabel,consentSchema} from './marketing-consent'
 import {fieldTypes} from './form-rules'
 export {fieldTypes,normalizeForms} from './form-rules'
@@ -36,7 +37,7 @@ export async function validateForm(form:SiteForm,fields:FormData,id:string){
   }
   if(field.required&&!value)state.errors[field.key]='Complete this required field.'
   else if(value.length> (field.type==='address'?500:field.type==='text'?2000:254))state.errors[field.key]='Shorten this answer.'
-  else if(value&&field.type==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))state.errors[field.key]='Enter a valid email address.'
+  else if(value&&field.type==='email'&&!isAddress(value))state.errors[field.key]='Enter a valid email address.'
   else if(value&&field.type==='phone'&&!phoneNumber(value))state.errors[field.key]='Enter a phone number with its area code, or starting with + and the country code.'
   else if(value&&field.type==='date'&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number.isNaN(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value))state.errors[field.key]='Enter a valid date.'
   else if(value&&field.type==='choice'&&!field.options!.includes(value))state.errors[field.key]='Choose one of the listed options.'
