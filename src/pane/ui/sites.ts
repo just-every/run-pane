@@ -32,7 +32,7 @@ function tile(data: Dashboard, owner: boolean, canPreview: boolean): string {
   // The button above publishes at once, so what visitors then cannot do stands beside it.
   const warning = data.draftForms ? formWarning(data.draftForms) : ''
   const nav = site ? `<ul class="tile-pages">${activePages(site).map(page => `<li class="tile-${pageBrick[page.slug] ?? 'blog'}">${escape(page.title)}</li>`).join('')}</ul>` : ''
-  return `<section class="site-tile" aria-labelledby="site-name"><div class="site-tile-top"><span class="site-dot" aria-hidden="true"></span><h1 id="site-name">${escape(site?.name ?? 'Your site')}</h1></div><p class="site-tile-desc">${escape(site?.description || 'Prepare your five pages to start the site.')}</p>${nav}<p class="site-tile-status">${data.live ? icon('check') : ''}${escape(siteStatus(data))}</p><div class="actions">${actions}</div>${warning ? `<p class="notice" data-draft-forms>${escape(warning)}</p>` : ''}</section>`
+  return `<section class="site-tile" aria-labelledby="site-name"><div class="site-tile-top"><span class="site-dot" aria-hidden="true"></span><h1 id="site-name">${escape(site?.name ?? 'Your site')}</h1></div><p class="site-tile-desc">${escape(site?.description || 'Prepare your five pages to start the site.')}</p>${nav}<p class="site-tile-status">${data.live ? icon('check') : ''}${escape(siteStatus(data))}</p><div class="actions">${actions}</div>${warning ? `<div class="notice" data-draft-forms>${escape(warning)}</div>` : ''}</section>`
 }
 
 /** The way back from a draft nobody wants. It asks once more, because the other people's work in it goes too. */
