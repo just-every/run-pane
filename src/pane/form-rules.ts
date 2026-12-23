@@ -1,9 +1,9 @@
 import type {FormField,SiteForm} from './forms'
 import {marketingField} from './marketing-consent'
 
-export const fieldTypes=['text','email','phone','address','choice','date','file','photo','consent','email-consent','sms-consent'] as const
+export const fieldTypes=['text','email','phone','message','address','choice','date','file','photo','consent','email-consent','sms-consent'] as const
 /** The types a delegated agent may add. The owner manages consent and uploads. */
-export const openFieldTypes=['text','email','phone','address','choice','date'] as const
+export const openFieldTypes=['text','email','phone','message','address','choice','date'] as const
 const reservedKeys=['website','idempotency','attribution','cf-turnstile-response','consent_schema']
 const idRule=/^[a-zA-Z0-9-]{1,80}$/,keyRule=/^[a-z][a-z0-9_]{0,39}$/,redirectRule=/^\/site(?:\/[a-z0-9-]+)*$/
 const shownProblems=10

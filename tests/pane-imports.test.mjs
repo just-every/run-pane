@@ -441,7 +441,7 @@ test('a WordPress company keeps its posts, form, menu, search words, old address
  assert.ok(!site.pages.some(page=>/handbook|property-managers-2032|holiday-hours/.test(page.slug)));assert.doesNotMatch(JSON.stringify(site),/4471|\[contact-form-7|\[season_banner/)
  assert.equal(site.blogPosts.length,posts.filter(post=>post.status==='publish').length)
  assert.ok(!site.blogPosts.some(post=>post.content.title===scheduled.title));assert.equal(site.posts.find(post=>post.content.title===scheduled.title).state,'draft')
- const contact=site.pages.find(page=>page.slug==='contact-us');assert.deepEqual(site.forms.find(form=>form.id===contact.formId).fields.map(field=>field.key),['name','email','phone','service','message'])
+ const contact=site.pages.find(page=>page.slug==='contact-us');assert.deepEqual(site.forms.find(form=>form.id===contact.formId).fields.map(field=>field.key+' '+field.type),['name text','email email','phone phone','service choice','message message'])
  // Every old message keeps its person, words and date, and nobody hears from us.
  const kept=await messages();assert.equal(kept.length,enquiries.length)
  for(const old of enquiries)assert.ok(kept.some(row=>row.email===old.email&&row.created_at===new Date(Math.floor(old.at/1000)*1000).toISOString()&&row.message.includes(old.message)&&row.status===(old.spam?'spam':'closed')&&row.acknowledgment_status==='not_requested'&&row.follow_up_at===null))

@@ -54,7 +54,7 @@ const formsShape={type:'array',description:'Forms to add or change, each complet
   redirect:{type:'string',description:'Set by the owner only. Send it back unchanged on a form that has it, and leave it out otherwise.'},
   fields:{type:'array',description:'Required. 1 to 40 questions, in order.',items:{type:'object',properties:{
    key:{type:'string',description:'Required and different for each field. A small letter, then small letters, digits and _, up to 40 characters. Use name for the person’s name.'},
-   type:{type:'string',description:'Required. '+openFieldTypes.slice(0,-1).join(', ')+' or '+openFieldTypes.at(-1)+'. phone takes a number as people write it in any country. '+
+   type:{type:'string',description:'Required. '+openFieldTypes.slice(0,-1).join(', ')+' or '+openFieldTypes.at(-1)+'. message is a box of several lines for a longer answer. phone takes a number as people write it in any country. '+
     'Only the owner adds '+fieldTypes.filter(type=>!(openFieldTypes as readonly string[]).includes(type)).join(', ')+'. Send those fields back unchanged.'},
    label:{type:'string',description:'Required. The question people read, up to 120 characters.'},
    help:{type:'string',description:'A hint under the question, up to 500 characters.'},

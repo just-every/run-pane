@@ -28,7 +28,7 @@ Form
 Field
   key           A small letter, then small letters, digits and _, up to 40 characters. Different for each field.
     Use name for the person's name. website, idempotency, attribution and consent_schema are reserved.
-  type          text, email, phone, address, choice or date. phone takes numbers as written in any country.
+  type          text, email, phone, message, address, choice or date. message is a box of several lines. phone takes numbers as written in any country.
   label         The question people read, up to 120 characters
   options       Only for choice, and needed there: 1 to 30 answers of up to 120 characters
   required      true or false. Left out means false.
