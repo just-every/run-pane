@@ -85,6 +85,23 @@ export function earlierCopy(earlier:Site,current:Site,scopes:string[]){
    ...(scopes.includes('site:upkeep')?{search:search??null,searchBox:searchBox??false,links:links??[]}:{})}))}
 }
 
+/** Which pages earlierCopy leaves out, each counted once under the first reason that applies.
+ * Numbers only: a title or an address may be what the owner keeps private. */
+export function leftOutOfEarlier(earlier:Site,current:Site){
+ const kinds=new Map<string,number>()
+ for(const page of earlier.pages){
+  if(editable(earlier,page)&&current.pages.some(now=>now.slug===page.slug&&editable(current,now)))continue
+  const now=current.pages.find(now=>pageId(now)===pageId(page))??current.pages.find(now=>now.slug===page.slug)
+  const kind=page.deleted?'in the trash in that version':page.hidden?'hidden in that version':isProtected(earlier,page)?'behind a password or a sign-in in that version':
+   !now?'not on the website any more':now.deleted?'in the trash now':now.hidden?'hidden now':isProtected(current,now)?'behind a password or a sign-in now':'at another address now'
+  kinds.set(kind,(kinds.get(kind)??0)+1)
+ }
+ const count=[...kinds.values()].reduce((sum,pages)=>sum+pages,0)
+ return {count,kinds:[...kinds].map(([kind,count])=>({kind,count})),
+  note:(count?`${count} ${count===1?'page':'pages'} of that version ${count===1?'is':'are'} not in this list: ${[...kinds].map(([kind,count])=>count+' '+kind).join(', ')}. The owner can look at them in Pane.`:'Every page of that version is in this list.')+
+   ' Its forms, goals, posts and collection items are never here and are not counted.'}
+}
+
 /** True when a private draft adds nothing to a snapshot except writers' posts. */
 export function onlyPostWork(draft:Site,snapshot:Site){
  const pages=({posts,blogPosts,blogs,...site}:Site)=>JSON.stringify(Object.entries({...site,

@@ -3,7 +3,7 @@ import { approvalStatements, contentHash, publicationTarget, revision, revisionF
 import { usDefaults } from './locale'
 import type { Page, Revision, Site } from './model'
 import { withReplySentences } from './reply-sentence'
-import { applyCopy, checkedCopy, earlierCopy, explained, onlyPostWork, publicGallery, checkPublicationScope, publicationClasses, publisherCopy, PublishingError, withoutDrafted, written } from './publisher-content'
+import { applyCopy, checkedCopy, earlierCopy, explained, leftOutOfEarlier, onlyPostWork, publicGallery, checkPublicationScope, publicationClasses, publisherCopy, PublishingError, withoutDrafted, written } from './publisher-content'
 import { namesMeasurement } from './publisher-measurement'
 import { firstWebsite, setupDraft } from './starter'
 import { ownerCheck, type Action, type OwnerProof, type Policy } from './publisher-control'
@@ -155,7 +155,7 @@ export async function publisherPages(db:D1Database,publisher:Publisher,revision:
    throw explained(error,400,'Choose a revision from history in status. ')
   })
   if(!base)throw stale()
-  return {version:current.version,revision:earlier.id,currency:currency(base.site),site:earlierCopy(earlier.site,base.site,JSON.parse(current.scopes))}
+  return {version:current.version,revision:earlier.id,currency:currency(base.site),site:earlierCopy(earlier.site,base.site,JSON.parse(current.scopes)),leftOut:leftOutOfEarlier(earlier.site,base.site)}
  }
  return {version:current.version,revision:base?.id??null,currency:currency(base?.site),site:base?publisherCopy(base.site,JSON.parse(current.scopes)):null}
 }

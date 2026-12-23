@@ -4144,6 +4144,7 @@ test('a page agent works beside posts, takes back page copy without them and add
  assert.match(await (await app.request('/site/news/maples')).text(),/words about Maples/)
  assert.equal((await app.request('/site/news/oaks')).status,404)
  assert.deepEqual((await read('posts')).posts.map(post=>post.content.title).sort(),['Maples','Oaks'])
+ assert.deepEqual([earlier.leftOut.count,earlier.leftOut.kinds],[0,[]]);assert.match(earlier.leftOut.note,/Every page of that version is in this list/)
 
  const added=async(from,page)=>from.request('/prepare',{version:(await from.status()).version,site:{pages:[page]}})
  const page={slug:'solar',title:'Solar panels',body:'We wash panels.'}
@@ -4180,6 +4181,28 @@ test('a page agent works beside posts, takes back page copy without them and add
  assert.equal(again.draft.site.postDeletions,undefined)
  assert.match(await (await app.request('/site/news/maples')).text(),/words about Maples/)
  assert.equal((await added(agent,{slug:'home',title:'After the editor'})).status,200)
+})
+
+test('the copy of an earlier version says how many of its pages are missing and why, without naming them',async t=>{
+ const {issue,owner,site}=await publishingFixture(t)
+ const pages=['Barn','Cellar','Dock','Forge','Garden','Harbour','Kiln','Loft','Mill'].map(name=>({id:name.toLowerCase(),slug:name.toLowerCase(),title:name+' sale',body:'About the '+name}))
+ const live=async change=>{
+  const draft=await owner('prepare',{site:{...site,pages:[...site.pages,...pages.map(change)]}});assert.equal(draft.status,200,await draft.clone().text())
+  const {id}=await draft.json();assert.equal((await owner('publish',{revision:id})).status,200);return id
+ }
+ const members={access:{mode:'members'}}
+ await live(page=>page)
+ const first=await live(page=>({...page,...({barn:{hidden:true},cellar:{hidden:true},dock:members,forge:{deleted:true}}[page.slug])}))
+ // Pages that were private then are public now, and the older version still keeps them to itself.
+ await live(page=>({...page,...({forge:{deleted:true},garden:{hidden:true},harbour:members,kiln:{deleted:true},loft:{slug:'attic'}}[page.slug])}))
+ const agent=await issue({policy:'autonomous',rollback:true}),{leftOut,...answer}=await (await agent.request('/pages?revision='+first)).json()
+ assert.deepEqual(Object.keys(answer),['version','revision','currency','site']);assert.deepEqual(answer.site.pages.map(page=>page.slug),[...site.pages.map(page=>page.slug),'mill'])
+ assert.equal(leftOut.count,8);assert.deepEqual(Object.fromEntries(leftOut.kinds.map(({kind,count})=>[kind,count])),{'hidden in that version':2,'behind a password or a sign-in in that version':1,'in the trash in that version':1,
+  'hidden now':1,'behind a password or a sign-in now':1,'in the trash now':1,'at another address now':1})
+ assert.match(leftOut.note,/^8 pages of that version are not in this list: 2 hidden in that version, /);assert.match(leftOut.note,/forms, goals, posts and collection items are never here and are not counted/)
+ assert.doesNotMatch(JSON.stringify(leftOut),/barn|cellar|dock|forge|garden|harbour|kiln|loft|attic|sale/i)
+ // The list of the pages there now is as it was.
+ assert.deepEqual(Object.keys(await (await agent.request('/pages')).json()),['version','revision','currency','site'])
 })
 
 test('an older backup is refused before anything is written when a person was erased since',async t=>{

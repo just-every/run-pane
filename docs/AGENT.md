@@ -520,10 +520,11 @@ pane_agent prepare --version 19 --input /private/path/earlier.json
 
 `pages --revision` needs the rollback permission. It returns the current
 `version` and the permitted copy of a revision that was live before, for pages
-that are public now. Save its `site`, or only the pages to take back, as the
-input. A `business` or `search` of null removes facts added since. Continue
-with preview, publication and `verify` under the same policy. Newer posts and
-pages stay live.
+that are public now. `leftOut` says how many pages of that version are missing and
+why, such as hidden then or in the trash now, without their names. Save its `site`,
+or only the pages to take back, as the input. A `business` or `search` of null
+removes facts added since. Continue with preview, publication and `verify` under
+the same policy. Newer posts and pages stay live.
 
 ## Write and schedule a post
 
