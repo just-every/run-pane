@@ -88,6 +88,7 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>&{
  <label><input type="checkbox" name="media" value="yes"> Edit inline images, public galleries and their text sections</label>
  <label><input type="checkbox" name="upkeep" value="yes"> Edit page links and search settings</label>
  <label><input type="checkbox" name="pages" value="yes"> Add new public text pages. Existing pages cannot be removed or renamed</label>
+ <label><input type="checkbox" name="measure" value="yes"> Choose what the website counts, and connect your own Vane</label>
  <label><input type="checkbox" name="schedule" value="yes"> Schedule whole revisions under the same policy</label>
  <label>Optional scheduled targets (requires scheduling). Space-separated post:ID or item:COLLECTION:ID. * grants all matching IDs, including future copy.<input name="dates"></label>
  <label><input type="checkbox" name="rollback" value="yes"> Allow rollback under the same policy</label>

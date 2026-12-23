@@ -899,7 +899,7 @@ reviving the cancelled plan.
 
 A new publisher gets public copy only unless the owner checks additional
 permissions. The owner can use the same switches in
-`POST /api/pane/publishers/create` with boolean `forms`, `media`, `upkeep` and `pages`.
+`POST /api/pane/publishers/create` with boolean `forms`, `media`, `upkeep`, `pages` and `measure`.
 Each defaults to false. Check `status.publishing.scopes` before editing.
 Use separate grants if different changes need different policies. Review,
 denial, version checks and rollback scope apply to the entire revision.
@@ -911,6 +911,7 @@ A publisher can never add a permission or read an inquiry.
 | `site:forms` | Site `forms` merged by ID and public page `formId`. Supply the whole definition of each changed form. |
 | `site:media` | Simple text, inline PNG and public gallery `sections` with matching page `body`. Run `library` for reusable IDs. |
 | `site:pages` | A page with a new `slug`, title, body, and optional prices, links and search under `site:upkeep`, and `formId` under `site:forms`. `"kind":"service"` makes a service page, which passes its campaign and source on to the contact form. |
+| `site:measure` | Site `goals` and `analytics.vane`, as in [Choose what the website counts](#choose-what-the-website-counts). |
 
 On an imported page, send back the whole `body` from `pages` with your words
 changed. Keep the blank lines between its paragraphs. Changed words go where the

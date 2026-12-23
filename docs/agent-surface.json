@@ -117,7 +117,7 @@
       "clauses": ["API-001"],
       "review": "none",
       "effect": "Save private copy edits. Returns a draft id and new version.",
-      "optionalScopes": ["site:upkeep", "site:media", "site:forms", "site:pages"],
+      "optionalScopes": ["site:upkeep", "site:media", "site:forms", "site:pages", "site:measure"],
       "nativeCapability": "pages:write"
     },
     {
