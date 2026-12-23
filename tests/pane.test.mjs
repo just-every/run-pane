@@ -815,6 +815,9 @@ test('enquiries carry an owner, status and follow-up time; unanswered ones are r
   assert.ok(delta.follow_up_at - Date.now() > 2.9 * 86_400_000)
   // A site that asks for it tells its owner the moment an enquiry arrives, once and without the visitor's words.
   assert.deepEqual([delta.notice_to, delta.notice_status, recipients().slice(before)], [people.owner, 'accepted', ['owner@example.test']])
+  const {token} = await (await call('/api/pane/tokens/create', {name: 'Reader', scopes: ['inquiries:read']})).json()
+  const {reminders} = await (await app.request('/api/pane/inquiries', {headers: {Authorization: 'Bearer ' + token}})).json()
+  assert.deepEqual([reminders.email, reminders.onArrival], [true, true])
   assert.match(JSON.stringify(mails.at(-1)), /Queue Delta sent an enquiry/)
   assert.doesNotMatch(JSON.stringify(mails), /Private visitor words|synthetic-pane@example\.test/)
   assert.equal((await call('/api/pane/messages/erase', {id: alpha.id})).status, 200)

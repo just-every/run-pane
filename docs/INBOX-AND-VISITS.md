@@ -22,7 +22,7 @@ under **Replies**.
 
 The live Contact form asks for a name, email address and message. A message
 may contain up to 5,000 characters. Beside the send button stands one sentence,
-“Please reply to me by email about this enquiry.”, unless you
+“Please reply to me by email about this inquiry.”, unless you
 [change it](FORMS-AND-ACCESS.md#the-sentence-beside-the-send-button). Each
 inquiry shows the exact sentence its sender saw, with the time. The draft
 preview disables this form, so send a message from the live Contact page when

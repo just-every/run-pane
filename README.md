@@ -78,6 +78,8 @@ An agent setting Pane up for a business gives `rer setup` what it already knows 
 }
 ```
 
+`hours` are the times people can come in. If somebody only answers the phone at those times, leave `hours` out and say it in the words of a page.
+
 `company` also takes `locale` and `currency`. Without them setup derives both from the time zone and says so. Pane has the languages `en-US`, `en-GB`, `en-AU`, `en-NZ`, `es-US` and `fr-CA` and the currencies `USD`, `CAD`, `GBP`, `EUR`, `AUD` and `NZD`. For any other, the website uses US English or US dollars. The owner can change both later in the page editor under **Language and formats**.
 
 **If the owner wants to see the website before anybody else does, or it needs other pages than Home, About, Services, Hours and Contact, add `"draft": true` to `company`.** Then nothing is published. `/site` says that the website is getting ready, and the same pages wait as a private draft in the company's language, currency and time zone. The owner can edit and publish them, or the agent [writes the first website](docs/AGENT.md#create-the-first-website): its pages take the place of these.

@@ -24,6 +24,6 @@ All placements retain the existing honeypot, quota and Turnstile checks. Turnsti
 
 ## The sentence beside the send button
 
-Every form that asks for an email address shows one plain sentence right above its send button. A visitor agrees to it by sending the form. The standard one is “Please reply to me by email about this enquiry.”, in Spanish or French on a page in that language. Pane adds it the next time a draft is saved, and your live pages keep their forms as they are until you publish. Change the words under **Sentence beside the send button** in the page editor, up to 300 characters. Each page has its own.
+Every form that asks for an email address shows one plain sentence right above its send button. A visitor agrees to it by sending the form. The standard one is “Please reply to me by email about this inquiry.” on a website in US English, with “enquiry” in the other kinds of English, and in Spanish or French on a page in that language. Pane adds it the next time a draft is saved, and your live pages keep their forms as they are until you publish. Change the words under **Sentence beside the send button** in the page editor, up to 300 characters. Each page has its own.
 
 Ask for an answer there, never for marketing. A marketing box stays separate, optional and unticked. Pane keeps the exact words this person saw and the time with the enquiry, and sends both to a connected [sales tool](INBOX-AND-VISITS.md#send-inquiries-to-your-sales-tool). An enquiry from a page that showed no sentence has none.

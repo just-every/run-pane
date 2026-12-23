@@ -7,6 +7,7 @@ export type Agreed = { text: string; at: string }
 
 // It asks for an answer and nothing else. Marketing has its own separate box.
 const standard: Record<string, string> = {
+ 'en-US': 'Please reply to me by email about this inquiry.',
  en: 'Please reply to me by email about this enquiry.',
  es: 'Por favor, respóndanme por correo electrónico sobre esta consulta.',
  fr: 'Veuillez me répondre par courriel au sujet de cette demande.',
@@ -19,7 +20,8 @@ export function pageLocale(site: Site, page: Page | undefined) {
  if (page && locale && !locale.startsWith('en-') && site.pageTranslations?.some(pair => pair.english === pageId(page))) return 'en'
  return locale
 }
-export const standardReplySentence = (site: Site, page: Page) => standard[(pageLocale(site, page) ?? 'en').slice(0, 2)]
+const language = (locale = 'en') => locale.slice(0, 2)
+export const standardReplySentence = (site: Site, page: Page) => { const locale = pageLocale(site, page) ?? 'en'; return standard[locale] ?? standard[language(locale)] }
 
 export function normalizeReplySentence(value: unknown): string | undefined {
  if (value === undefined || value === null) return undefined
@@ -35,9 +37,10 @@ export function asksForEmail(site: Site, page: Page) {
 }
 
 /** Give each form that asks for an email address its sentence when a draft is
- * saved. Published revisions stay as they are. The site's own words are kept. */
+ * saved. Published revisions stay as they are. The site's own words are kept, and
+ * so is a standard sentence that already stands there in the language of the page. */
 export function withReplySentences(site: Site, include: (page: Page) => boolean = () => true): Site {
- const defaults = Object.values(standard)
- return {...site, pages: site.pages.map(page => page.deleted || !include(page) || !asksForEmail(site, page)
-  || page.replySentence && !defaults.includes(page.replySentence) ? page : {...page, replySentence: standardReplySentence(site, page)})}
+ const spoken = new Map(Object.entries(standard).map(([locale, words]) => [words, language(locale)]))
+ const kept = (page: Page) => !!page.replySentence && (spoken.get(page.replySentence) ?? language(pageLocale(site, page))) === language(pageLocale(site, page))
+ return {...site, pages: site.pages.map(page => page.deleted || !include(page) || !asksForEmail(site, page) || kept(page) ? page : {...page, replySentence: standardReplySentence(site, page)})}
 }

@@ -89,6 +89,24 @@ counts with `pane.results.analytics`.
 and mail for the same company cannot drop each other's. Only a person removes one. Visits
 by a name that is not published count together as `Unapproved campaign tag`.
 
+#### An address on paper
+
+People type an address from a letter, a card or a van by hand, and drop everything after a
+`?`. So give each of them a short page of its own instead of a tagged link:
+
+1. With `pane.site.prepare_pages`, add a page for each, such as `letter` and `card`, with its
+   own form (`formId`) and `"search":{"noindex":true}`. An inquiry sent there then names that page.
+   Add a form goal for each page if you want its rate.
+2. Every new page also appears in the website's automatic menu, and `noindex` does not
+   change that. Visitors who click it there would count as readers of the paper, so ask the
+   owner to take it out, after the page is live: at `/app` open the front page, choose
+   **Navigation and brand links**, and under **Main menu** keep one line for each page that
+   belongs there, such as `Contact | page:contact`. Then **Approve & publish**. A page that is
+   not in the menu still opens at its address.
+3. Settle the website's final domain before anything is printed.
+4. For the report, read `pane.results.outcomes` for the dates. It lists visits, inquiries
+   and bookings by page. Nobody can count people who saw the paper and called instead.
+
 Vane's script runs on every public page. So an agent can only name an address under the
 website's own registered domain, such as `stats.example.com` for `www.example.com`. The
 owner enters any other address, and Google Analytics, under **Site name and description**.
@@ -300,9 +318,10 @@ same function with the inbox file.
    `formStatus` in the same answers says whether visitors can send a message. If it is `closed`, tell the owner its `reason`, `next` and `who`.
 5. Read the first inquiry with `pane_inbox inquiries`. It appears after the
    next minute tick. [`cameFrom`](#handle-inquiries-and-measure-the-next-change)
-   names the page and campaign. A campaign has a name there only after the
-   owner or an admin adds it under **Analytics campaign labels** in the home
-   page editor and the owner publishes. Before that, tagged links still show
+   names the page and campaign. A campaign has a name there only after it is
+   published, which an agent can [draft](#choose-what-the-website-counts) and the
+   owner can do under **Analytics campaign labels** in the home page editor.
+   Before that, tagged links still show
    their page and a known source such as Facebook.
 6. Improve one page with `pages`, `prepare`, `preview` and `publish`. To undo
    it, run `rollback` with the previous live ID from `history` in `status`.
@@ -955,7 +974,8 @@ old ones stood, and a paragraph added after a blank line becomes a paragraph or
 list item. Links and pictures stay as they are, and an edit that would remove one
 is refused.
 
-A new page appears in the automatic menu. Where the owner arranged the menu,
+A new page appears in the automatic menu, also with `noindex`. How the owner takes one
+out is under [An address on paper](#an-address-on-paper). Where the owner arranged the menu,
 link to it from another page. The page cannot take the address of a hidden,
 deleted, renamed or restricted page, and it cannot become the front page. A page
 at `contact` opens a public form, so it also needs `site:forms`. Only a person
@@ -1002,7 +1022,7 @@ deleted pages stay with the owner. A new consent prompt or private upload
 control requires the native owner. Never take an inquiry as marketing permission.
 
 Each form that asks for an email address shows one sentence beside its send
-button, such as “Please reply to me by email about this enquiry.” Pane adds the
+button, such as “Please reply to me by email about this inquiry.” Pane adds the
 standard one in the page's language when you prepare a page with such a form, so
 look for it in `preview`. You cannot send your own wording. If the company
 wants other words, ask a person to change **Sentence beside the send button**
@@ -1189,7 +1209,8 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
 - `formStatus` says whether [visitors can send a message](#publish-and-check-the-exact-version).
   While it is `closed`, an empty list does not mean that nobody wanted to write.
 - `reminders.email` is false where mail is off. Pane then reminds nobody about an
-  unanswered inquiry, so read the inbox regularly.
+  unanswered inquiry, so read the inbox regularly. `reminders.onArrival` says
+  whether the site owner gets an email as soon as an inquiry arrives.
 - `agreed` on each item holds the exact sentence (`text`) that stood beside the
   send button when this person sent the form, and the time (`at`). It agrees to an
   answer by email, never to marketing. It is null when their page showed none,
