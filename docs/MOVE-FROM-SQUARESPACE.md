@@ -56,28 +56,37 @@ and publishes it at the `workers.dev` address, where customers do not look yet.
 | Form messages in CSV files | Closed inquiries at the time they were sent, one for each row |
 | Pictures and PDFs | [Brought afterwards](#bring-pictures-and-pdfs), each to its place |
 | Comments | Listed. The owner brings them in [post by post](MOVE-IN.md#wxr-comment-carrier) from the same XML file, by the old address of the post |
-| Calendar and events, store, portfolio, album and cover pages, other blogs | **Not in the export.** Copy them from the published pages |
-| Forms, accordions, videos, buttons and other special blocks | **Not in the export.** The report names pages with few words. Compare each page with the published one |
-| Menu, footer, search titles and descriptions, colours, fonts and custom CSS | **Not in the export.** Set them here |
+| Calendar and events, store, portfolio, album and cover pages, other blogs | **Not in the export.** [Fill them in](#fill-the-gaps-before-you-apply) from the published pages |
+| Forms, accordions, videos, buttons and other special blocks | **Not in the export.** The report names pages with few words. Compare each page with the published one, and [fill in the words](#fill-the-gaps-before-you-apply) |
+| Menu, footer, search titles and descriptions, colours, fonts and custom CSS | **Not in the export.** [Fill in](#fill-the-gaps-before-you-apply) the menu and descriptions, and set the rest here |
 | Mailing list | Stays in its files. Pane sends no newsletters |
 | Visitor statistics | Stay on Squarespace. Save a report for your records |
 
 Compare the count of pages with `/sitemap.xml` on the old website. The report cannot count what the file leaves out.
+
+### Fill the gaps before you apply
+
+Each later change to an imported page sends the whole page again. So put what is missing into a **copy** of the XML file and of the
+mappings, and check that copy. Keep the owner's files unchanged. The import reads:
+
+- **A missing page, such as a timetable:** one more `<item>` of the type `page` with its own `wp:post_id`, `<link>`,
+  `wp:post_name` and HTML in `content:encoded`. Write the usual week and all coming dates on it.
+- **Old event addresses:** they are in `/sitemap.xml`. Add one line for each to the mappings: `/timetable/full-moon -> /timetable 301`.
+- **Answers in accordions, words in other blocks:** into the HTML of their page. A video or an embed becomes a link.
+- **Menus:** `nav_menu_item` items, and search descriptions as `_yoast_wpseo_metadesc`, as [WordPress writes them](MOVE-IN.md#preview-apply-and-check).
+
+Say in your report which words you copied from the published website and which are yours.
 
 ## Finish the website
 
 With the import published at the `workers.dev` address, do the rest with
 [the page and form tools](AGENT.md):
 
-- **Timetable and events:** one new page with the usual week and the coming dates. To sell or keep a
-  list of places, use [places on a class](PLACES.md). Copy upcoming events first.
-  Old event addresses are in `/sitemap.xml`: write one redirect row for each to the new page.
+- **Classes with places:** to sell or keep a list of places, use [places on a class](PLACES.md).
 - **Forms:** make each form with the same questions and place it on its page. If visitors used to get a
   confirmation by email, the owner switches on **Acknowledgment email** in that page's settings. Pane does not email
   the owner each message. It reminds them of one that waits too long, so look in the Inbox every day.
-- **Accordions and other blocks:** write the missing words into the page.
-- **Menu and redirects:** the owner sets these in the settings of the Home page. Give the exact rows.
-  Add the mappings that the report left out, now that their page exists.
+- **Mappings to another website:** the owner adds them to the redirect map under Sites. Give the exact rows.
 - **Time zone:** the owner chooses it under **Schedules**. Dates otherwise show New York time.
 
 ## Bring pictures and PDFs
