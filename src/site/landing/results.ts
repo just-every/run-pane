@@ -1,33 +1,32 @@
-// 10 · Results: five one-page October reports, fanned like paper (built as
-// documents, not KPI tiles: critic, 18 Oct), over the 221-inquiries ribbon.
-import { eyebrow, heading, nb, ok } from './parts'
+// 10 · Results: the numbers Pane keeps for each of the five, fanned like paper,
+// over the 221-inquiries ribbon.
+import { eyebrow, heading, nb } from './parts'
 
-type Sheet = { key: string; name: string; span?: string; lines: [string, string][]; note?: string }
+type Sheet = { key: string; name: string; lines: [string, string][]; note?: string }
 const sheets: Sheet[] = [
-  { key: 'ortega', name: 'Ortega Bakery', lines: [['Visits', '9,840'], ['Search clicks', '2,310'], ['Inquiries (catering 41, wedding cakes 9, general 14)', '64'], ['Tastings booked', '12']],
-    note: `Thanksgiving: your Google profile says closed ${nb('Thu Nov 26')} · hours and banner drafted · approved by Elena ${nb(`8:15 AM ${ok}`)}` },
-  { key: 'delgado', name: 'Delgado Plumbing', lines: [['Visits', '4,120'], ['Search clicks', '1,180'], ['Quote requests', '87'], ['Phone taps', '142']],
-    note: `4 old Wix addresses redirected · no 404s since ${nb('Oct 13')}` },
-  { key: 'brightside', name: 'Brightside Yoga', span: 'live Oct 23–31', lines: [['Visits', '1,260'], ['Search clicks', '140'], ['Class bookings', '58'], ['Inquiries', '9']],
-    note: `${nb('Sat Nov 7, 9:00 AM')} class: 16 of 16 booked` },
-  { key: 'kim', name: 'Kim Law', lines: [['Visits', '2,050'], ['Consultation requests', '38'], ['Consultations booked', '17']],
-    note: `1 bounced notice recovered ${nb('Tue Oct 20')}` },
-  { key: 'hollis', name: 'Hollis &amp; Pine Florist', span: 'Oct 19–31', lines: [['Visits', '3,880'], ['Wedding inquiries', '23'], ['Shop orders through Stall', '96']] },
+  { key: 'ortega', name: 'Ortega Bakery', lines: [['Visits', '9,840'], ['Inquiries', '64'], ['Last seven days', '15'], ['Overdue', '0']],
+    note: `Thanksgiving banner planned · on the site from ${nb('Mon Nov 23')} to ${nb('Thu Nov 26')}` },
+  { key: 'delgado', name: 'Delgado Plumbing', lines: [['Visits', '4,120'], ['Inquiries', '87'], ['Phone number clicks', '142'], ['Overdue', '0']] },
+  { key: 'brightside', name: 'Brightside Yoga', lines: [['Visits', '1,260'], ['Inquiries', '9'], ['Overdue', '0']],
+    note: `${nb('Sat Nov 7')} class: 16 of 16 places taken, 3 waiting` },
+  { key: 'kim', name: 'Kim Law', lines: [['Visits', '2,050'], ['Inquiries', '38'], ['Booked', '17'], ['Overdue', '0']],
+    note: '1 late reply, escalated to Grace' },
+  { key: 'hollis', name: 'Hollis &amp; Pine Florist', lines: [['Visits', '3,880'], ['New inquiries', '23'], ['Moved in, closed', '940'], ['Overdue', '0']] },
 ]
 
 export function results(): string {
   return `<section class="pn-sec pn-tint pn-results" aria-labelledby="pn-results-title">
   <div class="pn-wrap pn-center">
-    ${eyebrow('lemon', ['Results', 'Mon Nov 2'])}
+    ${eyebrow('lemon', ['Results'])}
     ${heading('pn-results-title', 'October,', 'counted in inquiries.')}
-    <p class="pn-lede">On the first business day of November each owner got a one-page report: visits, search clicks, inquiries and bookings by source, and anything still unanswered.</p>
+    <p class="pn-lede">Open Pane any day to see who still needs a reply, what is overdue and which pages people open. These are our five after October.</p>
   </div>
   <div class="pn-wrap">
-    <ol class="pn-sheets">${sheets.map(sheet => `<li class="pn-sheet pn-sheet-${sheet.key}"><article aria-label="${sheet.name} October report">`
-      + `<header><h3>${sheet.name}</h3><p>${sheet.span ? nb(sheet.span) : 'October report'}</p></header>`
-      + `<dl>${sheet.lines.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}<div class="pn-sheet-zero"><dt>Unanswered</dt><dd>0</dd></div></dl>`
+    <ol class="pn-sheets">${sheets.map(sheet => `<li class="pn-sheet pn-sheet-${sheet.key}"><article aria-label="${sheet.name}">`
+      + `<header><h3>${sheet.name}</h3></header>`
+      + `<dl>${sheet.lines.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}<div class="pn-sheet-zero"><dt>Needs reply</dt><dd>0</dd></div></dl>`
       + `${sheet.note ? `<p class="pn-sheet-note">${sheet.note}</p>` : ''}</article></li>`).join('')}</ol>
-    <p class="pn-ribbon pn-ribbon-big">221 inquiries · every one answered by a person</p>
+    <p class="pn-ribbon pn-ribbon-big">221 inquiries · none left waiting</p>
   </div>
 </section>`
 }

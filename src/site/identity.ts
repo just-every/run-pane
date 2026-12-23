@@ -5,7 +5,7 @@ import { identity } from '../identity'
 
 export const siteIdentity: EditionIdentity = {
   ...identity,
-  tagline: 'Your website, finally yours. Pane builds your business site visually, moves it over with old links and email kept, and checks every inquiry reaches a person.',
+  tagline: 'Your website, finally yours. Build your business site block by block, bring your pages and old links with you, and keep every inquiry in one inbox.',
   theme: '/site/theme.css',
   band: '/site/band.svg',
 }

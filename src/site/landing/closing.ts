@@ -1,4 +1,4 @@
-// 13 · Closing: "Every site, its own." over an ink-line map of the lower 48
+// 14 · Closing: "Every site, its own." over an ink-line map of the lower 48
 // (public/site/us-map.svg: us-atlas states with Natural Earth's Great Lakes,
 // Albers projection, 1200 x 760) with five pins at the real cities, then the footer.
 import { actions, esc, lockup, nb, ok, tick } from './parts'
@@ -6,11 +6,11 @@ import { actions, esc, lockup, nb, ok, tick } from './parts'
 // Pin positions in the map's 1200 x 760 projection (San Antonio, Albuquerque,
 // Asheville, Chicago, Portsmouth NH), and each card's offset from its pin.
 const pins: [key: string, name: string, line: string, x: number, y: number][] = [
-  ['hollis', 'Hollis &amp; Pine Florist', `${nb('Mon Nov 2')} · Squarespace closed ${ok}`, 1125.7, 181.1],
-  ['kim', 'Kim Law', `October · 38 requests · 0 unanswered`, 787.7, 275.9],
-  ['delgado', 'Delgado Plumbing', `October · 87 quote requests · 0 unanswered`, 368.7, 464],
-  ['brightside', 'Brightside Yoga', `${nb('Sat Nov 7')} · ${nb('9:00 AM')} · 16 of 16 booked`, 918.5, 441.4],
-  ['ortega', 'Ortega Bakery', `${nb('Thu Nov 26')} · closed for Thanksgiving · hours updated ${ok}`, 551.3, 637.8],
+  ['hollis', 'Hollis &amp; Pine Florist', `96 old links lead to new pages ${ok}`, 1125.7, 181.1],
+  ['kim', 'Kim Law', '38 inquiries · 0 need a reply', 787.7, 275.9],
+  ['delgado', 'Delgado Plumbing', '87 inquiries · 0 need a reply', 368.7, 464],
+  ['brightside', 'Brightside Yoga', `${nb('Sat Nov 7')} · 16 of 16 places taken`, 918.5, 441.4],
+  ['ortega', 'Ortega Bakery', `Thanksgiving banner planned for ${nb('Mon Nov 23')} ${ok}`, 551.3, 637.8],
 ]
 
 export function closing(): string {
@@ -22,11 +22,11 @@ export function closing(): string {
     ${actions(false)}
   </div>
   <div class="pn-map">
-    <img class="pn-map-art" src="/site/us-map.svg" width="1200" height="760" alt="Map of the United States with the five businesses' towns pinned." loading="lazy" decoding="async">
+    <img class="pn-map-art" src="/site/us-map.svg" width="1200" height="760" alt="Map of the United States with the five example businesses' towns pinned." loading="lazy" decoding="async">
     ${pins.map(([key, name, line, x, y]) => `<div class="pn-pin pn-pin-${key}" style="--x:${pct(x, 1200)};--y:${pct(y, 760)}"><span class="pn-pin-dot" aria-hidden="true"></span><div class="pn-pin-card"><p class="pn-pin-head">${tick('pn-tick-sm')}${name}</p><p>${line}</p></div></div>`).join('')}
     <img class="pn-map-mark" src="/brand/mark.svg" width="136" height="100" alt="" loading="lazy">
   </div>
-  <ul class="pn-map-legend" aria-label="The five businesses in November">${pins.map(([key, name, line]) => `<li class="pn-pin-${key}"><div class="pn-pin-card"><p class="pn-pin-head">${tick('pn-tick-sm')}${name}</p><p>${line}</p></div></li>`).join('')}</ul>
+  <ul class="pn-map-legend" aria-label="The five example businesses">${pins.map(([key, name, line]) => `<li class="pn-pin-${key}"><div class="pn-pin-card"><p class="pn-pin-head">${tick('pn-tick-sm')}${name}</p><p>${line}</p></div></li>`).join('')}</ul>
 </section>`
 }
 

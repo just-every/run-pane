@@ -25,7 +25,6 @@
   --pn-green: #02c47c;
   --pn-green-soft: #d6f7e6;
   --pn-red: #ff3b5c;
-  --pn-amber: #fdc764;
   /* the five businesses */
   --pn-lemon: #fddc6a;
   --pn-sky: #a8dbfd;
@@ -33,11 +32,11 @@
   --pn-blush: #fdd5db;
   --pn-lilac: #e2d0fd;
   /* block bricks */
-  --pn-brick-booking: #a97be5;
-  --pn-brick-contact: #78f3ca;
-  --pn-brick-blog: #c0dbfd;
-  --pn-brick-map: #feda50;
-  --pn-brick-gallery: #fe8ec8;
+  --pn-brick-violet: #a97be5;
+  --pn-brick-mint: #78f3ca;
+  --pn-brick-blue: #c0dbfd;
+  --pn-brick-yellow: #feda50;
+  --pn-brick-pink: #fe8ec8;
   /* type */
   --pn-font: 'Figtree', 'Helvetica Neue', Arial, sans-serif;
   --pn-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;

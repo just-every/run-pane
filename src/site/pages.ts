@@ -11,7 +11,7 @@ import { siteHead } from './head'
 import { keepCommands } from './command'
 
 const TITLE = 'Pane — Your website, finally yours.'
-const DESCRIPTION = 'Pane builds your business site visually, moves it over with old links and email kept, and checks every inquiry reaches a person. 100% free, open source alternative to Squarespace, Wix and WordPress.com.'
+const DESCRIPTION = 'Build your business site block by block, bring your pages and old links with you, and keep every inquiry in one inbox. 100% free, open source alternative to Squarespace, Wix and WordPress.com.'
 
 // Base's shared pages print the British "licence"; Pane is a US product.
 const usSpelling = (html: string) => html.replaceAll(`${run.licence} licence`, `${run.licence} license`)
