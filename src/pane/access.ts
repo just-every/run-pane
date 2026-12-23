@@ -33,23 +33,23 @@ export function normalizeAccess(value:SiteAccess|undefined):SiteAccess|undefined
 export function pageRules(site:Site,page?:Page):AccessRule[]{return [page?.folder?site.access?.folders[page.folder]:undefined,page?.access].filter((rule):rule is AccessRule=>!!rule)}
 const pageKey=(page:Page)=>page.id??page.slug
 /** Whether a change takes a rule off a page: directly, by moving it, by renaming its folder, or by putting an open
- * page at its address. Deleted pages keep their rules here, so deleting one first opens nothing either. */
+ * page at its address. A page loses no rule while it is deleted either, or bringing it back would open it. */
 export function opensAccess(before:Site,after:Site):boolean{
  return after.pages.some(page=>{
-  if(page.deleted)return false
   const own=before.pages.find(old=>pageKey(old)===pageKey(page)),kept=pageRules(after,page).map(rule=>JSON.stringify(rule))
-  const stood=own&&!own.deleted&&own.slug===page.slug?[own]:before.pages.filter(old=>old===own||old.slug===page.slug)
+  const stood=page.deleted||own&&!own.deleted&&own.slug===page.slug?own?[own]:[]:before.pages.filter(old=>old===own||old.slug===page.slug)
   return stood.some(old=>pageRules(before,old).some(rule=>!kept.includes(JSON.stringify(rule))))
  })
 }
-/** An import knows nothing of the website's own gate and page rules, so they stay as they are. A page keeps its rule
- * under the same identity or address, and one that stood in a protected folder takes that rule with it. */
+/** An import knows nothing of the website's own gate and page rules, so they stay as they are. A page keeps its rules
+ * under the same identity or address, and one that stood in a protected folder stays in it. */
 export function keepAccess(before:Site,imported:Site):Site{
  if(!before.access&&!before.pages.some(page=>page.access))return imported
- return {...imported,access:before.access,pages:imported.pages.map(page=>{
-  const old=before.pages.find(old=>pageKey(old)===pageKey(page))??before.pages.find(old=>old.slug===page.slug),rule=old&&(old.access??(old.folder===page.folder?undefined:pageRules(before,old)[0]))
-  return rule?{...page,access:rule}:page
- })}
+ const pages=imported.pages.map(page=>{
+  const old=before.pages.find(old=>(pageKey(old)===pageKey(page)||old.slug===page.slug)&&pageRules(before,old).length)
+  return old?{...page,...(old.access?{access:old.access}:{}),...(old.folder&&before.access?.folders[old.folder]?{folder:old.folder}:{})}:page
+ }),folders=[...new Set([...(imported.folders??[]),...pages.map(page=>page.folder??'')].filter(Boolean))]
+ return {...imported,access:before.access,pages,...(folders.length?{folders}:{})}
 }
 export const withoutAccess=(site:Site):Site=>({...site,access:undefined,pages:site.pages.map(({access:_,...page})=>page)})
 export function isProtected(site:Site,page?:Page){return site.access?.mode&&site.access.mode!=='open'||pageRules(site,page).length>0}
