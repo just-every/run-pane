@@ -5,6 +5,9 @@ import { retainRejected } from './rejected-content'
 import type { Bindings } from '../auth.server'
 export async function formBinding(form:string){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(form))),byte=>byte.toString(16).padStart(2,'0')).join('')}
 export type FormRejection = {id:string;form:string;reason:string;created_at:string}
+/** The site key a form needs, or null while the spam check misses a part and every message is refused. Read at each
+ * request and never cached, so a form opens with the first page load after both keys are set. */
+export const formKey=(env:Bindings)=>env.TURNSTILE_SITE_KEY&&env.TURNSTILE_SECRET?env.TURNSTILE_SITE_KEY:null
 export async function rejectForm(env:Bindings,form:string,reason:FormRejection['reason'],fields?:FormData,submission?:Submission) {
  if(env.PANE_LIVE)await liveCall(env,'/reject',{form,reason})
  else{
@@ -13,7 +16,7 @@ export async function rejectForm(env:Bindings,form:string,reason:FormRejection['
   if(!listed)await env.DB.prepare("INSERT INTO pane_rate_limits(bucket,count) VALUES('rejections',1) ON CONFLICT(bucket) DO UPDATE SET count=count+1").run()
  }
  if(fields)await retainRejected(env,form,reason,fields,submission)
- const unavailable=reason==='unavailable',notReady=unavailable&&(!env.TURNSTILE_SITE_KEY||!env.TURNSTILE_SECRET)
+ const unavailable=reason==='unavailable',notReady=unavailable&&!formKey(env)
  return Response.json({error:notReady?'Message not sent. This form cannot take messages yet: its spam check is still being set up.':unavailable?'Message not sent. Verification is unavailable; please try again later.':reason==='rate'?'Message not sent. Please try again in a minute.':'Message not sent. Spam verification failed; please try again.'},{status:unavailable?503:reason==='rate'?429:403,headers:{'cache-control':'no-store'}})
 }
 /** Lines older than thirty days leave the review and stay in the total. */

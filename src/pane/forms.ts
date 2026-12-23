@@ -16,7 +16,11 @@ const longText=(field:FormField)=>field.type==='message'||field.type==='text'&&f
 const answerLimit=(field:FormField)=>longText(field)?5000:field.type==='text'?2000:field.type==='address'?500:254
 /** The sentence a visitor agrees to by sending. It sits right above the button. */
 export const replyPrompt=(sentence?:string)=>sentence?`<p id="reply-sentence">${escape(sentence)}</p>`:''
-export function formMarkup(form:SiteForm,path:string,slug:string,live:boolean,turnstileKey?:string,state?:FormState,renderProof?:string,replySentence?:string){
+/** What stands in place of a closed form. It has no questions either: nobody should write an answer that cannot be sent. */
+export const closedForm=(name:string)=>`<section class="contact-section" aria-label="${escape(name)}" data-form-closed><h2>${escape(name)}</h2><p class="notice">This form cannot take messages yet: its spam check is still being set up.</p></section>`
+/** A `turnstileKey` of null is a closed form, as formKey says. Undefined is a caller that does not know, which is not closed. */
+export function formMarkup(form:SiteForm,path:string,slug:string,live:boolean,turnstileKey?:string|null,state?:FormState,renderProof?:string,replySentence?:string){
+ if(live&&turnstileKey===null)return closedForm(form.name)
  const fields=form.fields.map(field=>{
   const id='field-'+field.key,error=state?.errors[field.key],value=state?.values[field.key]??'',described=[field.help?id+'-help':'',error?id+'-error':''].filter(Boolean).join(' ')
   const attrs=`id="${id}" name="${field.key}"${field.error?` data-error-message="${escape(field.error)}"`:''}${field.required?' required aria-required="true"':''}${described?` aria-describedby="${described}"`:''}${error?' aria-invalid="true"':''}`

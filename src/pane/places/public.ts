@@ -3,7 +3,7 @@ import {runtimeBindings,type Bindings} from '../../auth.server'
 import type {Page,Site} from '../model'
 import {revision} from '../content'
 import {isProtected} from '../access'
-import {contactLimited,rejectForm,verifyForm,visitor} from '../form-protection'
+import {contactLimited,formKey,rejectForm,verifyForm,visitor} from '../form-protection'
 import {boundedForm,formMarkup,validateForm,type FormState} from '../forms'
 import {liveSnapshot} from '../outage'
 import {pagePath} from '../pages'
@@ -50,7 +50,7 @@ export async function placeCards(env:Bindings,site:Site,slug:string,known:string
 async function page(env:Bindings,site:Site,styles:string,title:string,markup:string,status=200,form=false):Promise<Response>{
  // No page address may contain two hyphens, so this never stands in for a real page.
  const own:Page={id:'place--page',slug:'place--page',title,hidden:true,body:''}
- const response=await styleResponse(await document(title+' · '+site.name,publicPage({...site,pages:[...site.pages,own]},own.slug,'live',true,true,env.TURNSTILE_SITE_KEY,undefined,undefined,undefined,markup+(form?'<script src="/pane-turnstile.js" defer></script><script src="/pane-forms.js" defer></script>':'')),'site',undefined,undefined,language(site)),site,styles)
+ const response=await styleResponse(await document(title+' · '+site.name,publicPage({...site,pages:[...site.pages,own]},own.slug,'live',true,true,formKey(env),undefined,undefined,undefined,markup+(form?'<script src="/pane-turnstile.js" defer></script><script src="/pane-forms.js" defer></script>':'')),'site',undefined,undefined,language(site)),site,styles)
  const headers=new Headers(response.headers)
  headers.set('cache-control','private, no-store');headers.set('vary','Cookie');headers.set('x-robots-tag','noindex, nofollow')
  if(form)headers.set('content-security-policy',headers.get('content-security-policy')!.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com").replace("connect-src 'self'","connect-src 'self' https://challenges.cloudflare.com")+'; frame-src https://challenges.cloudflare.com')
@@ -76,7 +76,7 @@ export async function eventResponse(request:Request,env:Bindings,site:Site,slug:
   const taken=await held(env.DB,event.id),current=standing(event,taken,now),form=placeForm(event,current==='waiting')
   const action=pagePath(site,slug)+'?place='+event.id+(current==='waiting'?'&list=waiting':'')+'&terms='+shown(event)
   const body=`<section class="contact-section place-event" aria-label="About this event">${note?`<p class="notice" role="alert">${escape(note)}</p>`:''}${dates(event,locale)}${terms(event,locale)}<p>${escape(words(event,taken,now))}</p>${current==='waiting'?`<p>When a place comes free it is offered in order. An offer stands for ${event.offer_hours} hours.</p>`:''}</section>`
-  const response=await page(env,site,styles,event.title,body+(current==='open'||current==='waiting'?formMarkup(form,action,'place:'+event.id,true,env.TURNSTILE_SITE_KEY,state):''),status,true)
+  const response=await page(env,site,styles,event.title,body+(current==='open'||current==='waiting'?formMarkup(form,action,'place:'+event.id,true,formKey(env),state):''),status,true)
   return request.method==='HEAD'?new Response(null,{status,headers:response.headers}):response
  }
  if(request.method!=='POST')return show()

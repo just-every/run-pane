@@ -92,7 +92,8 @@ inbox regularly until mail is set up.
 
 - **Your forms are closed**: the spam check is not set up, so every form refuses
   every message. The card says what is missing and who can add it. It is a step
-  for the person who runs your hosting.
+  for the person who runs your hosting. Until then visitors see a short notice in
+  place of each form, without questions or a Send button.
 - **Your forms take messages**: a visitor's message came in during the last 30 days.
 - **Pane does not know whether your forms work**: nothing has come in lately to
   show it. Send one message from the live page and look for it here.

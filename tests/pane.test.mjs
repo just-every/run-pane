@@ -1857,6 +1857,34 @@ test('unconfigured contact refuses a direct submission without verification or a
  }finally{await app.mf.dispose()}
 })
 
+for(const [state,bindings] of [['closed',{TURNSTILE_SITE_KEY:'',TURNSTILE_SECRET:''}],['closed without its secret',{TURNSTILE_SECRET:''}],['open',{}]])test(`every kind of form shows a notice instead of questions and a Send button only while it is closed: ${state}`,async t=>{
+ const {app,cookie,call,site,submit}=await formFixture({photo:true,bindings});t.after(()=>app.mf.dispose())
+ const owner=async(path,input)=>{const response=await call('/api/pane/'+path,input,cookie);assert.equal(response.status,200,await response.clone().text());return response.json()}
+ // The contact form Pane brings, a form with uploads on a page and on Contact, places on an event and comments on a post.
+ const draft=await owner('prepare',{site:{...site,blogs:[{id:'news',title:'News',prefix:'news'}],pages:[...site.pages,{slug:'write',title:'Write to us',body:'We read everything.',kind:'contact'}]}})
+ await owner('publish',{revision:draft.id})
+ const {base,posts:[post]}=await owner('posts/save',{base:draft.id,blog:'news',byline:'The workshop',authorSlug:'workshop',excerpt:'',content:{slug:'story',title:'Our story',body:'We began small.'}})
+ const ready=await owner('posts/submit',{base,id:post.id})
+ await owner('posts/publish',{base:ready.base,id:post.id,review:ready.posts[0].review})
+ await owner('comments/settings',{blog:'news',enabled:'on',approval:'on',closeDays:0})
+ const starts=Date.now()+30*86400000,event=crypto.randomUUID(),local=at=>new Date(at).toISOString().slice(0,16)
+ await app.db.prepare("INSERT INTO pane_events(id,page,title,zone,dates,starts_at,ends_at,closes_at,places,currency,payments,questions,offer_hours,state,created_at,updated_at) VALUES(?,'hours','Chair class','Etc/UTC',?,?,?,?,4,'USD','[]','[]',48,'open',0,0)")
+  .bind(event,JSON.stringify([{start:local(starts),end:local(starts+7200000)}]),starts,starts+7200000,starts).run()
+ for(const path of ['about','contact','write','hours?place='+event,'news/story']){
+  const response=await app.request('/site/'+path),html=await response.text()
+  assert.equal(response.status,200,path);assert.match(response.headers.get('cache-control'),/no-store/,'A form opens with the next page load')
+  const shown=[/data-form-closed/,/spam check is still being set up/,/<button[^>]*type="submit"/,/<textarea|type="file"|type="email"/,/data-turnstile-key="synthetic-pane-1"/,/pane-turnstile\.js/].map(part=>part.test(html))
+  assert.deepEqual(shown,state==='open'?[false,false,true,true,true,true]:[true,true,false,false,false,path.startsWith('hours')],path)
+ }
+ // A draft preview says nothing about the live form, and its Send button stays off as before.
+ assert.doesNotMatch(await (await app.request('/preview/'+draft.id+'/write',{headers:{Cookie:cookie}})).text(),/data-form-closed/)
+ // Somebody who opened the page earlier and sends now is still told, also with an answer to correct.
+ if(state!=='open'){
+  assert.equal((await submit('contact')).status,503)
+  const wrong=await submit('contact',{email:'nobody'});assert.equal(wrong.status,400);assert.match(await wrong.text(),/data-form-closed/)
+ }
+})
+
 test('form protection refuses and separately counts honeypot, per-form bursts and invalid provider proofs',async()=>{
  const binding=form=>createHash('sha256').update(form).digest('hex')
  let now=Date.parse('2026-10-26T08:06:59.000Z')

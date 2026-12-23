@@ -211,9 +211,8 @@ try {
   assert.equal(fixtureRuntime.outboundRequests.length,verificationRequests+1)
   await capture('contact-sent')
  }else{
-  assert.equal(await send.isDisabled(),true,'A fresh clone without a bot check cannot send enquiries')
-  assert.equal(await contact.getAttribute('data-turnstile-key'),'')
-  assert.ok((await contact.locator('[data-verification-status]').innerText()).trim())
+  assert.equal(await contact.count()+await send.count(),0,'A fresh clone without a bot check cannot send enquiries, so it asks for none')
+  assert.ok((await page.locator('[data-form-closed] .notice').innerText()).trim())
   const refused=await context.request.post(origin+'/site/contact',{
    headers:{Origin:origin},form:{idempotency:crypto.randomUUID(),...enquiry},maxRedirects:0,
   })
