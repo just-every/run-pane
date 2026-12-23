@@ -2195,6 +2195,14 @@ test('page and folder gates require passwords or explicitly admitted active nati
   assert.equal((await call('/api/pane/prepare',{site:proposed},memberCookie)).status,401)
   await proof.save({'folder.0.password':'synthetic-pane-45'})
   assert.ok(!(await (await app.request('/site/about',{headers:{Cookie:passwordCookie}})).text()).includes(fixture.pages.find(p=>p.slug==='about').body),'Password rotation invalidates old proofs')
+  // Neither an older version of a page nor a move-in opens what is closed today.
+  const locked=await proof.save({gateMode:'coming-soon','page.3.mode':'password','page.3.password':'synthetic-pane-43'}),{id:oldest}=await app.db.prepare('SELECT id FROM pane_revisions ORDER BY created_at,id LIMIT 1').first()
+  const hours=site=>site.pages.find(page=>page.slug==='hours'),restored=await call('/api/pane/content/restore',{base:locked.id,kind:'page',id:hours(locked.site).id??'hours',revision:oldest},cookie)
+  assert.equal(restored.status,200,await restored.clone().text());assert.deepEqual(hours((await restored.json()).site).access,hours(locked.site).access)
+  const source=JSON.stringify({schemaVersion:1,name:'Moved',description:'Moved in',pages:[{slug:'home',title:'Home',body:'Welcome.'},{slug:'hours',title:'Hours',body:'New hours.'}]})
+  const plan=await (await call('/api/pane/import/dry-run',{source},cookie)).json(),applied=await call('/api/pane/import/apply',{source,fingerprint:plan.fingerprint},cookie);assert.equal(applied.status,200,await applied.clone().text())
+  const moved=(await (await app.request('/api/pane',{headers:{Cookie:cookie}})).json()).draft.site
+  assert.equal(hours(moved).body,'New hours.');assert.deepEqual(moved.access,locked.site.access);assert.deepEqual(hours(moved).access,hours(locked.site).access)
  }finally{await app.mf.dispose()}
 })
 test('coming-soon and site password gates cover every live URL while previews and disabling restore the published site',async()=>{
