@@ -1,10 +1,13 @@
 import {restoredRedirects,restorePublishedMenu} from './lifecycle-publication'
 import {requireImageDescriptions} from './accessibility'
-import type { Dashboard, Revision, Site } from './model'
+import type { Dashboard, Page, Revision, Site } from './model'
 import { activePages, pageId, pagePath } from './pages'
 import { translationPages, translationSource } from './page-translations'
 import { contentHash, DraftConflict, revision, revisionStatement, approvalStatements, normalizeSite } from './content'
 export type PageRequest = {id:string;page_id:string;revision:string;actor:string;created_at:string}
+/** Publishing would leave behind a rule that closes the page. A date refused for this is over: it would otherwise
+ * come true once the rules agree again, over whatever is live by then. */
+export class LeavesOpen extends Error {}
 export async function requestPageReview(db:D1Database,actor:string,base:string,id:string) {
  const row=await db.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
  if(!row || row.id!==base)throw new DraftConflict(row?revision(row):null)
@@ -48,6 +51,9 @@ export async function publishPage(db:D1Database,actor:string,base:string,id:stri
  if(previous && page.slug!==previous.slug)throw Error('Publish URL changes with the site organization and reviewed redirects.')
  const pages=previous?live.site.pages.map(candidate=>pageId(candidate)===id?page:candidate):[...live.site.pages,page]
  const selected:Site={...structuredClone(live.site),pages,redirects:restoredRedirects(draft.site,live.site,'page',id,pagePath(draft.site,page.slug))}
+ // A password set since the page was approved, or one of a folder that is not live yet, would be left behind.
+ const now=draft.site.pages.find(candidate=>pageId(candidate)===id),folder=(site:Site,of?:Page)=>of?.folder?site.access?.folders[of.folder]:undefined
+ if(now?.access&&JSON.stringify(now.access)!==JSON.stringify(page.access)||folder(draft.site,now)&&JSON.stringify(folder(live.site,now)??folder(draft.site,now))!==JSON.stringify(folder(selected,page)))throw new LeavesOpen('This would publish the page without the access rule it has in the draft. Publish the whole site, or request review again.')
  const english = translationSource(reviewedSite,id)
  if (english && !translationPages(selected).english.some(candidate=>pageId(candidate)===english)) throw Error('Publish the English page before approving its Spanish translation.')
  if (english || translationSource(live.site,id)) {

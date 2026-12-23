@@ -1,3 +1,4 @@
+import {LeavesOpen} from './page-review'
 import {runDates} from './publisher-dates'
 import {runPublisherSchedules} from './publisher-schedules'
 import {latestContent,PostDenied} from './posts'
@@ -51,8 +52,10 @@ export async function runPageSchedules(db:D1Database,now:number,runId:string){
    ]})
   }
   if(row.ends_at!==null&&row.ends_at<=now&&!row.expired_revision)await expirePage(db,row,now,runId)
-  }catch{
-   try{await db.prepare(`INSERT INTO pane_schedule_events(id,run_id,revision,rule,kind,occurrence,occurrence_at,time_zone,executed_at,data) VALUES(?,?,?,?,'page-schedule-failed',?,?,?,?,?) ON CONFLICT(id) DO NOTHING`)
+  }catch(error){
+   try{
+    if(error instanceof LeavesOpen)await db.prepare('UPDATE pane_page_schedules SET expired_revision=source WHERE id=?').bind(row.id).run()
+    await db.prepare(`INSERT INTO pane_schedule_events(id,run_id,revision,rule,kind,occurrence,occurrence_at,time_zone,executed_at,data) VALUES(?,?,?,?,'page-schedule-failed',?,?,?,?,?) ON CONFLICT(id) DO NOTHING`)
     .bind(JSON.stringify(['page-failure',row.id,row.executed_revision?'expiry':'publication']),runId,row.source,'page:'+row.page,row.executed_revision?row.ends:row.starts,row.executed_revision?row.ends_at:row.starts_at,row.time_zone,now,JSON.stringify({error:'The scheduled page change was refused. Review the source and owner approval; other schedules continue.'})).run()}catch(error){failures.push(error)}
   }
  }
