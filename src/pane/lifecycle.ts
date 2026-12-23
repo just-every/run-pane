@@ -155,6 +155,8 @@ export function trashItems(site:LifecycleSite,at:string):TrashEntry[]{
  }))
 }
 
+/** An older version brings its content back, never its older password or folder. */
+const whoMayRead=(page:LifecycleSite['pages'][number])=>({access:structuredClone(page.access),folder:page.folder})
 export function restoreTrash(latest:LifecycleSite,source:LifecycleSite,target:LifecycleTarget,supplied:LifecycleContext):LifecycleTransition{
  const ctx=context(supplied),entry=trashItems(latest,ctx.at).filter(entry=>entry.kind===target.kind&&entry.id===target.id&&(target.kind!=='item'||entry.kind==='item'&&entry.collection===target.collection)).at(-1)
  if(!entry)throw Error('This item is no longer available in the trash.')
@@ -163,7 +165,7 @@ export function restoreTrash(latest:LifecycleSite,source:LifecycleSite,target:Li
  if(entry.kind==='page'){
   const original=source.pages.find(page=>pageId(page)===entry.id&&!page.deleted)
   if(!original||pagePath(source,original.slug)!==entry.path)throw Error('The retained deletion source does not contain this page at its original URL.')
-  const page={...structuredClone(original),deleted:false},index=site.pages.findIndex(candidate=>pageId(candidate)===entry.id)
+  const index=site.pages.findIndex(candidate=>pageId(candidate)===entry.id),page={...structuredClone(original),...(index<0?{}:whoMayRead(site.pages[index])),deleted:false}
   requiresCodeApproval=!!page.customCode
   if(index<0)site.pages.push(page);else site.pages[index]=page
  }else if(entry.kind==='item'){
@@ -195,7 +197,7 @@ export function restoreHistorical(latest:LifecycleSite,source:LifecycleSite,targ
  if(target.kind==='page'){
   const historical=source.pages.find(page=>pageId(page)===target.id&&!page.deleted),index=site.pages.findIndex(page=>pageId(page)===target.id)
   if(!historical||index<0)throw Error('Choose an active page and one of its retained versions.')
-  const previous=site.pages[index],page={...structuredClone(historical),deleted:false}
+  const previous=site.pages[index],page={...structuredClone(historical),...whoMayRead(previous),deleted:false}
   site.pages[index]=page;assertRoute(site,target,pagePath(site,page.slug))
   const retarget=(items:MenuItem[]):MenuItem[]=>items.map(item=>({...item,...(item.page===previous.slug?{page:page.slug}:{}),...(item.children?{children:retarget(item.children)}:{})}))
   if(site.navigation)for(const menu of ['main','footer'] as const)site.navigation[menu]=retarget(site.navigation[menu])

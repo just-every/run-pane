@@ -31,6 +31,17 @@ export function normalizeAccess(value:SiteAccess|undefined):SiteAccess|undefined
  return {mode:value.mode,title:value.title.trim(),message:value.message,password,folders:Object.fromEntries(Object.entries(value.folders).map(([name,rule])=>[name,normalizeRule(rule)!])),members:[...new Set(value.members)]}
 }
 export function pageRules(site:Site,page?:Page):AccessRule[]{return [page?.folder?site.access?.folders[page.folder]:undefined,page?.access].filter((rule):rule is AccessRule=>!!rule)}
+const pageKey=(page:Page)=>page.id??page.slug
+/** Whether a change takes a rule off a page: directly, by moving it, by renaming its folder, or by putting an open
+ * page at its address. Deleted pages keep their rules here, so deleting one first opens nothing either. */
+export function opensAccess(before:Site,after:Site):boolean{
+ return after.pages.some(page=>{
+  if(page.deleted)return false
+  const own=before.pages.find(old=>pageKey(old)===pageKey(page)),kept=pageRules(after,page).map(rule=>JSON.stringify(rule))
+  const stood=own&&!own.deleted&&own.slug===page.slug?[own]:before.pages.filter(old=>old===own||old.slug===page.slug)
+  return stood.some(old=>pageRules(before,old).some(rule=>!kept.includes(JSON.stringify(rule))))
+ })
+}
 export function isProtected(site:Site,page?:Page){return site.access?.mode&&site.access.mode!=='open'||pageRules(site,page).length>0}
 async function proof(rule:AccessRule,env:Bindings,expires:number){
  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.SESSION_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign'])
