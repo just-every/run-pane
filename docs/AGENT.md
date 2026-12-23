@@ -1763,8 +1763,11 @@ search and export truthful while the site is edited across multiple interfaces.
 Change both together; editing only the plain-text body is refused rather
 than silently discarding section structure. Keep the existing identities
 when editing. Use the current revision `base` with the authenticated prepare
-API to detect concurrent edits; a 409 returns the latest full snapshot for
-comparison. Use the native editor for structures outside the grant. Rollback restores
+API to detect concurrent edits; a 409 returns the latest snapshot for
+comparison. For an integration token it leaves out posts, collections and the
+trash, and names a page password without its secret. Send it back like that:
+what a token leaves out of `prepare` stays as it is. A token cannot change posts, blog settings, files,
+forms or access. Use the native editor for structures outside the grant. Rollback restores
 section data with the rest of the immutable revision.
 
 ## Native post writing, review and assistance

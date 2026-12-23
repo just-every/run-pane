@@ -33,6 +33,7 @@ import { packedJson } from './packed-json'
 import { createComponent } from './components'
 import { normalizeForms, privateFile } from './forms'
 import { accessFromForm,isProtected,opensAccess } from './access'
+import { unsealedAccess } from './access-view'
 import { changeRejected } from './rejected-content'
 import { requestPageReview, publishPage } from './page-review'
 import { findPersonData,erasePersonData,inquiryErasure,personEmail } from './privacy'
@@ -191,7 +192,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
   }
   if(request.method==='GET'&&path==='/api/pane/pages'){
    const row=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
-   return json({revision:row?.id??null,pages:row?activePages(revision(row).site):[]})
+   return json({revision:row?.id??null,pages:row?activePages(visibleRevision(revision(row),caps,actor,scopes)!.site):[]})
   }
   if(preview) {
    if(!editor)return json({error:'An owner or admin must preview.'},403)
@@ -398,12 +399,16 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    if((!caps.includes('collections:write')||scopes)&&input.site)input.site={...input.site,collections:previousAccess?.collections}
    if(!owner&&actor.role!=='admin'&&input.site?.posts!==undefined)return json({error:'Your role cannot change posts.'},403)
    if(!owner&&input.site&&['blogs','libraryFiles','blogPosts'].some(key=>input.site[key]!==undefined&&JSON.stringify(input.site[key]??null)!==JSON.stringify(previousAccess?.[key as keyof typeof previousAccess]??null)))return json({error:'Only the native owner can change blog settings or the file library.'},403)
+   if(input.site)input.site=unsealedAccess(input.site,previousAccess,!!scopes)
+   // What a drafting key leaves out stays as it is. What it may not change is refused below.
+   if(scopes&&previousAccess&&input.site)input.site={posts:previousAccess.posts,blogs:previousAccess.blogs,libraryFiles:previousAccess.libraryFiles,forms:previousAccess.forms,...input.site}
    if(input.site)input.site={...input.site,blogPosts:previousAccess?.blogPosts,...(!owner?{blogs:previousAccess?.blogs,libraryFiles:previousAccess?.libraryFiles}:{})}
    if((!owner||scopes)&&input.site?.styles!==undefined&&JSON.stringify(input.site.styles)!==JSON.stringify(previousAccess?.styles))return json({error:'Only the native owner changes site styles.'},403)
    const proposed=normalizeSite(input.site?{...input.site,...(!owner&&actor.role!=='admin'&&previousAccess?.posts?{posts:previousAccess.posts}:{})}:await siteFromForm(env.DB,input))
    if((!owner||scopes)&&JSON.stringify(proposed.styles??null)!==JSON.stringify(previousAccess?.styles??null))return json({error:'Only the native owner changes site styles.'},403)
    if((!owner||scopes)&&(JSON.stringify(proposed.customCode??null)!==JSON.stringify(previousAccess?.customCode??null)||proposed.pages.some(page=>JSON.stringify(page.customCode??null)!==JSON.stringify(previousAccess?.pages.find(old=>(old.id??old.slug)===(page.id??page.slug))?.customCode??null))))return json({error:'Only the owner authors custom code.'},403)
-   if(!owner&&(JSON.stringify(proposed.forms??null)!==JSON.stringify(previousAccess?.forms??null)||JSON.stringify(proposed.access??null)!==JSON.stringify(previousAccess?.access??null)||proposed.pages.some(page=>JSON.stringify(page.access??null)!==JSON.stringify(previousAccess?.pages.find(old=>(old.id??old.slug)===(page.id??page.slug))?.access??null))))return json({error:'Only the owner changes access.'},403)
+   if(scopes&&previousAccess&&(['posts','blogs','libraryFiles'] as const).some(key=>JSON.stringify(proposed[key]??null)!==JSON.stringify(previousAccess[key]??null)))return json({error:'This integration cannot change posts, blog settings or the file library. Leave them out to keep them as they are.'},403)
+   if((!owner||scopes&&previousAccess)&&(JSON.stringify(proposed.forms??null)!==JSON.stringify(previousAccess?.forms??null)||JSON.stringify(proposed.access??null)!==JSON.stringify(previousAccess?.access??null)||proposed.pages.some(page=>JSON.stringify(page.access??null)!==JSON.stringify(previousAccess?.pages.find(old=>(old.id??old.slug)===(page.id??page.slug))?.access??null))))return json({error:'Only the owner changes access.'},403)
    if((!owner||scopes)&&previousAccess&&opensAccess(previousAccess,proposed))return json({error:'Only the owner changes access. This change would open a protected page.'},403)
    if(!caps.includes('settings:write')){
     const latest=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
@@ -412,7 +417,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
     for(const key of ['posts','blogs','libraryFiles','brand','promotion','locale','automations','goals','analyticsCampaigns','analytics','responseDays','robots'] as const)if(JSON.stringify(proposed[key]??null)!==JSON.stringify(current?.[key]??null))return json({error:'Only owners and admins can change business settings.'},403)
    }
    result=await prepare(env.DB,actor.id,withReplySentences(proposed), action==='autosave' ? String(input.base??'') : typeof input.base==='string' ? input.base : undefined)
-   if(action==='autosave')return json(visibleRevision(result as import('./model').Revision,caps,actor))
+   if(action==='autosave')return json(visibleRevision(result as import('./model').Revision,caps,actor,scopes))
    notice='Draft prepared. Preview it before publishing.'
    if(typeof input.slug==='string')back='/app?page='+encodeURIComponent(input.slug)
   } else if(action==='page-request-review') {
@@ -497,12 +502,12 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    ]);const elsewhere=copiesElsewhere(copies.results as {message_id:string;copies:string}[])
    result={erased:id,crmDeliveries:elsewhere};notice='Contact message erased. Its replay fence is retained.'+copiesNotice(elsewhere);back='/app/inquiries'
   } else return json({error:'Not found.'},404)
-  if(result&&typeof result==='object'&&'site' in result)result=visibleRevision(result as import('./model').Revision,caps,actor)
+  if(result&&typeof result==='object'&&'site' in result)result=visibleRevision(result as import('./model').Revision,caps,actor,'created_at' in result?scopes:undefined)
   return api?json(result):new Response(null,{status:303,headers:{location:back+(back.includes('?')?'&':'?')+'notice='+encodeURIComponent(notice)}})
  } catch(error) {
   if(error instanceof MediaInUse)return json({error:error.message,uses:error.uses},409)
   if(error instanceof PostDenied)return json({error:error.message},403)
-  if(error instanceof DraftConflict)return json({error:error.message,latest:!editor?postView(error.latest,actor.id,false):visibleRevision(error.latest,caps,actor)},409)
+  if(error instanceof DraftConflict)return json({error:error.message,latest:!editor?postView(error.latest,actor.id,false):visibleRevision(error.latest,caps,actor,'scopes' in session?session.scopes:undefined)},409)
   const message=error instanceof Error?error.message:'Request failed.'
   if(message==='step_up_required')return json({error:'This needs a sign-in from the last ten minutes. Nothing was done. Sign in again at '+new URL('/signin',env.AUTH_ORIGIN).href+', then repeat this.',code:message},400)
   return json({error:message},400)

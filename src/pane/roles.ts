@@ -1,6 +1,7 @@
 import { operatorAuth, type Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
 import type { Dashboard,Revision } from './model'
+import { sealedAccess } from './access-view'
 export const paneRoles=['editor','author','comment-moderator','inbox','reporting'] as const
 export type PaneRole=typeof paneRoles[number]
 export type Capability='comments:moderate'|'collections:write'|'ai:write'|'posts:write'|'settings:write'|'pages:read'|'pages:write'|'inbox:read'|'inbox:write'|'reports:read'|'imports:read'|'imports:write'|'publish'|'erase'|'audit'|'team'|'tokens'
@@ -28,9 +29,11 @@ export async function assignRoles(db:D1Database,actorId:string,input:Record<stri
  return {operatorId:id,roles}
 }
 export const can=(data:Dashboard,capability:Capability)=>data.capabilities?.includes(capability)??(data.role.toLowerCase()==='owner'||data.role.toLowerCase()==='admin')
-export function visibleRevision(row:Revision|null,caps:Capability[],actor:{id:string;role:string}):Revision|null{
- if(!row||['owner','admin'].includes(actor.role))return row
- const {posts,trash,postDeletions,collections,...site}=row.site
+export function visibleRevision(row:Revision|null,caps:Capability[],actor:{id:string;role:string},scopes?:string[]):Revision|null{
+ if(!row||!scopes&&['owner','admin'].includes(actor.role))return row
+ const {posts,trash,postDeletions,collections,...rest}=row.site,site=sealedAccess(rest)
+ // A drafting key works on pages, whoever it acts for.
+ if(scopes)return {...row,site}
  const own=new Set((posts??[]).filter(post=>post.author===actor.id).map(post=>post.id))
  return {...row,site:{...site,...(caps.includes('collections:write')&&collections?{collections}:{}),...(caps.includes('posts:write')&&posts?{posts:posts.filter(post=>post.author===actor.id)}:{}),...(trash?{trash:trash.filter(entry=>entry.kind==='page'?caps.includes('pages:read'):entry.kind==='item'?caps.includes('collections:write'):caps.includes('posts:write')&&own.has(entry.id))}:{}),...(postDeletions&&caps.includes('posts:write')?{postDeletions:postDeletions.filter(id=>own.has(id))}:{})}}
 }
