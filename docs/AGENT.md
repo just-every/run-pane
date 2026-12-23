@@ -1145,6 +1145,13 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   It works only on a `new` inquiry, ends Pane's reply reminders and shows the
   reference under **Replies**. The reference allows 200 characters without
   spaces or `@`. Pane records your report and cannot check the other tool.
+- A person who writes "stop mailing me" is asking the whole company. Close the
+  inquiry with `"stopMail":true`. Where the company's mail goes through its
+  Business, Pane gives the address there first, and that service then holds back
+  mail to it from every tool that sends through it. `stopMail` reads `recorded`
+  in the answer. An error means the inquiry is still open and the stop is not
+  confirmed. The stop covers only the address the person wrote from. Still record
+  it in a tool that sends in another way, or that holds them under another address.
 - `spam` works on a `new` or `closed` inquiry. `outcomes` stops counting it,
   and counts it again if a person changes the status back. Erasing spam does not
   bring it back. Spam stored by an older Worker without a reporting link stays

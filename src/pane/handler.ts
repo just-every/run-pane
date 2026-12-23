@@ -101,7 +101,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    if(reading)return json({...await inquiries(env.DB,session,url.searchParams),formStatus:await formStatus(env),reminders:reminderStatus(env)})
    if(Number(request.headers.get('content-length')??0)>(replying?65536:4096))return json({error:'Input too large.'},413)
    const input=await request.json() as Record<string,unknown>
-   const changed=replying?await reply(env,session,input):sending?await sendAgain(env,input.id,session):await triage(env.DB,session,input)
+   const changed=replying?await reply(env,session,input):sending?await sendAgain(env,input.id,session):await triage(env,session,input)
    return changed?json(changed):json({error:sending?'Nothing was sent. Read inquiries again: salesTool gives the reason and who can act.':'Inquiry unavailable or changed, or its status does not allow this. Read again.'},409)
   }
   const places=await placesPrivateResponse(request,env,session,caps);if(places)return places
