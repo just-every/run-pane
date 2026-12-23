@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto'
 import {runtimeBindings,type Bindings} from '../../auth.server'
 import type {Page,Site} from '../model'
 import {revision} from '../content'
+import {isProtected} from '../access'
 import {contactLimited,rejectForm,verifyForm,visitor} from '../form-protection'
 import {boundedForm,formMarkup,validateForm,type FormState} from '../forms'
 import {liveSnapshot} from '../outage'
@@ -138,7 +139,10 @@ export async function placeResponse(request:Request,original:Bindings,now=Date.n
  const styles='/site?pane-revision='+live.id,locale=language(live.site)
  const read=()=>token?env.DB.prepare('SELECT * FROM pane_places WHERE token=?').bind(token).first<Place>():null
  let place=await read(),note=''
- if(!place)return page(env,live.site,styles,'Page not found','<section class="contact-section"><p>No place has this address. Check that you copied all of it.</p></section>',404)
+ // While the website is closed, its menu stays closed too, and an address that proves nothing learns not even its name.
+ const closed=isProtected(live.site),site=closed?{...live.site,pages:[],navigation:undefined}:live.site
+ if(!place&&closed)return new Response('Page not found',{status:404,headers:{'content-type':'text/plain; charset=utf-8','cache-control':'private, no-store','x-robots-tag':'noindex, nofollow'}})
+ if(!place)return page(env,site,styles,'Page not found','<section class="contact-section"><p>No place has this address. Check that you copied all of it.</p></section>',404)
  if(request.method==='POST'){
   let fields:FormData
   try{fields=await boundedForm(request,20000)}catch{return Response.json({error:'The form could not be read.'},{status:413})}
@@ -157,6 +161,6 @@ export async function placeResponse(request:Request,original:Bindings,now=Date.n
  if(request.method==='GET'&&place.state==='offered'&&place.offer_told===null&&event.state!=='cancelled')place=await sawOffer(env.DB,place,now)
  const payments=(await paymentsOf(env.DB,'x.place=?',place.id).all<Payment>()).results
  const line=place.state==='waiting'?(await env.DB.prepare("SELECT COUNT(*) AS ahead FROM pane_places WHERE event=? AND state='waiting' AND (position,id)<=(?,?)").bind(event.id,place.position,place.id).first<{ahead:number}>())!.ahead:0
- const response=await page(env,live.site,styles,event.title,(note?`<section class="contact-section"><p class="notice" role="alert">${escape(note)}</p></section>`:'')+personal(event,place,payments,locale,live.site.name,now,line),note?409:200)
+ const response=await page(env,site,styles,event.title,(note?`<section class="contact-section"><p class="notice" role="alert">${escape(note)}</p></section>`:'')+personal(event,place,payments,locale,live.site.name,now,line),note?409:200)
  return request.method==='HEAD'?new Response(null,{status:response.status,headers:response.headers}):response
 }
