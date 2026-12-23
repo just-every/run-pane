@@ -167,6 +167,11 @@ test('a company connects Pane to its Business and its agent runs the website und
  await agent.policy(autonomousPolicy())
  assert.equal(ok(await act('pane.site.publish',{version:priced.version,revision:priced.id})).state,'live')
  assert.doesNotMatch(await asOwner('/app/sites'),/You said no to this/)
+ // A sentence that came later and goes again was never part of what the owner declined.
+ const {live:standing}=await a.owner('/api/pane'),closed={...standing.site,pages:standing.site.pages.map(page=>page.slug==='home'?{...page,body:page.body+'\n\nClosed on Friday.'}:page)},noted=await a.owner('/api/pane/prepare',{site:closed})
+ await a.owner('/api/pane/publish',{revision:noted.id});const reopened=await a.owner('/api/pane/prepare',{base:noted.id,site:standing.site})
+ const shown=await asOwner('/app/sites');assert.match(shown,/Closed on Friday\./);assert.doesNotMatch(shown,/You said no to this/)
+ await a.owner('/api/pane/publish',{revision:reopened.id})
  assert.match((await publicPage('/site')).html,/240/)
  const outcomes=ok(await agent('pane.results.outcomes'))
  assert.ok(JSON.stringify(outcomes).includes(draft.id))
@@ -262,7 +267,10 @@ test('an agent learns the shape of a button and a picture at the door, writes th
  const back=await a.owner('/api/pane/prepare',{base:binned.id,site:wider.site});await a.owner('/api/pane/publish',{revision:back.id})
  // The words of such a page count as paragraphs, not as something else that changed.
  const worded=await a.owner('/api/pane/prepare',{base:back.id,site:{...back.site,pages:back.site.pages.map(page=>page.slug==='concerts'?{...page,body:page.body.replace('free','open'),importedHtml:page.importedHtml.replace('free','open')}:page)}})
- assert.match(await editor('concerts'),/This draft changes 1 paragraph\./);await a.owner('/api/pane/prepare',{base:worded.id,site:back.site})
+ assert.match(await editor('concerts'),/This draft changes 1 paragraph\./)
+ const fewer=await a.owner('/api/pane/prepare',{base:worded.id,site:{...back.site,pages:back.site.pages.map(page=>page.slug==='concerts'?{...page,body:page.body.replace(' Spring recital',''),importedHtml:page.importedHtml.replace('<p>Spring recital</p>','')}:page)}})
+ const named=await (await a.request('/app/sites',{headers:{Cookie:a.cookie}})).text();assert.match(named,/Text on Concerts: /);assert.doesNotMatch(named,/Also changed on Concerts/)
+ await a.owner('/api/pane/prepare',{base:fewer.id,site:back.site})
  const shorter=await act('pane.site.prepare',{version:ok(await agent('pane.site.pages')).version,site:{pages:[{slug:'concerts',title:'Concerts',body:'All concerts are free.\n\nSpring recital'}]}})
  assert.equal(shorter.error,'not_permitted');assert.match(JSON.parse(shorter.result.content[0].text).message,/Page "concerts" came with an import.*take away the link to \/site\/week\..*ask the owner/)
 })

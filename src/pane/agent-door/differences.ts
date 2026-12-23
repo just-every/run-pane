@@ -82,8 +82,8 @@ const looks=(page:Page)=>(page.sections??[]).map(section=>({...section,blocks:se
 const plain=(html:string)=>html.replace(/<[^>]*>/g,'').replace(/&(amp|lt|gt|quot|#39);/g,(_,name:string)=>({amp:'&',lt:'<',gt:'>',quot:'"','#39':"'"}[name]!)).trim()
 /** Every link a visitor can follow in the text or below it. A preview shows its words, not where it leads. */
 const links=(page:Page)=>[...[...(page.importedHtml??'').matchAll(/<a\b[^>]*?\bhref="([^"]*)"[^>]*>(.*?)<\/a>/gs)].map(([,url,label])=>({label:plain(label)||'a picture',url:plain(url)})),...page.links??[]]
-/** An imported page without its words and addresses, which are compared on their own. */
-const frame=(html='')=>html.replace(/\bhref="[^"]*"/g,'').replace(/>[^<]+/g,'>')
+/** An imported page without its words, paragraphs and addresses, which are compared on their own. */
+const frame=(html='')=>html.replace(/\bhref="[^"]*"/g,'').replace(/>[^<]+/g,'>').replace(/<\/?(?:p|li|br)\b[^>]*>/g,'')
 const aspects:Partial<Record<keyof Page,string>>={customCode:'custom code',embed:'embedded content',layout:'its layout',searchBox:'the search box',acknowledgment:'the answer sent to senders',kind:'what kind of page it is',policyStarter:'its policy text'}
 /** Who can open a page or a folder, or that its password is another one. */
 function opens(on:string,old?:AccessRule,now?:AccessRule):string[]{
