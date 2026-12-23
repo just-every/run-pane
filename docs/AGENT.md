@@ -31,7 +31,7 @@ themselves and `tools/list` shows only what this agent was granted.
 | Offer [places on a class or event](PLACES.md), and keep its list and payments | `pane:places.read`, `pane:places.write`. Separately `pane:places.offer` for the event and its price, and `pane:places.message` to [write to the people on the list](PLACES.md#write-to-the-people-on-a-list) | `pane.places.events` |
 | Read what each page and version brought | `pane:results.read`, `pane:analytics.read` | `pane.results.outcomes` |
 | Read or save a whole-site draft | `pane:workspace.read`, `pane:workspace.draft` | `pane.workspace.status` |
-| Import a site as a draft, [WordPress included](#move-a-wordpress-site-through-the-business) | `pane:imports.write` | `pane.imports.plan` |
+| Import a site as a draft, [WordPress included](#move-a-wordpress-site-through-the-business), and [past form answers](MOVE-IN.md#bring-past-form-answers), such as from HubSpot forms | `pane:imports.write` | `pane.imports.plan` |
 
 The company's policy decides every call. It can allow an action, let it through for
 later review, hold it until a person approves, or block it. Publishing, restoring,
@@ -97,6 +97,9 @@ Ask the owner for [the files](MOVE-IN.md#what-to-ask-the-owner-for), then:
 4. The owner looks at the draft, publishes it in Pane under **Sites** and moves the
    domain. No tool publishes an imported site. Then open the old addresses and check
    where they lead.
+
+Past answers from HubSpot forms or another form service come through the same two
+tools, whatever the old website was: [Bring past form answers](MOVE-IN.md#bring-past-form-answers).
 
 `pane.imports.undo` takes the import back while it is unpublished. Read
 `pane.imports.plan` with `job` to see its report again. Later, find a past inquiry with

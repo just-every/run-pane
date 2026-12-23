@@ -1,5 +1,6 @@
 import { originUrl, tags } from './import-wxr'
 import { pastEnquiries, type PastEnquiry, type PastEnquirySummary } from './import-enquiries'
+import { inquiriesBundle, inquiriesFromCsv, inquiriesShape } from './import-inquiries-csv'
 
 export const wordpressFormat='wordpress-export-v1'
 /** One WordPress move: its XML export, the Redirection plug-in's CSV when it had
@@ -32,6 +33,12 @@ const read=/^(?:_yoast_wpseo_(?:title|metadesc|meta-robots-noindex)|_menu_item_\
 /** What the import keeps and fingerprints. Past enquiries leave the retained
  * source, so a person's words live only in the inbox where they can be erased. */
 export function reviewedSource(source:string):{source:string;enquiries:PastEnquiry[]}{
+ const answers=inquiriesBundle(source)
+ if(answers){
+  if(!answers.files)throw Error('Send past inquiries as '+inquiriesShape+'.')
+  const {rows,summary}=inquiriesFromCsv(answers),{files:_,...kept}=answers
+  return {enquiries:rows,source:JSON.stringify({...kept,enquiries:summary})}
+ }
  const wxr=source.trimStart().startsWith('<'),bundle=wxr?{xml:source}:wordpressBundle(source)
  if(!bundle)return {source,enquiries:[]}
  if(new TextEncoder().encode(bundle.xml).byteLength>fullExportBytes)throw Error('Move-in accepts a WordPress export up to 8,000,000 bytes. Take entries that can stay behind, such as old spam in Flamingo, out of a copy of the file.')

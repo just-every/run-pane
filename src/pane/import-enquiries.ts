@@ -5,10 +5,10 @@ import { phpTexts, phpValue } from './php-values'
 
 /** An enquiry the old website received. It is history: never new, never answered from here. */
 export type PastEnquiry={id:string;name:string;email:string;message:string;received:string;status:'closed'|'spam';submission:string}
-export type PastEnquirySummary={count:number;spam:number;unreadable:number;/** Entries of Flamingo's address book and sent mail, left out. */people:number;sha256:string;first?:string;last?:string;forms:Record<string,number>}
+export type PastEnquirySummary={/** The form service whose CSV files these are. */from?:string;count:number;spam:number;unreadable:number;/** Entries of Flamingo's address book and sent mail, left out. */people:number;sha256:string;first?:string;last?:string;forms:Record<string,number>}
 /** `elsewhere`: in the export but not kept by this move. Reopening a report cannot
  * say which of them an earlier move brought and which were erased since. */
-export type PastEnquiryCounts={inExport:number;stored:number;new?:number;fromEarlierMove?:number;erased?:number;elsewhere?:number}
+export type PastEnquiryCounts={inExport:number;stored:number;new?:number;fromEarlierMove?:number;erased?:number;elsewhere?:number;/** Here already with other answers, and kept as stored. */changed?:number;/** New, but the same words from the same sender are here under another date. */otherDate?:number}
 
 const label=(key:string)=>key.replace(/^your[-_]/,'').replace(/[-_]+/g,' ').trim().replace(/^./,letter=>letter.toUpperCase())||key
 /** One stable identity per old message, so a later export adds only what is new.
@@ -49,7 +49,14 @@ export async function countPastEnquiries(db:D1Database,summary:PastEnquirySummar
   db.prepare('SELECT COUNT(*) AS n FROM pane_messages WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
   db.prepare('SELECT COUNT(*) AS n FROM pane_erased_messages WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
  ])).map(result=>result.results[0].n)
- return {inExport:summary.count,new:rows.length-here-erased,fromEarlierMove:here-stored,erased,stored}
+ return {inExport:summary.count,new:rows.length-here-erased,fromEarlierMove:here-stored,erased,stored,...(summary.from?await compared(db,summary.from,rows):{})}
+}
+/** A CSV has no numbers of its own. Another time zone or order of day and month
+ * makes old answers look new, and a contact edited since changes what is exported. */
+async function compared(db:D1Database,from:string,rows:PastEnquiry[]){
+ const here=(await db.prepare("SELECT id,email,message FROM pane_messages WHERE json_extract(submission,'$.imported.from')=?").bind(from).all<{id:string;email:string;message:string}>()).results
+ const stored=new Map(here.map(row=>[row.id,row.message])),words=(row:{email:string;message:string})=>row.email.toLowerCase()+'\n'+row.message,said=new Set(here.map(words))
+ return {changed:rows.filter(row=>stored.has(row.id)&&stored.get(row.id)!==row.message).length,otherDate:rows.filter(row=>!stored.has(row.id)&&said.has(words(row))).length}
 }
 /** Stored closed (or as the spam it was), with no acknowledgment, reminder, goal
  * or outcome: nothing is sent to these people and nothing counts as earned here.

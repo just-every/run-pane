@@ -94,6 +94,7 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
   import-plan --input FILE | --job ID Review move-in or saved report (imports:write)
     From WordPress send the All content XML. Add --redirects FILE for the Redirection plug-in's CSV.
     Pictures and PDFs are not copied. --files-at https://old.example.com sends their old addresses there.
+    Past answers from HubSpot forms or another form service: see Bring past form answers in docs/MOVE-IN.md.
   import-apply --input FILE --fingerprint HASH   Apply reviewed import (imports:write)
     Repeat the same --redirects and --files-at.
     --save FILE keeps the whole answer there and prints its summary: what came, what is left and why.

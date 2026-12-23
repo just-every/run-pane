@@ -24,7 +24,7 @@ after an hour and sends nothing to anyone. `rer demo` runs the same copy on your
 - [Preview, publish and restore](docs/PUBLISHING.md): change your website with a preview first.
 - [Inbox and visits](docs/INBOX-AND-VISITS.md): read messages and understand page counts.
 - [Places on classes and events](docs/PLACES.md): offer places, keep the waiting list and know who still owes what.
-- [Move in a site](docs/MOVE-IN.md): review a site export and import it as a draft.
+- [Move in a site](docs/MOVE-IN.md): from WordPress or another site builder as a draft, and [past form answers](docs/MOVE-IN.md#bring-past-form-answers) from HubSpot forms or another form service.
 - [Back up and restore](docs/BACKUP-RESTORE.md): keep a private copy of your site and inbox.
 - [Native agent inventory](docs/agent-surface.json) lists commands, permissions and effects. Read it offline with `node scripts/pane.mjs --surface`.
 - [Work with your agent](docs/AGENT.md): [connect Pane to your Business](docs/AGENT.md#connect-pane-to-your-business), delegate publishing, review drafts and verify exact revisions.

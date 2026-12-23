@@ -469,6 +469,30 @@ test('a WordPress company keeps its posts, form, menu, search words, old address
  const changed=await (await f.request('/site/prices')).text();assert.match(changed,/<li>Second flue: \$105 a visit<\/li>/);assert.match(changed,/<p>Cash or card\.<\/p>/)
 })
 
+test('past answers from a form service come in once, whatever else is exported later',async()=>{
+ const contact=rows=>'\ufeffFirst name,Last name,Email,How can we help?,Conversion Date,Conversion Page\r\n'+rows.map(row=>row.join(',')+',https://www.larkspur.example/contact.html\r\n').join('')
+ const ana=['Ana','Núñez','Ana@example.test','"Hello,\r\nwe wrote ""twice""."','02/03/2026 10:15 AM'],owl=['Late','Owl','owl@example.test','The clocks change.','11/02/2025 1:30 AM'],late=['Teodor','Vance','teodor@example.test','A letter came.','01/14/2027 7:30 AM']
+ const signups='Email,I agree to the newsletter,Conversion Date,Conversion Page\r\nana@example.test,Yes,02/03/2026 10:15 AM,https://www.larkspur.example/index.html\r\n'
+ const answers=(rows,more={})=>JSON.stringify({format:'inquiries-csv-v1',from:'HubSpot forms',site:'https://www.larkspur.example',timeZone:'America/Los_Angeles',dateOrder:'month-first',files:[{form:'Contact us',csv:contact(rows)},{form:'Newsletter',csv:signups}],...more})
+ const kept=async()=>(await f.db.prepare("SELECT name,email,message,created_at,status,acknowledgment_status,follow_up_at,marketing_consent FROM pane_messages WHERE json_extract(submission,'$.imported.from')='HubSpot forms' ORDER BY created_at,message").all()).results
+ const outside=outboundRequests.length,before=(await data()).draft.id
+ const plan=await ok(await call('dry-run',{source:answers([ana,ana,owl])}));assert.equal(plan.report.enquiries.new,4);assert.equal((await kept()).length,0)
+ await ok(await call('apply',{source:answers([ana,ana,owl]),fingerprint:plan.fingerprint}))
+ const stored=await kept();assert.deepEqual(stored.map(row=>row.created_at),['2025-11-02T08:30:00.000Z',...Array(3).fill('2026-02-03T18:15:00.000Z')])
+ assert.ok(stored.every(row=>row.status==='closed'&&row.acknowledgment_status==='not_requested'&&row.follow_up_at===null&&row.marketing_consent===null),'Nobody is written to and no consent is made of an old tick')
+ assert.equal(stored[1].name,'Ana Núñez');assert.match(stored[1].message,/we wrote "twice"\./)
+ // The last export has everything again, a form under another name and one new answer.
+ const last=answers([late,owl,ana,ana]).replace('Contact us','Contact'),next=await ok(await call('dry-run',{source:last}))
+ assert.deepEqual([next.report.enquiries.new,next.report.enquiries.fromEarlierMove],[1,4])
+ const added=await ok(await call('apply',{source:last,fingerprint:next.fingerprint}));assert.equal((await kept()).length,5)
+ // Another time zone would bring everything a second time. The check says so.
+ assert.equal((await ok(await call('dry-run',{source:answers([ana,ana,owl],{timeZone:'UTC'})}))).report.enquiries.otherDate,4)
+ const refused=async source=>{const response=await call('dry-run',{source});assert.equal(response.status,400);return (await response.json()).error}
+ assert.match(await refused(answers([ana],{timeZone:undefined})),/carry no time zone/);assert.match(await refused(answers([ana],{dateOrder:undefined})),/read in two ways/);assert.match(await refused(contact([ana])),/looks like a CSV.*inquiries-csv-v1/)
+ assert.equal((await ok(await call('undo',{job:added.id}))).enquiries.removed,1)
+ assert.equal((await data()).draft.id,before,'The website stays as it was');assert.equal(outboundRequests.length,outside)
+})
+
 test('a large WordPress site in another script moves with its newest posts, and nothing that was unpublished shows',async()=>{
  const item=(id,type,fields)=>`<item><wp:post_id>${id}</wp:post_id><wp:post_type>${type}</wp:post_type>${Object.entries({'wp:status':'publish',title:'Запись '+id,'wp:post_name':'n'+id,...fields}).map(([name,value])=>`<${name}><![CDATA[${value}]]></${name}>`).join('')}`
  const words='<p>'+'Мы чистим трубы по всему городу. '.repeat(90)+'</p>',entry=(...from)=>item(...from)+'</item>'

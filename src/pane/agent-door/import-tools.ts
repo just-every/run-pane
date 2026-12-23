@@ -3,13 +3,16 @@ import {ToolRefusal} from '../../modules/agent-door/index.ts'
 import {parseImportDocument} from '../import-formats'
 import {migrationReport,type MigrationReport} from '../import-report'
 import {reviewedSource} from '../import-wordpress-source'
+import {inquiriesShape} from '../import-inquiries-csv'
 import {unpacked} from '../packed-json'
 
 type Args=Record<string,any>
 
 export const importSource={
  source:{type:['string','object'],description:'The export itself: the text of the file, or for WordPress {"format":"wordpress-export-v1","xml":"…","redirects":"…","filesAt":"https://old.example.com"}. '+
-  'xml is Tools → Export → All content. redirects is the Redirection plug-in’s CSV and filesAt the address where the old pictures and files stay reachable. Leave out what the company does not have.'},
+  'xml is Tools → Export → All content. redirects is the Redirection plug-in’s CSV and filesAt the address where the old pictures and files stay reachable. Leave out what the company does not have. '+
+  'For past answers from a form service such as HubSpot forms, whatever the old website was made with: '+inquiriesShape+'. csv is the exported text unchanged, one file for each form. timeZone is the zone of the old account. '+
+  'If a file names its columns differently, add date, page, email and name:[…] with its column names, and dateOrder when days and months can be mistaken.'},
  packed:{type:'string',minLength:1,description:'Instead of source: base64 of the gzip of the same source text. Use it for an export above about 7 MB, or above 1.8 MB when a person must approve the import. An export can have 8 MB.'},
 }
 /** The native source. A whole WordPress export packs to about a tenth. */
@@ -33,7 +36,7 @@ export const pastInquiries=async(args:Args)=>(await reviewed(args)).enquiries.le
 export async function importSummary(args:Args){
  const document=parseImportDocument((await reviewed(args)).source)
  const past=document.enquiries,{brought,left}=migrationReport(document).summary
- return {...(document.site?{target:{name:document.site.name}}:{}),items:['Import as an unpublished draft. Nothing becomes public.',
+ return {...(document.site?{target:{name:document.site.name}}:{}),items:[document.site?'Import as an unpublished draft. Nothing becomes public.':'The website does not change.',
   ...[...new Set(brought.map(row=>row.kind))].map(kind=>'Brings '+kind+': '+sum(brought.filter(row=>row.kind===kind))),
   ...(past?['Brings past inquiries into the inbox, closed: up to '+past.count+'. Nobody is written to.']:[]),
   'Left behind: '+sum(left),'Reviewed as: '+args.fingerprint]}
