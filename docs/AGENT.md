@@ -203,7 +203,11 @@ Restoring an earlier version cannot bring back a Vane address that is no longer 
   A request to publish changes or to change an event shows what differs, old beside new.
   After a **No** to a website version its changes are still in the draft, and the owner's
   own **Approve & publish** would publish them. Sites tells the owner so. The agent reads
-  the draft with `pane.workspace.pages` and writes back what is live.
+  the draft with `pane.workspace.pages` and writes back what is live, or the owner uses
+  **Throw this draft away** in Sites.
+- **A page for later** is in the draft like every other change, so it goes out with the
+  next publication. The agent takes a page that was never on the website out again with
+  `leaveOut` in `pane.site.prepare_pages`, or gives it its own time first.
 - **Pause or Stop** in the Business, or pause at `/agents`. Pause refuses every call
   until it is lifted. A schedule whose time comes during a pause does not publish
   and must be set again. **Stop agents** under

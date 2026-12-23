@@ -95,4 +95,5 @@ export const named=(verb:string):Summary=>args=>({items:[verb,...['id','target',
 const each=(what:string,given:unknown)=>Array.isArray(given)?given.map(item=>`${what}: ${item?.name??item}`):[]
 export const copySummary=(verb:string):Summary=>({site})=>({...(site?.name?{target:{name:site.name}}:{}),items:[verb,
  ...each('Form',site?.forms),...each('Goal',site?.goals),...each('Campaign name',site?.campaigns),...(site?.analytics?.vane?.origin?['Vane counts visits: '+site.analytics.vane.origin]:[]),
+ ...first((Array.isArray(site?.leaveOut)?site.leaveOut:[]).map((slug:unknown)=>'Take out of the draft: '+slug),40),
  ...first((site?.pages??[]).map((page:Args)=>'Page: '+(page?.title??page?.slug)),40)]})

@@ -3,7 +3,7 @@ import { approvalStatements, contentHash, publicationTarget, revision, revisionF
 import { usDefaults } from './locale'
 import type { Page, Revision, Site } from './model'
 import { withReplySentences } from './reply-sentence'
-import { applyCopy, checkedCopy, earlierCopy, explained, onlyPostWork, publicGallery, checkPublicationScope, publicationClasses, publisherCopy, PublishingError, written } from './publisher-content'
+import { applyCopy, checkedCopy, earlierCopy, explained, onlyPostWork, publicGallery, checkPublicationScope, publicationClasses, publisherCopy, PublishingError, withoutDrafted, written } from './publisher-content'
 import { namesMeasurement } from './publisher-measurement'
 import { firstWebsite, setupDraft } from './starter'
 import { ownerCheck, type Action, type OwnerProof, type Policy } from './publisher-control'
@@ -163,10 +163,14 @@ export async function publisherPages(db:D1Database,publisher:Publisher,revision:
 export async function preparePublication(db:D1Database,publisher:Publisher,version:number,given:Site,website:string){
  const current=await publisherState(db,publisher)
  if(version!==current.version)throw stale()
- const {base,live,setup}=await copyBase(db,current)
- // What the website counts can change without naming a page.
- const input=given&&given.pages===undefined&&namesMeasurement(given)?{...given,pages:[]}:given
- const scopes:string[]=JSON.parse(current.scopes),merged=applyCopy(base?.site??null,input,scopes,website)
+ const {base:start,live,setup}=await copyBase(db,current),scopes:string[]=JSON.parse(current.scopes)
+ // A page prepared for later must not hold back everything else. The agent takes it out and prepares it again when its time comes.
+ const {leaveOut,...rest}=(given??{}) as Site&{leaveOut?:unknown},leaving=leaveOut!==undefined
+ const base=leaving?start&&{...start,site:withoutDrafted(start.site,live?.site??null,leaveOut,scopes)!}:start
+ if(leaving&&!base)throw new PublishingError('There is no draft to take a page out of.',400)
+ // What the website counts can change without naming a page, and so can a page that leaves the draft.
+ const input:Site=given&&(leaving||given.pages===undefined&&namesMeasurement(given))?{...rest,pages:rest.pages??[]}:given
+ const merged=applyCopy(base?.site??null,input,scopes,website,leaving)
  const copy=checkedCopy(setup?firstWebsite(setup.site,merged):merged,input)
  // The first site, or forms this grant manages and this copy names.
  const named=(page:Page)=>!base||scopes.includes('site:forms')&&(input.pages.some(edit=>edit.slug===page.slug)||!!input.forms?.some(form=>form.id===page.formId))

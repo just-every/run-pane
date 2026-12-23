@@ -4165,6 +4165,25 @@ test('an older backup is refused before anything is written when a person was er
  assert.deepEqual(restored,[later,older,older,later]);assert.deepEqual(lines,[])
 })
 
+test('an agent takes a page for later out of its draft and publishes the rest',async t=>{
+ const {app,issue}=await publishingFixture(t)
+ const agent=await issue({policy:'autonomous',pages:true}),plain=await issue({policy:'autonomous'})
+ const send=async(from,site)=>from.request('/prepare',{version:(await from.status()).version,site})
+ const made=async(from,site)=>{const reply=await send(from,site);assert.equal(reply.status,200,await reply.clone().text());return reply.json()}
+ await made(agent,{pages:[{slug:'summer',title:'Summer course',body:'From June.'}]})
+ await made(agent,{pages:[{slug:'home',title:'Open late'}]})
+ assert.equal((await send(agent,{leaveOut:['about']})).status,403,'A page of the website stays with the owner')
+ for(const leaveOut of [[],'summer',[1]])assert.equal((await send(agent,{leaveOut})).status,400)
+ assert.equal((await send(plain,{leaveOut:['summer']})).status,403)
+ const rest=await made(agent,{leaveOut:['summer']})
+ assert.equal((await agent.request('/publish',{version:rest.version,revision:rest.id})).status,200)
+ assert.match(await (await app.request('/site')).text(),/Open late/)
+ assert.equal((await app.request('/site/summer')).status,404)
+ const later=await made(agent,{pages:[{slug:'summer',title:'Summer course',body:'From June.'}]})
+ assert.equal((await agent.request('/publish',{version:later.version,revision:later.id})).status,200)
+ assert.match(await (await app.request('/site/summer')).text(),/From June/)
+})
+
 test('a grant that adds pages cannot take the front page or open a public form',async t=>{
  const app=await runtime();t.after(()=>app.mf.dispose())
  let cookie=''

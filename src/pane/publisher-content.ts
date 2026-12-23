@@ -93,12 +93,28 @@ export function onlyPostWork(draft:Site,snapshot:Site){
  return pages(draft)===pages(snapshot)
 }
 
+/** The draft without pages that are only in it. What the website already has, also hidden or in the trash, stays with the owner. */
+export function withoutDrafted(base:Site|null,live:Site|null,slugs:unknown,scopes:string[]):Site|null{
+ if(!Array.isArray(slugs)||!slugs.length||slugs.length>100||slugs.some(slug=>typeof slug!=='string'))throw new PublishingError('site.leaveOut must be a list of page slugs, such as ["summer-course"].',400)
+ if(!scopes.includes('site:pages'))throw new PublishingError('Taking a new page out of the draft needs a grant that can add pages.',403)
+ if(!base||!live)throw new PublishingError('Before the first publication send every page the website needs. A page you leave out is then not in the draft.',400)
+ const leaving=new Set<Page>()
+ for(const slug of slugs){
+  if(live.pages.some(page=>page.slug===slug||pageId(page)===slug))throw new PublishingError(label('Page','under leaveOut',slug)+' is already part of the website. Only the owner takes it away, in Sites.',403)
+  const page=base.pages.find(page=>page.slug===slug)
+  if(page&&!editable(base,page))throw new PublishingError(label('Page','under leaveOut',slug)+' is not one you can change.',403)
+  if(page)leaving.add(page)
+ }
+ const pages=base.pages.filter(page=>!leaving.has(page)),placed=new Set(pages.map(page=>page.formId)),gone=new Set([...leaving].map(page=>page.formId))
+ return {...base,pages,...(base.forms?{forms:base.forms.filter(form=>!gone.has(form.id)||placed.has(form.id)||live.forms?.some(old=>old.id===form.id))}:{})}
+}
+
 /** Overlay only named public pages, forms and what the website counts. All other data stays server-side. */
-export function applyCopy(base:Site|null, supplied:Site&Measured, scopes:string[], website:string):Site{
+export function applyCopy(base:Site|null, supplied:Site&Measured, scopes:string[], website:string, unchanged=false):Site{
  const forms=scopes.includes('site:forms'),measuring=measures(scopes)
  onlyFields(supplied,['schemaVersion','name','description','pages',...(forms?['forms']:[]),...(measuring?measurementFields:[])],'site')
  const {campaigns:_,...input}=supplied
- if(!Array.isArray(input.pages)||!input.pages.length&&!(base&&measuring&&namesMeasurement(supplied)))throw new PublishingError('site.pages must be a list with at least one page, such as [{slug, title, body}].',400)
+ if(!Array.isArray(input.pages)||!input.pages.length&&!unchanged&&!(base&&measuring&&namesMeasurement(supplied)))throw new PublishingError('site.pages must be a list with at least one page, such as [{slug, title, body}].',400)
  const gallery=base?publicGallery(base):new Map()
  const adding=scopes.includes('site:pages')
  const edits=new Map<string,Page>()
