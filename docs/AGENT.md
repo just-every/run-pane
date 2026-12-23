@@ -1998,7 +1998,9 @@ its current `base`, `id` and `review` token. The server refuses stale or changed
 submissions and preserves unrelated live content and newer private drafts.
 
 In Posts, owners configure each blog title, URL prefix and page size under
-Settings, and upload bounded PDFs under PDF library. Authors choose a blog,
+Settings, and upload bounded PDFs under PDF library, which shows each file's
+public address. The address answers once a published page or post links the file.
+Authors choose a blog,
 write their post, supply an explicit public byline and author-page slug, and
 submit for review. Account identifiers and sign-in addresses are never used as
 public bylines. A published blog serves its own index, RSS feed, category, tag,
