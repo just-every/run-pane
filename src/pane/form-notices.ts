@@ -2,6 +2,8 @@
 import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
 import { mailOn } from './followups'
+import { activePages } from './pages'
+import type { Site } from './model'
 import type { Submission } from './submission-export'
 
 export type FormNotice = {form:string;recipients:string[]}
@@ -10,6 +12,20 @@ const address=/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+
 
 export const formNotices=async(db:D1Database):Promise<FormNotice[]>=>(await db.prepare('SELECT form_id,recipients FROM pane_form_notices ORDER BY form_id').all<{form_id:string;recipients:string}>())
  .results.map(row=>({form:row.form_id,recipients:JSON.parse(row.recipients)}))
+
+/** Every form somebody can fill in now or once the draft is published, so that the
+ * owner can choose people before the switch, and any form that still has people. */
+export async function noticeForms(db:D1Database){
+ const rows=(await db.prepare(`SELECT site FROM pane_revisions WHERE id=(SELECT live FROM pane_state WHERE id=1) OR id=(SELECT id FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1)`).all<{site:string}>()).results
+ const forms=new Map<string,string>()
+ for(const {site} of rows){
+  const {pages,forms:own}=JSON.parse(site) as Site
+  if(activePages({pages} as Site).some(page=>!page.formId&&(page.slug==='contact'||page.kind==='contact')))forms.set('native:contact','Contact (built in)')
+  for(const form of own??[])forms.set(form.id,form.name)
+ }
+ for(const {form} of await formNotices(db))if(!forms.has(form))forms.set(form,form+' (no longer on the website)')
+ return [...forms].map(([id,name])=>({id,name}))
+}
 
 /** Who is told about new messages, for people and agents who read the inbox. */
 export async function noticeStatus(env:Bindings){
@@ -20,9 +36,9 @@ export async function noticeStatus(env:Bindings){
 }
 
 /** Only the owner decides where visitors' answers go. It applies from the next message on. */
-export async function saveFormNotice(db:D1Database,input:Record<string,unknown>,check:D1PreparedStatement,forms:{id:string}[]){
+export async function saveFormNotice(db:D1Database,input:Record<string,unknown>,check:D1PreparedStatement){
  const form=String(input.form??''),recipients=[...new Map(String(input.recipients??'').split(/[\s,;]+/).filter(Boolean).map(to=>[to.toLowerCase(),to])).values()]
- if(!forms.some(known=>known.id===form))throw Error('Choose a form of your website.')
+ if(!(await noticeForms(db)).some(known=>known.id===form))throw Error('Choose a form of your website.')
  if(recipients.length>5||recipients.some(to=>to.length>254||!address.test(to)))throw Error('Enter up to five complete email addresses, separated by commas. Leave it empty to email nobody.')
  await db.batch([check,recipients.length
   ?db.prepare('INSERT INTO pane_form_notices(form_id,recipients,changed_at) VALUES(?,?,?) ON CONFLICT(form_id) DO UPDATE SET recipients=excluded.recipients,changed_at=excluded.changed_at').bind(form,JSON.stringify(recipients),new Date().toISOString())

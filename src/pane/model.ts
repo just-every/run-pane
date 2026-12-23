@@ -7,6 +7,7 @@ export type Dashboard = {
  submissionForms?:{id:string;name:string}[];
  formStatus?: import('./form-status').FormStatus;
  reminders?: import('./followups').ReminderStatus;
+ noticeForms?:{id:string;name:string}[];
  notices?: {email:boolean;forms:import('./form-notices').FormNotice[];note:string};
  postDestinations?:{id:string;slug:string;title:string}[];
  rejectedContent?: import('./rejected-content').RejectedContent[];

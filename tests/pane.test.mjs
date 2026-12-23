@@ -359,6 +359,8 @@ test('an approved form acknowledgment reaches the provider once with owner wordi
   const notice = async (recipients, form = 'native:contact') => call('/api/pane/form-notices', {form, recipients})
   assert.equal((await notice('not an address')).status, 400)
   assert.equal((await notice('joss@example.test', 'no-such-form')).status, 400)
+  await prepare({...site, forms: [{id: 'quote', name: 'Quote', submit: 'Send', confirmation: 'Thanks.', fields: [{key: 'email', type: 'email', label: 'Email', help: '', placeholder: '', required: true}]}]})
+  assert.equal((await notice('joss@example.test', 'quote')).status, 200, 'People can be chosen before the form is published')
   assert.equal((await notice('joss@example.test, meera@example.test')).status, 200)
   const told = crypto.randomUUID(), before = deliveries.length
   await Promise.all([submit(told), submit(told)])
