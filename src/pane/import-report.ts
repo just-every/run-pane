@@ -4,6 +4,7 @@ import { publicPage } from './public-view'
 import { oldAddressMap, oldAddressTarget, sameSite } from './redirects'
 import type { PastEnquiryCounts, PastEnquirySummary } from './import-enquiries'
 import type { Site } from './model'
+import { siteSettings } from './site-settings'
 
 export const importKinds = ['page','post','comment','collection-item','event','gallery','media','product','form','author','taxonomy','menu','redirect','enquiry','unsupported'] as const
 export const squarespaceFormat = 'squarespace-snapshot-v1'
@@ -21,7 +22,7 @@ export type MigrationReport = {
  history: string[]; ok: boolean; revision?: string; crawl?: {origin:string;verifiedAt:string}
 }
 type SummaryRow={kind:ImportKind;count:number;reason?:string;examples:string[]}
-export type MigrationSummary={brought:SummaryRow[];left:SummaryRow[]}
+export type MigrationSummary={brought:SummaryRow[];left:SummaryRow[];/** What the file sets for the whole website. */ settings?:string[]}
 const anchorName=(hash:string)=>{try{return decodeURIComponent(hash.slice(1))}catch{return ''}}
 const normalizeText = (value: string) => value.normalize('NFC').replace(/\s+/g,' ').trim()
 
@@ -126,7 +127,8 @@ export function migrationReport(input: ImportDocument, actual?: Site|null, phase
  if(phase==='applied'&&JSON.stringify(expected)!==JSON.stringify(actual))failures.push({id:'site',check:'snapshot',reason:'Imported snapshot differs from the reviewed site.'})
  const past=input.enquiries&&enquiries?{...input.enquiries,...enquiries}:undefined
  if(past)counts.enquiry={source:past.count+past.unreadable,planned:past.new??past.stored,applied:phase==='preflight'?null:past.stored,exceptions:past.unreadable+(past.erased??0)}
- return {phase,format:input.format,counts,inventory,failures,summary:migrationSummary(inventory,past),...(past?{enquiries:past}:{}),history:[
+ const settings=input.site&&input.format==='static-site-json-v1'?siteSettings(input.site):[]
+ return {phase,format:input.format,counts,inventory,failures,summary:{...migrationSummary(inventory,past),...(settings.length?{settings}:{})},...(past?{enquiries:past}:{}),history:[
   'Traffic and sales analytics history stays with the old platform; no historical metrics are imported.',
   'Source forms and notification destinations are reported only. No recipient, subscriber or marketing permission is activated.',
   ...(past?['Past enquiries are kept closed and marked as imported. Nobody is written to, reminded or counted because of them.']:[]),

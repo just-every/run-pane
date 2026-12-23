@@ -75,6 +75,10 @@ test('native site JSON imports retain background placement and its library image
  assert.deepEqual(plan.site.media,media)
  assert.deepEqual(plan.site.pages[0].sections[0].backgroundImage,backgroundImage)
  assert.equal(plan.report.counts.page.planned,1)
+ // What such a file sets for the whole website is said before anyone approves it.
+ assert.equal(plan.report.summary.settings,undefined)
+ const more=await ok(await call('dry-run',{source:JSON.stringify({...JSON.parse(source),analytics:{vane:{origin:'https://counter.example.test',site:'x1'}},redirects:[{from:'/pay',to:'https://pay.example.test/',status:302}]})}))
+ assert.deepEqual(more.report.summary.settings,['Analytics scripts, with addresses at counter.example.test','Forwarded addresses: 1, with addresses at pay.example.test'])
  const job=await ok(await call('apply',{source,fingerprint:plan.fingerprint}))
  const {draft}=await data()
  assert.equal(draft.id,job.report.revision)

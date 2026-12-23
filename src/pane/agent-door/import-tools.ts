@@ -32,9 +32,10 @@ export const pastInquiries=async(args:Args)=>(await reviewed(args)).enquiries.le
 /** What a person approves: how much of each kind comes, and that nothing becomes public. */
 export async function importSummary(args:Args){
  const document=parseImportDocument((await reviewed(args)).source)
- const past=document.enquiries,{brought,left}=migrationReport(document).summary
+ const past=document.enquiries,{brought,left,settings=[]}=migrationReport(document).summary
  return {...(document.site?{target:{name:document.site.name}}:{}),items:['Import as an unpublished draft. Nothing becomes public.',
   ...[...new Set(brought.map(row=>row.kind))].map(kind=>'Brings '+kind+': '+sum(brought.filter(row=>row.kind===kind))),
+  ...settings.map(line=>'Sets for the whole website: '+line),
   ...(past?['Brings past inquiries into the inbox, closed: up to '+past.count+'. Nobody is written to.']:[]),
   'Left behind: '+sum(left),'Reviewed as: '+args.fingerprint]}
 }
