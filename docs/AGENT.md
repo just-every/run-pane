@@ -577,12 +577,20 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.30 use the [switch checklist](../CHANGELOG.md). Pause and drain before each
-switch. It applies `0063_agent_door_standing_approvals.sql` and `0064_inquiry_notice.sql` once,
-in this order, before its Worker serves. Keep both stores, the full ledger, audit,
-receipts and access controls. Decide everything that waits at `/agents`
+For 0.1.31 use the [switch checklist](../CHANGELOG.md). Pause and drain before each
+switch. It has no migration, so both versions run on the same store. Keep both stores, the
+full ledger, audit, receipts and access controls. Decide everything that waits at `/agents`
 before each switch, in both directions. A yes afterwards can answer
-`approval_evidence_changed`: nothing was done, and the agent asks again. Then read which
+`approval_evidence_changed`: nothing was done, and the agent asks again. After the update
+look first at the planned dates of pages, posts and items that were closed or put in the
+trash, at the live menu, and signed out at each closed page.
+
+Before an undo to 0.1.30, and while 0.1.31 still serves, cancel the planned date of every
+page, post and item that was closed or put in the trash: 0.1.30 does not hold these dates
+back. Restore what is in the trash, cancel its date and put it there again. Then bring 0.1.30 back as [Go back](../OPERATIONS.md#go-back) says.
+
+**Earlier 0.1.30 switch.** It applies `0063_agent_door_standing_approvals.sql` and
+`0064_inquiry_notice.sql` once, in this order, before its Worker serves. Read which
 `external` rules the company's policy has. Where none lets customer mail go, the first mail
 of each kind waits for the owner.
 
