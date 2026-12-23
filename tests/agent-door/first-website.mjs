@@ -27,6 +27,7 @@ export async function firstWebsite(t,company){
  const seen=ok(await agent('pane.site.preview',{revision:first.id}))
  assert.match(await (await a.request(seen.pages[0].url)).text(),/<html lang="en-NZ"/)
  assert.equal(new URL(seen.forOwner.url).pathname,'/preview/'+first.id)
+ assert.match(seen.forOwner.note,/pane\.site\.publish, Pane can ask them for their own yes/)
  assert.match(await (await a.request(seen.forOwner.url,{headers:{Cookie:a.cookie}})).text(),/Canvas that stands up to salt/)
  assert.doesNotMatch(await (await a.request(seen.forOwner.url,{redirect:'manual'})).text(),/Canvas that stands up to salt/,'Only somebody who signs in')
  const stored=async()=>JSON.parse((await a.db.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()).site)

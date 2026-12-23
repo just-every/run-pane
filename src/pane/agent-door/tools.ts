@@ -26,7 +26,7 @@ const sensitive=(measure=1):Facts[number]=>({class:'sensitive',facts:{measure,ki
 const contactFact=(description:string)=>({type:'string',description:description+' Up to 200 characters. Send an empty text when there is none.'})
 const business={description:'Opening hours, prices and contact facts shown on this page. Send it whole, with every part except showHours: it replaces what the page has. Leave it out to keep that, or send null to remove it. Use only facts the company gave you.',
  properties:{
-  hours:{type:'array',items:{type:'string'},description:`Seven texts, one for each day in this order: ${businessWeekdays.join(', ')}. Opening and later closing time in 24 hours, such as 09:00-17:00. An empty text means closed. If you do not know the hours, send seven empty texts and nothing is shown.`},
+  hours:{type:'array',items:{type:'string'},description:`Seven texts, one for each day in this order: ${businessWeekdays.join(', ')}. Opening and later closing time in 24 hours, such as 09:00-17:00. An empty text means closed. If you do not know the hours, send seven empty texts and nothing is shown. Hours appear as a list with the company’s time zone and a small calendar of the month.`},
   showHours:{type:'boolean',description:'true shows the hours even when every day is closed.'},
   prices:{type:'array',description:'Up to 30 prices, or an empty list.',items:{type:'object',properties:{
    label:{type:'string',description:'What the price is for, up to 120 characters.'},

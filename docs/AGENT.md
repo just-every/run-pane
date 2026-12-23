@@ -280,7 +280,9 @@ for the `id` from your latest `prepare`. Open each in any browser at 390 and
 so keep them private. They last until `expiresAt`, 15 minutes. A newer draft
 by anyone, Stop, revocation or lost page access ends them sooner. Run
 `preview` again for new ones. To show the draft to the owner, send them
-`forOwner.url`: it asks for their sign-in to Pane and does not run out. Links between the draft’s own pages stay in the
+`forOwner.url`: it asks for their sign-in to Pane and does not run out. Tell them
+too that Pane can ask for their own yes on a page of its own once you publish. A
+yes in your conversation does not replace it. Links between the draft’s own pages stay in the
 draft, where forms are disabled and nothing counts as a visit. A link to
 anything else, such as a post or a file, opens the live site: a form there
 sends a real inquiry and the visit counts. If you have no browser, say so and

@@ -95,6 +95,8 @@
 /* Preserved semantic imports keep long source text inside the native page. */
 .pane .public-content { overflow-wrap: anywhere; }
 .pane .public-content pre { max-width: 100%; white-space: pre-wrap; }
+/* A long price label wraps; the price and the opening times beside it never do. */
+.rer-themed .pane .public-content dl { grid-template-columns: minmax(0, max-content) minmax(max-content, 1fr); }
 
 .pane [data-section] [data-block]{white-space:pre-wrap;overflow-wrap:anywhere}
 .pane [data-section]:has(> [data-section-background]){position:relative;isolation:isolate}

@@ -56,7 +56,7 @@ export async function publisherPreview(env:Bindings,publisher:Publisher,id:strin
  const site=await ownDraft(env.DB,publisher,id),expiresAt=Date.now()+15*60000
  const data=id+'.'+Buffer.from(JSON.stringify([publisher.agent,publisher.actor,publisher.generation,expiresAt])).toString('base64url')
  const base=new URL('/preview/'+data+'.'+mac(env,data)+'/',env.AUTH_ORIGIN).href
- return {revision:id,expiresAt,forOwner:{url:new URL('/preview/'+id,env.AUTH_ORIGIN).href,note:'Send the owner this address. It asks for their sign-in to Pane, shows this draft and does not run out after 15 minutes.'},pages:site.pages.map(({slug,title})=>({slug,title,url:base+encodeURIComponent(slug)}))}
+ return {revision:id,expiresAt,forOwner:{url:new URL('/preview/'+id,env.AUTH_ORIGIN).href,note:'Send the owner this address. It asks for their sign-in to Pane, shows this draft and does not run out after 15 minutes. Tell them too that a yes in your conversation may not be enough: when you then call pane.site.publish, Pane can ask them for their own yes on a page of its own before anything goes public.'},pages:site.pages.map(({slug,title})=>({slug,title,url:base+encodeURIComponent(slug)}))}
 }
 
 export async function openPreview(request:Request,env:Bindings,url:URL){
