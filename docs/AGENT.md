@@ -674,12 +674,22 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.33 use the [switch checklist](../CHANGELOG.md). Pause and drain before each
-switch. It applies `0066_own_agent_keys.sql`, `0067_business_open.sql` and
-`0068_keep_planned_dates.sql` once, in this order, before its Worker serves. Keep both stores, the
-full ledger, audit, receipts and access controls. Decide everything that waits at `/agents`
-before each switch, in both directions. A yes afterwards can answer
-`approval_evidence_changed`: nothing was done, and the agent asks again. Where a Business is
+For 0.1.34 use the [switch checklist](../CHANGELOG.md). Pause and drain before each
+switch. It applies `0069_stops.sql` once, before its Worker serves. Keep both stores, the
+full ledger, audit, receipts and access controls. Decide what waits at `/agents`
+before each switch, above all on the way back. A yes afterwards can answer
+`approval_evidence_changed`: nothing was done, and the agent asks again. After the update ask the owner for
+new access, because no key and no agent gains any by the update, and bring in the
+[stops](#people-who-said-stop) your other tools have before Pane writes to anybody. Planned dates stay.
+
+Before an undo to 0.1.33, and while 0.1.34 still serves, finish the letters to people on events.
+0.1.33 keeps the stops stored and does not read them. While it serves, write to nobody who
+waits, was offered a place or lost one, and look at your own list of stops before you answer an inquiry. An
+erasure made there leaves the address among the stops, so repeat it once 0.1.34 serves again. Then go back as
+[Go back](../OPERATIONS.md#go-back) says for new migrations, and leave 0069 recorded.
+
+**Earlier 0.1.33 switch.** It applies `0066_own_agent_keys.sql`, `0067_business_open.sql` and
+`0068_keep_planned_dates.sql` once, in this order, before its Worker serves. Where a Business is
 connected, an owner who came in with the setup link or `rer signin` signs in once more before a
 yes: by a mailed link, a password, the company sign-in or **Open** in the Business. Planned dates stay.
 
