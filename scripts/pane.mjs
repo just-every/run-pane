@@ -259,11 +259,13 @@ if(response.ok&&options.version&&['publish','rollback'].includes(command)){
  if(value.revision!==options.revision||value.action!==command||value.state!==(response.status===202?'pending':'live'))throw Error('Worker did not confirm this publication. Verify before retrying.')
  if(response.status===202)process.exitCode=2
 }
+// Visitors typed some of this. JSON leaves these signs as they are, and a terminal may obey them.
+const print=value=>console.log(JSON.stringify(value,null,2).replace(/[\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,sign=>'\\u'+sign.charCodeAt(0).toString(16).padStart(4,'0')))
 if(response.ok&&options.save){
  if(!value.report?.summary)throw Error('Worker did not return a summary. Run again without --save.')
  await writeFile(options.save,JSON.stringify(value,null,2),{mode:0o600})
  const {id,state,fingerprint,report}=value
- console.log(JSON.stringify({id,state,fingerprint,revision:report.revision,summary:report.summary,enquiries:report.enquiries,history:report.history,saved:options.save},null,2))
-}else console.log(JSON.stringify(value,null,2))
+ print({id,state,fingerprint,revision:report.revision,summary:report.summary,enquiries:report.enquiries,history:report.history,saved:options.save})
+}else print(value)
 if(!response.ok)process.exitCode=1
 }
