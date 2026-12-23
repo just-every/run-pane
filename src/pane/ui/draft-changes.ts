@@ -1,4 +1,4 @@
-import { pageChanges, siteChanges, values } from '../agent-door/differences'
+import { pageChanges, samePage, siteChanges, values } from '../agent-door/differences'
 import { usDefaults } from '../locale'
 import type { Page, Site } from '../model'
 import { activePages, pageId, pagePath } from '../pages'
@@ -19,12 +19,17 @@ export function draftChanges(draft: Site, live: Site): string[] {
     ...after.flatMap(page => {
       const old = before.get(pageId(page))
       if (!old) return []
-      const moved = place(old, page), {slug: _, folder: __, hidden: ___, id: ____, ...was} = old, {slug: _a, folder: _b, hidden: _c, id: _d, ...is} = page
-      return [...moved, ...(JSON.stringify(was) === JSON.stringify(is) ? [] : pageChanges(old, page, currency, forms))]
+      return [...place(old, page), ...(samePage(old, page) ? [] : pageChanges(old, page, currency, forms))]
     }),
     ...siteChanges(live, draft),
   ]
 }
+
+/** The pages that differ themselves. What belongs to the whole website stands in the lines below them. */
+export const changedPages = (draft: Site, live: Site) => activePages(draft).filter(page => {
+  const old = activePages(live).find(other => pageId(other) === pageId(page))
+  return !old || pagePath(live, old.slug) !== pagePath(draft, page.slug) || !old.hidden !== !page.hidden || !samePage(old, page)
+})
 
 const open = 12
 export function changeList(lines: string[]): string {

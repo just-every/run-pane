@@ -8,7 +8,7 @@ import type {Page,Revision,Site} from '../model'
 import {noticeChanges} from '../form-notices'
 import {editable} from '../publisher-content'
 import {spokenTime} from '../schedule-time'
-import {newButtons,newForm,newPrices,pageChanges,siteChanges} from './differences'
+import {newButtons,newForm,newPrices,pageChanges,samePage,siteChanges} from './differences'
 import {measurementChanges} from './measurement-changes'
 
 export type Args=Record<string,any>
@@ -46,7 +46,7 @@ export const publicationSummary=(verb:string):Summary=>async(args,ctx)=>{
  const {next,current}=await publication(args,ctx),site=next.site,before=new Map(open(current?.site).map(page=>[page.slug,page]))
  const after=open(site),kept=new Set(after.map(page=>page.slug)),added=after.filter(page=>!before.has(page.slug)),currency=site.locale?.currency??usDefaults.currency
  const forms=new Map([...current?.site.forms??[],...site.forms??[]].map(form=>[form.id,form.name]))
- const changes=[...after.flatMap(page=>{const old=before.get(page.slug);return old&&!same(old,page)?pageChanges(old,page,currency,forms):[]}),
+ const changes=[...after.flatMap(page=>{const old=before.get(page.slug);return old&&!(samePage(old,page)&&old.hidden===page.hidden&&old.folder===page.folder)?pageChanges(old,page,currency,forms):[]}),
   ...(current?siteChanges(current.site,site):[...(site.description?['Website description: '+site.description]:[]),...(site.forms??[]).map(newForm),...measurementChanges(undefined,site)]),
   ...await noticeChanges(ctx.db,site,current?.site),
   ...added.flatMap(page=>[...newPrices(page,currency),...unseen(page)]),...added.map(page=>'New page: '+page.title),

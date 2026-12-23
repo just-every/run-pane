@@ -81,8 +81,12 @@ const frame=(html='')=>html.replace(/\bhref="[^"]*"/g,'').replace(/>[^<]+/g,'>')
 const aspects:Partial<Record<keyof Page,string>>={customCode:'custom code',embed:'embedded content',access:'who can see it',layout:'its layout',searchBox:'the search box',acknowledgment:'the answer sent to senders',kind:'what kind of page it is',policyStarter:'its policy text'}
 /** At most this many lines about the text of one page. */
 const perPage=12
-export function pageChanges(old:Page,now:Page,currency:string,forms:Map<string,string>):string[]{
- const on=now.title,wording=[...new Set([...texts(old.body,now.body),...texts(blockText(old),blockText(now))])],search=(page:Page)=>page.search??{},form=(page:Page)=>page.formId?forms.get(page.formId)??page.formId:''
+/** A page as visitors get it: no links is the same as an empty list, and the page at /site/contact is the contact page either way. */
+const shown=({links,kind,...page}:Page):Page=>({...page,links:links?.length?links:undefined,kind:page.slug==='contact'?'contact':kind})
+/** Whether visitors get the same page, wherever it stands. */
+export const samePage=(old:Page,now:Page)=>{const bare=(page:Page)=>{const {slug:_,folder:__,hidden:___,id:____,...rest}=shown(page);return rest};return same(bare(old),bare(now))}
+export function pageChanges(before:Page,after:Page,currency:string,forms:Map<string,string>):string[]{
+ const old=shown(before),now=shown(after),on=now.title,wording=[...new Set([...texts(old.body,now.body),...texts(blockText(old),blockText(now))])],search=(page:Page)=>page.search??{},form=(page:Page)=>page.formId?forms.get(page.formId)??page.formId:page.kind==='contact'?'Pane’s own contact form':''
  const other=[...(same(looks(old),looks(now))?[]:['its pictures, blocks or their arrangement']),...(frame(old.importedHtml)===frame(now.importedHtml)?[]:['the headings, pictures or layout of its text']),...(Object.entries(aspects) as [keyof Page,string][]).filter(([key])=>!same(old[key],now[key])).map(([,word])=>word)]
  const lines=[
   ...(old.title===now.title?[]:[`Title: ${fromTo(old.title,now.title)}`]),

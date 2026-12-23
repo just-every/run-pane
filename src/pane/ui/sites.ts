@@ -11,8 +11,7 @@ import { trafficView } from './traffic'
 import { goalsView } from './goals'
 import type { Dashboard, Revision } from '../model'
 import { slugs } from '../content'
-import { siteChanges } from './changes'
-import { changeList, draftChanges } from './draft-changes'
+import { changedPages, changeList, draftChanges } from './draft-changes'
 import { siteSettings } from '../site-settings'
 import { searchCheckView } from '../search-checks'
 import { accessibilityWarnings } from '../accessibility'
@@ -36,8 +35,7 @@ function tile(data: Dashboard, owner: boolean, canPreview: boolean): string {
 function stateCards(data: Dashboard): string {
   const card = (label: string, revision: Revision | null, empty: string, extra = '') => `<article class="card state-card"><div class="state-label"><span class="status-dot ${label === 'Live now' ? 'live' : 'draft'}" aria-hidden="true"></span>${label}</div>${revision ? `<p class="state-id"><code>${short(revision.id)}</code> · ${when(revision.created_at, 'short',data.timeZone,data.locale)}</p><p>Prepared by ${revision.via==='agent'?'agent for ':''}${revision.actor.startsWith('post-agent:')?'post agent':escape(data.people[revision.actor] ?? 'a former team member')}</p>${extra}` : `<p>${empty}</p>`}</article>`
   const pending = data.draft && data.draft.id !== data.live?.id ? data.draft : null
-  const changes = pending ? siteChanges(pending.site, data.live?.site, false) : {}
-  const changed = pending?.site.pages.filter(page => changes[page.slug]?.changed) ?? []
+  const changed = pending && data.live ? changedPages(pending.site, data.live.site) : []
   const settings = pending ? siteSettings(pending.site, data.live?.site) : []
   return `<div class="state-cards">${card('Live now', data.live, 'Your site will appear here after the owner approves a revision.')}${card('Draft · awaiting approval', pending, 'No draft prepared. Edit a page to prepare one.', (data.live && changed.length ? `<p class="state-changes">Changes ${changed.map(page => `<a href="/app?page=${page.slug}">${escape(page.title)}</a>`).join(', ')}</p>` : '') + (pending && data.live ? changeList(draftChanges(pending.site, data.live.site)) : '') + (settings.length ? `<p>${data.live ? 'Also changes' : 'Also sets'} for the whole website:</p><ul>${settings.map(line => `<li>${escape(line)}</li>`).join('')}</ul>` : ''))}</div>`
 }
