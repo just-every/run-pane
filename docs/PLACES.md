@@ -71,6 +71,23 @@ For another provider, put `{reference}` in the address where it takes one. Other
 payment by hand. For a Stripe payment made without that reference, record the
 payment intent id, `pi_…`, which is the one Stripe's refunds name.
 
+**Tell Pane which Stripe link belongs to a payment.** Stripe names a link by an id that starts with
+`plink_`. You find it in the address of that link's page in your Stripe dashboard. Put it behind the payment
+link: `https://buy.stripe.com/abc#plink_123`. Customers do not see it. Changing the
+event this way also covers people who already have a place and pay through the same link.
+
+- **With the id on record,** a payment counts by itself only when it came through that link.
+- **Without it,** a payment counts by itself only when its amount and currency are what this
+  payment still owes. A second payment of the full amount is kept too, and Pane asks you to look at it.
+
+Any other payment with this person's reference is not counted. The event shows it
+under what needs you, with the link it came through and the one on record. Look at both in Stripe. If the
+money was for this place, record it with its `pi_` id. Until you decide, Pane does not
+release the place for being late. If the money was for something else, give the payment a new due
+time, which counts as your decision, or release the place. If it is less than what is owed and you
+release places for late payments, set a new due time or waive the payment first, and then record it.
+A link that adds tax, tips or a discount changes the amount, so give those links their id.
+
 Nobody agrees to a price they were not shown: when it changes while somebody has the page
 open, they see the new one before they take or accept the place. While an event is cancelled,
 no place is released. If you open it again, payments that fell due meanwhile get new time.

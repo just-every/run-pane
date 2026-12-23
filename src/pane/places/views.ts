@@ -3,9 +3,9 @@ import {csv} from '../submission-export'
 import {localAt} from '../schedule-time'
 import {pagePath} from '../pages'
 import {pageExists} from './change'
-import {storedEvent,type PaneEvent,type Payment,type Place} from './model'
-import {amount,late,linkWait,linkWaitWords,open,owed,owes,payAddress,paymentState,paymentsOf} from './money'
-import {readEvent} from './queue'
+import {hour,storedEvent,type PaneEvent,type Payment,type Place} from './model'
+import {amount,late,linkOnRecord,linkWait,linkWaitWords,open,owed,owes,payAddress,paymentState,paymentsOf} from './money'
+import {readEvent,unanswered,undecided} from './queue'
 
 const iso=(at:number|null)=>at===null?null:new Date(at).toISOString()
 const local=(at:number,event:PaneEvent)=>localAt(at,event.zone)+' '+event.zone
@@ -16,13 +16,13 @@ export async function provider(db:D1Database):Promise<Provider>{
 }
 
 /** A signed event that could be this person’s payment but proves nothing by itself. */
-type Hint={place:string;what:string;detail:string}
+type Hint={place:string;at:number;what:string;detail:string}
 type Person={place:Place;payments:Payment[];hints:Hint[]
  /** What became of the mail about the offer that stands now. Undefined when there was none. */
  told?:string}
 async function people(db:D1Database,event:string):Promise<Person[]>{
  const [places,payments,hints,told]=await db.batch([db.prepare('SELECT * FROM pane_places WHERE event=? ORDER BY position,id').bind(event),paymentsOf(db,'x.place IN (SELECT id FROM pane_places WHERE event=?)',event),
-  db.prepare("SELECT h.place,h.what,h.detail FROM pane_place_history h JOIN pane_places p ON p.id=h.place WHERE p.event=? AND h.what IN ('payment without reference','payment in another currency') ORDER BY h.sequence").bind(event),
+  db.prepare(`SELECT h.place,h.at,h.what,h.detail FROM pane_place_history h JOIN pane_places p ON p.id=h.place WHERE p.event=? AND h.what IN ('payment without reference','${undecided.join("','")}') AND ${unanswered} ORDER BY h.sequence`).bind(event),
   db.prepare(`SELECT x.place,MIN(x.status) AS status FROM pane_place_mail x JOIN pane_place_messages m ON m.id=x.message JOIN pane_places p ON p.id=x.place
    WHERE p.event=? AND p.state='offered' AND m.who='offered' AND x.earlier_address=0 AND x.status IN ('accepted','sending','unknown') AND x.at>=p.changed_at GROUP BY x.place`).bind(event)])
  const by=new Map((places.results as Place[]).map(place=>[place.id,{place,payments:[],hints:[]} as Person]))
@@ -64,16 +64,23 @@ function attention(event:PaneEvent,list:Person[],site:Site|undefined,now:number)
   // 0 is written when an offer runs out unheard. Offers from before Pane kept this say nothing.
   if(place.state==='lapsed'&&place.offer_told===0&&place.email&&event.state!=='cancelled'&&event.starts_at>now&&!list.some(other=>other.place.email.toLowerCase()===place.email.toLowerCase()&&['place','waiting','offered'].includes(other.place.state)))
    say('Was offered a place, and the offer ran out before Pane knew that anybody told this person.','Ask them. Then give a free place with restore, or put them on the waiting list again with pane.places.add.')
-  if(payments.some(payment=>open(payment)>0))for(const {what,detail} of hints){
-   const seen=JSON.parse(detail) as {cents:number;currency:string;reference:string}
+  const waits=new Set<string>()
+  for(const {at,what,detail} of hints){
+   const seen=JSON.parse(detail) as {cents:number;currency:string;reference?:string;payment?:string;through?:string|null},own=payments.find(payment=>payment.id===seen.payment)
+   // Where nothing is owed any more, or the place is gone, money that Pane did not count still needs somebody for a while.
+   if(own&&place.state!=='place'||!payments.some(payment=>open(payment)>0))if(!(own&&seen.reference&&at>now-30*24*hour))continue
+   if(own&&seen.reference)waits.add(own.id)
+   const rest=own&&place.state==='place'&&own.if_late==='release'?open(own)-seen.cents:0
    // Erasure removes the reference and leaves the amount.
-   say(`Stripe reported a ${what}: ${amount(seen.cents,seen.currency)}${seen.reference?', '+seen.reference:''}.`,seen.reference?'Look at it in Stripe. If it is this person’s, record it with that reference.':'Find it in Stripe by amount and date.')
+   say(`Stripe reported a ${what}: ${amount(seen.cents,seen.currency)}${seen.reference?', '+seen.reference:''}.${own?` ${own.label}: ${money(own.cents)} was asked, and ${money(open(own))} is still to come.${seen.through===undefined?'':` It was paid through ${seen.through??'no payment link'}. On record is ${linkOnRecord(own.link,event.payments)??own.link??'no payment link'}.`}`:''}`,
+    !seen.reference?'Find it in Stripe by amount and date.':own&&place.state!=='place'?`Look at both in Stripe. This person has no place any more (${place.state}). If this money was for it, record it with that reference and refund it, or restore the place.`
+     :own?`Look at both in Stripe. Record it with that reference only if this money is for this place. ${rest>0&&seen.currency===own.currency?`That leaves ${money(rest)} open, and the company releases places for this, so first set a new due time or waive the payment. `:''}If it is not, give the payment a new due time or release the place.`:'Look at it in Stripe. If it is this person’s, record it with that reference.')
   }
   for(const payment of payments){
    if(payment.received-payment.refunded>payment.cents)say(`${payment.label}: ${money(payment.received)} was received and ${money(payment.cents)} was asked.`,'Check for a double payment at the provider.')
    if(place.state==='place'&&payment.refunded)say(`${payment.label}: ${money(payment.refunded)} was refunded, and the person still has a place.`,'Decide whether to release the place.')
    if(owes(event,place)&&late(payment,now))say(`${payment.label}: ${money(open(payment))} was due ${local(payment.due_at,event)} and is not confirmed.`,
-    payment.if_late==='ask'?'Look for the payment. Then record it, set a new due time, waive it or release the place.':payment.if_late==='keep'?'The company keeps the place. Remind the person or look for the payment.':'The company releases places for this. The event has started, so Pane no longer does it by itself.')
+    payment.if_late==='ask'?'Look for the payment. Then record it, set a new due time, waive it or release the place.':payment.if_late==='keep'?'The company keeps the place. Remind the person or look for the payment.':waits.has(payment.id)?'The company releases places for this. Pane does not do it by itself while the money that Stripe reported waits for a decision. Record it, set a new due time, or release the place.':'The company releases places for this. The event has started, so Pane no longer does it by itself.')
   }
  }
  return items

@@ -5,7 +5,7 @@ import {revision} from '../content'
 import {activePages} from '../pages'
 import {localInstant} from '../schedule-time'
 import {emailOf,eventFrom,hour,httpsLink,line,only,reasonOf,type PaneEvent,type Payment,type Place} from './model'
-import {currencyClash,late,paymentsOf} from './money'
+import {currencyClash,late,linkOnRecord,paymentsOf,withoutId} from './money'
 import {leaveBehind} from './messages'
 import {advance,agreePayments,held,newToken,onList,readEvent,received,takePlace} from './queue'
 
@@ -97,7 +97,10 @@ export async function changePlace(db:D1Database,input:Input,now:number,checks:D1
  // Coming to an event with a payment that is overdue there would lose the place in the same step.
  const overdue=action==='restore'||action==='move'&&place.state==='place'?(await paymentsOf(db,'x.place=?',id).all<Payment>()).results.filter(payment=>late(payment,now)&&payment.if_late==='release'):[]
  if(overdue.length&&!input.due)throw Error('A payment that releases the place is overdue, so the place would be released again. Send due with the new time to pay.')
- const moreTime=overdue.length?[db.prepare('UPDATE pane_place_payments SET due_at=? WHERE changes()=1 AND id IN (SELECT value FROM json_each(?))').bind(future(input.due,target,now),JSON.stringify(overdue.map(payment=>payment.id)))]:[]
+ const until=overdue.length?future(input.due,target,now):0,given=JSON.stringify(overdue.map(payment=>payment.id))
+ const moreTime=overdue.length?[db.prepare('UPDATE pane_place_payments SET due_at=? WHERE changes()=1 AND id IN (SELECT value FROM json_each(?))').bind(until,given),
+  db.prepare(`INSERT INTO pane_place_history(event,place,at,what,reason,detail,actor,agent) SELECT ?1,?2,?3,'payment due changed',?4,json_object('payment',j.value,'due',?5),c.actor,c.agent
+   FROM pane_audit_context c,json_each(?6) j WHERE c.id=1 AND changes()>0`).bind(target.id,id,now,reason,until,given)]:[]
  if(action==='cancel'||action==='release')statements.push(set(`state='${action==='cancel'?'cancelled':'released'}',offer_until=NULL`))
  else if(action==='accept_offer')statements.push(set("state='place',offer_until=NULL",'offer_until>?3'),agreePayments(db,id,now))
  else if(action==='restore'){
@@ -106,10 +109,15 @@ export async function changePlace(db:D1Database,input:Input,now:number,checks:D1
  }else if(action==='move'){
   if(target.id===event.id)throw Error('This person is already on that event.')
   if(await onList(db,target.id,place.email))throw Error('This email address is already on the list of the event to move to.')
-  const clash=currencyClash((await paymentsOf(db,'x.place=?',id).all<Payment>()).results,target)
+  const agreed=(await paymentsOf(db,'x.place=?',id).all<Payment>()).results,clash=currencyClash(agreed,target)
   if(clash)throw Error(clash)
   statements.push(set("event=?6,position=(SELECT COALESCE(MAX(position),0)+1 FROM pane_places WHERE event=?6)",
-   place.state==='place'?room('?6'):"EXISTS(SELECT 1 FROM pane_events e WHERE e.id=?6 AND e.state!='cancelled' AND e.starts_at>?3)",target.id),...moreTime)
+   place.state==='place'?room('?6'):"EXISTS(SELECT 1 FROM pane_events e WHERE e.id=?6 AND e.state!='cancelled' AND e.starts_at>?3)",target.id),...moreTime,
+   // The event they leave may have learned the id of their payment link since. It goes with them.
+   ...agreed.flatMap(payment=>{
+    const known=linkOnRecord(payment.link,event.payments)
+    return known?[db.prepare('UPDATE pane_place_payments SET link=? WHERE id=? AND EXISTS(SELECT 1 FROM pane_places WHERE id=? AND event=? AND version=?)').bind(withoutId(payment.link!)+'#'+known,payment.id,id,target.id,version+1)]:[]
+   }))
  }else if(action==='correct_email'){
   const email=emailOf(input.email),token=newToken()
   if(!place.email)throw Error('This person was erased.')

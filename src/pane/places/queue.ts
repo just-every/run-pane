@@ -3,6 +3,14 @@ import {hour,storedEvent,type PaneEvent,type Place} from './model'
 /** SQL for what one payment `x` has received, on evidence that still stands. */
 export const received="(SELECT COALESCE(SUM(r.cents),0) FROM pane_place_receipts r WHERE r.payment=x.id AND r.kind='received' AND r.withdrawn_at IS NULL)"
 export const refunded="(SELECT COALESCE(SUM(r.cents),0) FROM pane_place_receipts r WHERE r.payment=x.id AND r.kind='refunded' AND r.withdrawn_at IS NULL)"
+/** Money that Stripe reported for one payment and that Pane does not count by itself: a person sees it and decides. */
+export const undecided=['payment through another payment link','payment of another amount','payment in another currency'] as const
+/** SQL for whether nobody has decided about the money in the note `h`: nobody recorded it, and nobody has since given that payment new time or waived it. */
+export const unanswered=`NOT EXISTS(SELECT 1 FROM pane_place_receipts r JOIN pane_place_payments o ON o.id=r.payment WHERE o.place=h.place AND r.kind='received' AND r.withdrawn_at IS NULL AND json_extract(h.detail,'$.reference') IN (r.reference,r.other_reference))
+ AND NOT EXISTS(SELECT 1 FROM pane_place_history d WHERE d.place=h.place AND d.sequence>h.sequence AND d.what IN ('payment due changed','payment waived') AND json_extract(d.detail,'$.payment')=json_extract(h.detail,'$.payment'))`
+/** SQL for whether payment `x` gives its place away at ?1. While a person has yet to look at money for it, the place stays. */
+const gone=`x.if_late='release' AND x.waived_at IS NULL AND x.due_at<=?1 AND ${received}<x.cents
+ AND NOT EXISTS(SELECT 1 FROM pane_place_history h WHERE h.place=x.place AND h.what IN ('${undecided.join("','")}') AND json_extract(h.detail,'$.payment')=x.id AND json_extract(h.detail,'$.reference') IS NOT NULL AND ${unanswered})`
 /** What of a refund total that Stripe reports for the payment intent `intent` is in the books already. A refund
  * recorded by hand counts, because it may be this one. A refund of a second, double payment does not. */
 export const refundedOf=(payment:string,intent:string)=>`(SELECT COALESCE(SUM(f.cents),0) FROM pane_place_receipts f WHERE f.payment=${payment} AND f.kind='refunded' AND f.withdrawn_at IS NULL AND (f.source='recorded' OR f.other_reference=${intent}))`
@@ -39,7 +47,7 @@ export function advance(db:D1Database,now:number,events?:string[]):D1PreparedSta
    WHERE state='offered' AND offer_until<=?1 AND ${within('event')}`).bind(now,scope),
   db.prepare(`UPDATE pane_places SET state='released',reason='Not paid for in time.',version=version+1,changed_at=?1
    WHERE state='place' AND ${within('event')} AND event IN (SELECT id FROM pane_events WHERE state!='cancelled' AND starts_at>?1)
-   AND EXISTS(SELECT 1 FROM pane_place_payments x WHERE x.place=pane_places.id AND x.if_late='release' AND x.waived_at IS NULL AND x.due_at<=?1 AND ${received}<x.cents)`).bind(now,scope),
+   AND EXISTS(SELECT 1 FROM pane_place_payments x WHERE x.place=pane_places.id AND ${gone})`).bind(now,scope),
   db.prepare(`WITH free AS (SELECT e.id,e.places-${held} AS places FROM pane_events e WHERE e.state!='cancelled' AND e.starts_at>?1 AND ${within('e.id')}),
     line AS (SELECT id,event,ROW_NUMBER() OVER (PARTITION BY event ORDER BY position,id) AS turn FROM pane_places WHERE state='waiting')
    UPDATE pane_places SET state='offered',reason='A place came free.',version=version+1,changed_at=?1,
@@ -103,7 +111,7 @@ export async function runPlaces(db:D1Database,now:number){
  const due=(await db.prepare(`SELECT e.id FROM pane_events e WHERE e.state!='cancelled' AND EXISTS(SELECT 1 FROM pane_places p WHERE p.event=e.id AND (
    p.state='offered' AND p.offer_until<=?1
    OR p.state='waiting' AND e.starts_at>?1 AND ${held}<e.places
-   OR p.state='place' AND e.starts_at>?1 AND EXISTS(SELECT 1 FROM pane_place_payments x WHERE x.place=p.id AND x.if_late='release' AND x.waived_at IS NULL AND x.due_at<=?1 AND ${received}<x.cents)))`)
+   OR p.state='place' AND e.starts_at>?1 AND EXISTS(SELECT 1 FROM pane_place_payments x WHERE x.place=p.id AND ${gone})))`)
   .bind(now).all<{id:string}>()).results.map(row=>row.id)
  if(due.length)await db.batch(advance(db,now,due))
  if(await db.prepare("SELECT 1 FROM pane_place_history WHERE event='' AND what=? AND at<=?").bind(early,now-earlyKept).first())

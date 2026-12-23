@@ -433,6 +433,42 @@ test('a place survives a cancelled date, a double payment is refunded in full an
  assert.equal(await back('gone',5000),'kept until its payment arrives')
  await record(ivy.id,'pi_gone')
  assert.equal((await owing(ivy.id)).state,'refunded')
+ // The reference says whose money it is and not what for. Money of another amount, or through another link than the one on record, waits for a person.
+ const links=await offer('Links',24,{places:3,payments:[{label:'Fee',cents:5000,dueHours:48,ifLate:'release',link:'https://buy.stripe.com/test_9'}]}),jo=await add(links.id,'Jo'),kit=await add(links.id,'Kit'),lou=await add(links.id,'Lou')
+ const seen=async id=>{const view=await read(links.id,id);return {...view.people[0],notes:view.attention.filter(item=>/Stripe reported/.test(item.what)).map(item=>item.what)}}
+ const through=async(name,person,extra)=>stripe('checkout.session.completed',paidAs(name,{client_reference_id:(await a.db.prepare('SELECT reference FROM pane_place_payments WHERE place=?').bind(person.id).first()).reference,...extra}))
+ assert.equal(await through('voucher',jo,{amount_total:100,payment_link:'plink_voucher'}),'noted for a person')
+ let found=await seen(jo.id)
+ assert.deepEqual([found.payments[0].state,found.payments[0].owed],['not confirmed',5000])
+ assert.match(found.notes.join(),/another amount: \$1\.00, pi_voucher\..*\$50\.00 is still to come.*through plink_voucher\. On record is https:\/\/buy\.stripe\.com\/test_9/)
+ // Nobody loses the place while that waits. A new due time is an answer too, and then the place goes like any other.
+ const minute=async()=>assert.equal((await (await a.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'* * * * *'})).outcome,'ok')
+ await overdue(jo.id);await minute();found=await seen(jo.id);assert.equal(found.state,'place')
+ ok(await a.act('pane.places.change',{id:jo.id,version:found.version,action:'set_due',payment:found.payments[0].id,due:local(3),reason:'That was for a voucher'}))
+ assert.deepEqual((await seen(jo.id)).notes,[])
+ await overdue(jo.id);await minute();assert.equal((await seen(jo.id)).state,'released')
+ // With the id on record, also for those who agreed before, the link decides. Customers do not see the id.
+ await save(links.id,{payments:[{label:'Fee',cents:5000,dueHours:48,ifLate:'release',link:'https://buy.stripe.com/test_9#plink_fee'}]})
+ assert.equal(await through('other',kit,{payment_link:'plink_other'}),'noted for a person')
+ found=await seen(kit.id)
+ assert.equal(found.payments[0].state,'not confirmed');assert.match(found.notes.join(),/another payment link: \$50\.00, pi_other\..*through plink_other\. On record is plink_fee/)
+ const own=await (await a.request('/place/'+await a.db.prepare('SELECT token FROM pane_places WHERE id=?').bind(kit.id).first('token'))).text()
+ assert.match(own,/buy\.stripe\.com\/test_9\?client_reference_id=/);assert.doesNotMatch(own,/plink_/)
+ assert.equal(await through('fee',kit,{payment_link:'plink_fee',amount_total:5500}),'received')
+ assert.equal((await seen(kit.id)).payments[0].state,'received')
+ // Less than was asked: recording it alone would cost the place, and Pane says so. Somebody who moves takes the id on record along.
+ assert.equal(await through('less',lou,{payment_link:'plink_other',amount_total:4500}),'noted for a person')
+ assert.match((await read(links.id,lou.id)).attention.map(item=>item.next).join(),/leaves \$5\.00 open.*first set a new due time/)
+ const later=await offer('Links later',26,{places:3}),there=async()=>(await read(later.id,lou.id))
+ ok(await a.act('pane.places.change',{id:lou.id,version:(await seen(lou.id)).version,action:'move',event:later.id,reason:'Asked'}))
+ assert.equal(await through('elsewhere',lou,{payment_link:'plink_other'}),'noted for a person')
+ // The new time that comes with a place given back ends the wait like any other.
+ await overdue(lou.id);await minute();let [moved]=(await there()).people;assert.equal(moved.state,'place')
+ ok(await a.act('pane.places.change',{id:lou.id,version:moved.version,action:'release',reason:'Asked'}))
+ assert.match((await there()).attention.map(item=>item.next).join(),/has no place any more \(released\)/)
+ ok(await a.act('pane.places.change',{id:lou.id,version:(await there()).people[0].version,action:'restore',due:local(3),reason:'It was for something else'}))
+ assert.doesNotMatch(JSON.stringify((await there()).attention),/Stripe reported/)
+ await overdue(lou.id);await minute();assert.equal((await there()).people[0].state,'released')
  // What people owe stays in one currency, also across a move.
  assert.match(JSON.stringify((await a.act('pane.places.save_event',{id:byHand.id,version:(await event(byHand.id)).version,currency:'GBP'})).result),/its currency stays/)
  const abroad=await offer('Abroad',26,{currency:'GBP'}),[hal]=(await read(byHand.id,fay.id)).people

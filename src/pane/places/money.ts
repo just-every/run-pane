@@ -1,4 +1,4 @@
-import type {Payment,Place,PaneEvent} from './model'
+import type {Payment,Place,PaneEvent,Price} from './model'
 import {line,only,reasonOf,whole} from './model'
 import {countEarlyRefund,received,refunded} from './queue'
 
@@ -35,11 +35,20 @@ export const amount=(cents:number,currency:string,locale='en-US')=>new Intl.Numb
 export const paymentsOf=(db:D1Database,where:string,...values:unknown[])=>
  db.prepare(`SELECT x.*,${received} AS received,${refunded} AS refunded FROM pane_place_payments x WHERE ${where} ORDER BY x.place,x.part`).bind(...values)
 
+/** Stripe names a payment link by its id and never by its address, so a company writes that id behind the address: https://buy.stripe.com/…#plink_… */
+const linkId=(link:string)=>link.match(/#(plink_[A-Za-z0-9]{1,200})$/)?.[1]
+export const withoutId=(link:string)=>link.replace(/#plink_[A-Za-z0-9]{1,200}$/,'')
+/** The id on record for a payment. The event may have learned it after somebody agreed to this same link, or had it corrected. */
+export function linkOnRecord(link:string|null,offered:Pick<Price,'link'>[]){
+ if(!link)return null
+ return offered.flatMap(price=>price.link&&withoutId(price.link)===withoutId(link)?linkId(price.link)??[]:[])[0]??linkId(link)??null
+}
+
 /** The company's own address for this payment, with the reference the provider sends back. */
 export function paymentAddress(payment:Pick<Payment,'link'|'reference'>){
  if(!payment.link)return null
- const link=payment.link.replace('{reference}',payment.reference??'')
- if(link!==payment.link||!payment.reference)return link
+ const own=withoutId(payment.link),link=own.replace('{reference}',payment.reference??'')
+ if(link!==own||!payment.reference)return link
  const url=new URL(link)
  if(url.hostname==='stripe.com'||url.hostname.endsWith('.stripe.com'))url.searchParams.set('client_reference_id',payment.reference)
  return url.href

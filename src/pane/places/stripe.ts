@@ -1,6 +1,8 @@
 import {runtimeBindings,type Bindings} from '../../auth.server'
 import {seal,unseal} from '../sealed'
-import {countEarlyRefund,early,earlyKept,received,refundedOf} from './queue'
+import type {Payment} from './model'
+import {linkOnRecord,open} from './money'
+import {countEarlyRefund,early,earlyKept,received,refunded,refundedOf,type undecided} from './queue'
 
 export const stripePath='/api/places/stripe'
 const tolerance=5*60000,utf8=new TextEncoder()
@@ -58,7 +60,8 @@ async function paid(db:D1Database,session:Record<string,any>,live:boolean,at:num
  const cents=session.amount_total,currency=String(session.currency??'').toUpperCase(),reference=String(session.id??''),intent=typeof session.payment_intent==='string'?session.payment_intent:null
  // Completed is not paid: a bank debit completes first and is confirmed days later by its own event.
  if(session.payment_status!=='paid'||!Number.isSafeInteger(cents)||cents<=0||!reference)return 'not paid yet'
- const known=typeof session.client_reference_id==='string'?await db.prepare('SELECT id,currency FROM pane_place_payments WHERE reference=?').bind(session.client_reference_id).first<{id:string;currency:string}>():null
+ const known=typeof session.client_reference_id==='string'?await db.prepare(`SELECT x.*,${received} AS received,${refunded} AS refunded,(SELECT e.payments FROM pane_places p JOIN pane_events e ON e.id=p.event WHERE p.id=x.place) AS offered FROM pane_place_payments x WHERE x.reference=?`)
+  .bind(session.client_reference_id).first<Payment&{offered:string}>():null
  // A person who records this by hand takes the intent id, which is the one Stripe's refunds name.
  const detail={cents,currency,reference:intent??reference}
  if(!known){
@@ -70,13 +73,22 @@ async function paid(db:D1Database,session:Record<string,any>,live:boolean,at:num
   return 'noted for a person'
  }
  if(!live||currency!==known.currency){
-  await db.batch([note(db,known.id,live?'payment in another currency':'test payment',detail,now)])
+  await db.batch([note(db,known.id,live?'payment in another currency':'test payment',{...detail,payment:known.id},now)])
   return live?'another currency':'test payment'
  }
  // The same payment may arrive again, or may have been recorded by hand with one of its ids.
- const same="r.payment=?2 AND r.kind='received' AND r.withdrawn_at IS NULL AND (r.reference IN (?4,?5) OR r.other_reference=?5)"
+ const same="SELECT 1 FROM pane_place_receipts r WHERE r.payment=?1 AND r.kind='received' AND r.withdrawn_at IS NULL AND (r.reference IN (?2,?3) OR r.other_reference=?3)"
+ // The reference stands in the customer's own address bar, so it says whose money this is and not what for.
+ // The link does, where its id is on record. Without one the amount must be what is owed, or a second payment of the same.
+ const through=typeof session.payment_link==='string'&&/^plink_[A-Za-z0-9]{1,200}$/.test(session.payment_link)?session.payment_link:null,recorded=linkOnRecord(known.link,JSON.parse(known.offered))
+ const agreed=recorded?through===recorded:cents===open(known)||cents===known.cents&&known.received>=known.cents&&!known.refunded
+ if(!agreed&&!await db.prepare(same).bind(known.id,reference,intent).first()){
+  const what:typeof undecided[number]=recorded?'payment through another payment link':'payment of another amount'
+  await db.batch([note(db,known.id,what,{...detail,payment:known.id,through},now)])
+  return 'noted for a person'
+ }
  const [result]=await db.batch([db.prepare(`INSERT INTO pane_place_receipts(id,payment,kind,cents,reference,other_reference,source,at,recorded_at)
-  SELECT ?1,?2,'received',?3,?4,?5,'stripe',?6,?7 WHERE NOT EXISTS(SELECT 1 FROM pane_place_receipts r WHERE ${same})`).bind(crypto.randomUUID(),known.id,cents,reference,intent,at,now),
+  SELECT ?4,?1,'received',?5,?2,?3,'stripe',?6,?7 WHERE NOT EXISTS(${same})`).bind(known.id,reference,intent,crypto.randomUUID(),cents,at,now),
   // A record made by hand with the session id learns the intent id, so a refund finds it.
   db.prepare(`UPDATE pane_place_receipts SET other_reference=?3 WHERE payment=?1 AND kind='received' AND withdrawn_at IS NULL AND source='recorded' AND reference=?2 AND other_reference IS NULL`).bind(known.id,reference,intent),
   // A refund that Stripe reported first counts from here on.
