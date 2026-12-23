@@ -1112,6 +1112,7 @@ analytics --view campaigns --revision "$REV" --goal parts-guide --from 2026-12-0
 The same reads use `GET /api/pane/analytics?view=goals&limit=50` and
 `GET /api/pane/analytics?view=campaigns&revision=REV&goal=parts-guide&from=2026-12-01&to=2026-12-07`.
 URL-encode values. Both dates are required, inclusive UTC calendar days.
+`localWindow` gives their local times when the live website has its own time zone.
 Omit the entire query for the original lifetime response. Wrong, repeated
 or mixed selectors, invalid dates, stale revisions and unpublished IDs give
 HTTP 400. Both views accept `limit` from 1 to 100 (default 50).
@@ -1527,6 +1528,10 @@ identifiers only. It works across publication rollbacks. Inquiries marked
 goal counts in `analytics` do not change.
 
 Check `window.from`, `window.to` and `window.timeZone` (UTC) before comparing.
+When the live website has its own time zone, `localWindow` gives the local times
+at which that window `begins` and `ends`. In Chicago, a UTC week from Monday
+begins on Sunday at 18:00 in winter. Say so when you report a week to the owner.
+Counts are kept by UTC day, so a Sunday evening cannot be moved afterwards.
 The helper refuses a lifetime response from an older Worker for a dated call.
 Check `coverage.status` in each response.
 

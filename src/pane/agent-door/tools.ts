@@ -192,7 +192,7 @@ const list:Tool[]=[
 
  {name:'pane.results.outcomes',title:'Read visits and inquiries',scope:'pane:results.read',route:get('workspace','/outcomes'),readOnly:true,clauses:['AGENT-005','API-001'],
   properties:{from:text('First UTC day, YYYY-MM-DD.'),to:text('Last UTC day.'),breakdown:{type:'string',enum:['device']},bookings:{type:'string',enum:['current']}},
-  description:'Read what each published website version and page brought: visits and inquiries, with current bookings when asked. Compare equal periods before and after a change. It shows no cause.'},
+  description:'Read what each published website version and page brought: visits and inquiries, with current bookings when asked. Compare equal periods before and after a change. It shows no cause. Days are UTC: localWindow gives the company’s own time at which the period begins and ends. Browsers signed in to Pane and inquiries marked spam are left out.'},
  {name:'pane.results.analytics',title:'Read traffic and goals',scope:'pane:analytics.read',route:get('workspace','/analytics'),readOnly:true,clauses:['STATS-001','STATS-002'],
   properties:{view:{type:'string',enum:['goals','campaigns']},...page,revision,goal:text('Goal id from view goals.'),from:text('First UTC day.'),to:text('Last UTC day.')},
   description:'Without arguments read lifetime traffic and goals. view goals lists published goals. view campaigns with revision, goal, from and to compares campaigns for one goal.'},

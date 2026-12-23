@@ -176,7 +176,13 @@ if you ever have to restore one.
 and `/site` path, in the same order as the page bricks. Pane records aggregate counts per page
 and day, without cookies or visitor IDs. It does not store an IP address, user
 agent or referrer with a visit. Requests with Do Not Track or Global Privacy
-Control enabled are excluded. Draft previews are excluded too.
+Control enabled are excluded. Draft previews are excluded too. So is any browser
+that signed in to this Pane: neither its visits nor a test message sent from it
+counts. An agent that opens the website or tries the form sends `Sec-GPC: 1`
+with every request, and marks its test message `spam` afterwards.
+
+An advert sent through the form counts as an inquiry until somebody marks it
+`spam`. Then it leaves the totals of the day it arrived too.
 
 Counts are approximate: reloads can count, bots can count, and blocked scripts
 or rate limiting can omit views. A visit is a page view, not a unique person.

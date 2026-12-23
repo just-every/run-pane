@@ -24,6 +24,7 @@ import { visitDimensions } from './visit-dimensions'
 import { goalStatement, revisionGoals } from './goal-data'
 import { liveRender, readRender } from './render-attribution'
 import { recordVisit } from './visit-data'
+import { staffBrowser } from './staff-browser'
 import { followUpDue } from './followups'
 import { deliverAcknowledgment } from './acknowledgment'
 import { deliverInquiryNotice } from './inquiry-notice'
@@ -38,6 +39,8 @@ import { searchMetadata } from './search'
 const json = (v:unknown,status=200) => Response.json(v,{status,headers:{'cache-control':'no-store'}})
 const notFound = () => document('Not found','<div class="public-site"><div class="public-shell"><main class="public-main" id="main"><h1>Page not found</h1><p><a href="/site">Back to the home page</a></p></main></div></div>','site').then(r=>new Response(r.body,{status:404,headers:r.headers}))
 const optedOut=(request:Request)=>request.headers.get('DNT')==='1'||request.headers.get('Sec-GPC')==='1'
+/** Left out of Pane's own counts: people who ask not to be counted, and the company itself. */
+const uncounted=(request:Request)=>optedOut(request)||staffBrowser(request)
 /** The bare address leads to the published website, on the site's own origin, whose forms accept messages.
  * It stays the Lobby while nothing is live or the owner has not claimed Pane yet. Staff sign in at /signin or /app. */
 export async function bareAddressResponse(request:Request,env:Bindings):Promise<Response|null>{
@@ -97,7 +100,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  const blog=await blogResponse(request,site,env);if(blog)return styled(blog)
 
  if((path==='/site/visit'||path==='/site/visit/goal') && request.method==='POST') {
-  if(optedOut(request))return new Response(null,{status:204})
+  if(uncounted(request))return new Response(null,{status:204})
   const body=await boundedBody(request,20000).then(bytes=>JSON.parse(new TextDecoder().decode(bytes))).catch(()=>null) as Record<string,unknown>
   if(!body||typeof body.path!=='string')return json({error:'Unknown page.'},400)
   const proof=request.headers.get('X-Pane-Render')
@@ -132,7 +135,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   // Only the signed render says which words this visitor saw. Without one, or
   // from a page published before it had any, the inquiry carries none.
   const agreed=(email:string)=>render?.agreed&&email?{text:render.agreed,at:receivedAt}:undefined
-  const quiet=optedOut(request)||signed?.tags===null||f.get('attribution')==='opt-out'
+  const quiet=uncounted(request)||signed?.tags===null||f.get('attribution')==='opt-out'
   let name=String(f.get('name')??'').trim(),email=String(f.get('email')??'').trim(),message=String(f.get('message')??'').trim(),uploads:Upload[]=[],submission:Submission|undefined,values:Record<string,string>={}
   if(form){
    if(!/^[a-f0-9-]{36}$/.test(id))return json({error:'Invalid submission receipt.'},400)
@@ -200,7 +203,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
  }
  const notice=(form||page.kind==='contact'||slug==='contact')&&url.searchParams.has('sent')?'<div class="public-site public-sent"><div class="public-shell"><p class="notice" role="status">'+escape(form?.confirmation??'Thank you. Your message has been received.')+'</p></div></div>':''
  const embed=page.embed
- const render=selectedPage?liveRender(env.SESSION_SECRET,request,String(row.id),site,selectedPage,form,optedOut(request)):undefined
+ const render=selectedPage?liveRender(env.SESSION_SECRET,request,String(row.id),site,selectedPage,form,uncounted(request)):undefined
  const rendered=await styled(await document(site.name,announcements+notice+publicPage(site,slug,'live',request.headers.get('Sec-GPC')==='1',optedOut(request),env.TURNSTILE_SITE_KEY,undefined,path+'?pane-revision='+row.id,render?.proof,selectedPage?await placeCards(env,site,slug,snapshot?.eventPages):'')+promotionMarkup(site,slug),'site',pageEmbedOrigins(page),optedOut(request) ? undefined : site.analytics,locale,optedOut(request)?'':customCodeSource(site,page!)+tags(site).map(tagSource).join(''),optedOut(request)?undefined:tagSources(site)))
  const response=selectedPage&&render?await searchMetadata(request,render.links(rendered),original,{site,page:selectedPage,actor:row.actor}):rendered
  if(form||page.kind==='contact'||slug==='contact'){

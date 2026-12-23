@@ -1,3 +1,4 @@
+import { localWindow } from './local-window'
 import type { Placement } from './render-attribution'
 import type { VisitDevice, VisitDimensions } from './visit-dimensions'
 
@@ -244,5 +245,6 @@ export async function outcomes(db: D1Database, query: URLSearchParams) {
   const today = new Date().toISOString().slice(0,10)
   const status = !firstRecordedDay || window.to < firstRecordedDay || window.from > today ? 'unavailable'
     : window.from < firstRecordedDay || window.to > today || legacyVisits ? 'partial' : 'recorded'
-  return {window, coverage: {status, firstRecordedDay, legacyVisits, lifetimeOnlyInquiries}, ...report}
+  const local = await localWindow(db, window)
+  return {window, ...(local ? {localWindow: local} : {}), coverage: {status, firstRecordedDay, legacyVisits, lifetimeOnlyInquiries}, ...report}
 }

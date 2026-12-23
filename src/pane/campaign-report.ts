@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { GoalRow } from './goal-data'
 import type { Goal } from './goals'
 import { isUtcDay } from './outcomes'
+import { localWindow } from './local-window'
 
 type PublishedGoal = Omit<Goal, 'target'>
 type Bucket = GoalRow & { total: number; allVisits: number; allConversions: number }
@@ -74,7 +75,8 @@ export async function campaignReport(db: D1Database, query: URLSearchParams) {
   if ((check.results[0] as {id: string} | undefined)?.id !== revision) throw Error('Publication changed. Read view=goals again.')
   const rows = page.results as Bucket[]
   const {total = 0, allVisits: visits = 0, allConversions: conversions = 0} = rows[0] ?? {}
-  return {...pagination(revision, total, {goal, window, visits, conversions}), goal, window,
+  const local = await localWindow(db, window)
+  return {...pagination(revision, total, {goal, window, visits, conversions}), goal, window, ...(local ? {localWindow: local} : {}),
     visits, conversions, rate: visits ? conversions / visits : null,
     byCampaign: rows.map(({label, visits, conversions}) => ({label, visits, conversions}))}
 }

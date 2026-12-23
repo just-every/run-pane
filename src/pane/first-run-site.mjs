@@ -33,7 +33,21 @@ function pushLink(list, label, url) {
   list.push({ label, url })
 }
 
-export function buildFirstSite(content, { supportedLocales, supportedCurrencies, defaultLocale, defaultCurrency }) {
+const sameHost = (one, other) => new URL(one).hostname.replace(/^www\./, '') === new URL(other).hostname.replace(/^www\./, '')
+
+// A company that goes to its customers has to know where the work is, and a number to call from the road.
+const visitForm = {
+  id: 'visit-request', name: 'Ask for a visit', submit: 'Send', confirmation: 'Thank you. Your message has been received.',
+  fields: [
+    { key: 'name', type: 'text', label: 'Your name', required: true },
+    { key: 'email', type: 'email', label: 'Email address', required: true },
+    { key: 'phone', type: 'phone', label: 'Phone number', required: true },
+    { key: 'address', type: 'address', label: 'Address where you need us', required: true },
+    { key: 'message', type: 'text', label: 'How can we help?', required: true },
+  ].map(field => ({ help: '', placeholder: '', error: '', ...field })),
+}
+
+export function buildFirstSite(content, { supportedLocales, supportedCurrencies, defaultLocale, defaultCurrency, origin }) {
   // The front page shows the description right below the name, so it never repeats it.
   const name = content.name ?? 'Our business', about = content.about ?? (content.address ? sentence(`Find us at ${content.address}`) : 'Welcome to our website.')
   const locale = content.locale && supportedLocales.includes(content.locale) ? content.locale : defaultLocale
@@ -44,7 +58,9 @@ export function buildFirstSite(content, { supportedLocales, supportedCurrencies,
   const business = { hours, prices: offers.filter(offer => offer.price !== undefined).slice(0, 30).map(offer => ({ label: offer.name.slice(0, 120), cents: Math.round(offer.price * 100) })),
     phone: phoneNumber(content.phone ?? '') ? content.phone : '', street: (content.address ?? '').slice(0, 200), city: '', region: '', postal: '', country: '' }
   const bookingUrl = safeHttpUrl(content.bookingUrl)
-  const websiteUrl = safeHttpUrl(content.website)
+  // This website never offers a link to itself.
+  const givenWebsite = safeHttpUrl(content.website), websiteUrl = givenWebsite && origin && sameHost(givenWebsite, origin) ? undefined : givenWebsite
+  const visits = content.visits !== undefined && content.visits !== false
   const pageLinks = new Map()
   const linksFor = slug => {
     let list = pageLinks.get(slug)
@@ -70,7 +86,7 @@ export function buildFirstSite(content, { supportedLocales, supportedCurrencies,
     // one that sells software, has no opening hours to ask about, and Services already names its prices.
     ...(hours.some(Boolean) || content.address ? [{ slug: 'hours', title: 'Hours and location', body: hours.some(Boolean) ? `When ${name} is open, and where to find us.` : 'Ask us for our opening hours from the Contact page.', business }] : []),
     // Nothing here knows whether the form or mail works, so no answer is promised.
-    { slug: 'contact', kind: 'contact', title: 'Contact us', body: [sentence(`Get in touch with ${name}`), reach].filter(Boolean).join('\n\n') },
+    { slug: 'contact', kind: 'contact', ...(visits ? { formId: visitForm.id } : {}), title: 'Contact us', body: [sentence(`Get in touch with ${name}`), reach].filter(Boolean).join('\n\n') },
   ]
   if (bookingUrl) {
     const offerSummary = offers.map(offer => offer.minutes ? `${offer.name} (${offer.minutes} minutes)` : offer.name).join(', ')
@@ -112,6 +128,7 @@ export function buildFirstSite(content, { supportedLocales, supportedCurrencies,
     locale: { locale, currency, phoneFormat: locale === 'en-US' || locale === 'es-US' ? 'US' : 'international', addressFormat: locale === 'en-US' || locale === 'es-US' ? 'US' : 'international', weekStart: locale === 'en-US' || locale === 'es-US' ? 0 : 1 },
     ...(content.timeZone ? { automations: { timeZone: content.timeZone, banners: [] } } : {}),
     ...(navigation ? { navigation } : {}),
+    ...(visits ? { forms: [structuredClone(visitForm)] } : {}),
     // A company that has just opened has nobody watching an inbox yet.
     inquiryNotice: true,
     pages,
