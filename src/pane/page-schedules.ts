@@ -45,6 +45,11 @@ export async function runPageSchedules(db:D1Database,now:number,runId:string){
     ]);continue
    }
    const latest=await latestContent(db);if(!latest)continue
+   // Putting a page in the trash withdraws its date: it stays private, also when it is restored after that date.
+   if(!latest.site.pages.some(page=>pageId(page)===row.page&&!page.deleted)){
+    await db.prepare('UPDATE pane_page_schedules SET expired_revision=source WHERE id=?').bind(row.id).run()
+    throw Error('The page is in the trash.')
+   }
    await publishPage(db,row.actor,latest.id,row.page,row.request,{source:row.source,at:now,queue:row.id,finish:[
     db.prepare(`INSERT INTO pane_schedule_events(id,run_id,revision,rule,kind,occurrence,occurrence_at,time_zone,executed_at,data) VALUES(?,?,?,?,'page-publish',?,?,?,?,?)`)
      .bind(JSON.stringify(['page',row.id]),runId,row.source,'page:'+row.page,row.starts,row.starts_at,row.time_zone,now,JSON.stringify({schedule:row.id})),

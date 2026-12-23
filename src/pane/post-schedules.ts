@@ -52,6 +52,10 @@ export async function runPostSchedules(db:D1Database,now:number):Promise<Revisio
   const row=await db.prepare('SELECT * FROM pane_revisions WHERE id=? AND NOT EXISTS(SELECT 1 FROM pane_revoked_revisions WHERE revision=?)').bind(entry.source_revision,entry.source_revision).first()
   if(!row)throw Error('The approved source is unavailable.')
   const current=await latestContent(db);if(!current)throw Error('No current draft is available.')
+  // Putting a post in the trash withdraws its date: it stays private, also when it is restored after that date.
+  if(!current.site.posts?.some(post=>post.id===entry.post_id&&!post.deleted)){
+   await db.prepare("UPDATE pane_post_schedules SET cancelled_at=?,failure_at=?,failure_action='publication' WHERE id=?").bind(now,now,entry.id).run();continue
+  }
   published=await publishPost(db,{id:entry.approved_by,role:'owner'},{base:current.id,id:entry.post_id,review:entry.review??''},{source:revision(row),schedule:{id:entry.id,now}})
   }catch{
    // Persist only a safe outcome; one rejected entry must not starve another blog.

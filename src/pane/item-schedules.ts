@@ -45,6 +45,10 @@ export async function runItemSchedules(db:D1Database,now:number){
     const row=await db.prepare('SELECT * FROM pane_revisions WHERE id=? AND NOT EXISTS(SELECT 1 FROM pane_revoked_revisions WHERE revision=?)').bind(entry.source_revision,entry.source_revision).first()
     if(!row)throw Error('The approved source is unavailable.')
     const draft=await latestContent(db);if(!draft)throw Error('No current draft is available.')
+    // Putting an item in the trash withdraws its date: it stays private, also when it is restored after that date.
+    if(!draft.site.collections?.find(collection=>collection.id===entry.collection_id)?.items.some(item=>item.id===entry.item_id)){
+     await db.prepare("UPDATE pane_item_schedules SET cancelled_at=?,failure_at=?,failure_action='publication' WHERE id=?").bind(now,now,entry.id).run();continue
+    }
     await publishCollectionItem(db,entry.actor,{base:draft.id,collection:entry.collection_id,id:entry.item_id},{source:revision(row),schedule:{id:entry.id,now}})
    }else if(entry.ends_at!==null&&entry.ends_at<=now)await expireItem(db,entry,now)
   }catch{
