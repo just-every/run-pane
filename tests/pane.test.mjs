@@ -805,11 +805,18 @@ test('enquiries carry an owner, status and follow-up time; unanswered ones are r
   await tick('2026-10-24T00:00:00Z')
   for (const [name, expected] of [['Friday', '2026-10-26T22:00:00.000Z'], ['Saturday', '2026-10-26T16:00:00.000Z'], ['Before the clocks change', '2026-11-02T23:00:00.000Z']]) assert.equal(new Date((await find(name)).follow_up_at).toISOString(), expected, name)
   // A longer owner-chosen window applies to enquiries received after it is published.
-  const longer = await (await call('/api/pane/prepare', {site: {...site, responseDays: 3}})).json()
+  assert.equal((await call('/api/pane/prepare', {site: {...site, inquiryNotice: 'soon'}})).status, 400)
+  const longer = await (await call('/api/pane/prepare', {site: {...site, responseDays: 3, inquiryNotice: true}})).json()
   await call('/api/pane/publish', {revision: longer.id})
   assert.equal((await state()).replyWindow.days, 3)
+  const before = mails.length
   await submit('Queue Delta')
-  assert.ok((await find('Queue Delta')).follow_up_at - Date.now() > 2.9 * 86_400_000)
+  const delta = await find('Queue Delta')
+  assert.ok(delta.follow_up_at - Date.now() > 2.9 * 86_400_000)
+  // A site that asks for it tells its owner the moment an enquiry arrives, once and without the visitor's words.
+  assert.deepEqual([delta.notice_to, delta.notice_status, recipients().slice(before)], [people.owner, 'accepted', ['owner@example.test']])
+  assert.match(JSON.stringify(mails.at(-1)), /Queue Delta sent an enquiry/)
+  assert.doesNotMatch(JSON.stringify(mails), /Private visitor words|synthetic-pane@example\.test/)
   assert.equal((await call('/api/pane/messages/erase', {id: alpha.id})).status, 200)
   assert.equal(await find('Queue Alpha'), undefined)
  } finally { await app.mf.dispose() }

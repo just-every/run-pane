@@ -27,6 +27,7 @@ function followUp(data: Dashboard, message: Dashboard['messages'][number], manag
     status === 'new' && due ? `<span class="pill ${overdue ? 'pill-live-state' : 'pill-state'}">${overdue ? 'Overdue · ' : 'Reply by '}${when(due, 'short',data.timeZone,data.locale)}</span>` : '',
   ].join('')
   const sent = [
+    message.noticed_at ? `<li>Notice to ${escape(people[message.notice_to ?? ''] ?? 'a former team member')} ${delivery(message.notice_status)} · ${when(new Date(message.noticed_at), 'short',data.timeZone,data.locale)}</li>` : '',
     message.reminded_at ? `<li>Reminder to ${escape(people[message.reminder_to ?? ''] ?? 'a former team member')} ${delivery(message.reminder_status)} · ${when(new Date(message.reminded_at), 'short',data.timeZone,data.locale)}</li>` : '',
     message.escalated_at ? `<li>Escalated to ${escape(people[message.escalated_to ?? ''] ?? 'the site owner')} ${delivery(message.escalation_status)} · ${when(new Date(message.escalated_at), 'short',data.timeZone,data.locale)}</li>` : '',
   ].join('')

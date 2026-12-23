@@ -26,6 +26,7 @@ import { liveRender, readRender } from './render-attribution'
 import { recordVisit } from './visit-data'
 import { followUpDue } from './followups'
 import { deliverAcknowledgment } from './acknowledgment'
+import { deliverInquiryNotice } from './inquiry-notice'
 import { pageEmbedOrigins } from './embeds'
 import { runtimeBindings, type Bindings } from '../auth.server'
 import { baseOwnerClaim } from '../base/setup-state'
@@ -159,7 +160,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   if(verification!=='verified')return rejectForm(env,slug,verification,f,submission)
   if(await over())return rejectForm(env,slug,'rate',f,submission)
   const consent=marketingConsent(form,values,{inquiryId:id,receivedAt,page:slug,pageId:pageId(page),revisionId:render?.page.revisionId??String(row.id)})
-  const receipt:Enquiry={id,name,email,message,submission,consent,received:receivedAt,acknowledgment:page.acknowledgment??null,followUp:followUpDue(site,received),goals:[]}
+  const receipt:Enquiry={id,name,email,message,submission,consent,received:receivedAt,acknowledgment:page.acknowledgment??null,notice:site.inquiryNotice===true,followUp:followUpDue(site,received),goals:[]}
   if(!quiet){
    // Older clients still supply sanitized goal dimensions. Without a signed
    // render the outcome stays unattributed, even if the client names a revision.
@@ -177,7 +178,7 @@ export async function publicResponse(request:Request,original:Bindings):Promise<
   if(env.PANE_LIVE)await liveCall(env,'/accept',{...receipt,uploads})
   else{
    await storeEnquiry(env.DB,receipt,uploads)
-   await deliverAcknowledgment(env,id)
+   await Promise.all([deliverAcknowledgment(env,id),deliverInquiryNotice(env,id)])
   }
   return new Response(null,{status:303,headers:{location:codeConfirmation(site,slug,form?.redirect)}})
  }

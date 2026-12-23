@@ -1,15 +1,13 @@
 import type { Bindings } from '../auth.server'
-import { operatorMail } from '../mail.server.mjs'
 import { addBusinessDays, localInstant } from './schedule-time'
+import { mailOperator, operators, siteOwner, type Operator } from './team-mail'
 import type { Site } from './model'
 import { mailName } from './visitor-text'
 
 export const inquiryStatuses = ['new', 'replied', 'booked', 'closed', 'spam'] as const
 export type InquiryStatus = typeof inquiryStatuses[number]
 type Window = { zone: string; days: number }
-type Operator = { id: string; email: string; display_name: string; role: string }
 type Due = { id: string; name: string; created_at: string; assignee: string | null; follow_up_at: number; reminded_at: number | null }
-type Delivery = 'accepted' | 'suppressed' | 'failed' | 'uncertain'
 
 /** The business's own clock: its schedule time zone, else US Eastern, and a default of one business day. */
 export const responseWindow = (site?: Site | null): Window => ({zone: site?.automations?.timeZone ?? 'America/New_York', days: site?.responseDays ?? 1})
@@ -21,9 +19,6 @@ export function normalizeResponseDays(value: unknown): number | undefined {
  if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > 10) throw Error('Reply within 1 to 10 business days.')
  return days === 1 ? undefined : days
 }
-
-const operators = async (db: D1Database) => (await db.prepare("SELECT id,email,display_name,role FROM oa_operators WHERE status='active' ORDER BY created_at,id").all<Operator>()).results
-const siteOwner = (all: Operator[]) => all.find(operator => operator.role === 'owner')
 
 /** The caller is an owner or admin; enquiries are assigned only to people who can act on them. */
 export async function updateInquiry(db: D1Database, input: Record<string, unknown>, site: Site | null | undefined, now = Date.now()) {
@@ -65,20 +60,10 @@ export function reminderStatus(env: Bindings): ReminderStatus {
   : {email, note: 'Mail is off here, so Pane reminds nobody about an unanswered inquiry. Look at the inbox regularly.'}
 }
 
-async function notify(env: Bindings, to: Operator, id: string, kind: 'reminder' | 'escalation', name: string, receivedAt: string): Promise<Delivery> {
- let sender: ReturnType<typeof operatorMail>
- try { sender = operatorMail(env) } catch { return 'failed' }
- if (!sender || !env.MAIL_FROM?.trim()) return 'failed'
- // Internal mail names the enquirer but never carries their message or contact details.
- const text = `${kind === 'escalation' ? 'Escalation: an' : 'Reminder: an'} enquiry from ${mailName(name, 'a visitor')} (received ${receivedAt}) has had no reply within the response window.\n\nOpen the inbox: ${new URL('/app/inquiries', env.AUTH_ORIGIN).href}`
- const html = `<p>${text.replace(/[&<>"']/g, char => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[char]!)).replace(/\n/g, '<br>')}</p>`
- try {
-  const result = await sender.send({deliveryId: `pane-followup:${id}:${kind}`, from: env.MAIL_FROM, to: [to.email], subject: kind === 'escalation' ? 'Unanswered enquiry escalated' : 'Enquiry needs a reply', text, html, headers: {}})
-  return result.status === 'accepted' ? 'accepted' : result.status === 'development' ? 'suppressed' : result.status === 'uncertain' ? 'uncertain' : 'failed'
- } catch (error) {
-  return error instanceof Error && error.name === 'MailValidationError' ? 'failed' : 'uncertain'
- }
-}
+const notify = (env: Bindings, to: Operator, id: string, kind: 'reminder' | 'escalation', name: string, receivedAt: string) => mailOperator(env, to, {
+ deliveryId: `pane-followup:${id}:${kind}`, subject: kind === 'escalation' ? 'Unanswered enquiry escalated' : 'Enquiry needs a reply',
+ words: `${kind === 'escalation' ? 'Escalation: an' : 'Reminder: an'} enquiry from ${mailName(name, 'a visitor')} (received ${receivedAt}) has had no reply within the response window.`,
+})
 
 /**
  * Trusted-clock sweep: a new enquiry past its follow-up time reminds its

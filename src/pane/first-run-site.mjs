@@ -111,6 +111,8 @@ export function buildFirstSite(content, { supportedLocales, supportedCurrencies,
     locale: { locale, currency, phoneFormat: locale === 'en-US' || locale === 'es-US' ? 'US' : 'international', addressFormat: locale === 'en-US' || locale === 'es-US' ? 'US' : 'international', weekStart: locale === 'en-US' || locale === 'es-US' ? 0 : 1 },
     ...(content.timeZone ? { automations: { timeZone: content.timeZone, banners: [] } } : {}),
     ...(navigation ? { navigation } : {}),
+    // A company that has just opened has nobody watching an inbox yet.
+    inquiryNotice: true,
     pages,
   }
 }

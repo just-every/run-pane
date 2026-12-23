@@ -11,9 +11,9 @@ Use **Older inquiries** and **Newer inquiries** to move through them. The
 summary counts the full inbox. The owner can [delegate private reading,
 triage, replies, sending again and aggregate reporting separately](AGENT.md). **Visits by page** is on **Sites**.
 
-Messages are stored in your installation's database. Pane sends no email when a
-message arrives, so check the inbox. It does email a person when an inquiry
-[stays unanswered](#reminders-about-unanswered-inquiries). **Reply to enquiry** sends an
+Messages are stored in your installation's database. Pane can
+[email you when one arrives](#know-at-once-that-an-inquiry-arrived), and it emails a
+person when an inquiry [stays unanswered](#reminders-about-unanswered-inquiries). **Reply to enquiry** sends an
 email from your configured sender and marks the message **Replied** once the
 provider accepts it. You can also answer from your usual mail application or
 CRM, then set the status to **Replied** so reminders stop. An agent with triage
@@ -28,6 +28,17 @@ inquiry shows the exact sentence its sender saw, with the time. The draft
 preview disables this form, so send a message from the live Contact page when
 checking your inbox.
 
+## Know at once that an inquiry arrived
+
+On your home page in the editor, open **Site name and description**, set **Email the
+site owner when an enquiry arrives** to **On** and publish. From then on the site owner
+gets “New enquiry from your website” within a minute of each accepted inquiry. It
+names the sender and links to the inbox, without the message or contact details. The
+inquiry shows whether the mail service accepted it. Refused spam sends nothing.
+
+A website that Pane set up from your company's answers starts with this on. Everywhere
+else it is off until you choose it. While mail is off, nobody is told.
+
 ## Reminders about unanswered inquiries
 
 Pane emails you when an inquiry is still **New** after its **Follow up by** time.
@@ -40,7 +51,7 @@ from **Schedules**, or US Eastern when none is set.
 - If that person was not the site owner and the inquiry is still **New** one
   reply window later, the site owner gets “Unanswered enquiry escalated”.
 
-Nobody gets more than these two emails about one inquiry unless it is reopened.
+Nobody gets more than these two reminders about one inquiry unless it is reopened.
 They name the sender and link to the inbox, without the message or contact
 details. The inquiry lists each reminder and whether the mail service accepted it.
 Accepted means that the service took the mail, not that it was sent or read.
