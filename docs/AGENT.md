@@ -1174,7 +1174,9 @@ The address always comes from the inquiry. The result holds the `reply` ID,
   does the inquiry become `replied`. It does not prove that a person read it.
   A booked inquiry stays booked.
 - Every other `delivery` exits 1 and leaves the status alone. `failed` was not
-  sent. Correct the cause, read the new version and use a fresh UUID.
+  sent. Correct the cause, read the new version and use a fresh UUID. With
+  `why`, the company's mail service refused the person, who may have opted out
+  of its mail. Then do not write to them from another mail tool either.
   `suppressed` means development mail. For `uncertain` or `sending`, ask a
   person to check the provider before writing again.
 - After a lost response repeat the exact file. The same UUID returns the first

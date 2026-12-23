@@ -164,7 +164,7 @@ const list:Tool[]=[
  {name:'pane.inquiries.reply',title:'Answer an inquiry',scope:'pane:inquiries.reply',route:post('inbox','/inquiries/reply'),clauses:['FORM-006','API-001'],classes:['external','sensitive'],
   facts:()=>[{class:'external',facts:{measure:1,counterparty:'known'}},sensitive()],
   properties:{id:text('Inquiry id.'),version:{type:'integer',description:'version of this inquiry from pane.inquiries.list.'},subject:text('One line.',{maxLength:200}),body:text('Plain text.',{maxLength:10000})},required:['id','version','subject','body'],
-  description:'Email the person who inquired, at once. Only delivery accepted means the mail service took it and marks the inquiry replied. suppressed, failed and uncertain mean it is not answered: tell a person.',
+  description:'Email the person who inquired, at once. Only delivery accepted means the mail service took it and marks the inquiry replied. suppressed, failed and uncertain mean it is not answered: tell a person. why says that a refused person may have opted out of the company’s mail. Then write to them from no other mail tool either.',
   input:(args,ctx)=>({...args,idempotency:ctx.operationId}),summary:inquiry('Email this answer'),kind:'inquiry'},
  {name:'pane.inquiries.triage',title:'Set inquiry status',scope:'pane:inquiries.triage',route:post('inbox','/inquiries/triage'),clauses:['INBOX-001','API-001'],
   properties:{id:text('Inquiry id.'),version:{type:'integer',description:'version of this inquiry from pane.inquiries.list.'},status:{type:'string',enum:['replied','booked','closed','spam']},reference:text('Only with replied: the id of the message another tool really sent.')},required:['id','version','status'],

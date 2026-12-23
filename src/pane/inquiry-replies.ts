@@ -6,6 +6,8 @@ import { operatorMail } from '../mail.server.mjs'
  * never outranks what the sales tool reports about the time before it. */
 export const answered='decided_at=COALESCE(decided_at,-1)+1'
 type Delegated={agent:string;checks:D1PreparedStatement[];condition:string;values:unknown[];after:D1PreparedStatement[]}
+/** The Business's mail service names no cause for a refusal, so an opt-out is likely and never certain. */
+const maybeOptedOut='The mail service refused this reply and gives Pane no cause. This person may have opted out of the company’s mail, so do not send them the same from another mail tool. The address may also be wrong, or the owner has not allowed mail to people outside the company.'
 /** Explicit, idempotent user send. A crash after provider acceptance remains
  * sending/uncertain and is never automatically replayed. */
 export async function replyToInquiry(env:Bindings,actor:string,input:Record<string,unknown>,delegated?:Delegated){
@@ -33,12 +35,13 @@ export async function replyToInquiry(env:Bindings,actor:string,input:Record<stri
   if(!winner||winner.message_id!==id||winner.actor!==actor||winner.subject!==input.subject.trim()||winner.body!==input.body.trim())throw Error('This reply key already belongs to a different reply.')
   return {id:replyId,status:winner.status}
  }
- let status:'accepted'|'suppressed'|'failed'|'uncertain'='failed'
+ let status:'accepted'|'suppressed'|'failed'|'uncertain'='failed',why:string|undefined
  try{
   const sender=operatorMail(env)
   if(!sender)throw Object.assign(Error('Mail is not configured.'),{name:'MailValidationError'})
   const sent=await sender.send({deliveryId:'pane-reply:'+replyId,from:env.MAIL_FROM??'',to:[message.email],subject:input.subject.trim(),text:input.body.trim(),html:'<p>'+escape(input.body.trim()).replaceAll('\n','<br>')+'</p>',headers:{}})
   status=sent.status==='accepted'?'accepted':sent.status==='development'?'suppressed':sent.status==='uncertain'?'uncertain':'failed'
+  if(status==='failed'&&sent.provider==='rer'&&sent.code==='provider_rejected')why=maybeOptedOut
  }catch(error){
   const uncertainResults=['invalid_send_result','invalid_provider_message_id','invalid_result_code','invalid_recipient_results','invalid_recipient_status']
   status=error instanceof Error&&error.name==='MailValidationError'&&(!('code' in error)||!uncertainResults.includes(String(error.code)))?'failed':'uncertain'
@@ -51,5 +54,5 @@ export async function replyToInquiry(env:Bindings,actor:string,input:Record<stri
   ...(delegated?[db.prepare(`UPDATE pane_activity SET agent=? WHERE changes()=1 AND agent IS NULL
    AND sequence=(SELECT MAX(sequence) FROM pane_activity) AND subject='enquiry:'||?`).bind(delegated.agent,id)]:[]),
  ])
- return {id:replyId,status}
+ return {id:replyId,status,...(why?{why}:{})}
 }
