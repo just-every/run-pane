@@ -1,5 +1,6 @@
-import { randomUUID, webcrypto } from 'node:crypto'
+import { randomBytes, randomUUID, webcrypto } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
+import { ownerSigninDigest } from '../../src/modules/operator-auth/owner-signin-grant.mjs'
 import { accessToken, autonomousPolicy, policyEnvelope, renewalEnvelope, signJws, seconds } from '../../src/modules/agent-door/conformance/crypto.mjs'
 
 const surface = JSON.parse(await readFile(new URL('../../agent-surface.json', import.meta.url), 'utf8'))
@@ -107,5 +108,18 @@ export async function companyAgent(a, { signer }, { email = 'owner@example.test'
   call.today = asked => pull('/api/rer/native-approval-read', 'rer-native-approval-read+jwt', { manager: asked.actor, approval: asked.id, decision: asked.decision })
   call.standing = async () => (await pull('/api/rer/standing-approvals-read', 'rer-standing-approvals-read+jwt', {})).standing
   call.stop = () => call.settings(signer.installationId, true)
+  // Open in the Business: its one-time row in Pane's store, its signed statement, and the two forms the owner's browser sends.
+  call.open = async db => {
+    const openId = `business_open:${randomUUID()}`, token = randomBytes(32).toString('base64url'), at = Date.now(), iat = seconds(at)
+    await db.prepare('INSERT INTO oa_business_opens(id,token_hash,operator_id,operator_version,created_at,expires_at,issuer_origin,tool_origin) SELECT ?,?,o.id,o.version,?,?,?,? FROM oa_operators o JOIN oa_bootstrap b ON b.claim_id=o.id')
+      .bind(openId, await ownerSigninDigest(token), at, at + 60000, signer.issuer, a.origin).run()
+    const signed = await signJws(signer.privateKey, signer.kid, 'rer-business-open+jwt', { v: 1, iss: signer.issuer, aud: a.origin, installationId: signer.installationId, sub, jti: openId, iat, exp: iat + 60 })
+    const form = async (path, origin, fields, cookie, status) => {
+      const r = await a.request(path, { method: 'POST', redirect: 'manual', headers: { origin, 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', ...(cookie ? { cookie } : {}) }, body: new URLSearchParams({ ...fields, signed }).toString() })
+      if (r.status !== status) throw new Error(`Open refused at ${path}: HTTP ${r.status} ${await r.text()}`)
+      return r.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; ')
+    }
+    return form('/auth/owner-signin', a.origin, { businessOpen: openId }, await form('/auth/business-open', signer.issuer, { token }, '', 200), 303)
+  }
   return call
 }

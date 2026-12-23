@@ -10,6 +10,7 @@ import {createOperatorAuth} from '../src/modules/operator-auth/index.mjs'
 import {exportData,restore,runtime,settings} from './runtime.mjs'
 import {classMail,firstMail,olderStore} from './agent-door/today.mjs'
 import {firstWebsite,sentTwice} from './agent-door/first-website.mjs'
+import {besideBusiness,outsideActs,ownAgent} from './agent-door/own-keys.mjs'
 
 const origin='https://harrowlane.example.test'
 // The Business, its signatures, the owner, the visitor and the mail service are
@@ -41,7 +42,17 @@ async function company(t,options={},people=async()=>{}){
   assert.ok(response.ok,path+' '+response.status+' '+(response.ok?'':await response.text()))
   return response.json()
  }
+ // A session from the setup key shows only that somebody holds the deployment. A mailed link, which an owner also
+ // uses to come back after 7 days, shows that it is the owner, so its session may answer what waits.
+ const signIn=async()=>{
+  assert.ok((await post('/auth/magic-link',{email:'owner@example.test'})).ok)
+  const token=new URL(letters.at(-1).match(/https:\/\/\S+/)[0]).searchParams.get('token')
+  cookie=(await post('/auth/confirm',{token})).headers.get('set-cookie').split(';')[0]
+  mail.pop()
+  return cookie
+ }
  await people({request,cookie,db:app.db})
+ if(!options.setupSession){await signIn();letters.length=0}
  const agent=await companyAgent({origin,request,post},ring,options)
  const tick=async()=>assert.equal((await (await app.mf.getWorker()).scheduled({scheduledTime:new Date(options.now?.()??Date.now()),cron:'* * * * *'})).outcome,'ok')
  const view=async id=>(await owner('/agents/api/approvals/'+id)).approval
@@ -53,14 +64,6 @@ async function company(t,options={},people=async()=>{}){
  const answer=async(id,choice='approve')=>{
   const {revision,summary_sha256}=await view(id),body=await (await post('/agents/api/approvals/'+id+'/'+choice,{revision,summary_sha256},{Cookie:cookie})).json()
   return body.approval??body
- }
- // A session lasts 7 days, so an owner who comes back later signs in with a mailed link.
- const signIn=async()=>{
-  assert.ok((await post('/auth/magic-link',{email:'owner@example.test'})).ok)
-  const token=new URL(letters.at(-1).match(/https:\/\/\S+/)[0]).searchParams.get('token')
-  cookie=(await post('/auth/confirm',{token})).headers.get('set-cookie').split(';')[0]
-  mail.pop()
-  return cookie
  }
  const inquire=async()=>{
   const form=await (await request('/site/contact')).text(),fields=Object.fromEntries([...form.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(m=>[m[1],m[2]]))
@@ -337,7 +340,7 @@ test('an agent moves a WordPress site through the door, the owner publishes it, 
 })
 
 test('a company sells places on a class and its agent always knows who has one, what is owed and who waits',async t=>{
- const a=await company(t),secret='whsec_'+randomBytes(16).toString('hex')
+ const a=await company(t,{setupSession:true}),secret='whsec_'+randomBytes(16).toString('hex')
  const {id:revision}=await a.owner('/api/pane/prepare',{site:{name:'Harrow Lane',description:'Classes.',pages:[{slug:'home',title:'Classes',body:'Small classes.'},{slug:'contact',title:'Contact us',body:'Write to us.'}]}})
  await a.owner('/api/pane/publish',{revision})
  const connect=await a.request('/app/places/stripe',{method:'POST',headers:{Cookie:a.cookie,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({secret,idempotency:crypto.randomUUID()}).toString()})
@@ -1070,3 +1073,6 @@ test('a lasting yes to the people of a class ends in the middle of a message whe
 test('setup keeps the first pages private when asked, and the agent’s first website takes their place in the company’s currency',t=>firstWebsite(t,company))
 test('the inbox says when one person sent the same message again',t=>sentTwice(t,company))
 test('a store of 0.1.28 with waiting requests is updated, erased and restored',t=>olderStore(t,company))
+test('an owner without a Business or mail lets their own agent in with a key, says yes in the browser and stops it',t=>ownAgent(t))
+test('the door names what people outside did by ids and times, and the read that shows it',t=>outsideActs(t))
+test('an own key works beside the agent of a paired Business, and looking opens nothing that writes',t=>besideBusiness(t,company))

@@ -457,11 +457,13 @@ test('a WordPress company keeps its posts, form, menu, search words, old address
  assert.deepEqual([next.report.enquiries.new,next.report.enquiries.fromEarlierMove,next.report.enquiries.erased],[2,299,1])
  const added=await ok(await packed('apply',{source:late,fingerprint:next.fingerprint}));assert.equal((await messages()).length,301)
  assert.equal((await ok(await call('undo',{job:added.id}))).enquiries.removed,2)
- // Published, the site answers the old addresses.
+ // Published, the site answers the old addresses. /mcp is the door for the owner's own agent, with or without a Business:
+ // it takes only POST, /agents asks a stranger to sign in, and no old address can lead away from either.
+ const stranger=await f.request('/agents');assert.equal(stranger.headers.get('x-robots-tag'),'noindex');assert.match(await stranger.text(),/Sign in to see agent work\./)
  await ok(await f.request('/api/pane/publish',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({revision:draft.id})}))
  const leads=async path=>{const response=await f.request(path,{redirect:'manual'});return response.headers.get('location')?.replace(origin,'')??response.status}
  const post=posts.find(post=>post.status==='publish')
- for(const [from,to] of [['/contact-us/','/site/contact-us'],['/CONTACT-US?utm_source=card','/site/contact-us?utm_source=card'],['/?page_id=140','/site/contact-us'],[post.path,'/site/blog/'+post.slug],['/?p='+post.postId,'/site/blog/'+post.slug],['/feed/','/site/blog/feed.xml'],['/wp-content/uploads/2024/a-300x200.jpg',filesAt+'/wp-content/uploads/2024/a-300x200.jpg'],['/crew-handbook/',404],['/reviews',404],['/mcp',404],['/agents',404]])assert.equal(await leads(from),to,from)
+ for(const [from,to] of [['/contact-us/','/site/contact-us'],['/CONTACT-US?utm_source=card','/site/contact-us?utm_source=card'],['/?page_id=140','/site/contact-us'],[post.path,'/site/blog/'+post.slug],['/?p='+post.postId,'/site/blog/'+post.slug],['/feed/','/site/blog/feed.xml'],['/wp-content/uploads/2024/a-300x200.jpg',filesAt+'/wp-content/uploads/2024/a-300x200.jpg'],['/crew-handbook/',404],['/reviews',404],['/mcp',405],['/agents',200]])assert.equal(await leads(from),to,from)
  const services=await (await f.request('/site/prices')).text();assert.match(services,/<title>Prices - Tamarack Hearth &amp; Chimney<\/title>/)
  // An agent changes one price. The list and the links stay.
  const {operators:[{id:operatorId}],generation}=await ok(await f.request('/api/pane/publishers',{headers:{Cookie:owner}}))
