@@ -201,11 +201,32 @@ written to. `import-undo --job ID` takes back what nobody has worked on.
 The people who still wait arrive closed too. The owner sets them to **Needs reply** under
 **Inquiries**, or somebody answers them from the usual mailbox.
 
+### The new pages and forms
+
+- **Pages.** For a site made by hand or in another tool, an agent with a publishing
+  grant writes the pages with `pane.site.prepare_pages` and the forms with
+  `pane.site.prepare_forms`, or an [import](#export-format) brings the pages. After an
+  import that brings pages the owner publishes first: until then an agent can neither preview nor change
+  that draft.
+- **Old addresses** such as `/pricing.html`: the owner adds each one under **Redirects**
+  in the site settings and publishes, before the domain moves.
+- **Who gets each form by email.** Pane emails nobody until the owner enters the
+  addresses under **Inquiries → [Email when a form arrives](INBOX-AND-VISITS.md#email-when-a-form-arrives)**,
+  one list for each form. Do this before the switch. The names are on the old
+  service's form settings.
+- **A newsletter box** is always a free choice and starts unticked. Somebody can send the
+  form without it, so word the thank-you for both. The owner adds the box.
+- **A file to download**, such as a PDF guide of up to 512 KB. The owner uploads it to the
+  library and links it from a published page or post. Only then is it public, at
+  `/site/files/` and its ID. Redirect the old address of the file there too, and let the form's thank-you lead to the page with the link.
+
 ### The last days of the old service
 
 1. Bring the answers so far, before anything changes.
-2. Publish the new site, send a test through each form and move the domain.
-3. A day or more later export every form again and send the files in the same way. Only
+2. Publish the new site, move the domain and send a test through each form at the public
+   address. Each test is in the inbox, and its email reached the right person.
+3. A week later export every form again and send the files in the same way. Visitors can
+   have the old page open for days. Only
    answers that are not here yet are added. If the plan says that many have the words of one that is here
    under another date, the time zone or `dateOrder` differs from the first time: do not apply.
 4. Close the old service only when a last export brings nothing new, each form's
