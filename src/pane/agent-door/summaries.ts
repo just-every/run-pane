@@ -30,6 +30,11 @@ export const first=(lines:string[],most:number)=>lines.length>most?[...lines.sli
 const words=(text:string,most=10000)=>text.length>most?text.slice(0,most)+`… (${text.length-most} more characters)`:text
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
 
+/** The time as the company's clock shows it. The zone comes from the version that the yes names, so a held call reads the same later. */
+function moment(at:unknown,site:Site){
+ const time=new Date(String(at))
+ return Number.isNaN(time.getTime())?String(at):time.toLocaleString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short',timeZone:site.automations?.timeZone??'America/New_York'})
+}
 /** What a new page brings that its preview does not show. */
 function unseen(page:Page):string[]{
  const {title='',description='',noindex=false,canonical=''}=page.search??{}
@@ -48,7 +53,7 @@ export const publicationSummary=(verb:string):Summary=>async(args,ctx)=>{
  // The preview shows changed text and new pages, so only those are ever cut. Link addresses, prices and forms are always here.
  const seen=(line:string)=>line.startsWith('Text on ')||line.startsWith('New page: '),rest=changes.filter(line=>!seen(line))
  const listed=changes.length>100?[...rest,...first(changes.filter(seen),Math.max(20,100-rest.length))]:changes
- return {target:{id:next.id,name:next.site.name},items:[verb+(args.at?' at '+args.at:''),...(args.replace?['Replaces schedule '+args.replace]:[]),
+ return {target:{id:next.id,name:next.site.name},items:[verb+(args.at?' at '+moment(args.at,site):''),...(args.replace?['Replaces schedule '+args.replace]:[]),
   'See it first: '+new URL('/preview/'+next.id,ctx.origin).href,...listed]}
 }
 /** The exact copy that becomes public, read from the revision the call names. */
@@ -60,7 +65,7 @@ export const dateSummary:Summary=async(args,ctx)=>{
  if(!copy)throw new ToolRefusal('changed','This is not submitted copy of that revision.',{next:'Read date_copy again and use its target, version, revision and hash.'})
  const content:Partial<Page>=copy.content??{},title=content.title??copy.title
  const values=Object.entries(copy.values??{}).map(([key,value])=>key+': '+words(typeof value==='string'?value:JSON.stringify(value)))
- return {target:{id:args.target,name:title},items:[`Publish this copy at ${args.at}`,...(args.replace?['Replaces date '+args.replace]:[]),'Title: '+title,
+ return {target:{id:args.target,name:title},items:[`Publish this copy at ${moment(args.at,kept!.site)}`,...(args.replace?['Replaces date '+args.replace]:[]),'Title: '+title,
   ...(copy.byline?['By: '+copy.byline]:[]),...(copy.excerpt?['Excerpt: '+words(copy.excerpt)]:[]),...(content.body?['Text: '+words(content.body)]:[]),
   ...(content.slug&&copy.blogSettings?[`Address: /site/${copy.blogSettings.prefix}/${content.slug}`]:[]),...(copy.categories?.length?['Categories: '+copy.categories.join(', ')]:[]),...(copy.tags?.length?['Tags: '+copy.tags.join(', ')]:[]),...unseen({...content,title} as Page),
   ...(content.sections?.length||copy.featuredImage?['It also has pictures or other blocks. Look at it in Pane under Posts.']:[]),...first(values,100)]}
