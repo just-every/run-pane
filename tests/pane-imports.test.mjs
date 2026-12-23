@@ -77,8 +77,10 @@ test('native site JSON imports retain background placement and its library image
  assert.equal(plan.report.counts.page.planned,1)
  // What such a file sets for the whole website is said before anyone approves it.
  assert.equal(plan.report.summary.settings,undefined)
- const more=await ok(await call('dry-run',{source:JSON.stringify({...JSON.parse(source),analytics:{vane:{origin:'https://counter.example.test',site:'x1'}},redirects:[{from:'/pay',to:'https://pay.example.test/',status:302}]})}))
- assert.deepEqual(more.report.summary.settings,['Analytics scripts, with addresses at counter.example.test','Forwarded addresses: 1, with addresses at pay.example.test'])
+ const more=await ok(await call('dry-run',{source:JSON.stringify({...JSON.parse(source),analytics:{vane:{origin:'https://counter.example.test',site:'x1'}},redirects:[{from:'/pay',to:'https://pay.example.test/',status:302}],
+  goals:[{name:'Paid',type:'outbound',target:'pay.example.test'}],analyticsCampaigns:['spring'],inquiryNotice:true,automations:{timeZone:'UTC',banners:[{id:'sale',text:'Half price',start:'2030-01-01T09:00',end:'2030-01-02T09:00'}]}})}))
+ assert.deepEqual(more.report.summary.settings,['Analytics scripts, with addresses at counter.example.test','Conversion goals: Paid','Campaign names in reports: spring',
+  'Forwarded addresses: 1, with addresses at pay.example.test','Planned announcements: Half price','Email to the owner about each new inquiry'])
  const job=await ok(await call('apply',{source,fingerprint:plan.fingerprint}))
  const {draft}=await data()
  assert.equal(draft.id,job.report.revision)

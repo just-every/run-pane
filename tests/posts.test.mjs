@@ -398,6 +398,7 @@ test('reviewed posts, pages and items publish at Chicago nine with immutable app
   await tick('2026-11-06T15:00:00Z')
   const later=structuredClone((await state()).draft.site);later.pages.find(page=>page.slug==='hours').body='Separately approved newer hours'
   const replacement=await ok(await call('/api/pane/prepare',{base:(await state()).draft.id,site:later}));await ok(await call('/api/pane/publish',{revision:replacement.id}))
+  assert.equal((await f.request(origin+'/site/about')).status,200,'The end date took the page off the live website only, so publishing the whole draft brings it back')
   const newerPageLive=(await state()).live.id
   await tick('2026-11-07T15:00:00Z');assert.equal((await state()).live.id,newerPageLive,'A preserved newer page causes no extra publication');assert.ok((await(await f.request(origin+'/site/hours')).text()).includes('Separately approved newer hours'));assert.equal((await state()).schedules.history.filter(event=>event.kind==='page-expiry-preserved-newer').length,1)
 

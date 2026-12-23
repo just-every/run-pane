@@ -6,7 +6,7 @@ import {selectedCopy} from '../date-targets'
 import {usDefaults} from '../locale'
 import type {Page,Revision,Site} from '../model'
 import {editable} from '../publisher-content'
-import {newForm,newPrices,pageChanges,siteChanges} from './differences'
+import {newButtons,newForm,newPrices,pageChanges,siteChanges} from './differences'
 import {measurementChanges} from './measurement-changes'
 
 export type Args=Record<string,any>
@@ -32,7 +32,7 @@ const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
 /** What a new page brings that its preview does not show. */
 function unseen(page:Page):string[]{
  const {title='',description='',noindex=false,canonical=''}=page.search??{}
- return [...(page.links??[]).map(link=>`Link on ${page.title}: ${link.label} → ${link.url}`),
+ return [...(page.links??[]).map(link=>`Link on ${page.title}: ${link.label} → ${link.url}`),...newButtons(page),
   ...(same(page.search??{},{})?[]:[`Search result for ${page.title}: ${title||'standard title'}. ${description||'Standard description.'}${noindex?' Hidden from search.':''}${canonical?' Points to '+canonical+'.':''}`])]
 }
 export const publicationSummary=(verb:string):Summary=>async(args,ctx)=>{
@@ -82,4 +82,7 @@ export const replySummary:Summary=async(args,ctx)=>{
  return {target:{id:String(args.id),...row},recipients:[row.email],text:args.body,items:['Email this answer','Subject: '+args.subject]}
 }
 export const named=(verb:string):Summary=>args=>({items:[verb,...['id','target','at','revision'].flatMap(key=>args[key]?[key+': '+args[key]]:[])]})
-export const copySummary=(verb:string):Summary=>args=>({...(args.site?.name?{target:{name:args.site.name}}:{}),items:[verb,...first((args.site?.pages??[]).map((page:Args)=>'Page: '+(page?.title??page?.slug)),40)]})
+const each=(what:string,given:unknown)=>Array.isArray(given)?given.map(item=>`${what}: ${item?.name??item}`):[]
+export const copySummary=(verb:string):Summary=>({site})=>({...(site?.name?{target:{name:site.name}}:{}),items:[verb,
+ ...each('Form',site?.forms),...each('Goal',site?.goals),...each('Campaign name',site?.campaigns),...(site?.analytics?.vane?.origin?['Vane counts visits: '+site.analytics.vane.origin]:[]),
+ ...first((site?.pages??[]).map((page:Args)=>'Page: '+(page?.title??page?.slug)),40)]})

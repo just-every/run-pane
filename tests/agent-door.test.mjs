@@ -233,7 +233,9 @@ test('an agent learns the shape of a button and a picture at the door, writes th
  const next=ok(await act('pane.site.prepare_blocks',{version:live,site:example}))
  await agent.policy(review())
  const {pending}=await agent('pane.site.publish',{version:next.version,revision:next.id,idempotency_key:'button'})
- assert.ok((await a.view(pending)).summary.items.includes('Button on Clear windows: Start 14 days free, https://app.example.com/signup → Start 14 days free, https://pay.example.com/now'))
+ const {items}=(await a.view(pending)).summary
+ assert.ok(items.includes('Button on Clear windows: Start 14 days free, https://app.example.com/signup → Start 14 days free, https://pay.example.com/now'))
+ assert.ok(items.includes('Button on One week: Start 14 days free, https://pay.example.com/now'),'A button on a new page too')
  await a.approve(pending)
  assert.match(await (await a.request('/site/week')).text(),/href="https:\/\/pay\.example\.com\/now"/)
 })

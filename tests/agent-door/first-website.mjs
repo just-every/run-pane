@@ -34,6 +34,8 @@ export async function firstWebsite(t,company){
  assert.match(seen.forOwner.note,/pane\.site\.publish, Pane can ask them for their own yes/)
  assert.match(await (await a.request(seen.forOwner.url,{headers:{Cookie:a.cookie}})).text(),/Canvas that stands up to salt/)
  assert.doesNotMatch(await (await a.request(seen.forOwner.url,{redirect:'manual'})).text(),/Canvas that stands up to salt/,'Only somebody who signs in')
+ // Before anything is live the owner reads on Sites what the draft sets besides its pages.
+ assert.match(await (await a.request('/app/sites',{headers:{Cookie:a.cookie}})).text(),/Also sets for the whole website:<\/p><ul><li>Conversion goals: Cover request<\/li><li>Campaign names in reports: launch-letter<\/li>/)
  const stored=async()=>JSON.parse((await a.db.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()).site)
  const kept=await stored()
  assert.deepEqual([kept.pages.map(page=>page.slug),kept.locale.locale,kept.locale.currency,kept.automations.timeZone],[['home','boat-covers','contact'],'en-NZ','NZD','Pacific/Auckland'],'Only the company’s own pages, in its language and currency')

@@ -68,6 +68,8 @@ const blocks=(page:Page)=>(page.sections??[]).flatMap(section=>section.blocks)
 const blockText=(page:Page)=>blocks(page).flatMap(block=>[block.text,block.caption,block.attribution,...(block.items??[]).flatMap(item=>[item.question,item.answer])]).filter(Boolean).join('\n')
 const buttons=(page:Page)=>blocks(page).filter(block=>block.kind==='button')
 const leads=(button:TextBlock)=>`${button.text}, ${button.link?.href}`
+/** Where the buttons of a new page lead. Its preview shows their words, not their addresses. */
+export const newButtons=(page:Page)=>buttons(page).map(button=>`Button on ${page.title}: ${leads(button)}`)
 /** The blocks without their words, which are compared as text. */
 const looks=(page:Page)=>(page.sections??[]).map(section=>({...section,blocks:section.blocks.map(({text:_,caption:__,attribution:___,items:____,content:_____,...block})=>block)}))
 const aspects:Partial<Record<keyof Page,string>>={importedHtml:'its imported markup',customCode:'custom code',embed:'embedded content',access:'who can see it',layout:'its layout',searchBox:'the search box',replySentence:'the reply sentence',acknowledgment:'the answer sent to senders',kind:'what kind of page it is',policyStarter:'its policy text'}

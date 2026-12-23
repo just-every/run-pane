@@ -73,6 +73,19 @@ export async function firstMail(t,company){
  await agent.policy({...autonomousPolicy(),rules:[...autonomousPolicy().rules,{id:'mail',class:'external',do:'autonomous'}]})
  const gil=await write('gil')
  ok(await gil.send());assert.equal(gil.sent(),1)
+
+ // Whoever is erased is gone from every call that waits, also from an answer to somebody else that names them. A lasting yes stays the owner's.
+ await agent.policy(autonomousPolicy())
+ const hal=await write('hal'),about=await hal.send({body:'Hi hal,\n\nfay@example.test has the same windows.'})
+ await a.approve((await (await write('ida')).send()).pending,'standing')
+ const kept=async()=>JSON.stringify(await Promise.all(['audit','calls','approvals','reviews','events','standing_approvals'].map(async name=>(await a.db.prepare('SELECT * FROM agent_door_'+name).all()).results)))
+ assert.match(await kept(),/fay@example\.test/)
+ await a.db.prepare("UPDATE pane_messages SET notice_status='pending' WHERE id='fay-inquiry'").run()
+ const erased=await a.post('/api/pane/privacy/erase',{email:'fay@example.test',confirm:'erase-person-data'},{Cookie:await a.signIn()})
+ assert.equal(erased.status,200)
+ assert.doesNotMatch(await kept(),/fay/)
+ assert.deepEqual([(await agent.today(held.asked)).ask,(await agent.today(about.asked)).ask,(await agent.standing()).length],[undefined,undefined,1])
+ assert.equal((await a.db.prepare("SELECT COUNT(*) AS n FROM pane_messages WHERE notice_status='pending'").first()).n,0,'The owner gets no mail about them')
 }
 
 export async function classMail(t,company){
