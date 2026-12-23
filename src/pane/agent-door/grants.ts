@@ -1,6 +1,7 @@
 import {ToolRefusal,type ToolContext} from '../../modules/agent-door/index.ts'
 import {newCredential,type ApiIdentity} from '../api-tokens'
 import {auditedDatabase} from '../audit'
+import {STOP_SCOPES} from '../stops/company-stops'
 
 /** Which of Pane's own grants a tool works with. A site or post grant carries
  * publication rights, inbox access stays apart from site changes. */
@@ -11,7 +12,8 @@ const native:Record<Grant,Record<string,string[]>>={
   'pane:dates.write':['site:schedule','date:post:*','date:item:*:*']},
  post:{'pane:posts.schedule':['posts:schedule']},
  inbox:{'pane:inquiries.read':['inquiries:read'],'pane:inquiries.triage':['inquiries:triage'],
-  'pane:inquiries.reply':['inquiries:reply'],'pane:inquiries.send':['inquiries:send']},
+  'pane:inquiries.reply':['inquiries:reply'],'pane:inquiries.send':['inquiries:send'],
+  [STOP_SCOPES.read]:['stops:read'],[STOP_SCOPES.take]:['stops:write']},
  places:{'pane:places.read':['places:read'],'pane:places.write':['places:write'],'pane:places.offer':['places:offer'],'pane:places.message':['places:message']},
  workspace:{'pane:workspace.read':['status:read','pages:read','collections:read'],'pane:workspace.draft':['draft:write'],
   'pane:imports.write':['imports:write'],'pane:results.read':['reports:read'],'pane:analytics.read':['analytics:read']},

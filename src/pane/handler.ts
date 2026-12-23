@@ -8,6 +8,7 @@ import {adobeResponse} from './adobe-fonts'
 import {submissionCsv,submissionForms} from './submission-export'
 import {collectionPrivateResponse} from './collection-handlers'
 import {placesPrivateResponse} from './places/http'
+import {stopsResponse} from './stops/http'
 import {contentTrash,contentHistory,deleteContent,restoreContent} from './lifecycle-store'
 import {trashScreen,historyScreen} from './ui/lifecycle'
 import {exportCommentWxr,planCommentTransfer,applyCommentTransfer,transferForm,transferReview} from './comment-transfer'
@@ -67,7 +68,7 @@ import { reminderStatus, updateInquiry } from './followups'
 import { noticeForms, noticeStatus, saveFormNotice } from './form-notices'
 import { formStatus } from './form-status'
 // The command in scripts/pane.mjs for each permission an inbox token can hold.
-const inboxCommands:Record<string,string>={'inquiries:read':'inquiries','inquiries:triage':'triage','inquiries:reply':'reply','inquiries:send':'send-again',
+const inboxCommands:Record<string,string>={'stops:read':'stops','stops:write':'stops-take','inquiries:read':'inquiries','inquiries:triage':'triage','inquiries:reply':'reply','inquiries:send':'send-again',
  'reports:read':'outcomes','analytics:read':'analytics','pages:read':'pages','collections:read':'collections'}
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'cache-control':'no-store'}})
 export async function paneResponse(request:Request,original:Bindings,session:ApiIdentity|null):Promise<Response|null> {
@@ -108,9 +109,10 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    const changed=replying?await reply(env,session,input):sending?await sendAgain(env,input.id,session):await triage(env,session,input)
    return changed?json(changed):json({error:sending?'Nothing was sent. Read inquiries again: salesTool gives the reason and who can act.':'Inquiry unavailable or changed, or its status does not allow this. Read again.'},409)
   }
+  const stops=await stopsResponse(request,env,session,caps);if(stops)return stops
   const places=await placesPrivateResponse(request,env,session,caps);if(places)return places
   // An inbox token reads what it may do, never the draft or live ids.
-  if(scopes&&path==='/api/pane'&&request.method==='GET'&&!scopes.includes('status:read')&&scopes.some(scope=>scope.startsWith('inquiries:')))
+  if(scopes&&path==='/api/pane'&&request.method==='GET'&&!scopes.includes('status:read')&&scopes.some(scope=>/^(inquiries|stops):/.test(scope)))
    {const notices=await noticeStatus(env);return json({role:actor.role,scopes,commands:['status',...scopes.flatMap(scope=>inboxCommands[scope]??[])],formStatus:await formStatus(env),notices,reminders:await reminderStatus(env,notices)})}
   if(scopes){
    const required=request.method==='GET'?({'/api/pane':'status:read','/api/pane/outcomes':'reports:read','/api/pane/analytics':'analytics:read','/api/pane/pages':'pages:read','/api/pane/collections':'collections:read','/api/pane/import/files':'imports:write'} as Record<string,string>)[path]:
@@ -385,7 +387,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
     if(!formData||!input.operatorId||!input.generation)throw Error('Reload agent controls.')
     input.scopes=formData.getAll('scopes')
     const movingIn=input.scopes.length===2&&['imports:write','status:read'].every(scope=>input.scopes.includes(scope))
-    if(!movingIn&&input.scopes.some((scope:string)=>!['inquiries:read','inquiries:triage','inquiries:reply','inquiries:send','reports:read','analytics:read'].includes(scope)))throw Error('Choose inbox or reporting permissions.')
+    if(!movingIn&&input.scopes.some((scope:string)=>!['inquiries:read','inquiries:triage','inquiries:reply','inquiries:send','stops:read','stops:write','reports:read','analytics:read'].includes(scope)))throw Error('Choose inbox or reporting permissions.')
     input.generation=Number(input.generation)
     if(input.days!=='until-revoked')input.days=Number(input.days)
    }

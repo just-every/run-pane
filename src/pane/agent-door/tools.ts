@@ -15,6 +15,7 @@ import {messageTools} from './message-tools'
 import {ownAgent} from './grants'
 import {outside} from './outside'
 import {placeTools} from './place-tools'
+import {stopTools} from './stop-tools'
 import {answerable,copySummary,dateSummary,inquiry,liveSite,named,open,publication,publicationSummary,replySummary,snapshot,type Args} from './summaries'
 import {answers} from './standing'
 import {everyone,live,text,type Facts,type Schemas,type Tool} from './tool'
@@ -188,12 +189,13 @@ const list:Tool[]=[
   description:'Email the person who inquired, at once. Only delivery accepted means the mail service took it and marks the inquiry replied. It does not mean that the mail was sent. Where messageKey is in the answer, next says where to read the outcome. suppressed, failed and uncertain mean it is not answered: tell a person. why says that a refused person opted out of the company’s mail, or may have. Then write to them from no other mail tool either.',
   input:(args,ctx)=>({...args,idempotency:ctx.operationId}),summary:replySummary,kind:'inquiry',standing:answers},
  {name:'pane.inquiries.triage',title:'Set inquiry status',scope:'pane:inquiries.triage',route:post('inbox','/inquiries/triage'),clauses:['INBOX-001','API-001'],
-  properties:{id:text('Inquiry id.'),version:{type:'integer',description:'version of this inquiry from pane.inquiries.list.'},status:{type:'string',enum:['replied','booked','closed','spam']},reference:text('Required with replied, and only there: the id of the message another tool really sent.'),stopMail:{type:'boolean',description:'Only true, and only with closed: the person asked the company to stop mailing them. Gives their address to the company’s mail service, which keeps it for good and holds back mail to them from every tool that sends through it. An error means that nothing was changed.'}},required:['id','version','status'],
+  properties:{id:text('Inquiry id.'),version:{type:'integer',description:'version of this inquiry from pane.inquiries.list.'},status:{type:'string',enum:['replied','booked','closed','spam']},reference:text('Required with replied, and only there: the id of the message another tool really sent.'),stopMail:{type:'boolean',description:'Only true, and only with closed: the person asked the company to stop mailing them. Pane keeps the stop and sends them no more letters. Where this installation sends through the company’s mail relay, it gives the stop to the relay, which holds back mail to them from every tool that sends through it. Where it does not, next says to take the stop to the other tools. An error means that the inquiry stays open.'}},required:['id','version','status'],
   description:'Record what became of an inquiry. It mails nobody and ends the reminder emails to people, which go out only where mail is on (reminders in pane.inquiries.list). Use replied only for an answer another tool sent. When a person answered by phone or from their own mail, use booked or closed, or leave it to them to press Replied in Pane.',summary:inquiry('Set the status'),kind:'inquiry'},
  {name:'pane.inquiries.send_again',title:'Send an inquiry to the sales tool',scope:'pane:inquiries.send',route:post('inbox','/inquiries/send'),clauses:['FORM-005','API-001'],classes:['external','sensitive'],
   facts:()=>[{class:'external',facts:{measure:1,counterparty:'known'}},sensitive()],properties:{id:text('Inquiry id.')},required:['id'],
   description:'Send one undelivered inquiry to the company’s connected sales tool now. The same inquiry never arrives there twice. salesTool.state says whether it was delivered.',summary:inquiry('Send this inquiry to the sales tool'),kind:'inquiry'},
 
+ ...stopTools,
  ...placeTools,
  ...messageTools,
 
@@ -254,10 +256,10 @@ function mailReady(env:Bindings,ctx:ToolContext){
 const cents:Record<string,'minor'>=Object.fromEntries(supportedCurrencies.map(currency=>[currency,'minor']))
 
 export function paneTools(env:Bindings):ToolDefinition[]{
- return [outside,...list.map(({route,properties={},required=[],readOnly=false,classes=['standard'],facts=standard,input,output,blog,summary,kind,untrusted,...tool}):ToolDefinition=>withMoneyDisplay({
+ return [outside,...list.map(({route,schemas,properties={},required=[],readOnly=false,classes=['standard'],facts=standard,input,output,blog,summary,kind,untrusted,...tool}):ToolDefinition=>withMoneyDisplay({
   ...tool,readOnly,classes,
-  inputSchema:{type:'object',properties,...(required.length?{required}:{}),additionalProperties:false},
-  outputSchema:{type:'object',additionalProperties:true},
+  inputSchema:(schemas?.input??{type:'object',properties,...(required.length?{required}:{}),additionalProperties:false}) as ToolDefinition['inputSchema'],
+  outputSchema:(schemas?.output??{type:'object',additionalProperties:true}) as ToolDefinition['outputSchema'],
   // A finished call is judged by what it did, not by today's draft.
   classify:async(args,ctx,completed)=>{
    if(completed)return [...completed]

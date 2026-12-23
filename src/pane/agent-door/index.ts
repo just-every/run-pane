@@ -1,6 +1,8 @@
 import {createAgentDoor,doorAnswers,isAgentDoorPath} from '../../modules/agent-door/index.ts'
 import {createBusinessSettings} from '../../modules/business-settings/index.ts'
 import {businessTrust,runtimeBindings,type Bindings} from '../../auth.server'
+import {STOP_ROUND} from '../stops/company-stops'
+import {throughRelay} from '../stops/stops'
 import {ownKeys} from './own-keys'
 import {panePeople} from './people'
 import {paneTeam} from './team'
@@ -36,7 +38,7 @@ export async function agentResponse(request:Request,original:Bindings):Promise<R
  const settings=createBusinessSettings({db:env.DB,business:{settings:1,values:['display_name'],team:{roles:{admin:'admin',member:'member'}}},team:paneTeam(env),
   trust:ring?{v:1,issuer:ring.issuer,audience:ring.appOrigin,subject:ring.installationId,email:env.OWNER_EMAIL,keys:ring.publicKeys}:null})
  return await settings.handle(request)??createAgentDoor({
-  seed:'pane',name:'Pane',specialist:'website steward',instructions,db:env.DB,origin:env.AUTH_ORIGIN,trust:ring,
+  seed:'pane',name:'Pane',specialist:'website steward',instructions:instructions+' '+STOP_ROUND('pane',throughRelay(env)),db:env.DB,origin:env.AUTH_ORIGIN,trust:ring,
   capabilities:['tools','policy','pause','audit','idempotency'],people:panePeople(env),ownKeys,tools:paneTools(env),resources:[],notTools,
   // Pane erases in one transaction, so a repeated call only needs the marker it leaves.
   erasure:{secret:env.SESSION_SECRET,fenced:async()=>false},

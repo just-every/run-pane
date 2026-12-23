@@ -25,7 +25,7 @@ export async function assignRoles(db:D1Database,actorId:string,input:Record<stri
  const save=db.prepare('INSERT INTO pane_roles(operator_id,roles,changed_by,changed_at) VALUES(?,?,?,?) ON CONFLICT(operator_id) DO UPDATE SET roles=excluded.roles,changed_by=excluded.changed_by,changed_at=excluded.changed_at').bind(id,JSON.stringify(roles),actorId,Date.now())
  if(roles.includes('inbox'))await save.run()
  else await db.batch([save,db.prepare(`UPDATE pane_api_tokens SET revoked_at=? WHERE operator_id=? AND revoked_at IS NULL
-  AND EXISTS(SELECT 1 FROM json_each(scopes) WHERE value IN ('inquiries:read','inquiries:triage','inquiries:reply','inquiries:send','places:read','places:write','places:offer','places:message'))`).bind(Date.now(),id)])
+  AND EXISTS(SELECT 1 FROM json_each(scopes) WHERE value IN ('inquiries:read','inquiries:triage','inquiries:reply','inquiries:send','stops:read','stops:write','places:read','places:write','places:offer','places:message'))`).bind(Date.now(),id)])
  return {operatorId:id,roles}
 }
 export const can=(data:Dashboard,capability:Capability)=>data.capabilities?.includes(capability)??(data.role.toLowerCase()==='owner'||data.role.toLowerCase()==='admin')
