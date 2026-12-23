@@ -9,15 +9,14 @@ import { migrationReport } from './import-report'
 import { countPastEnquiries, removePastEnquiries, storePastEnquiries } from './import-enquiries'
 import { latestContent } from './posts'
 import { replacedBy } from './import-replaces'
-import type { Site } from './model'
-import { keepAccess, withoutAccess } from './access'
+import { keepOwn, withoutOwn } from './import-keeps'
 import { Buffer } from 'node:buffer'
 
 async function sourceWithReceipt(db:D1Database,source:string,actor:string,retained=false) {
  // A repeated import compares with the draft it made, not with what the owner changed since.
  const input=await moveInSource(source,actor,retained,async(site,targetId)=>{
   const row=await db.prepare('SELECT site FROM pane_revisions ORDER BY id=? DESC,created_at DESC,id DESC LIMIT 1').bind(targetId).first<{site:string}>()
-  return row?keepAccess(JSON.parse(row.site),site):site
+  return row?keepOwn(JSON.parse(row.site),site):site
  })
  const receipt=await db.prepare('SELECT origin,verified_at FROM pane_import_crawls WHERE hash=? AND actor=?').bind(sha256(input.reviewed),actor).first<{origin:string;verified_at:string}>()
  if(receipt){input.document.crawl={origin:receipt.origin,verifiedAt:receipt.verified_at};input.document.items=input.document.items.filter(item=>item.id!=='crawl-authority')}
@@ -45,7 +44,7 @@ export async function applyMoveIn(db: D1Database, actor: ImportActor, source: st
   const applied = await applyD1ImportBatches(job.id, reviewed)
   await storePastEnquiries(db as any, actor.id, input.enquiries, input.targetId)
   const row = await db.prepare('SELECT site FROM pane_revisions WHERE id=?').bind(input.targetId).first<{site:string}>()
-  return {...applied, report: migrationReport(input.document,row ? withoutAccess(JSON.parse(row.site)) : null,applied.state==='undone'?'undone':'applied',input.targetId,await pastCounts(db,input))}
+  return {...applied, report: migrationReport(input.document,row ? withoutOwn(JSON.parse(row.site),input.document.site) : null,applied.state==='undone'?'undone':'applied',input.targetId,await pastCounts(db,input))}
 }
 
 export async function undoMoveIn(db: D1Database, actor: ImportActor, job: string) {
@@ -82,5 +81,5 @@ export async function readMoveInReport(db:D1Database,actor:ImportActor,id:string
  const job=await readD1ImportJob(id,context)
  const input=await sourceWithReceipt(db,await retainedSource(id,context),actor.id,true)
  const row=await db.prepare('SELECT site FROM pane_revisions WHERE id=?').bind(input.targetId).first<{site:string}>()
- return {id, state:job.state, fingerprint:job.fingerprint, report:migrationReport(input.document,row?withoutAccess(JSON.parse(row.site) as Site):null,job.state==='undone'?'undone':'applied',input.targetId,await pastCounts(db,input))}
+ return {id, state:job.state, fingerprint:job.fingerprint, report:migrationReport(input.document,row?withoutOwn(JSON.parse(row.site),input.document.site):null,job.state==='undone'?'undone':'applied',input.targetId,await pastCounts(db,input))}
 }

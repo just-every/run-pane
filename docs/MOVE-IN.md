@@ -86,6 +86,8 @@ download a fresh export.
 
 An import leaves this website's own site password, coming-soon page and page
 rules as they are. A page keeps its rule when the imported one has the same address.
+It also leaves the colours and fonts, language, currency, time zone, planned
+announcements, reply window and the email to the owner about each new inquiry.
 
 Nobody is written to because of an import. Imported enquiries get no
 acknowledgment or reminder, count in no report and never go to the sales tool. To look one up, use

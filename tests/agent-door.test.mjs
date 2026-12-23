@@ -267,7 +267,7 @@ test('an agent learns the shape of a form at the door and puts a refused form ri
 })
 
 test('an agent moves a WordPress site through the door, the owner publishes it, and its posts go on after one is deleted',async t=>{
- const a=await company(t),{agent,act}=a,xml=exportXml(),source={format:'wordpress-export-v1',xml,redirects:redirectsCsv,filesAt:'https://old.tamarackhearth.example'}
+ const a=await company(t,{company:{name:'Tamarack Hearth',about:'Wood stoves in Duluth.',timeZone:'America/Chicago',locale:'en-CA',currency:'CAD',colour:'#1F5A6B',draft:true}}),{agent,act}=a,xml=exportXml(),source={format:'wordpress-export-v1',xml,redirects:redirectsCsv,filesAt:'https://old.tamarackhearth.example'}
  const packed=gzipSync(JSON.stringify(source)).toString('base64')
  const plan=ok(await agent('pane.imports.plan',{packed,kind:'redirect'}))
  assert.equal(plan.enquiries.new,enquiries.length)
@@ -289,6 +289,9 @@ test('an agent moves a WordPress site through the door, the owner publishes it, 
  await agent.policy(autonomousPolicy())
  assert.equal(moved.enquiries.stored,enquiries.length);assert.deepEqual(a.mail,[])
  assert.equal((await a.request('/contact-us/')).status,404,'Nothing is public before the owner publishes')
+ // The export says nothing of what the company told setup, so that stays.
+ const own=(await a.owner('/api/pane')).draft.site
+ assert.deepEqual([own.automations.timeZone,own.locale.currency,own.styles.primary,own.inquiryNotice],['America/Chicago','CAD','#1f5a6b',true])
  await a.owner('/api/pane/publish',{revision:moved.revision})
  for(const [from,to] of [['/contact-us/',origin+'/site/contact-us'],['/reviews',null]])assert.equal((await a.request(from)).headers.get('location'),to)
  const asked=enquiries.find(old=>old.email&&!old.spam),found=ok(await agent('pane.inquiries.list',{find:asked.email}))
