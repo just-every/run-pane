@@ -1,22 +1,25 @@
 document.querySelectorAll('[data-typed-form]').forEach(form=>{
  form.noValidate=true
- form.addEventListener('submit',event=>{
-  let first
-  for(const field of form.querySelectorAll('input:not([type=hidden]),select,textarea')){
-   if(!field.id)continue
-   const error=document.getElementById(field.id+'-error');if(!error)continue
+ // Says beside one question what is wrong with its answer, or takes that away. True while something is wrong.
+ function check(field){
+   const error=field.id&&document.getElementById(field.id+'-error');if(!error)return false
    let message=field.validity.valueMissing?'Complete this required field.':field.validity.typeMismatch?'Enter a valid email address.':field.validity.badInput?'Enter a valid date.':''
    if(field.type==='tel'&&field.validity.patternMismatch)message='Enter a phone number with its area code, or starting with + and the country code.'
    if(field.type==='file'&&field.files[0]){const file=field.files[0];if(file.size>5*1024*1024)message='Choose a file of 5 MB or smaller.';else{const accepted=field.accept.split(','),name=file.name.toLowerCase();if(!accepted.includes(file.type)||!accepted.some(end=>end.startsWith('.')&&name.endsWith(end)))message=accepted.includes('application/pdf')?'Choose a PDF file.':'Choose a JPEG or PNG photo.'}}
    if(message&&field.dataset.errorMessage)message=field.dataset.errorMessage
    error.textContent=message;error.hidden=!message
    const descriptions=(field.getAttribute('aria-describedby')||'').split(' ').filter(id=>id&&id!==error.id)
-   if(message){field.setAttribute('aria-invalid','true');descriptions.push(error.id);first??=field}else field.removeAttribute('aria-invalid')
+   if(message){field.setAttribute('aria-invalid','true');descriptions.push(error.id)}else field.removeAttribute('aria-invalid')
    if(descriptions.length)field.setAttribute('aria-describedby',descriptions.join(' '));else field.removeAttribute('aria-describedby')
    error.setAttribute('role','alert')
-  }
-  if(first){event.preventDefault();first.focus()}
+   return !!message
+ }
+ form.addEventListener('submit',event=>{
+  const wrong=[...form.querySelectorAll('input:not([type=hidden]),select,textarea')].filter(check)
+  if(wrong.length){event.preventDefault();wrong[0].focus()}
  },true)
+ // A corrected answer loses its message at once, not only when the form is sent.
+ form.addEventListener('change',({target})=>{if(target.getAttribute('aria-invalid')==='true')check(target)})
 })
 document.querySelectorAll('[data-form-builder]').forEach(form=>{
  const list=form.querySelector('[data-fields]'),template=form.querySelector('template')
