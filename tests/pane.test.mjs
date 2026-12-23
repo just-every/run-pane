@@ -4084,7 +4084,7 @@ test('publishing rollback respects withdrawn approvals and cannot put an offline
 })
 
 test('a page agent works beside posts, takes back page copy without them and adds pages only when allowed',async t=>{
- const {app,issue,owner,read,site}=await publishingFixture(t)
+ const {app,cookie,issue,owner,read,site}=await publishingFixture(t)
  const first=await (await owner('prepare',{site:{...site,blogs:[{id:'news',title:'News',prefix:'news'}]}})).json()
  assert.equal((await owner('publish',{revision:first.id})).status,200)
  const agent=await issue({policy:'autonomous',rollback:true}),limited=await issue({policy:'autonomous'})
