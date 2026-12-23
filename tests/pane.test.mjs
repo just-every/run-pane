@@ -4170,6 +4170,54 @@ test('an older backup is refused before anything is written when a person was er
  assert.deepEqual(restored,[later,older,older,later]);assert.deepEqual(lines,[])
 })
 
+test('an older backup is refused before anything is written when a later one knows of a stop that it lacks',async t=>{
+ const {app,owner}=await publishingFixture(t),directory=await mkdtemp(join(tmpdir(),'pane-backups-'));t.after(()=>rm(directory,{recursive:true}))
+ const {withLaterErasures}=await import('../scripts/installer/older-restore.mjs')
+ const keep=async(name,without)=>{const path=join(directory,name);await writeFile(path,await exportBytes(app.db,without));return path},restored=[],lines=[]
+ const portability=withLaterErasures({import:async({path})=>{restored.push(path);return 'receipt'}})
+ const run=(path,journal)=>portability.import({root:directory,path,journal,store:{report:line=>lines.push(line)}})
+ const refused=async(path,journal,people)=>{
+  await assert.rejects(run(path,journal),error=>{
+   assert.equal(error.exitCode,4);assert.ok(error.message.includes(`(stops_missing): ${people} told`),error.message)
+   assert.ok(error.message.includes(`Nothing was restored. Restore the later backup alone: rer import --input "${journal.slice(directory.length+1)}" --yes`),error.message)
+   assert.doesNotMatch(error.message,/@|example\.test/,'Nobody is named');return true
+  })
+  assert.deepEqual(restored.splice(0),[])
+ }
+ const goes=async(...pairs)=>{for(const [path,journal] of pairs)assert.equal(await run(path,journal),'receipt');assert.deepEqual(restored.splice(0),pairs.map(([path])=>path))}
+ const {token}=await (await owner('tokens/create',{name:'Stops',scopes:['stops:write']})).json()
+ const take=async stops=>{const reply=await (await app.request('/api/pane/stops/take',{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({stops})})).json();assert.equal(reply.taken,stops.length,JSON.stringify(reply))}
+ const said=(name,at)=>({email:name+'@example.test',at,said_to:'Newsletter, unsubscribe link'})
+
+ // An archive from before Pane kept stops has no table for them.
+ const schema=(await app.db.prepare("SELECT sql FROM sqlite_master WHERE name='pane_stops'").first()).sql
+ await app.db.prepare('DROP TABLE pane_stops').run();const before=await keep('before.rer','pane_stops');await app.db.prepare(schema).run()
+ const none=await keep('none.rer');await goes([before],[before,none],[none,before])
+ // Nobody is erased in between, so nothing but the rows tells which one lacks a stop.
+ await take([said('ned','2026-03-31')]);const one=await keep('one.rer'),same=await keep('same.rer')
+ await refused(before,one,'1 person');await refused(none,one,'1 person')
+ await goes([none],[one],[one,same],[one,one],[one,none],[one,before])
+ // The same person says it again, after a yes that another tool may have got in between. Somebody else says it here.
+ await take([said('ned','2026-05-02')]);const again=await keep('again.rer');await refused(one,again,'1 person');await goes([again,one])
+ // More rows than one part of an archive holds.
+ for(let i=0;i<3;i++)await take(Array.from({length:1000},(_,n)=>said(`old${i}x${n}`,'2024-05-01')))
+ const many=await keep('many.rer');await refused(again,many,'3,000 people');await goes([many],[many,again])
+ // A mark of an erased person is no stop, and a stop that holds without the address is one.
+ const mark=(hash,at,source)=>app.db.prepare('INSERT INTO pane_stops(seq,id,hash,email,at,said_to,source) VALUES((SELECT MAX(seq)+1 FROM pane_stops),?,?,NULL,?,?,?) ON CONFLICT(hash) DO UPDATE SET at=excluded.at,source=excluded.source').bind(crypto.randomUUID(),hash,at,'',source).run()
+ await mark('0'.repeat(64),'','erased');const erased=await keep('erased.rer');await goes([many,erased])
+ await mark('0'.repeat(64),'2026-06-01T10:00:00.000Z','pane');const heard=await keep('heard.rer');await refused(erased,heard,'1 person')
+ await app.db.prepare("UPDATE pane_stops SET email=NULL,said_to='' WHERE email='ned@example.test'").run();await goes([heard,await keep('nameless.rer')])
+
+ // A later archive that breaks off is for the restore to refuse, with its own reason.
+ const bytes=await readFile(heard),broken=join(directory,'broken.rer');await writeFile(broken,bytes.subarray(0,bytes.length-200));await goes([none,broken],[broken,heard])
+ // Two copies of one installation went on side by side: by its date the chosen one is the later, and it still lacks a stop.
+ await app.db.prepare('DELETE FROM pane_stops').run();const other=await keep('other.rer')
+ await assert.rejects(run(other,heard),/stops_missing\): 3,002 people[\s\S]*By its date other\.rer is the later[\s\S]*"heard\.rer" --yes, or [\s\S]*"other\.rer" --yes/)
+ // Another installation's archive is refused by the restore itself.
+ await app.db.prepare("UPDATE rer_portability_state SET source_identity='another' WHERE id=1").run();await take([said('ada','2026-05-02')]);await goes([none,await keep('foreign.rer')])
+ assert.deepEqual(lines,[])
+})
+
 test('an agent takes a page for later out of its draft and publishes the rest',async t=>{
  const {app,issue}=await publishingFixture(t)
  const agent=await issue({policy:'autonomous',pages:true}),plain=await issue({policy:'autonomous'})

@@ -13,7 +13,9 @@ export default {
    return new Response(null)
   }
 
-  const {exports,imports}=await createPortability({db,policy:productPolicy})
+  // A table of a later release, which an earlier one neither had nor named.
+  const policy=input.without?{...productPolicy,includeTables:productPolicy.includeTables.filter(name=>name!==input.without)}:productPolicy
+  const {exports,imports}=await createPortability({db,policy})
   if(input.action==='export') {
    const id=await exports.create()
    while((await exports.advance(id,{maxParts:100})).phase==='building'){}

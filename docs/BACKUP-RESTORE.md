@@ -155,7 +155,9 @@ pnpm exec wrangler d1 time-travel info DATABASE --timestamp 2026-12-01T08:00:00Z
 pnpm exec wrangler d1 time-travel restore DATABASE --timestamp 2026-12-01T08:00:00Z
 ```
 
-Afterwards [repeat every erasure](#an-older-backup-with-an-erased-person) made since.
+Before it, let your agent [read who said stop](AGENT.md#people-who-said-stop) and keep that list private.
+Afterwards give Pane the stops of that list again, and [repeat every erasure](#an-older-backup-with-an-erased-person)
+made since. Neither command compares the two states for you, and people could get letters that they had stopped.
 
 ### Put a hosted backup back on Cloudflare
 
@@ -208,12 +210,18 @@ a new backup and, once it is proven, destroy the older ones.
   single inquiries were erased, the older archive is restored without them. A place cancelled,
   an approval revoked or access closed since then is not in it: do those again before
   anybody uses it.
+
+  It is refused in the same way, with `stops_missing`, when the later archive holds a
+  [stop](AGENT.md#people-who-said-stop) that the older one lacks, also when nobody was erased.
+  Those people told the company not to write to them, and after the older archive they could get letters
+  again. A stop that a person said again at a later time counts too. An archive from Pane 0.1.33 or before
+  holds no stops at all. The message says how many people it is and names nobody.
 - **You have only the older one, or need something from it:** a fresh destination
   cannot know about the erasure, so the person comes back. Restore it on your own computer
   without `--journal` and sign in with the link that `rer preview` prints. Before
   anybody uses it, erase everybody on your list again under Inquiries → Person
   privacy request, and search for them once more. Repeat what else people asked
-  for since that backup: withdrawn marketing agreement, cancelled places, closed grants.
+  for since that backup: stops, withdrawn marketing agreement, cancelled places, closed grants.
   If agents were stopped, press Stop agents again under Sites → Agent publishing.
   Then export it, and destroy the older file.
 
