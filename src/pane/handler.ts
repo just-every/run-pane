@@ -60,6 +60,7 @@ import { openPreview, previewPage } from './preview'
 import { shell } from './ui/shell'
 import { moveReview, moveReport } from './ui/moves'
 import { crawlChallenge, crawlSource } from './import-crawl'
+import { replacedBy } from './import-replaces'
 import { planMoveIn, applyMoveIn, undoMoveIn, readMoveInReport } from './imports'
 import { replyToInquiry } from './inquiry-replies'
 import { reminderStatus, updateInquiry } from './followups'
@@ -420,6 +421,11 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
     for(const key of ['posts','blogs','libraryFiles','brand','promotion','locale','automations','goals','analyticsCampaigns','analytics','responseDays','robots'] as const)if(JSON.stringify(proposed[key]??null)!==JSON.stringify(current?.[key]??null))return json({error:'Only owners and admins can change business settings.'},403)
    }
    result=await prepare(env.DB,actor.id,withReplySentences(proposed), action==='autosave' ? String(input.base??'') : typeof input.base==='string' ? input.base : undefined)
+   if(scopes&&input.site&&previousAccess){
+    // An agent sends a site it cannot read whole, so it hears what it left out.
+    const saved=result as import('./model').Revision,replaces=replacedBy(previousAccess,saved.site,'This draft no longer has the things listed here, because the site you sent left them out or changed them. Nothing public changed. If you did not mean that, tell the owner not to publish it.')
+    if(replaces)result={...saved,replaces}
+   }
    if(action==='autosave')return json(visibleRevision(result as import('./model').Revision,caps,actor))
    notice='Draft prepared. Preview it before publishing.'
    if(typeof input.slug==='string')back='/app?page='+encodeURIComponent(input.slug)

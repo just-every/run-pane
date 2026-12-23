@@ -598,7 +598,7 @@
       "classes": ["standard"],
       "clauses": ["API-001"],
       "review": "none",
-      "effect": "Save a private whole-site draft. Use base for conflict detection. Cannot publish.",
+      "effect": "Save a private whole-site draft. Whatever site leaves out is taken out of the draft; replaces lists it. Use base for conflict detection. Cannot publish.",
       "nativeCapability": "pages:write"
     },
     {
