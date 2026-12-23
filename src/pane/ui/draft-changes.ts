@@ -1,0 +1,31 @@
+import { pageChanges, siteChanges, values } from '../agent-door/differences'
+import { usDefaults } from '../locale'
+import type { Page, Site } from '../model'
+import { activePages, pageId, pagePath } from '../pages'
+import { escape } from './kit'
+
+/** Everything one yes to this draft changes for visitors, old beside new, in the words an agent's request uses. The draft
+ * holds the work of everybody, so what somebody else or an agent left in it is named here too. */
+export function draftChanges(draft: Site, live: Site): string[] {
+  const before = new Map(activePages(live).map(page => [pageId(page), page])), after = activePages(draft), kept = new Set(after.map(pageId))
+  const forms = new Map([...live.forms ?? [], ...draft.forms ?? []].map(form => [form.id, form.name])), currency = draft.locale?.currency ?? usDefaults.currency
+  const place = (old: Page, now: Page) => values([[`Address of ${now.title}`, pagePath(live, old.slug), pagePath(draft, now.slug)], [`${now.title} is hidden from menus`, old.hidden ? 'yes' : 'no', now.hidden ? 'yes' : 'no']])
+  return [
+    ...after.filter(page => !before.has(pageId(page))).map(page => `New page: ${page.title}, ${pagePath(draft, page.slug)}`),
+    ...[...before].filter(([id]) => !kept.has(id)).map(([, page]) => `No longer on the website: ${page.title}, ${pagePath(live, page.slug)}`),
+    ...after.flatMap(page => {
+      const old = before.get(pageId(page))
+      if (!old) return []
+      const moved = place(old, page), {slug: _, folder: __, hidden: ___, id: ____, ...was} = old, {slug: _a, folder: _b, hidden: _c, id: _d, ...is} = page
+      return [...moved, ...(JSON.stringify(was) === JSON.stringify(is) ? [] : pageChanges(old, page, currency, forms))]
+    }),
+    ...siteChanges(live, draft),
+  ]
+}
+
+const open = 12
+export function changeList(lines: string[]): string {
+  if (!lines.length) return ''
+  const list = `<ul class="change-list">${lines.map(line => `<li>${escape(line)}</li>`).join('')}</ul>`
+  return `<p>What approving changes for visitors:</p>${lines.length > open ? `<details><summary>${lines.length} lines, old and new side by side</summary>${list}</details>` : list}`
+}

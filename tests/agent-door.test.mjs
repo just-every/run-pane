@@ -155,6 +155,8 @@ test('a company connects Pane to its Business and its agent runs the website und
  const change={version:priced.version,revision:priced.id,idempotency_key:'publish-prices'},refusal=await agent('pane.site.publish',change)
  assert.equal(refusal.error,'policy_blocked')
  assert.doesNotMatch((await publicPage('/site')).html,/in Madison<\/h1>|240/)
+ // The owner's own yes on Sites covers whatever the draft holds, so the agent's price stands there with its amount.
+ assert.match(await (await a.request('/app/sites',{headers:{Cookie:a.cookie}})).text(),/What approving changes for visitors:.*Title: “Clear windows” → “Clear windows in Madison”.*New price on Clear windows in Madison: Inside and outside, up to 20 windows 240\.00 USD/)
  await agent.policy(autonomousPolicy())
  assert.equal(ok(await act('pane.site.publish',{version:priced.version,revision:priced.id})).state,'live')
  assert.match((await publicPage('/site')).html,/240/)
