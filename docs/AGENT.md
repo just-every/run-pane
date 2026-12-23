@@ -1456,7 +1456,9 @@ The file holds up to 1,000 stops:
 - Neither call lifts a stop.
 
 Pane tells the company's mail relay each stop it hears or takes, and asks the relay before it writes to
-people who hold no place. An installation without the relay needs you to carry stops between the tools, at least once a day.
+people who hold no place, or answers an inquiry. While the relay cannot say who stopped, that mail does not leave and the
+result says why. An erasure waits until the relay has heard the person's stop, unless it refuses the key or does not know the call.
+An installation without the relay needs you to carry stops between the tools, at least once a day.
 
 ### Answer an inquiry
 

@@ -1033,7 +1033,7 @@ test('a person who tells any tool of the company to stop gets no letter from Pan
  await agent.policy(asks)
  const approved=ok(await prepare()),{pending}=await send(approved)
  const stop={email:'mailto:NED@Example.Test',at:'2026-03-31',said_to:words},kept={email:'ned@example.test',at:'2026-03-31T23:59:59.999Z',said_to:words}
- assert.deepEqual(ok(await take([stop,{email:'nobody',at:'2026-03-31',said_to:words}])),{taken:1,already:0,newer_yes:[],unreadable:[{row:1,why:'address'}]})
+ assert.deepEqual(ok(await take([stop,{email:'nobody',at:'2026-03-31',said_to:words},{...stop,at:'2026-02-31T10:00:00Z'}])),{taken:1,already:0,newer_yes:[],unreadable:[{row:1,why:'address'},{row:2,why:'day'}]})
  await a.approve(pending);assert.deepEqual(sentTo(),['ola@example.test','uma@example.test'])
  const [result,why]=(await results(approved)).Ned;assert.equal(result,'not tried');assert.match(why,/said on 2026-03-31 .*Newsletter, unsubscribe link\. Nothing was sent/)
  await agent.policy(mails())
@@ -1117,6 +1117,28 @@ test('Pane tells the company’s mail relay each stop and asks it before a lette
  const erase=async()=>a.post('/api/pane/privacy/erase',{email:stop.email,confirm:'erase-person-data'},{Cookie:await a.signIn()})
  const waits=await erase();assert.notEqual(waits.status,200);assert.match(await waits.text(),/relay has not heard it yet.*Nothing was erased/)
  up=true;await sweep();await sweep();assert.deepEqual(told,[{email:stop.email,at:stop.at}])
+ assert.equal((await erase()).status,200)
+})
+
+test('no letter leaves while the company’s mail relay cannot say who stopped, and the result says why',async t=>{
+ let answer
+ const a=await company(t,{relay:true,askAnswer:()=>answer?.()}),{agent,act}=a,{join,prepare,send,results}=await waitingList(a)
+ await agent.policy(mails());await join('Ned')
+ const message=ok(await prepare()),id='ned-inquiry'
+ await a.db.prepare("INSERT INTO pane_messages(id,name,email,message,created_at) VALUES(?,'Ned','ned@example.test',?,?)").bind(id,question,new Date().toISOString()).run()
+ const reply=async()=>{
+  const {version}=ok(await agent('pane.inquiries.list',{find:'ned@example.test'})).items[0]
+  return ok(await act('pane.inquiries.reply',{id,version,subject:'Your windows',body:'It is $240.'}))
+ }
+ for(const [status,why] of [[503,/does not answer/],[429,/too busy/],[401,/MAIL_API_KEY/],[404,/MAIL_RELAY_URL/]]){
+  answer=()=>new Response(null,{status})
+  const sent=ok(await send(message));assert.match(sent.stopped,why);assert.match(sent.next,/1 not tried yet/)
+  const [result,said_why]=(await results(message)).Ned;assert.equal(result,'not tried');assert.match(said_why,why)
+  const held=await reply();assert.deepEqual([held.delivery,held.status],['failed','new']);assert.match(held.why,why)
+  assert.deepEqual(a.mail,[])
+ }
+ // The same message goes on once the relay answers.
+ answer=undefined;ok(await send(message));assert.equal((await reply()).delivery,'accepted');assert.equal(a.mail.length,2)
 })
 
 test('an answer to an inquiry through the Business is called accepted, never sent, and a refused one says why',async t=>{
