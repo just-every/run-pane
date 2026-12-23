@@ -4239,6 +4239,9 @@ test('publishing says what is wrong with the caller’s own input and keeps its 
  const ready={version:saved.version,revision:saved.id}
  await answer(400,agent.request('/publish',ready),'about: ')
  await answer(409,agent.request('/schedules',{...ready,at:new Date(Date.now()+3600000).toISOString()}),'about: ')
+ // A button leads somewhere, so pictures alone do not allow one.
+ const pictures=await issue({media:true}),button={id:'ask',kind:'button',text:'Ask us',link:{href:'/site/contact'}}
+ await answer(403,pictures.request('/prepare',{version:(await pictures.status()).version,site:{pages:[{slug:'home',sections:[{id:'main',blocks:[button]}]}]}}),'permission for page links')
  // What the website counts is a permission of its own, for a token as for a company's agent.
  const goals=[{name:'Asked us',type:'form',page:'contact'}],current=(await agent.status()).version
  await answer(400,agent.request('/prepare',{version:current,site:{goals}}),'goals')

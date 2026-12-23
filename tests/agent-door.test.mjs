@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {createHash,createHmac,randomBytes,randomUUID} from 'node:crypto'
@@ -207,6 +208,34 @@ test('a company connects Pane to its Business and its agent runs the website und
  assert.deepEqual((await a.db.prepare("SELECT state,COUNT(*) AS n FROM pane_publisher_schedules GROUP BY state").all()).results,[{state:'cancelled',n:2}])
  assert.equal(await active(),0)
  assert.match((await publicPage('/site')).html,/Clear windows in Madison/)
+})
+
+test('an agent learns the shape of a button and a picture at the door, writes their words once and shows them to visitors',async t=>{
+ const a=await company(t),{agent,act}=a
+ const {version}=ok(await agent('pane.site.pages')),first=ok(await act('pane.site.prepare',{version,site:{name:'Harrow Lane Window Care',description:'Window cleaning.',pages:[
+  {slug:'home',title:'Clear windows',body:'We clean windows.'}]}}))
+ const {tools}=await (await agent.connect()).rpc('tools/list')
+ const [example]=structuredClone(tools.find(tool=>tool.name==='pane.site.prepare_blocks').inputSchema.properties.site.examples)
+ const [words,button,picture]=example.pages[0].sections[0].blocks,bytes=await readFile('public/brand/icon-192.png')
+ const draft=()=>act('pane.site.prepare_blocks',{version:first.version,site:example})
+ assert.match(JSON.parse((await draft()).result.content[0].text).message,/Page "home".*Image data/,'The refusal names the page and the picture')
+ Object.assign(picture.image,{src:'data:image/png;base64,'+bytes.toString('base64'),width:192,height:192})
+ const saved=ok(await draft())
+ assert.equal(ok(await act('pane.site.publish',{version:saved.version,revision:saved.id})).state,'live')
+ const html=await (await a.request('/site')).text()
+ assert.ok(html.includes(words.text));assert.match(html,/data-button-block[^>]*>\s*<a[^>]*href="https:\/\/app\.example\.com\/signup"[^>]*>Start 14 days free/);assert.ok(html.includes(`alt="${picture.image.alt}"`))
+ assert.equal(ok(await agent('pane.site.pages')).site.pages[0].body,words.text+'\n\n'+button.text+'\n\n'+picture.image.alt,'The plain text follows from the blocks')
+ // Whoever approves a changed button reads where it leads. A new page can be laid out the same way.
+ button.link.href='https://pay.example.com/now'
+ example.pages.push({slug:'week',title:'One week',sections:[{id:'week',blocks:[words,button]}]})
+ const live=ok(await agent('pane.site.pages')).version
+ assert.equal((await act('pane.site.prepare_blocks',{version:live,site:{pages:[{slug:'home',sections:[{id:'main',blocks:[{...button,link:{href:'/auth/sign-out'}}]}]}]}})).error,'not_permitted')
+ const next=ok(await act('pane.site.prepare_blocks',{version:live,site:example}))
+ await agent.policy(review())
+ const {pending}=await agent('pane.site.publish',{version:next.version,revision:next.id,idempotency_key:'button'})
+ assert.ok((await a.view(pending)).summary.items.includes('Button on Clear windows: Start 14 days free, https://app.example.com/signup → Start 14 days free, https://pay.example.com/now'))
+ await a.approve(pending)
+ assert.match(await (await a.request('/site/week')).text(),/href="https:\/\/pay\.example\.com\/now"/)
 })
 
 test('an agent learns the shape of a form at the door and puts a refused form right from the answer alone',async t=>{
