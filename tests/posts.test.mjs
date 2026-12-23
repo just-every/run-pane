@@ -370,6 +370,7 @@ test('reviewed posts, pages and items publish at Chicago nine with immutable app
   assert.equal((await call('/api/pane/page-schedule-approve',pageSchedule,{Origin:'https://elsewhere.invalid'})).status,403)
   assert.equal((await call('/api/pane/page-schedule-approve',pageSchedule,{Cookie:''})).status,401)
   await ok(await call('/api/pane/page-schedule-approve',pageSchedule));await ok(await call('/api/pane/page-schedule',{...pageSchedule,page:'hours',request:hoursReview.id}))
+  assert.deepEqual((await state()).schedules.pages.map(entry=>[entry.slug,entry.approved,entry.published,entry.end]).sort(),[['about',true,false,pageSchedule.end],['hours',false,false,pageSchedule.end]],'What will change by itself is on the list')
   const privatePages=structuredClone(planned);privatePages.pages.find(page=>page.slug==='about').body='Newer private page work';privatePages.pages[0].body='Unrelated unpublished homepage'
   await ok(await call('/api/pane/prepare',{base:pageSource.id,site:privatePages}))
   await tick('2026-11-04T14:59:00Z');assert.ok(!(await(await f.request(origin+'/site/about')).text()).includes('Approved scheduled page'))
