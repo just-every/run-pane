@@ -3475,6 +3475,8 @@ test('smoke declaration, automatic Finish setup on claim, and first-run booking 
  assert.equal(new Set(plain.pages.map(page=>page.search.title)).size,plain.pages.length,'Every first page has its own search title')
  assert.ok(!plain.description.includes('Kettle Ridge'),'The front page already shows the name above the description')
  assert.doesNotMatch(JSON.stringify(plain),/Co\.\.|will reply/)
+ assert.ok(!plain.pages.some(page=>page.slug==='hours'),'A company that gave no hours and no address gets no page about them')
+ assert.ok(buildFirstSite({name:'Kettle Ridge Tea Co.',address:'Brisbane'},localeConfig).pages.some(page=>page.slug==='hours'))
  const pipedSite=buildFirstSite({name:'Smith | Physio\nBrisbane',bookingUrl:'https://balm.example.test/book'},localeConfig)
  assert.ok(pipedSite.navigation.main.every(item=>!/[\r\n|]/.test(item.label)),'Navigation labels sanitize | and line breaks')
  const clinicSite=buildFirstSite({
