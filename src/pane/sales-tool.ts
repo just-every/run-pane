@@ -36,6 +36,7 @@ export function eventBody(row:Received){
  const from=row.came_from?JSON.parse(row.came_from) as Record<string,string|null>:null
  const consent=row.marketing_consent?JSON.parse(row.marketing_consent) as MarketingConsent:null
  // A form without a name field is filed in the inbox as Website visitor.
+ const written=(type:string)=>submission?.fields.find(field=>field.type===type&&field.value)?.value
  const name=submission?submission.fields.find(field=>field.key==='name')?.value:row.name==='Website visitor'?'':row.name
  // One text carries every kind of agreement and receivers read it line by line, so each has exactly one line.
  // The help below a box is part of its wording. On a line of its own it could pass for another agreement.
@@ -48,7 +49,9 @@ export function eventBody(row:Received){
   occurredAt:row.created_at,
   ...known({email:row.email}),
   // A name field takes 2,000 characters here and 300 there. The message repeats the whole answer.
-  data:known({name:name&&oneLine(name).slice(0,300),phone:submission?.fields.find(field=>field.type==='phone'&&field.value)?.value,message:row.message,
+  data:known({name:name&&oneLine(name).slice(0,300),phone:written('phone'),
+   // Where the work is. A label in the site's own words would not tell the receiver.
+   address:oneLine(written('address')??'').slice(0,400),message:row.message,
    page:from?.page??submission?.page,revision:from?.revision,
    source:from?.campaignSource??(from?.source==='Unknown'?null:from?.source),medium:from?.medium,
    campaign:from?.campaign==='Unapproved campaign tag'?null:from?.campaign,

@@ -114,6 +114,9 @@ connection again. That also sends the refused inquiries again. Inquiries from
 before the connection stay in Pane until you choose **Send earlier inquiries**
 and a start date. Inquiries imported from an old website are never sent.
 
+If the work is done at a place, ask for it on the form in a field of the type
+**address**. The sales tool then gets the answer as the place, whatever the label says.
+
 With each inquiry goes the sentence the person saw beside the send button and
 the wording of any marketing box they ticked, each on one line and named for what
 it is. What a visitor types never counts as agreement. In Orbit the sentence lets
