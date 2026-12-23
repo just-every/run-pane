@@ -66,7 +66,15 @@ inbox regularly until mail is set up.
 
 ## Send inquiries to your sales tool
 
-Only the owner connects a sales tool. In Orbit:
+Only the owner connects a sales tool. It gives you an address and a signing
+secret. Paste both into **Inquiries → Sales tool** in Pane and choose **Connect
+sales tool**. Pane encrypts the secret and never shows it again.
+
+In Glove, for companies that go out to jobs, open **More → Team → Connected
+tools** and choose **Connect the website**. It shows the address and the secret
+together, the secret only once. Each inquiry then becomes a request with its customer.
+
+In Orbit, for companies that follow up leads and deals:
 
 1. Open **Settings › Capture**. Under **Connect a source**, name your website and
    set **What it sends** to **Website enquiries from its own form**. Choose who
@@ -75,12 +83,10 @@ Only the owner connects a sales tool. In Orbit:
 3. Open **Advanced** on the new source and copy its **Receiving address**. Ignore
    the recipes Orbit shows. They are for Orbit's own forms.
 
-Paste both into **Inquiries → Sales tool** in Pane and choose **Connect sales
-tool**. Pane encrypts the secret and never shows it again. Another tool that takes
-the same signed events works alike. The address must be public HTTPS, so an Orbit
-that runs only on your computer cannot be connected.
+Another tool that takes the same signed events works alike. The address must be
+public HTTPS, so a tool that runs only on your computer cannot be connected.
 
-With the other choice, **Customer events for existing records**, Orbit makes no
+With Orbit's other choice, **Customer events for existing records**, it makes no
 leads. Pane then says that the tool made no lead of an inquiry, or that it refuses
 to report outcomes. Under **Advanced**, choose **Mark as sending website enquiries**. That
 covers later inquiries. Add the people from earlier ones in Orbit by hand.
