@@ -251,6 +251,11 @@ test('an agent learns the shape of a button and a picture at the door, writes th
  assert.ok(items.includes('Button on One week: Start 14 days free, https://pay.example.com/now'),'A button on a new page too')
  await a.approve(pending)
  assert.match(await (await a.request('/site/week')).text(),/href="https:\/\/pay\.example\.com\/now"/)
+ // A link in a text that came with an import stays. The refusal names the page and the link, so the agent can ask the owner for it.
+ const {site}=(await a.owner('/api/pane')).live,moved={slug:'concerts',title:'Concerts',body:'All concerts are free. Spring recital Open house',importedHtml:'<p>All concerts are free.</p><p>Spring recital</p><p><a href="/site/week">Open house</a></p>'}
+ await a.owner('/api/pane/publish',{revision:(await a.owner('/api/pane/prepare',{site:{...site,pages:[...site.pages,moved]}})).id})
+ const shorter=await act('pane.site.prepare',{version:ok(await agent('pane.site.pages')).version,site:{pages:[{slug:'concerts',title:'Concerts',body:'All concerts are free.\n\nSpring recital'}]}})
+ assert.equal(shorter.error,'not_permitted');assert.match(JSON.parse(shorter.result.content[0].text).message,/Page "concerts" came with an import.*take away the link to \/site\/week\..*ask the owner/)
 })
 
 test('an agent learns the shape of a form at the door and puts a refused form right from the answer alone',async t=>{

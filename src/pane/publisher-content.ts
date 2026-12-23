@@ -238,13 +238,25 @@ function withoutAdded(target:Site,live:Site,scopes:string[],gallery:ReadonlyMap<
  return {...target,pages:target.pages.filter(page=>used.has(pageId(page))||used.has(page.slug)||page.slug===front||page.kind==='contact'||page.slug==='contact'&&!forms||
   Object.keys(page).some(key=>!plain.includes(key)&&!(key==='formId'&&forms&&ordinaryForm(target,page))&&!(key==='sections'&&media&&inline(page,gallery,scopes))))}
 }
+/** An imported text keeps its links and pictures. Which one a change of its words would take away, by the page and the address. */
+function lostDestination(target:Site,live:Site):string{
+ for(const page of live.pages){
+  const now=target.pages.find(other=>pageId(other)===pageId(page))
+  if(now?.importedHtml===undefined||page.importedHtml===undefined)continue
+  const kept=importedDestinations(now.importedHtml).split('\n'),lost=importedDestinations(page.importedHtml).split('\n').find(entry=>entry&&!kept.includes(entry))
+  if(!lost)continue
+  const [tag,attributes]=JSON.parse(lost) as [string,[string,string][]],leads=new Map(attributes).get(tag==='a'?'href':'alt')
+  return `Page "${page.slug}" came with an import, and its text keeps its links and pictures. This change would take away ${tag==='a'?'the link to '+leads:'the picture '+(leads||'without a description')}. Keep the words of a link in the text. A text without it needs a new page at another address: ask the owner first.`
+ }
+ return ''
+}
 export function checkPublicationScope(target:Site,live:Site|null,scopes:string[],action?:'publish'|'rollback'){
  const gallery=live?publicGallery(live):new Map()
  const compared=live&&scopes.includes('site:pages')?withoutAdded(target,live,scopes,gallery):target
  if(isProtected(target)||live&&outsideCopy(compared,scopes,gallery,target)!==outsideCopy(live,scopes,gallery)
     ||live&&action==='rollback'&&revivesVane(target,live)
     ||!live&&target.forms?.some(form=>!ordinary(form)||!publicForm(target,form.id)))
-  throw new PublishingError('This revision changes protected content or settings outside the publishing grant.'+
+  throw new PublishingError((live&&lostDestination(target,live)||'This revision changes protected content or settings outside the publishing grant.')+
    (action==='rollback'?' To take back page copy only, read pages with this revision and prepare that copy.':''),403)
 }
 
