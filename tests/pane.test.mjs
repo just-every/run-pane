@@ -2253,11 +2253,11 @@ const marketingFields=[
  {key:'email_marketing',type:'email-consent',label:'Send me studio news by email.',help:'You can withdraw your choice.',placeholder:'',required:false},
  {key:'sms_marketing',type:'sms-consent',label:'Send me studio updates by text.',help:'Message and data rates may apply.',placeholder:'',required:false,business:'Cedar Street Studio',frequency:'Up to four messages per month'},
 ]
-async function formFixture({marketing=false,...options}={}){
+async function formFixture({marketing=false,photo=false,...options}={}){
  const app=await runtime(options),call=(path,body,cookie='')=>app.request(path,{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body)})
  const signed=await call('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Forms owner'}),cookie=signed.headers.get('set-cookie').split(';')[0]
  await app.request('/setup',{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})
- const site=structuredClone(fixture);site.forms=[structuredClone(quoteDefinition)];if(marketing)site.forms[0].fields.push(...structuredClone(marketingFields));site.pages[1].formId=quoteDefinition.id;site.pages[4].formId=quoteDefinition.id
+ const site=structuredClone(fixture);site.forms=[structuredClone(quoteDefinition)];if(marketing)site.forms[0].fields.push(...structuredClone(marketingFields));if(photo)site.forms[0].fields.push({key:'photo',type:'photo',label:'Photo of the chair',help:'',placeholder:'',required:false});site.pages[1].formId=quoteDefinition.id;site.pages[4].formId=quoteDefinition.id
  const draft=await (await call('/api/pane/prepare',{site},cookie)).json();assert.ok(draft.id)
  assert.equal((await call('/api/pane/publish',{revision:draft.id},cookie)).status,200)
  const submit=async(slug='contact',changes={},file,id=crypto.randomUUID(),proof=true,headers={})=>{
@@ -2635,7 +2635,7 @@ test('rendered outcomes credit delayed service and Contact receipts once across 
 })
 
 test('reusable typed forms preserve invalid answers, enforce every field type, accept a private five MB PDF and refuse unsafe files through public doors',async()=>{
- const {app,cookie,submit}=await formFixture()
+ const {app,cookie,submit}=await formFixture({photo:true})
  try{
   for(const slug of ['about','contact']){const html=await (await app.request('/site/'+slug)).text();assert.match(html,/Request a quote/);assert.match(html,/aria-describedby="field-phone-help"/);assert.match(html,/name="phone" required aria-required="true"/)}
   const invalid=await submit('contact',{phone:'',email:'bad-email'});assert.equal(invalid.status,400);const html=await invalid.text()
@@ -2652,9 +2652,19 @@ test('reusable typed forms preserve invalid answers, enforce every field type, a
   assert.equal((await submit('about',{},new File([new Uint8Array(5*1024*1024+1)],'project.pdf',{type:'application/pdf'}))).status,400)
   assert.equal((await submit('contact',{},new File(['not a PDF'],'project.pdf',{type:'application/pdf'}))).status,400)
   assert.equal((await submit('contact',{},new File(['%PDF-fake'],'project.pdf',{type:'text/plain'}))).status,400)
+  // A photo field takes what a phone sends and nothing that only bears its name.
+  assert.match(await (await app.request('/site/contact')).text(),/id="field-photo"[^>]* type="file" accept="image\/jpeg,\.jpg,\.jpeg,image\/png,\.png"/)
+  const jpeg=new Uint8Array([0xff,0xd8,0xff,0xe0,1,2,3]),sent=crypto.randomUUID()
+  assert.equal((await submit('about',{photo:new File([jpeg],'IMG_0042.JPG',{type:'image/jpeg'})},undefined,sent)).status,303)
+  const picture=(await (await app.request('/api/pane',{headers:{Cookie:cookie}})).json()).messages.find(message=>message.id===sent).files[0]
+  const opened=await app.request('/app/files/'+picture.id,{headers:{Cookie:cookie}})
+  assert.deepEqual([opened.headers.get('content-type'),opened.headers.get('content-disposition')],['image/jpeg','attachment; filename="IMG_0042.JPG"']);assert.deepEqual(new Uint8Array(await opened.arrayBuffer()),jpeg)
+  for(const wrong of [new File(['<svg onload=alert(1)>'],'photo.jpg',{type:'image/jpeg'}),new File([jpeg],'photo.svg',{type:'image/svg+xml'}),new File(['%PDF-1.7'],'photo.pdf',{type:'application/pdf'})]){
+   const refused=await submit('contact',{photo:wrong});assert.equal(refused.status,400);assert.match(await refused.text(),/Choose a JPEG or PNG photo/)
+  }
   assert.equal((await submit('contact',{website:'spam'})).status,403)
   assert.equal((await submit('contact',{},undefined,crypto.randomUUID(),false)).status,403)
-  assert.equal((await app.db.prepare('SELECT COUNT(*) AS n FROM pane_files').first()).n,1)
+  assert.equal((await app.db.prepare('SELECT COUNT(*) AS n FROM pane_files').first()).n,2)
   assert.equal((await app.request('/site/contact',{method:'POST',headers:{Origin:'https://foreign.invalid'},body:new FormData()})).status,403)
  }finally{await app.mf.dispose()}
 })

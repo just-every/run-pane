@@ -1,7 +1,7 @@
 import type {FormField,SiteForm} from './forms'
 import {marketingField} from './marketing-consent'
 
-export const fieldTypes=['text','email','phone','address','choice','date','file','consent','email-consent','sms-consent'] as const
+export const fieldTypes=['text','email','phone','address','choice','date','file','photo','consent','email-consent','sms-consent'] as const
 /** The types a delegated agent may add. The owner manages consent and uploads. */
 export const openFieldTypes=['text','email','phone','address','choice','date'] as const
 const reservedKeys=['website','idempotency','attribution','cf-turnstile-response','consent_schema']
@@ -56,7 +56,7 @@ export function normalizeForms(value:unknown):SiteForm[]|undefined{
    else if(reservedKeys.includes(field.key))tell('key is reserved by Pane. Choose another.')
    else if(keys.has(field.key))tell(`key is already used by fields[${keys.get(field.key)}]. Each field in a form needs its own key.`)
    else keys.set(field.key,position)
-   if(!fieldTypes.includes(type))tell(`type ${type===undefined?'is missing':'is not supported'}. Use ${openFieldTypes.slice(0,-1).join(', ')} or ${openFieldTypes.at(-1)}. The owner can also add file, consent, email-consent and sms-consent.`)
+   if(!fieldTypes.includes(type))tell(`type ${type===undefined?'is missing':'is not supported'}. Use ${openFieldTypes.slice(0,-1).join(', ')} or ${openFieldTypes.at(-1)}. The owner can also add file, photo, consent, email-consent and sms-consent.`)
    const title=text(tell,field,'label','the question people read',marketing?1000:120).trim()
    const help=text(tell,field,'help','an optional hint under the question',500,false),placeholder=text(tell,field,'placeholder','an optional example inside the box',120,false)
    const error=text(tell,field,'error','an optional message for an answer that is refused',300,false)
@@ -70,7 +70,7 @@ export function normalizeForms(value:unknown):SiteForm[]|undefined{
     else options=[...new Set(offered)] as string[]
    }
    const sms=type==='sms-consent'?{business:text(tell,field,'business','the business that sends the messages',200).trim(),frequency:text(tell,field,'frequency','how often messages come, such as Up to four a month',200).trim()}:{}
-   if(['file','email-consent','sms-consent'].includes(type)){
+   if(['file','photo','email-consent','sms-consent'].includes(type)){
     if(kinds.has(type))tell(`is a second ${type} field, after fields[${kinds.get(type)}]. A form can have one.`)
     else kinds.set(type,position)
    }
