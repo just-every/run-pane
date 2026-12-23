@@ -493,7 +493,7 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
  await ok(await f.request('/api/pane/publish',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({revision:draft.id})}))
  const leads=async path=>(await f.request(path,{redirect:'manual'})).headers.get('location')?.replace(origin,'')
  for(const [from,to] of [['/','/site'],['/home','/site'],['/classes','/site/classes'],['/journal','/site/blog'],['/journal?format=rss','/site/blog/feed.xml'],['/journal/2030/9/3/first-class','/site/blog/first-class'],['/journal/category/Studio+life','/site/blog/category/Studio%20life'],['/journal/tag/home%20practice','/site/blog/tag/home%20practice'],['/s/Prices.pdf','https://heron-tulip.squarespace.example/s/Prices.pdf'],['/new','/site/classes'],['/blog/2030/9/3/first-class','/site/blog/first-class'],['/prices.pdf','https://heron-tulip.squarespace.example/s/Prices.pdf'],['/instagram',undefined]])assert.equal(await leads(from),to,from)
- assert.match(await (await f.request('/site')).text(),/Breathe out/);assert.ok(job.id&&before)
+ assert.deepEqual((await (await f.request('/site')).text()).match(/<h1.*?<\/h1>/g),['<h1>Breathe out</h1>'],'The front page never said Home');assert.ok(job.id&&before)
  // Pictures and the PDF follow. Each fills the place it had, and nothing else gets in.
  const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',send=body=>call('place-files',body)
  const listed=async()=>ok(await f.request('/api/pane/import/files',{headers:{Cookie:owner}})),{pictures,pdfs,roomBytes}=await listed()
