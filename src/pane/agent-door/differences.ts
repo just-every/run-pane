@@ -1,6 +1,7 @@
 // What differs between two versions, in lines that a person can read on a phone before they say yes.
 // Each line holds the old and the new value. Nothing is cut or left out without saying so.
 import {businessWeekdays,usDefaults,type BusinessContent} from '../locale'
+import {holdsCode} from '../custom-code'
 import type {FormField,SiteForm} from '../forms'
 import type {Page,Site} from '../model'
 import type {TextBlock} from '../sections'
@@ -111,7 +112,7 @@ const filled=(value:unknown)=>value===undefined||value===null||typeof value==='o
 export function siteChanges(old:Site,now:Site):string[]{
  const before=new Map(old.forms?.map(form=>[form.id,form])),money=(site:Site)=>site.locale?.currency??usDefaults.currency,language=(site:Site)=>site.locale?.locale??usDefaults.locale
  const formats=(site:Site)=>{const {locale:_,currency:__,...rest}=site.locale??{} as Partial<NonNullable<Site['locale']>>;return rest}
- const kept=new Set(now.forms?.map(form=>form.id)),other=(Object.entries(parts) as [keyof Site,string][]).filter(([key])=>!same(filled(old[key]),filled(now[key]))).map(([,word])=>word)
+ const kept=new Set(now.forms?.map(form=>form.id)),other=(Object.entries(parts) as [keyof Site,string][]).filter(([key])=>key==='customCode'&&!holdsCode(old.customCode)&&!holdsCode(now.customCode)?false:!same(filled(old[key]),filled(now[key]))).map(([,word])=>word)
  if(old.locale&&now.locale&&!same(formats(old),formats(now)))other.push('formats for phone numbers, addresses or weeks')
  return [
   ...(old.name===now.name?[]:[`Website name: ${fromTo(old.name,now.name)}`]),...(old.description===now.description?[]:[`Website description: ${fromTo(old.description,now.description)}`]),

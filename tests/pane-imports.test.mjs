@@ -502,7 +502,8 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
  assert.match(await screen('/app/posts'),/Your first class<\/strong><\/a><p>[^<]*· Published/);assert.match(await (await f.request('/site/blog/first-class')).text(),/>Sep 3, 2030<\/time>/)
  assert.doesNotMatch(editor,/already supplies Heading 1/);assert.match(editor,/<option value="" selected>Not chosen: dates show New York time<\/option>/)
  const menu=editor.match(/name="navigation\.main"[^>]*>([^<]*)</)[1].trim();assert.equal(menu,'Journal | /site/blog')
- const saved0=await ok(await f.request('/app/autosave',{method:'POST',headers:{Cookie:owner,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({base:draft.id,description:'Twelve mats by the river.','navigation.main':menu,'automation.timeZone':''})}))
+ const saved0=await ok(await f.request('/app/autosave',{method:'POST',headers:{Cookie:owner,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({base:draft.id,description:'Twelve mats by the river.','navigation.main':menu,'automation.timeZone':'','tag.plausible.category':'off','tag.meta.category':'off'})}))
+ assert.equal(saved0.site.customCode,undefined,'Tags left off add no code');assert.doesNotMatch(await screen('/app/sites'),/custom code/i)
  assert.deepEqual(saved0.site.navigation.main,[{label:'Journal',url:'/site/blog'}]);assert.equal(saved0.site.automations,undefined,'Saving chooses no time zone')
  // Pictures and the PDF follow. Each fills the place it had, and nothing else gets in.
  const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',send=body=>call('place-files',body)

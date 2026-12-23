@@ -5,6 +5,10 @@ import { parseFragment } from 'parse5'
 import type { Site, Page } from './model'
 import { escape } from './ui/kit'
 export type CustomCode = {css?:string; html?:string; header?:string; footer?:string; tags?:string}
+/** The tag settings with everything off. */
+const noTags='[]'
+/** Whether there is any code or tag at all. */
+export const holdsCode=(code:CustomCode|undefined)=>Object.values(code??{}).some(part=>part&&part!==noTags)
 export function normalizeCode(value:unknown):CustomCode|undefined {
  if(value===undefined)return undefined
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Provide custom code fields.')
@@ -32,7 +36,7 @@ export function customCodeMarkup(site:Site,page:Page,live:boolean,quiet:boolean)
  return `<section class="external-embed" data-custom-code data-source="${escape(customCodeWrapper(source))}" data-thank-goals="${escape(JSON.stringify(thankGoals(site,page)))}" data-page="${escape(page.slug)}" data-css="${escape(customCss(site,page))}" data-verifications="${escape(JSON.stringify(verificationTags(site,page)))}" aria-label="Custom code choices"><p data-code-status role="status">Third-party custom code stays off until you allow analytics. You can withdraw in this session.</p><div data-code-frame></div><div class="form-actions"><button type="button" data-code-allow>Allow custom code</button><button type="button" class="secondary" data-code-deny>Keep custom code off</button></div></section><script src="/pane-custom-code.js" defer></script>`
 }
 export function codeFromForm(input:Record<string,unknown>,saved:CustomCode|undefined,prefix:string):CustomCode|undefined {
- const tags=prefix==='code.site.'?tagsFromForm(input,saved?.tags):saved?.tags
+ const chosen=prefix==='code.site.'?tagsFromForm(input,saved?.tags):saved?.tags,tags=chosen===noTags&&!saved?.tags?undefined:chosen
  if(!['css','html','header','footer'].some(key=>input[prefix+key]!==undefined))return tags===saved?.tags?saved:normalizeCode({...saved,tags})
  return normalizeCode({...Object.fromEntries(['css','html','header','footer'].map(key=>[key,input[prefix+key]??saved?.[key as keyof CustomCode]??''])),...(tags?{tags}:{})})
 }
