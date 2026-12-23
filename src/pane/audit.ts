@@ -70,6 +70,8 @@ export async function erasePerson(db:D1Database,id:string,confirm:unknown,secret
   db.prepare('UPDATE pane_activity SET actor=NULL,agent=NULL WHERE actor=? OR agent IN (SELECT id FROM pane_api_tokens WHERE operator_id=?)').bind(id,id),
   db.prepare("UPDATE pane_activity SET subject='erased-person' WHERE subject=?").bind('person:'+id),
   db.prepare("UPDATE oa_operators SET email=?,display_name='Former person',status='inactive' WHERE id=? AND role!='owner'").bind(id+'@erased.invalid',id),
+  // What they answered on a post stays, without their address.
+  db.prepare('UPDATE pane_comments SET email=? WHERE actor=?').bind(id+'@erased.invalid',id),
   db.prepare('UPDATE pane_api_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id=?').bind(Date.now(),id),
   db.prepare('DELETE FROM oa_external_identities WHERE operator_id=?').bind(id),
   db.prepare('UPDATE oa_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id=?').bind(Date.now(),id),
