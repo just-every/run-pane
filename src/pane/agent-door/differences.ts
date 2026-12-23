@@ -4,6 +4,9 @@ import {businessWeekdays,usDefaults,type BusinessContent} from '../locale'
 import {holdsCode} from '../custom-code'
 import type {FormField,SiteForm} from '../forms'
 import type {Page,Site} from '../model'
+import {normalizeNavigation,type MenuItem} from '../navigation'
+import {pagePath} from '../pages'
+import type {Redirect} from '../redirects'
 import type {TextBlock} from '../sections'
 import {measurementChanges} from './measurement-changes'
 
@@ -114,21 +117,38 @@ function formChanges(old:SiteForm,now:SiteForm){
   ...(old.confirmation===now.confirmation?[]:[`Thank-you text: ${fromTo(old.confirmation,now.confirmation)}`]),...questionChanges(old.fields,now.fields,field=>field.key)]
 }
 
-const parts:Partial<Record<keyof Site,string>>={navigation:'menu and footer',styles:'colors and fonts',template:'template',brand:'logo and brand',promotion:'announcement',socials:'social links',redirects:'forwarded addresses',home:'front page',notFound:'page for a wrong address',
+const parts:Partial<Record<keyof Site,string>>={navigation:'menu and footer',styles:'colors and fonts',template:'template',brand:'logo and brand',promotion:'announcement',socials:'social links',home:'front page',notFound:'page for a wrong address',
  customCode:'custom code',components:'shared blocks',collections:'collections',blogs:'blogs',blogPosts:'published posts',pageTranslations:'translations',access:'who can see the website',robots:'instructions for search engines'}
 const filled=(value:unknown)=>value===undefined||value===null||typeof value==='object'&&!Object.keys(value).length?null:value
+/** Each entry of the menu and the footer with the address it leads to, which no preview shows. */
+function menuChanges(old:Site,now:Site):string[]{
+ if(same(old.navigation,now.navigation))return []
+ const entries=(site:Site)=>{
+  const {main,footer,details}=normalizeNavigation(site.navigation,site.pages,true)
+  const walk=(items:MenuItem[],under:string):{name:string;to:string}[]=>items.flatMap(item=>[{name:under+item.label,to:item.page?pagePath(site,item.page):item.url??'its entries below'},...walk(item.children??[],under+item.label+' › ')])
+  return {details,all:[...walk(main,'Menu: '),...walk(footer,'Footer: ')]}
+ }
+ const before=entries(old),after=entries(now)
+ return [...pairs(before.all,after.all,entry=>entry.name).flatMap(([a,b])=>!a?[`${b!.name} → ${b!.to}`]:!b?[`No longer there: ${a.name}, ${a.to}`]:same(a,b)?[]:[`${a.name}, ${a.to} → ${b.name}, ${b.to}`]),
+  ...(before.details===after.details?[]:[`Footer text: ${fromTo(before.details,after.details)}`])]
+}
+/** Where addresses that are no page lead on. */
+const forwardChanges=(old:Redirect[]=[],now:Redirect[]=[])=>{
+ const kept=new Set(now.map(row=>row.from)),before=new Map(old.map(row=>[row.from,row.to]))
+ return [...now.flatMap(({from,to})=>before.get(from)===to?[]:[`Forwarded address: ${from}${before.has(from)?', '+before.get(from):''} → ${to}`]),...old.filter(row=>!kept.has(row.from)).map(row=>`No longer forwarded: ${row.from}, ${row.to}`)]
+}
 /** What differs for the website as a whole, forms and formats included. */
 export function siteChanges(old:Site,now:Site):string[]{
  const before=new Map(old.forms?.map(form=>[form.id,form])),money=(site:Site)=>site.locale?.currency??usDefaults.currency,language=(site:Site)=>site.locale?.locale??usDefaults.locale
  const formats=(site:Site)=>{const {locale:_,currency:__,...rest}=site.locale??{} as Partial<NonNullable<Site['locale']>>;return rest}
- const kept=new Set(now.forms?.map(form=>form.id)),other=(Object.entries(parts) as [keyof Site,string][]).filter(([key])=>key==='customCode'&&!holdsCode(old.customCode)&&!holdsCode(now.customCode)?false:!same(filled(old[key]),filled(now[key]))).map(([,word])=>word)
+ const kept=new Set(now.forms?.map(form=>form.id)),menu=menuChanges(old,now),other=(Object.entries(parts) as [keyof Site,string][]).filter(([key])=>key==='navigation'&&menu.length||key==='customCode'&&!holdsCode(old.customCode)&&!holdsCode(now.customCode)?false:!same(filled(old[key]),filled(now[key]))).map(([,word])=>word)
  if(old.locale&&now.locale&&!same(formats(old),formats(now)))other.push('formats for phone numbers, addresses or weeks')
  return [
   ...(old.name===now.name?[]:[`Website name: ${fromTo(old.name,now.name)}`]),...(old.description===now.description?[]:[`Website description: ${fromTo(old.description,now.description)}`]),
   ...values([['Language',language(old),language(now)],['Currency',money(old),money(now)]]),...(money(old)===money(now)?[]:['Every price keeps its number in the new currency.']),
   ...(now.forms??[]).flatMap(form=>{const was=before.get(form.id);return !was?[newForm(form)]:same(was,form)?[]:formChanges(was,form)}),
   ...(old.forms??[]).filter(form=>!kept.has(form.id)).map(form=>`Form removed: ${form.name}`),
-  ...measurementChanges(old,now),
+  ...measurementChanges(old,now),...menu,...forwardChanges(old.redirects,now.redirects),
   ...(other.length?[`Also changed: ${other.join(', ')}. The preview shows what visitors see.`]:[])]
 }
 export const newForm=(form:SiteForm)=>`New form: ${form.name}. Asks for ${form.fields.map(field=>field.label).join(', ')}. Button: ${form.submit}. Thank-you text: ${form.confirmation}`

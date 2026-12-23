@@ -548,6 +548,10 @@ test('a Squarespace studio keeps its front page, journal and old addresses, and 
  // A form for the whole website is not a change of the front page.
  const formed=await ok(await f.request('/api/pane/prepare',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({base:live.id,site:{...live.site,forms:[{id:'places',name:'Ask for a place',submit:'Send',confirmation:'Thank you.',fields:[{key:'mail',label:'Email',type:'email',required:true}]}],pages:live.site.pages.map(page=>page.slug==='contact'?{...page,formId:'places'}:page)}})}))
  const card=await screen('/app/sites');assert.ok(formed.id);assert.match(card,/<p class="state-changes">Changes <a href="\/app\?page=contact">Contact<\/a><\/p>/);assert.match(card,/Form on Contact: Pane’s own contact form → Ask for a place/)
+ // A menu and a forwarded address are read with where they lead, which no preview shows.
+ await ok(await f.request('/api/pane/prepare',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},body:JSON.stringify({base:formed.id,site:{...live.site,navigation:{...live.site.navigation,main:[{label:'Journal',url:'https://elsewhere.example.test/'},{label:'Mats',page:'classes'}]},redirects:[...live.site.redirects,{from:'/mats',to:'/site/classes',status:301}]}})}))
+ const led=await screen('/app/sites');for(const line of ['Menu: Journal, /site/blog → Menu: Journal, https://elsewhere.example.test/','Menu: Mats → /site/classes','Forwarded address: /mats → /site/classes'])assert.ok(led.includes('<li>'+line+'</li>'),line)
+ assert.doesNotMatch(led,/Also changed: /)
  const relinked=await propose(page=>({...page,importedHtml:page.importedHtml.replace(/href="[^"]*\.pdf"/i,'href="https://elsewhere.example.test/list.pdf"')}))
  assert.match(relinked,/<li>Link on Classes: [^<]+, [^ ]+\.pdf → [^<]+, https:\/\/elsewhere\.example\.test\/list\.pdf<\/li>/);assert.doesNotMatch(relinked,/Also changed on Classes/)
  assert.match(await propose(page=>({...page,deleted:true})),/No longer on the website: Classes, \/site\/classes<\/li><li>These forwarded addresses led to Classes and then find nothing: [^<]*\/classes/)
