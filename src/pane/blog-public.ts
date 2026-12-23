@@ -33,7 +33,11 @@ function metadata(site:Site,post:Published){
  const blog=site.blogs!.find(blog=>blog.id===post.blog)!,prefix='/site/'+blog.prefix
  return `<p>By <a href="${prefix}/author/${token(post.authorSlug)}">${escape(post.byline)}</a> · ${when(post.publishedAt,'date',zone(site),site.locale?.locale??'en-US')}</p><nav aria-label="Post categories">${post.categories.map(name=>`<a href="${prefix}/category/${token(name)}">${escape(name)}</a>`).join(' · ')}</nav><nav aria-label="Post tags">${post.tags.map(name=>`<a href="${prefix}/tag/${token(name)}">${escape(name)}</a>`).join(' · ')}</nav>`
 }
-function shell(site:Site,title:string,body:string){return `<div class="public-site"><div class="public-shell"><header class="public-header"><a class="public-brand" href="/site">${escape(site.name)}</a><nav aria-label="Blogs">${(site.blogs??[]).map(blog=>`<a href="/site/${escape(blog.prefix)}">${escape(blog.title)}</a>`).join(' · ')}</nav></header><main class="public-main" id="main"><h1>${escape(title)}</h1>${body}</main></div></div>`}
+/** A list of posts inside the menu and footer of the website, like every other page. */
+function shell(site:Site,slug:string,title:string,body:string){
+ const listed={...site,pages:[...site.pages.filter(page=>page.slug!==slug),{slug,title,body:'',hidden:true}]},others=(site.blogs??[]).filter(blog=>blog.prefix!==slug)
+ return publicPage(listed,slug,'live',true,true).replace('<div class="public-content">',()=>`<div class="public-content">${body}${others.length?`<nav aria-label="Blogs">${others.map(blog=>`<a href="/site/${escape(blog.prefix)}">${escape(blog.title)}</a>`).join(' · ')}</nav>`:''}`)
+}
 const bodyMarkup=(site:Site,post:Published,origin:string)=>contentMarkup(site,post.content,blogPostPath(site,post),origin)
 /** A page or post as plain HTML with full addresses, for a feed or another service. */
 export function contentMarkup(site:Site,content:Published["content"],path:string,origin:string){
@@ -88,7 +92,7 @@ export async function blogResponse(request:Request,site:Site,env:Bindings):Promi
    const visible=selected.slice((page-1)*blog.pageSize,page*blog.pageSize)
    const items=visible.map(post=>`<article><h2><a href="${escape(blogPostPath(site,post))}">${escape(post.content.title)}</a></h2>${featuredImage(post,blogPostPath(site,post))}<p>${escape(post.excerpt)}</p>${metadata(site,post)}</article>`).join('')||'<p>No published posts yet.</p>'
    const archives=[...new Set(posts.map(post=>month(site,post)))].map(month=>`<a href="${prefix}/archive/${month}">${month}</a>`).join(' · ')
-   response=await document(title+' · '+site.name,shell(site,title,items+`<nav aria-label="Blog pages">${page>1?`<a href="?page=${page-1}">Previous page</a>`:''}${page*blog.pageSize<count?`<a href="?page=${page+1}">Next page</a>`:''}</nav><p><a href="${prefix}/feed.xml">RSS feed</a></p><nav aria-label="Blog archives">${archives}</nav>`),'site')
+   response=await document(title+' · '+site.name,shell(site,blog.prefix,title,items+`<nav aria-label="Blog pages">${page>1?`<a href="?page=${page-1}">Previous page</a>`:''}${page*blog.pageSize<count?`<a href="?page=${page+1}">Next page</a>`:''}</nav><p><a href="${prefix}/feed.xml">RSS feed</a></p><nav aria-label="Blog archives">${archives}</nav>`),'site',undefined,undefined,site.locale?.locale)
   }
  }
  return new Response(head?null:response.body,{status:response.status,headers:response.headers})
