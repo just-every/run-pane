@@ -41,6 +41,22 @@ compare again. None of these draft actions publishes the site.
 After publishing, choose **Open live site** to check the result. The public
 website at `/site` now serves that revision.
 
+## Publish a page at a set time
+
+After a page was reviewed, the owner can approve a time for it under
+**Page publication schedule** in the page editor. Until then its **Cancel page
+schedule** button takes the date back. At that time Pane publishes the approved
+version, but a page that was closed or thrown away in the meantime stays that
+way. The date ends without publishing when the page is in the trash, or has got
+a password or a rule for members that the approved version lacks. It also ends when
+the page is published on its own first. Review the page and approve a
+new date if you still want one. A post or item in the trash is not published at its
+date either.
+
+An end date takes a page or collection item off the live website only. Your draft keeps
+it, so **the next publication of the whole website brings it back**. To keep it
+away, put it in the trash before you publish.
+
 ## Restore an earlier version
 
 Open **History**. Each row identifies the business, revision, preparation time

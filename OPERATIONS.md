@@ -150,8 +150,8 @@ none. `/health` and `rer doctor` can be fine in every one of these cases.
 
 When the minute job returns, everything that the owner had approved happens late,
 once, within a minute or two. So look at the planned work under Sites first.
-Cancel a post in Posts and an item in its Publication settings when it should no
-longer appear. A page cannot be cancelled: approve a later time for it. Dates that an agent set do not run
+Cancel a post in Posts, an item in its Publication settings and a page in the page
+editor with **Cancel page schedule** when it should no longer appear. Dates that an agent set do not run
 when they are more than fifteen minutes late: the agent asks again. Reminders
 go out once.
 

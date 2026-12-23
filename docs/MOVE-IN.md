@@ -274,7 +274,10 @@ Before apply the report explains that supported semantic page markup is preserve
 
 Before apply the report shows source, planned and exception counts for every
 content type, comment counts by state, the inventory/URL map, form destinations,
-unfetched media and history left with the old platform. A reviewed map is not
+unfetched media and history left with the old platform. For a site file it also
+lists what the file sets for the whole website and at which addresses, such as
+counters, code, forwarded addresses, goals and forms: read that before you
+apply a file somebody else made. A reviewed map is not
 proof of a redirect on the old domain. Apply rechecks the stored native snapshot,
 per-type applied counts, text/fields, link destinations and missing internal
 links. It also parses the actual production-rendered page output to check
