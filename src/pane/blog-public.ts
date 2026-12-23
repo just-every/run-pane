@@ -5,7 +5,7 @@ import {isProtected} from './access'
 import type {Bindings} from '../auth.server'
 import {preparedImageResponse} from './image-response'
 import {layoutMarkup} from '../../public/pane-layout.mjs'
-import {publicPage,paragraphs} from './public-view'
+import {publicPage,paragraphs,plainWords} from './public-view'
 import {document} from './views'
 import {escape,when} from './ui/kit'
 import {localAt} from './schedule-time'
@@ -42,7 +42,7 @@ const bodyMarkup=(site:Site,post:Published,origin:string)=>contentMarkup(site,po
 /** A page or post as plain HTML with full addresses, for a feed or another service. */
 export function contentMarkup(site:Site,content:Published["content"],path:string,origin:string){
  const resolve=bodyLinkResolver(site,"live",content.slug)
- const markup=content.sections?layoutMarkup(content.sections,(id:string,width:number)=>absolute(origin,path)+'?pane-image='+encodeURIComponent(id)+'&width='+width,site.media,{resolveLink:(href:string)=>{const result=resolve(href);return result?absolute(origin,result):undefined},embedMarkup:(embed:Parameters<typeof embedMarkup>[0])=>embedMarkup(embed,false,true)}):content.importedHtml?importedBody(content.importedHtml,{picture:pictureMarkup(site,(id,width)=>absolute(origin,path)+'?pane-image='+id+'&width='+width),link:href=>pdfLink(site,href)}):paragraphs(content.body).map(text=>'<p>'+escape(text)+'</p>').join('')
+ const markup=content.sections?layoutMarkup(content.sections,(id:string,width:number)=>absolute(origin,path)+'?pane-image='+encodeURIComponent(id)+'&width='+width,site.media,{resolveLink:(href:string)=>{const result=resolve(href);return result?absolute(origin,result):undefined},embedMarkup:(embed:Parameters<typeof embedMarkup>[0])=>embedMarkup(embed,false,true)}):content.importedHtml?importedBody(content.importedHtml,{picture:pictureMarkup(site,(id,width)=>absolute(origin,path)+'?pane-image='+id+'&width='+width),link:href=>pdfLink(site,href)}):paragraphs(content.body).map(text=>'<p>'+plainWords(text)+'</p>').join('')
  return markup.replace(/(?:href|src)="(\/[^"<>]*)"/g,(all:string,path:string)=>all.slice(0,all.indexOf('"')+1)+escape(absolute(origin,path))+'"')
 }
 function rss(site:Site,blog:NonNullable<Site['blogs']>[number],posts:Published[],origin:string){

@@ -23,6 +23,8 @@ import { escape, hidden, key } from './ui/kit'
 
 /** Paragraphs are separated by blank lines; line breaks inside one are kept. */
 export const paragraphs = (body: string) => body.split(/\n\s*\n/).map(text => text.trim()).filter(Boolean)
+/** Plain words for a visitor, in which a whole web address opens what it names. Closing punctuation belongs to the sentence. */
+export const plainWords = (text: string) => text.split(/(https:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]])/).map((part, index) => index % 2 ? `<a href="${escape(part)}">${escape(part)}</a>` : escape(part)).join('')
 
 /**
  * One business page. `live` is the published site at /site; `preview` is a
@@ -35,15 +37,16 @@ export function publicPage(site: Site, slug: string, mode: 'live' | 'preview' | 
   const [, , revisionId, ...previewPath]=(fontBase??'').split('/')
   const previewPrefix=previewPath.length>1?'../'.repeat(previewPath.length-1):revisionId&&!previewPath.length?`./${revisionId}/`:'./'
   const pageUrl = (value: string) => mode === 'preview' ? previewPrefix+encodeURIComponent(value) : mode === 'frame' ? `/app?page=${encodeURIComponent(value)}` : pagePath(site,value)
+  const words = mode === 'frame' ? escape : plainWords
   let body = page?.importedHtml ? importedBody(page.importedHtml,{navigation:mode!=='live',prefixIds:mode==='frame'?'pn-imported-':'',picture:pictureMarkup(site,mode==='live'?(id,width)=>pagePath(site,slug)+'?pane-image='+id+'&width='+width:undefined),link:old=>{
    const href=pdfLink(site,old)
    if(!/^\/site(?:[/?#]|$)/.test(href)||mode==='live')return href
    const url=new URL(href,'https://destination.invalid'),target=site.pages.find(candidate=>pagePath(site,candidate.slug)===url.pathname)
    return target?pageUrl(target.slug)+url.search+(mode==='frame'&&url.hash?'#pn-imported-'+url.hash.slice(1):url.hash):href
-  }}) : (page ? paragraphs(page.body) : []).map(paragraph => `<p>${escape(paragraph)}</p>`).join('')
+  }}) : (page ? paragraphs(page.body) : []).map(paragraph => `<p>${words(paragraph)}</p>`).join('')
   if(page?.sections)body=`<style data-pane-layout>${layoutCss(page.sections)}</style>${layoutMarkup(page.sections,mode==='live'?(id:string,width:number)=>pagePath(site,slug)+'?pane-image='+encodeURIComponent(id)+'&width='+width:undefined,site.media,{resolveLink:bodyLinkResolver(site,mode,slug),embedMarkup:embed=>embedMarkup(embed,mode==='live',gpc||quiet)})}`
   if (page?.layout && !page.importedHtml) body = paragraphs(page.body).map(paragraph => {
-   const [heading,...lines] = paragraph.split('\n'), text = lines.map(line=>`<p>${escape(line)}</p>`).join('')
+   const [heading,...lines] = paragraph.split('\n'), text = lines.map(line=>`<p>${words(line)}</p>`).join('')
    return page.layout === 'faq' ? `<details><summary>${escape(heading)}</summary>${text}</details>` : `<section><h2>${escape(heading)}</h2>${text}</section>`
   }).join('')
   const form=typedForm(site,slug)
