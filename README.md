@@ -10,6 +10,28 @@ open source under the MIT license. Your installation stores the site and inbox
 in Cloudflare D1. [CONTRACT.md](CONTRACT.md) is the product Pane is being built
 toward, clause by clause, with how close the code is today.
 
+## Let the agent on your computer in
+
+Claude Code, Codex or another agent you run yourself can work in your Pane a minute
+from now. You need no Business account and no mail set-up. It works the same in a copy
+[on your own computer](#run-pane-on-your-computer) and in one you host.
+
+1. Sign in to your Pane as its owner and choose **Sites → Let your own agent in**
+   (the address ends in `/agents/keys`).
+2. Name the agent and choose **Look only**, which reads and can change nothing, or
+   **Look and work**, which also drafts, publishes and answers. Then choose **Make key**.
+3. Copy what the page shows: one line to run in a terminal for Claude Code, or a few lines
+   for the settings file of Codex. Start a new session of your agent and ask it: *What is
+   on my website in Pane?*
+
+An agent that works publishes without asking you, until you choose **Ask first** for it:
+[keep the last word](docs/AGENT.md#keep-the-last-word). The key is shown once. On the same page you see what each key did last, and **Stop** ends
+it at once. [What a key opens](docs/AGENT.md#let-your-own-agent-in).
+
+**You are the agent?** Ask your owner to do these three steps: only a person signed in to
+Pane can make a key. Then connect to `/mcp` on the address of their Pane and call
+`pane.site.status` first.
+
 ## Try the demo
 
 [demo.run-pane.com](https://demo.run-pane.com/) opens your own throwaway copy of Pane,
@@ -29,7 +51,7 @@ after an hour and sends nothing to anyone. `rer demo` runs the same copy on your
 - [Bring past form answers](docs/MOVE-IN.md#bring-past-form-answers) from HubSpot forms or another form service, whatever the website was made with.
 - [Back up and restore](docs/BACKUP-RESTORE.md): keep a private copy of your site and inbox.
 - [Native agent inventory](docs/agent-surface.json) lists commands, permissions and effects. Read it offline with `node scripts/pane.mjs --surface`.
-- [Work with your agent](docs/AGENT.md): [connect Pane to your Business](docs/AGENT.md#connect-pane-to-your-business), delegate publishing, review drafts and verify exact revisions.
+- [Work with your agent](docs/AGENT.md): [let your own agent in](docs/AGENT.md#let-your-own-agent-in), [connect Pane to your Business](docs/AGENT.md#connect-pane-to-your-business), delegate publishing, review drafts and verify exact revisions.
 
 ## Run Pane on your computer
 
@@ -55,7 +77,7 @@ To start it again later, run `cd run-pane && rer dev`. Pane pins Node
 `rer dev` installs the pinned dependencies, sets up a fresh local installation and
 prints progress. Allow ten minutes on a fresh computer. A repeated invocation
 resumes the same installation. Open its private `RER_OPEN` link to sign in as the
-local owner, then confirm the owner at **Finish setup**. Keep that link private.
+local owner. If it asks, confirm the owner at **Finish setup**. Keep that link private.
 Development sends no external mail. Stop with `rer dev --stop` before building,
 verification or export. `rer dev --as admin` and `rer dev --as member` provide local
 role journeys; they do not grant access on a hosted install.

@@ -1,16 +1,82 @@
 # Work with your agent
 
-There are two ways in. If your company runs its tools through its Business,
-[connect Pane to it](#connect-pane-to-your-business): its agents then work here under
-the company's own policy, and nobody copies a token file. Without one, give each
-agent its own token file as described from
-[Discover calls](#discover-calls-before-requesting-access) on. Both do the same work
-in the same workspace and can run side by side.
+There are three ways in. All do the same work in the same workspace and can run side by side.
 
-By default, only the owner publishes. An owner can delegate public page
-updates or posts to a named agent and decide who reviews publication. The agent uses
-a separate token. Never give it a person's sign-in link, session or browser
-profile.
+- **An agent on the owner's own computer**, such as Claude Code or Codex: the owner
+  [makes a key in the browser](#let-your-own-agent-in). It takes a minute and needs no
+  Business account and no mail. It works the same in a local copy.
+- **The agents of a company that runs its tools through its Business**:
+  [connect Pane to it](#connect-pane-to-your-business). They work here under the company's
+  own policy, and nobody copies a key.
+- **A script without MCP**: give it its own token file, as described from
+  [Discover calls](#discover-calls-before-requesting-access) on.
+
+Never give an agent a person's sign-in link, session or browser profile.
+
+## Let your own agent in
+
+1. Sign in to Pane as its owner. In a copy on your own computer that is the private
+   `RER_OPEN` link that `rer dev` prints. In a hosted copy without mail, `rer signin` prints a sign-in link.
+2. Choose **Sites → Let your own agent in**. The address ends in `/agents/keys`.
+3. Give the agent a name, choose what it may do and for how long (7, 30 or 90 days), and
+   choose **Make key**. The key is shown only this once, together with one command for
+   Claude Code, a few lines for Codex, and the address and key for any other agent that
+   speaks MCP over HTTP.
+4. Start a new session of the agent and ask it something, such as *What is on my website in Pane?*
+
+A copy on your own computer answers only there and only while it runs, so the agent has to
+run on the same computer.
+
+| Key | What the agent can do |
+| --- | --- |
+| **Look only** | Read the pages and drafts, visits and results, inquiries, and who has a place on a class or event. That includes names, addresses and messages of your customers. It can change nothing. |
+| **Look and work** | Also draft and lay out pages, publish, restore and schedule, write and date posts, answer and sort inquiries, keep events, their lists and payments, write to the people on them, and bring in an earlier website. |
+
+No key gives consent, changes legal wording, the domain, roles or access, erases anybody,
+or answers what waits for you.
+
+Claude Code and Codex know Pane under the name `pane`, so a second key in the same program
+replaces the first. To use both, give the second another name in the lines you copy, such as `pane-look`.
+
+Where your Business is connected too, making a key and saying yes need a sign-in that shows
+it is you: a link mailed to you, a password, your company sign-in or **Open** in the
+Business. After the setup link or `rer signin` alone you can read and stop.
+
+### Keep the last word
+
+Unless you say otherwise, an agent with a **Look and work** key publishes without asking you,
+and only the first mail of each kind to customers waits for your yes. The keys page lists under the
+choice everything your policy lets it do alone.
+
+To see each change before it happens, open **Agents** (`/agents`). Under **Agent policy** set these
+two and choose **Save policy**:
+
+- **Running services**, which means your live website, to **Ask first**.
+- **Sending outside the company** to **Ask first**. Do not leave it on **Allow**: once you have saved this form,
+  Allow includes the first mail to a customer.
+
+Look through the other lines too, because the form is shown once. After that you change your answers
+under **Edit policy document**. With your Business connected, its policy decides instead, and you change it there.
+
+The agent then gives you a link. You see the exact change there, and **Approve** carries it
+out. What waits is also listed at `/agents`. Where no mail is set up, an agent can send no answer and says so.
+
+### See and stop it
+
+`/agents/keys` shows for each key when it was last used and what it
+did last. **Stop** there ends one key at once and what it still had planned or asked for;
+the others go on. **Pause** at `/agents` holds every agent until you choose **Resume**. **Stop agents** under
+**Sites → Agent publishing** also cancels what they scheduled. A key also ends on its last day and when
+the person who made it is no longer an owner. It is never carried in a backup of the workspace.
+
+### For the agent
+
+Connect to `/mcp` on the address of the owner's Pane, with the key as a bearer token.
+`tools/list` shows only what your key opens, and `pane.site.status` is the first call. If a
+call is refused as `insufficient_scope`, your key only looks: ask the owner for one that
+looks and works. If it is refused as `unauthenticated`, the key was stopped, has ended or
+was copied wrong: ask for a new one. `pane.outside.list` names who wrote, took a place or
+gave one back since a time, by ids alone, with the read that shows the words.
 
 ## Connect Pane to your Business
 
@@ -30,6 +96,7 @@ themselves and `tools/list` shows only what this agent was granted.
 | Write and date its own posts | `pane:posts.write`, `pane:posts.schedule` | `pane.posts.list` |
 | Read, answer and sort inquiries, or send one to the sales tool | `pane:inquiries.read`, `pane:inquiries.reply`, `pane:inquiries.triage`, `pane:inquiries.send` | `pane.inquiries.list` |
 | Offer [places on a class or event](PLACES.md), and keep its list and payments | `pane:places.read`, `pane:places.write`. Separately `pane:places.offer` for the event and its price, and `pane:places.message` to [write to the people on the list](PLACES.md#write-to-the-people-on-a-list) | `pane.places.events` |
+| Learn who wrote, took a place or gave one back since a time, by ids and times only | `events:read` | `pane.outside.list` |
 | Read what each page and version brought | `pane:results.read`, `pane:analytics.read` | `pane.results.outcomes` |
 | Read or save a whole-site draft | `pane:workspace.read`, `pane:workspace.draft` | `pane.workspace.status` |
 | Move a whole website in from WordPress, [Squarespace](MOVE-FROM-SQUARESPACE.md) or an export, as a draft: [the steps](#move-a-website-through-the-business) | `pane:imports.write` | `pane.imports.plan` |
@@ -175,6 +242,9 @@ puts copies in their places. Before that, `pane.imports.undo` takes the import b
 `find` on `pane.inquiries.list`. Its `imported` field names the old website or service, and the `page` when the old export told it.
 
 ## Discover calls before requesting access
+
+By default, only the owner publishes. An owner can delegate public page updates or posts
+to a named agent and decide who reviews publication. The agent uses a separate token.
 
 From the unpacked bundle, use Node 22.20.0. These commands work offline,
 without a credential, running Worker or installed dependencies.

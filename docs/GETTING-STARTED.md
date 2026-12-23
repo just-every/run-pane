@@ -32,11 +32,17 @@ ten minutes. If interrupted, repeat `rer dev` to resume.
 
 The terminal prints `RER_READY` with the app address and a private `RER_OPEN`
 link. Open the latter on the same computer to sign in as the local owner.
-Review the owner name and email, confirm the checkbox and choose **Finish setup**.
+If it asks, review the owner name and email, confirm the checkbox and choose **Finish setup**.
 Development sends no external email. Treat `RER_OPEN` as a credential.
 
 For a local installation with your real mailbox, run `npx -y @runeditrun/rer setup just-every/run-pane`
 in place of the one line and enter it at the prompt, then `cd run-pane && rer dev`.
+
+## Let your agent do it
+
+Claude Code, Codex or another agent on the same computer can write these pages and look after
+the website. Choose **Sites → Let your own agent in**, make a key and copy the line the page shows.
+You need no Business account for it: [Let your own agent in](AGENT.md#let-your-own-agent-in).
 
 ## Add the five pages
 
