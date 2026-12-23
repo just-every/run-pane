@@ -72,7 +72,9 @@ function openProof(env: Bindings) {
  } catch { return {} }
 }
 export function operatorAuth(env: Bindings, mailSender?: MailSender) {
- return createOperatorAuth({ ...openProof(env), db: env.DB, config: authConfig(env), mailSender: mailSender ?? operatorAuthMail(env), mailProofDeployment: env, clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
+ // The Business relay delivers to the owner only. Nobody else is asked for a link that cannot arrive.
+ const relayed = env.MAIL_PROVIDER === 'rer' ? { hooks: { mailReaches: ({ email }: { email: string }) => email.trim().toLowerCase() === env.OWNER_EMAIL.trim().toLowerCase() } } : {}
+ return createOperatorAuth({ ...openProof(env), ...relayed, db: env.DB, config: authConfig(env), mailSender: mailSender ?? operatorAuthMail(env), mailProofDeployment: env, clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
 }
 
 const privateHeaders = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex, nofollow' }
