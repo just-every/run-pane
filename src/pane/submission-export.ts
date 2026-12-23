@@ -41,8 +41,9 @@ export async function submissionForms(db:D1Database,site?:Site) {
  for(const record of records)if(!forms.has(record.form_id))forms.set(record.form_id,record.form_name)
  return [...forms].map(([id,name])=>({id,name}))
 }
-// Quote every cell and neutralize spreadsheet formulas, retaining the original stored value.
-const cell=(value:string)=>'"'+(/^[\s]*[=+@-]/.test(value)?"'"+value:value).replaceAll('"','""')+'"'
+// Quote every cell and neutralize spreadsheet formulas, retaining the original stored value. Signs nobody can see do
+// not hide one: spreadsheets drop them.
+const cell=(value:string)=>'"'+(/^[\s\p{Cc}\p{Cf}]*[=+@-]/u.test(value)?"'"+value:value).replaceAll('"','""')+'"'
 export const csv=(lines:string[][])=>lines.map(line=>line.map(cell).join(',')).join('\r\n')+'\r\n'
 export const csvResponse=(file:string,name:string)=>new Response(file,{headers:{'content-type':'text/csv; charset=utf-8','content-disposition':`attachment; filename="${name}"`,'cache-control':'private, no-store','x-content-type-options':'nosniff','x-robots-tag':'noindex, nofollow','content-security-policy':"default-src 'none'; sandbox",'vary':'Cookie'}})
 export async function submissionCsv(db:D1Database,query:URLSearchParams) {
