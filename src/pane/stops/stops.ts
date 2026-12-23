@@ -72,7 +72,8 @@ export async function stopsSince(db:D1Database,since='',without:readonly string[
 }
 
 const companyRelay=(env:Bindings)=>env.AUTH_LOCAL==='true'?undefined:relayStops(env)
-export const throughRelay=(env:Bindings)=>!!companyRelay(env)
+/** Whether the relay can carry stops. With other settings nothing can be asked, so letters wait and agents carry the stops. */
+export const throughRelay=(env:Bindings)=>!!companyRelay(env)&&!!env.MAIL_API_KEY&&/^https:\/\/[^/]+\/api\/managed-mail\/send$/.test(env.MAIL_RELAY_URL??'')
 /** Tell the company's mail relay each stop heard here. One counts as told only once the relay has answered. False while some wait. */
 export async function tellStops(env:Bindings):Promise<boolean>{
  const relay=companyRelay(env),db=env.DB
