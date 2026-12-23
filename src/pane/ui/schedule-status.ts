@@ -28,7 +28,7 @@ function scheduleHistory(schedules: ScheduleOverview, locale = 'en-US'): string 
 }
 
 /** What agents planned. A plan that was dropped after a yes stands first, for the approval itself says no more about it. */
-function planned(data: Dashboard): string {
+export function planned(data: Dashboard): string {
  if (!data.agentPlans?.length) return ''
  const time = (at: number) => businessTime(at, data.timeZone ?? 'America/New_York', data.locale), dropped = data.agentPlans.filter(plan => plan.state === 'dropped'), ahead = data.agentPlans.filter(plan => plan.state !== 'dropped')
  return (dropped.length ? `<div class="notice" role="alert"><strong>Planned by an agent, but not published</strong><ul>${dropped.map(plan => `<li>${escape(plan.title)}, planned for ${time(plan.due)}. ${escape(plan.why!)}</li>`).join('')}</ul><p>It needs a new time and your yes again. Tell your agent if you still want it.</p></div>` : '') +

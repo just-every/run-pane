@@ -29,6 +29,7 @@ import { slugs } from '../content'
 import { paragraphs, publicPage } from '../public-view'
 import { changeSummary, siteChanges, type PageChange } from './changes'
 import { declinedNote } from './draft-changes'
+import { planned } from './schedule-status'
 import { escape, form, hidden, icon, key, pageBrick, short, when } from './kit'
 
 const sitePath = (slug: string,site?: Site) => site ? pagePath(site,slug) : slug === 'home' ? '/site' : `/site/${slug}`
@@ -121,7 +122,7 @@ export function editor(data: Dashboard, requested: string): string {
   const desktop = `<section class="desktop" aria-label="Desktop preview of ${escape(page.title)}"><div class="desktop-bar" aria-hidden="true"><i></i><i></i><i></i><span>${sitePath(slug,site)}</span></div><div class="desktop-viewport"><div class="desktop-page" data-style-preview>${publicPage(site, slug, 'frame',false,false,undefined,undefined,'/preview/'+encodeURIComponent(draft.id)+'/'+encodeURIComponent(slug))}</div></div></section>`
   const by = data.people[draft.actor] ?? 'a former team member'
   const chip = `<a class="chip" href="/app/sites#history"><span class="chip-icon">${icon('history')}</span><span class="chip-copy"><strong>${same ? 'Live' : 'Prepared'} · ${escape(by)}</strong><span>Revision <code>${short(draft.id)}</code> · ${when(draft.created_at, 'short',data.timeZone,data.locale)}</span></span>${icon('arrow')}</a>`
-  return `<script src="/pane-autosave.js" defer></script>${declinedNote(data.declined)}${pageBar(data, slug, changed, owner, canEdit)}<div class="canvas canvas-fit">${markNote(data, false)}<div class="stage">${phone}<div class="side"><div class="cardstack">${editCard(site, page, draft.id, canEdit, Boolean(data.live) && !change.changed,can(data,'settings:write'),owner)}${owner?pageSchedule(data,page):''}${alertCard(data, page, change, canEdit)}</div>${desktop}</div></div></div>${dock(activePages(site), slug, entry => changes[entry]?.changed ?? false, chip,site,data.timeZone,data.locale)}`
+  return `<script src="/pane-autosave.js" defer></script>${declinedNote(data.declined)}${data.agentPlans?.length ? `<section class="card" aria-label="Planned by agents">${planned(data)}</section>` : ''}${pageBar(data, slug, changed, owner, canEdit)}<div class="canvas canvas-fit">${markNote(data, false)}<div class="stage">${phone}<div class="side"><div class="cardstack">${editCard(site, page, draft.id, canEdit, Boolean(data.live) && !change.changed,can(data,'settings:write'),owner)}${owner?pageSchedule(data,page):''}${alertCard(data, page, change, canEdit)}</div>${desktop}</div></div></div>${dock(activePages(site), slug, entry => changes[entry]?.changed ?? false, chip,site,data.timeZone,data.locale)}`
 }
 
 function pageSchedule(data:Dashboard,page:Page):string{
