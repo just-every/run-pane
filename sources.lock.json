@@ -148,11 +148,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "89ad9800c6c999e1fada57709933fe3ea25e37283945a4fb8a1c55cd7bf5fe4b",
+      "sha256": "3f22f438d59121117374b72f434e1714819effe7e3dc00973edb9ef6176e41f9",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "90ca83e88f1437bb2b51cfd684eb5a1fb05831ce2446f00320b5adbe07fbaa50",
+      "sha256": "222cfd2ad4a4fe4085e1058a80229c1445f6784726750f0bcee8eaa57f39d35d",
       "executable": false
     },
     "CLAUDE.md": {
@@ -184,7 +184,7 @@
       "executable": false
     },
     "docs/AGENT.md": {
-      "sha256": "d5180920e8346cdc2c88b43349ba8d4ab1ae4ab703721f57280ce39eced98101",
+      "sha256": "0ff2915331e074301467bad67323e65ed9fb0ea689ec5dfc40adfdd587842987",
       "executable": false
     },
     "docs/AI.md": {
@@ -1232,7 +1232,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "8efc6b468c5f502e7434bcfe5e785c36b457f17eaeb3e57cd5aa7eaf9f1da62d",
+      "sha256": "ff636881ae03467c9bfe469798d366944a7b420fb33e50cd755cf215ebf6d009",
       "executable": false
     },
     "rer-project.json": {
@@ -1800,7 +1800,7 @@
       "executable": false
     },
     "src/modules/agent-door/answers.ts": {
-      "sha256": "3dde9856a0c6de042b850f6901ad8cccbbea0b50f71f0e6e8b0d42947b85e79e",
+      "sha256": "0c2cb7b181377f860f004de2eb2e4b860f325178713b0dc997127dd8571ba810",
       "executable": false
     },
     "src/modules/agent-door/approval-execution.ts": {
@@ -2300,7 +2300,7 @@
       "executable": false
     },
     "src/modules/agent-door/wire.ts": {
-      "sha256": "2da8b3cc1ab8efab810a555591517c74f4a2e0f390b274633e82d6f28e10ea19",
+      "sha256": "fe8823acad440ca4eaa560ba377c978f90d8b3575bd9c1016284aaab1310d1b3",
       "executable": false
     },
     "src/modules/ai/client.mjs": {
