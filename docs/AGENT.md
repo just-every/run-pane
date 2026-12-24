@@ -67,6 +67,30 @@ under **Edit policy document**. With your Business connected, its policy decides
 The agent then gives you a link. You see the exact change there, and **Approve** carries it
 out. What waits is also listed at `/agents`. Where no mail is set up, an agent can send no answer and says so.
 
+### Take back a lasting yes
+
+At `/agents`, **Goes out without asking you** lists each kind of mail you gave a lasting yes to.
+Choose **Take back** there. The next mail of that kind asks you again, unless company policy or a
+newer lasting yes decides it:
+
+| What your policy says about sending outside the company (`external`) | The next mail |
+| --- | --- |
+| Nothing by name, only a `*` rule that allows | Asks you, unless you gave a newer lasting yes |
+| **Allow**, or **Allow, then review** | Goes out without asking, also right after **Take back** |
+| **Ask first** | Asks whomever the rule names, each time |
+| **Block** | Is refused, and nobody is asked |
+
+A narrower `external` rule, such as one for a single agent, wins over the general one for the mail it
+covers, whether it is stricter or not. So read them all under **Edit policy document**, or in your Business.
+These mails also count as reading personal data, and the strictest answer decides.
+To be asked for the first mail of each kind again, remove the `external` rules that allow it.
+
+**Take back** calls back nothing you already approved. A mail you said yes to can still go out, once, also
+when it had not left yet. If a message you approved with **Yes to this one only** did not reach
+everybody, the agent may send it to the rest on that same yes, unless your policy asks or blocks.
+A message that runs on the lasting yes itself stops before the people it has not
+come to yet. Planned dates of pages, posts and items do not rest on a lasting yes. Cancel them where they were planned.
+
 ### See and stop it
 
 `/agents/keys` shows for each key when it was last used and what it
@@ -127,8 +151,9 @@ company's policy names the class `external` and lets it go. A `*` rule does not 
 There are three kinds: an answer to an inquiry, a message to people who have a place, and
 a message to people who wait for one, were offered one or lost theirs. The owner reads the
 exact words and says yes to that one mail, or to that kind from then on. Such a lasting
-yes covers all of the company's agents and ends when the owner takes it back at `/agents`.
-An `external` rule that asks a person or blocks still decides every mail.
+yes covers all of the company's agents and ends when the owner [takes it back](#take-back-a-lasting-yes)
+at `/agents`. The next one of that kind then asks again, unless company policy or a newer lasting yes
+decides it. An `external` rule that asks a person or blocks still decides every mail it covers.
 
 ### Choose what the website counts
 
@@ -674,9 +699,22 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.34 use the [switch checklist](../CHANGELOG.md). Pause and drain before each
-switch. It applies `0069_stops.sql` once, before its Worker serves. Keep both stores, the
-full ledger, audit, receipts and access controls. Decide what waits at `/agents`
+For 0.1.35 use the [switch checklist](../CHANGELOG.md). It has no migration. Pause and drain before each
+switch, and wait until no request at `/agents` still reads **Approved. The action is running**. Keep both stores, the
+full ledger, audit, receipts and access controls.
+
+From 0.1.30 to 0.1.34 a lasting yes that the owner took back could return, when an earlier yes to the same kind
+finished after it. The update stops that and does not undo it: a lasting yes that already returned still
+stands. So have the owner open `/agents` once 0.1.35 serves and take back, under
+**Goes out without asking you**, every kind they do not want. Only then may they loosen a rule they set to
+**Ask first** for this reason. [What decides the next mail](#take-back-a-lasting-yes) names the rules to read.
+Where a request reads that the action may have taken effect, do not send it again. Look first whether it went out.
+
+The fault is back after an undo to 0.1.34. So let approved actions finish first, and have the owner choose only
+**Yes to this one only** while 0.1.34 serves. Go back as [Go back](../OPERATIONS.md#go-back) says for no new migrations,
+and look at **Goes out without asking you** after each switch.
+
+**Earlier 0.1.34 switch.** It applies `0069_stops.sql` once, before its Worker serves. Decide what waits at `/agents`
 before each switch, above all on the way back. A yes afterwards can answer
 `approval_evidence_changed`: nothing was done, and the agent asks again. After the update ask the owner for
 new access, because no key and no agent gains any by the update, and bring in the
