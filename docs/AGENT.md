@@ -154,6 +154,8 @@ exact words and says yes to that one mail, or to that kind from then on. Such a 
 yes covers all of the company's agents and ends when the owner [takes it back](#take-back-a-lasting-yes)
 at `/agents`. The next one of that kind then asks again, unless company policy or a newer lasting yes
 decides it. An `external` rule that asks a person or blocks still decides every mail it covers.
+One that was taken back on 0.1.30 to 0.1.34 may stand again. So once 0.1.35 serves, the owner looks at `/agents`
+and at the `external` rules, as [the switch notes](#reverse-and-return-with-the-same-installation) say.
 
 ### Choose what the website counts
 
