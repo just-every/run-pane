@@ -1325,6 +1325,29 @@ test('an answer to an inquiry through the Business is called accepted, never sen
  assert.equal((await again('ida','It costs $240.')).error,'outcome_unknown')
  await a.owner('/api/pane/messages/update',{id:'ida-inquiry',status:'replied'})
  assert.equal(ok(await again('ida','We come on Friday.')).delivery,'accepted');assert.equal(a.mail.length,count+2)
+ // Whoever pressed send twice has two inquiries, and an answer that may have left for one of them holds back the other too.
+ const twice=async(name,ago)=>{
+  for(const [id,email] of [[name+'-inquiry',name+'@example.test'],[name+'-second',name[0].toUpperCase()+name.slice(1)+'@Example.test']])
+   await a.db.prepare('INSERT INTO pane_messages(id,name,email,message,created_at) VALUES(?,?,?,?,?)').bind(id,name,email,question,new Date(Date.now()-ago).toISOString()).run()
+ }
+ const to=async(id,body='It is $240.')=>act('pane.inquiries.reply',{id,version:ok(await agent('pane.inquiries.list',{id})).items[0].version,subject:'Your windows',body})
+ await twice('sam',60_000);await twice('eve',60_000);answer=()=>new Response(null,{status:503})
+ for(const name of ['sam','eve'])assert.equal(ok(await to(name+'-inquiry')).delivery,'uncertain')
+ answer=()=>undefined;const before=a.mail.length
+ for(const body of ['It is $240.','It costs $240.'])assert.equal((await to('sam-second',body)).error,'outcome_unknown',body)
+ await agent.policy({...autonomousPolicy(),rules:[{id:'ask',class:'external',do:'approval',approver:['role:owner'],wait:'P30D'},...autonomousPolicy().rules]})
+ assert.equal((await to('sam-second')).error,'outcome_unknown','Not even a yes sends the same words twice')
+ assert.ok((await a.view((await to('sam-second','It costs $240.')).pending)).summary.items.some(line=>/^Before this one: .*Nobody knows whether it went out\.$/.test(line)))
+ await agent.policy(mails());assert.equal(a.mail.length,before)
+ // A status by a person on either inquiry settles it, and so does an answer of their own. The same words stay back only where they were sent.
+ await a.owner('/api/pane/messages/update',{id:'sam-second',status:'replied'})
+ assert.equal((await to('sam-inquiry')).error,'outcome_unknown');assert.equal(ok(await to('sam-inquiry','We come on Friday.')).delivery,'accepted')
+ await a.owner('/api/pane/messages/reply',{id:'eve-second',subject:'Your windows',body:'It is $240.',confirm:'send-reply',idempotency:randomUUID()})
+ assert.equal(ok(await to('eve-inquiry','We come on Friday.')).delivery,'accepted')
+ // Another inquiry after the answer is a new question.
+ await twice('kim',60_000);answer=()=>new Response(null,{status:503});await to('kim-inquiry');answer=()=>undefined
+ await a.db.prepare("INSERT INTO pane_messages(id,name,email,message,created_at) VALUES('kim-later','kim','kim@example.test','And the gutters?',?)").bind(new Date().toISOString()).run()
+ assert.equal(ok(await to('kim-later')).delivery,'accepted')
 })
 
 // Every request below is one reply that mails one person. Only the clock moves: nothing waits.

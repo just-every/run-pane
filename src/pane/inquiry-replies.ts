@@ -11,14 +11,18 @@ const outcome=(id:string,status:string,why=refusedMail):{id:string;status:string
 export const answered='decided_at=COALESCE(decided_at,-1)+1'
 /** read: a person read this very answer, and what is known of the one before it, and said yes to it. */
 type Delegated={agent:string;read:boolean;checks:D1PreparedStatement[];condition:string;values:unknown[];after:D1PreparedStatement[]}
-/** The latest answer to the inquiry `m`, while nobody knows whether it went out and nothing has settled that. The person
- * who wrote settles it by writing again, and somebody in the inbox by an answer of their own that the mail service took, or by a status. */
-const unsettled=`(SELECT r.id FROM pane_inquiry_replies r WHERE r.message_id=m.id AND r.status IN ('sending','uncertain')
-  AND NOT EXISTS(SELECT 1 FROM pane_inquiry_replies l WHERE l.message_id=m.id AND l.status='accepted' AND (l.created_at,l.rowid)>(r.created_at,r.rowid))
-  AND NOT EXISTS(SELECT 1 FROM pane_messages n WHERE n.email=m.email AND n.id!=m.id AND n.created_at>r.created_at)
-  AND NOT EXISTS(SELECT 1 FROM pane_activity a WHERE a.subject='enquiry:'||m.id AND a.action='workspace.change' AND a.agent IS NULL AND a.actor IS NOT NULL
-   AND (m.status IN ('replied','booked','closed') OR json_extract(a.details,'$.status') IS NOT NULL) AND a.sequence>(SELECT MAX(sequence) FROM pane_activity WHERE subject='enquiry:'||m.id AND action='enquiry.reply'))
-  ORDER BY r.created_at DESC,r.rowid DESC LIMIT 1)`
+/** Every answer `r` to the person who sent the inquiry `m`, under whichever inquiry. Whoever presses send twice has two, and reads both answers. */
+const toThem='pane_inquiry_replies r JOIN pane_messages o ON o.id=r.message_id AND lower(o.email)=lower(m.email)'
+/** Nobody knows whether the answer `r` went out, and nothing has settled that. The person who wrote settles it by writing again, and
+ * somebody in the inbox by an answer that the mail service took, or by a status, on any inquiry of this person. */
+const open=`(r.status IN ('sending','uncertain')
+  AND NOT EXISTS(SELECT 1 FROM pane_inquiry_replies l JOIN pane_messages k ON k.id=l.message_id WHERE lower(k.email)=lower(m.email) AND l.status='accepted' AND (l.created_at,l.rowid)>(r.created_at,r.rowid))
+  AND NOT EXISTS(SELECT 1 FROM pane_messages n WHERE lower(n.email)=lower(m.email) AND n.created_at>r.created_at)
+  AND NOT EXISTS(SELECT 1 FROM pane_messages k JOIN pane_activity a ON a.subject='enquiry:'||k.id WHERE lower(k.email)=lower(m.email) AND a.action='workspace.change' AND a.agent IS NULL AND a.actor IS NOT NULL
+   AND (k.status IN ('replied','booked','closed') OR json_extract(a.details,'$.status') IS NOT NULL) AND a.sequence>(SELECT MAX(sequence) FROM pane_activity WHERE subject='enquiry:'||r.message_id AND action='enquiry.reply')))`
+const unsettled=`(SELECT r.id FROM ${toThem} WHERE ${open} ORDER BY r.created_at DESC,r.rowid DESC LIMIT 1)`
+/** An answer whose very words stay here: for its own inquiry always, and for another one of this person until it is settled. */
+const mayRepeat=`(r.message_id=m.id AND r.status IN ('sending','uncertain') OR ${open})`
 /** Explicit, idempotent user send. A crash after provider acceptance remains
  * sending/uncertain and is never automatically replayed. */
 /** Somebody who inquires asks for an answer. A stop they said since then ends that, and one from before does not. */
@@ -49,7 +53,7 @@ export async function replyToInquiry(env:Bindings,actor:string,input:Record<stri
  // before any mail leaves.
  const saved=await env.DB.batch([...(delegated?.checks??[]),
   env.DB.prepare(`INSERT INTO pane_inquiry_replies(id,message_id,actor,subject,body,status,created_at)
-   SELECT ?,m.id,?,?,?,'sending',? FROM pane_messages m WHERE m.id=? ${delegated?`AND ${delegated.condition}${delegated.read?'':` AND ${unsettled} IS NULL`} AND NOT EXISTS(SELECT 1 FROM pane_inquiry_replies r WHERE r.message_id=m.id AND r.status IN ('sending','uncertain') AND r.subject=? AND r.body=?)`:''}
+   SELECT ?,m.id,?,?,?,'sending',? FROM pane_messages m WHERE m.id=? ${delegated?`AND ${delegated.condition}${delegated.read?'':` AND ${unsettled} IS NULL`} AND NOT EXISTS(SELECT 1 FROM ${toThem} WHERE r.subject=? AND r.body=? AND ${mayRepeat})`:''}
    ON CONFLICT(id) DO NOTHING RETURNING id`).bind(replyId,actor,input.subject.trim(),input.body.trim(),new Date().toISOString(),id,...(delegated?[...delegated.values,input.subject.trim(),input.body.trim()]:[])),
   ...(delegated?.after??[])])
  const inserted=saved[delegated?.checks.length??0].results[0]
@@ -94,9 +98,10 @@ export type EarlierAnswer={id:string;subject:string;status:string;created_at:str
 /** Why an agent's answer with the same words stays here. A person can still send it once more by hand. */
 export const mayHaveGone=({created_at}:EarlierAnswer)=>`This very answer was on its way on ${created_at}, and nobody knows whether it went out. It is not sent twice. Tell a person: they can look in the mail service, ask the person who wrote, or send it once more by hand in Pane under Inquiries.`
 /** Why other words stay here too. Whoever got the first answer would read a second one that nobody meant to send. */
-export const notSettled=({subject,created_at}:EarlierAnswer)=>`The answer “${subject}” was on its way to this person on ${created_at}, and nobody knows whether it went out. Until that is settled, Pane sends no other answer to this inquiry that nobody has read and said yes to. Tell a person: they can look in the mail service or ask the person who wrote. If it did not arrive, they send the answer in Pane under Inquiries. If it did, they set the status there to Replied.`
+export const notSettled=({subject,created_at}:EarlierAnswer)=>`The answer “${subject}” was on its way to this person on ${created_at}, and nobody knows whether it went out. Until that is settled, Pane sends no other answer to this person that nobody has read and said yes to. Tell a person: they can look in the mail service or ask the person who wrote. If it did not arrive, they send the answer in Pane under Inquiries. If it did, they set the status there to Replied.`
 export const unsettledAnswer=(db:D1Database,message:string)=>db.prepare(`SELECT id,subject,status,created_at FROM pane_inquiry_replies WHERE id=(SELECT ${unsettled} FROM pane_messages m WHERE m.id=?)`).bind(message).first<EarlierAnswer>()
-/** The last answer Pane sent, or may have sent, for this inquiry. With `same` only one with exactly these words that nobody knows the outcome of. */
-export const earlierAnswer=(db:D1Database,message:string,same?:{subject:string;body:string})=>db.prepare(`SELECT id,subject,status,created_at FROM pane_inquiry_replies
- WHERE message_id=?1 AND (status IN ('sending','uncertain') AND (?2 IS NULL OR subject=?2 AND body=?3) OR status='accepted' AND ?2 IS NULL) ORDER BY created_at DESC,rowid DESC LIMIT 1`)
+/** The last answer Pane sent, or may have sent, for this inquiry, or may have sent this person for another one. With `same` only one with
+ * exactly these words that nobody knows the outcome of. */
+export const earlierAnswer=(db:D1Database,message:string,same?:{subject:string;body:string})=>db.prepare(`SELECT r.id,r.subject,r.status,r.created_at FROM pane_messages m JOIN ${toThem}
+ WHERE m.id=?1 AND (${mayRepeat} AND (?2 IS NULL OR r.subject=?2 AND r.body=?3) OR r.message_id=m.id AND r.status='accepted' AND ?2 IS NULL) ORDER BY r.created_at DESC,r.rowid DESC LIMIT 1`)
  .bind(message,same?.subject.trim()??null,same?.body.trim()??null).first<EarlierAnswer>()

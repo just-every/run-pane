@@ -252,11 +252,14 @@ Restoring an earlier version cannot bring back a Vane address that is no longer 
   the draft with `pane.workspace.pages` and writes back what is live, or the owner uses
   **Throw this draft away** in Sites.
 - **When nobody knows whether a mail left**, the agent reads `uncertain`, or that the outcome of
-  the call is unknown. Pane does not send the same words to that inquiry again. Other words go out
-  only after a yes to that very mail, which shows the earlier one, and never on a lasting yes or
-  a rule that allows mail. Somebody asks the person or looks in the mail service first. Then they
-  send the answer under **Inquiries**, or set the status there to **Replied**. After that, or once
-  the person has written again, answers go out as before. The same holds for an answer that surely
+  the call is unknown. For an agent Pane never sends the same words to that inquiry again. Other
+  words go out only after a yes to that very mail, which shows the earlier one, and never on a
+  lasting yes or a rule that allows mail. The same address may have sent several inquiries, for
+  example because somebody pressed send twice. Then this counts for each of them, and the same
+  words wait there too. Somebody asks the person or looks in the mail service first. Then they
+  send the answer under **Inquiries**, or set the status there to **Replied**, on any of these
+  inquiries. After that, or once the person has written again, other answers and answers to the
+  other inquiries go out as before. The same holds for an answer that surely
   did not leave where Pane could not write that down: `unrecorded` says so.
 - **A page for later** is in the draft like every other change, so it goes out with the
   next publication. The agent takes a page that was never on the website out again with
