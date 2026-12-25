@@ -5,6 +5,7 @@ import type { ApiIdentity } from './api-tokens'
 import { answered,replyToInquiry } from './inquiry-replies'
 import { notYetSent,throughBusiness } from './company-mail'
 import { mailOutcome } from './mail-record'
+import { matches,searched } from './inquiry-search'
 import { delivery,deliveryView,salesToolStatus,statusStatement } from './sales-tool'
 
 // Run inside the audited batch. Its transaction already checks token, native
@@ -46,10 +47,7 @@ const retained="NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=m.id)
 /** An agent's answer may go out: the inquiry `m` is still as the agent read it. */
 export const takesReply=`m.status!='spam' AND ${retained} AND ${version}=?`
 
-const matches="(?='[]' OR EXISTS(SELECT 1 FROM json_each(?) t WHERE instr(lower(m.name||char(10)||m.email||char(10)||m.message),t.value)>0))"
 const one="(?='' OR m.id=?) AND (?='' OR m.status=?)"
-/** SQLite folds A to Z only, so an accented letter is looked for in both cases. */
-const folded=(text:string)=>[...new Set([text.toLowerCase(),...[/(?<![\p{L}\p{M}])[^\u0000-\u007f]/gu,/[^\u0000-\u007f]/gu].map(letters=>text.toLowerCase().replace(letters,letter=>letter.toUpperCase()))])]
 
 /** Somebody who told the company not to write to them. Only an inquiry they sent after that may be answered by mail. */
 const noMail=(stop:{at:string;said_to:string}|undefined,written:string)=>stop?{why:stopSaid(stop),reply:stop.at>=written?'Pane sends no reply to this inquiry.':'They wrote again since, so an answer to this inquiry can go out.'}:null
@@ -60,7 +58,7 @@ export async function inquiries(db:D1Database,session:ApiIdentity,query:URLSearc
   throw Error('Use limit 1–100, find, id, status and the returned cursor.')
  const only=query.get('id')??'',state=query.get('status')??''
  if(state&&!inquiryStatuses.includes(state as InquiryStatus))throw Error('Choose the status new, replied, booked, closed or spam. new is everybody who still waits.')
- const words=(query.get('find')??'').trim(),find=JSON.stringify(words?folded(words):[])
+ const words=(query.get('find')??'').trim(),find=searched(words)
  if(words.length>200||query.has('find')&&words.length<2)throw Error('Find needs 2 to 200 characters of a name, an email address or a message.')
  const cursor=query.get('cursor')
  let date='',id=''

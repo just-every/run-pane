@@ -4511,6 +4511,8 @@ test('delegated inquiry pagination and native totals cover receipts beyond the f
  assert.match(older,/Visitor number 0/)
  assert.match(older,/All messages<\/dt><dd>101/)
  assert.doesNotMatch(older,/Visitor number 100/)
+ const found=await (await app.request('/app/inquiries?find='+encodeURIComponent('NUMBER 0'),{headers:{Cookie:cookie}})).text()
+ assert.match(found,/1 of 101 messages have “NUMBER 0”/);assert.match(found,/Visitor number 0/);assert.doesNotMatch(found,/Visitor number 1<|Older inquiries/)
  // Everybody but the very first has an answer. The one who still waits comes first, for the owner and for the agent.
  await app.db.prepare("UPDATE pane_messages SET status='replied' WHERE id!=?").bind(ids.at(-1)).run()
  assert.match(await (await app.request('/app/inquiries',{headers:{Cookie:cookie}})).text(),/Visitor number 0</)

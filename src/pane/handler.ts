@@ -224,8 +224,9 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
   }
   if(request.method==='GET') {
    const offset=path==='/app/inquiries'?Number(url.searchParams.get('offset')??0):0
+   const find=path==='/app/inquiries'?(url.searchParams.get('find')??'').trim().slice(0,200):''
    if(!Number.isSafeInteger(offset)||offset<0)return json({error:'Invalid inbox offset.'},400)
-   const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id,offset),caps,actor)
+   const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id,offset,find),caps,actor)
    if(env.PANE_LIVE&&owner){const review=await env.PANE_LIVE.get(env.PANE_LIVE.idFromName('published-site')).fetch('https://pane.internal/review');Object.assign(data,await review.json())}
    if(path==='/app/templates'){if(!owner&&actor.role!=='admin')return json({error:'Native owner or admin only.'},403);return document('Templates',shell(data,'sites',templateCatalog(data)))}
    if(path==='/app/canvas')return adobeResponse(await document('Visual canvas',canvasEditor(data,url.searchParams.get('page')??''),'site'),data.draft?.site.styles)

@@ -28,6 +28,11 @@ inquiry shows the exact sentence its sender saw, with the time. The draft
 preview disables this form, so send a message from the live Contact page when
 checking your inbox.
 
+## Find an inquiry
+
+**Inquiries → Find an inquiry** looks through every name, email address and message, also those your company
+brought along from an earlier website.
+
 ## Email when a form arrives
 
 The owner opens **Inquiries → Email when a form arrives** and chooses who is told.

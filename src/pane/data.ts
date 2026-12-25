@@ -9,16 +9,19 @@ import { deliveryView,salesToolStatus,statusStatement } from './sales-tool'
 import { stopsOf,stopSaid } from './stops/stops'
 import type { Dashboard } from './model'
 import { revision } from './content'
-export async function dashboardData(db:D1Database,name:string,role:string,operatorId?:string,offset=0):Promise<Dashboard> {
+import { matches,searched } from './inquiry-search'
+export async function dashboardData(db:D1Database,name:string,role:string,operatorId?:string,offset=0,find=''):Promise<Dashboard> {
+ const words=searched(find)
  const [revs, live, messages, visits, approvals, imports, operators, traffic, replies] = await Promise.all([
   db.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 50').all(),
   db.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first(),
   db.batch<Record<string,unknown>>([
    // Whoever waits comes first, however many newer messages are already dealt with.
-   db.prepare("SELECT * FROM pane_messages ORDER BY status='new' DESC,created_at DESC,id DESC LIMIT 100 OFFSET ?").bind(offset),
+   db.prepare(`SELECT * FROM pane_messages m WHERE ${matches} ORDER BY status='new' DESC,created_at DESC,id DESC LIMIT 100 OFFSET ?`).bind(words,words,offset),
    db.prepare(`SELECT COUNT(*) AS total,COUNT(*) FILTER(WHERE status='new') AS open,
     COUNT(*) FILTER(WHERE status='new' AND follow_up_at<?) AS overdue,
-    COUNT(*) FILTER(WHERE created_at>? AND json_extract(submission,'$.imported') IS NULL) AS recent FROM pane_messages`).bind(Date.now(),new Date(Date.now()-7*86400000).toISOString()),
+    COUNT(*) FILTER(WHERE created_at>? AND json_extract(submission,'$.imported') IS NULL) AS recent,
+    COUNT(*) FILTER(WHERE ${matches}) AS found FROM pane_messages m`).bind(Date.now(),new Date(Date.now()-7*86400000).toISOString(),words,words),
    statusStatement(db),
   ]),
   db.prepare('SELECT path,SUM(count) AS count FROM pane_visits GROUP BY path ORDER BY path').all(),
@@ -33,7 +36,7 @@ export async function dashboardData(db:D1Database,name:string,role:string,operat
    UNION ALL SELECT 'activity-'||sequence,substr(subject,9),'Answered in another tool','Message ID: '||json_extract(details,'$.reference'),'reported by agent',created_at,actor,1
     FROM pane_activity WHERE action='inquiry.replied' ORDER BY created_at,id`).all<import('./model').Dashboard['replies'][number]>(),
  ])
- const inbox={...messages[1].results[0],offset} as Dashboard['inbox']
+ const inbox={...messages[1].results[0],offset,find} as Dashboard['inbox']
  const files=await db.prepare('SELECT id,name,size,message_id FROM pane_files WHERE message_id IN (SELECT value FROM json_each(?)) ORDER BY id')
   .bind(JSON.stringify(messages[0].results.map(message=>message.id))).all()
  const {connection,status:salesTool}=salesToolStatus(messages[2],role==='owner')
