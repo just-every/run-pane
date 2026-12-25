@@ -277,7 +277,7 @@ Restoring an earlier version cannot bring back a Vane address that is no longer 
   example because somebody pressed send twice. Then this counts for each of them, and the same
   words wait there too. Somebody asks the person or looks in the mail service first. Then they
   send the answer under **Inquiries**, or set the status there to **Replied**, on any of these
-  inquiries. After that, or once the person has written again, other answers and answers to the
+  inquiries. **Closed** settles nothing, because it does not say whether the answer arrived. After that, or once the person has written again, other answers and answers to the
   other inquiries go out as before. The same holds for an answer that surely
   did not leave where Pane could not write that down: `unrecorded` says so.
 - **A page for later** is in the draft like every other change, so it goes out with the

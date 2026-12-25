@@ -1341,7 +1341,9 @@ test('an answer to an inquiry through the Business is called accepted, never sen
  assert.ok((await a.view((await to('sam-second','It costs $240.')).pending)).summary.items.some(line=>/^Before this one: .*Nobody knows whether it went out\.$/.test(line)))
  await agent.policy(mails());assert.equal(a.mail.length,before)
  // A status by a person on either inquiry settles it, and so does an answer of their own. The same words stay back only where they were sent.
- // Closing the second one as the same question says nothing about the answer.
+ // Closing one of them as the same question says nothing about the answer, whichever of the two it is.
+ await a.owner('/api/pane/messages/update',{id:'sam-inquiry',status:'closed'})
+ for(const body of ['It is $240.','We come on Friday.'])assert.equal((await to('sam-second',body)).error,'outcome_unknown',body)
  await a.owner('/api/pane/messages/update',{id:'sam-second',status:'closed'})
  assert.equal((await to('sam-inquiry','We come on Friday.')).error,'outcome_unknown')
  await a.owner('/api/pane/messages/update',{id:'sam-second',status:'replied'})
