@@ -6,7 +6,7 @@ import {draftChanges} from './ui/draft-changes'
 
 /** What an agent planned, by its name: asked for and waiting for the owner's yes, still ahead, or dropped without going public. */
 export type AgentPlan={id:string;title:string;target:string|null;due:number;state:'asked'|'pending'|'scheduled'|'dropped';why?:string;/** Until when a yes still works, while it waits for one. */by?:number}
-type Row={id:string;target:string|null;due:number;by?:number;state:string;reason:string|null;revision:string;live:string|null;operator:string}
+type Row={id:string;target:string|null;due:number;by?:number;state:string;reason:string|null;revision:string;live:string|null;operator:string;/** Plans of pages in the order they were made. */nr?:number|null}
 const open=['asked','pending','scheduled']
 
 const entry=(site:Site,target:string)=>{
@@ -33,32 +33,47 @@ const outAnyway=(site:Site,live:Site|undefined,target:string)=>{
  return !!planned&&!!now&&planned.title===now.title&&planned.body===now.body
 }
 async function sites(db:D1Database,ids:(string|null)[]){
- const {results}=await db.prepare('SELECT id,site FROM pane_revisions WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify([...new Set(ids.filter(id=>id))])).all<{id:string;site:string}>()
- return new Map(results.map(row=>[row.id,JSON.parse(row.site) as Site]))
+ const {results}=await db.prepare('SELECT id,site,created_at FROM pane_revisions WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify([...new Set(ids.filter(id=>id))])).all<{id:string;site:string;created_at:string}>()
+ return new Map(results.map(row=>[row.id,{site:JSON.parse(row.site) as Site,at:row.created_at}]))
 }
 const asRow=(plan:HeldPlan):Row=>({...plan,reason:null})
-/** Plans of agents that are ahead, and those dropped in the last two weeks unless the same was planned anew or is public.
+/** Plans of agents that are ahead, and those dropped in the last two weeks unless the same was planned anew or is public. Of a plan
+ * with several pages only the pages are named that are neither.
  * With a person, only the posts and entries that this person's agents planned are named. */
 export async function agentPlans(db:D1Database,live?:Site,now=Date.now(),person?:string):Promise<AgentPlan[]>{
  const since=now-14*86_400_000
  const {results}=await db.prepare(`SELECT p.*,t.operator_id AS operator FROM (
-   SELECT id,agent,target,revision,NULL AS live,due,state,reason FROM pane_publisher_dates d WHERE NOT EXISTS(SELECT 1 FROM pane_publisher_dates n WHERE n.target=d.target AND n.rowid>d.rowid)
-   UNION ALL SELECT id,agent,NULL,revision,live,due,state,reason FROM pane_publisher_schedules
+   SELECT id,agent,target,revision,NULL AS live,due,state,reason,NULL AS nr FROM pane_publisher_dates d WHERE NOT EXISTS(SELECT 1 FROM pane_publisher_dates n WHERE n.target=d.target AND n.rowid>d.rowid)
+   UNION ALL SELECT id,agent,NULL,revision,live,due,state,reason,rowid FROM pane_publisher_schedules
   ) p JOIN pane_api_tokens t ON t.id=p.agent
-  WHERE p.state IN ('pending','scheduled') OR p.due>?1 AND (p.state IN ('stale','missed','refused') AND p.reason IS NOT 'Planned again' OR p.state='cancelled' AND p.reason IS NOT NULL)
+  WHERE p.state IN ('pending','scheduled') OR p.due>?1 AND (p.state IN ('stale','missed','refused') OR p.state='cancelled' AND p.reason IS NOT NULL)
   ORDER BY p.due LIMIT 50`).bind(since).all<Row>()
  const held=(await heldPlans(db,now)).map(asRow)
- const rows=[...results,...held].filter(row=>!person||!row.target||row.operator===person)
- const known=await sites(db,rows.flatMap(row=>[row.revision,row.live]))
- const plans=rows.flatMap(row=>{
-  const site=known.get(row.revision),before=row.live?known.get(row.live)??null:null
-  return site?[{row,site,before,parts:row.target?[row.target]:before?changedParts(site,before):[]}]:[]
- })
- // A request takes the place of an earlier one, but not of a date that the owner had agreed to: that it fell is still news.
- const ahead=plans.filter(({row})=>open.includes(row.state)),instead=(state:string)=>ahead.filter(plan=>plan.row.state!=='asked'||state==='lapsed'||state==='unanswered')
- return plans.filter(({row,site,parts})=>open.includes(row.state)||
-   !instead(row.state).some(plan=>plan.parts.some(part=>parts.includes(part)))&&!(row.target?outAnyway(site,live,row.target):!!live&&parts.length>0&&holds(live,site,parts)))
-  .sort((a,b)=>a.row.due-b.row.due)
-  .map(({row:{id,target,due,by,state,reason},site,before})=>({id,title:(target?entry(site,target):planTitle(site,before))??'A deleted entry',target,due,
-   ...(open.includes(state)?{state:state as AgentPlan['state'],...(by===undefined?{}:{by})}:{state:'dropped' as const,why:dropped(state,reason)})}))
+ const rows=[...results,...held].filter(row=>!person||!row.target||row.operator===person),fell=rows.filter(row=>!row.target&&!open.includes(row.state))
+ // What took the place of a dropped plan can be over by now, because it went public or was called off.
+ const later=fell.length?(await db.prepare(`SELECT s.rowid AS nr,s.id,s.revision,s.live,s.due,s.state,s.reason FROM pane_publisher_schedules s JOIN pane_revisions r ON r.id=s.revision
+   WHERE s.state NOT IN ('pending','scheduled') AND r.created_at>(SELECT MIN(created_at) FROM pane_revisions WHERE id IN (SELECT value FROM json_each(?1))) ORDER BY s.rowid DESC LIMIT 50`)
+  .bind(JSON.stringify(fell.map(row=>row.revision))).all<Row>()).results.map(row=>({...row,target:null,operator:''})):[]
+ const known=await sites(db,[...rows,...later].flatMap(row=>[row.revision,row.live])),read=(row:Row)=>{
+  const {site,at=''}=known.get(row.revision)??{},before=row.live?known.get(row.live)?.site??null:null
+  return site?[{row,site,at,before,parts:row.target?[row.target]:before?changedParts(site,before):[]}]:[]
+ }
+ const plans=rows.flatMap(read),ahead=plans.filter(({row})=>open.includes(row.state)),over=later.flatMap(read)
+ type Read=typeof plans[number]
+ const after=(a:Read,b:Read)=>a.row.nr&&b.row.nr?a.row.nr>b.row.nr:a.at>b.at
+ /** What of a dropped plan is still missing: neither planned again since nor public in these words. Null when nothing is. */
+ const missing=(plan:Read)=>{
+  const {row,site,parts}=plan,again=row.reason==='Planned again'
+  // A request takes the place of an earlier one, but not of a date that the owner had agreed to: that it fell is still news.
+  const instead=[...ahead.filter(other=>other.row.state!=='asked'||row.state==='lapsed'||row.state==='unanswered'),...over.filter(other=>(again||other.row.state==='published')&&after(other,plan))]
+  const left=parts.filter(part=>!instead.some(other=>other.parts.includes(part))&&!(live&&(row.target?outAnyway(site,live,row.target):holds(live,site,[part]))))
+  return left.length||!parts.length&&!again?left:null
+ }
+ return plans.flatMap(plan=>{
+  const {row:{id,target,due,by,state,reason},site,before,parts}=plan,isOpen=open.includes(state),left=isOpen?parts:missing(plan)
+  if(!left)return []
+  const rest=left.length<parts.length?parts.filter(part=>!left.includes(part)):[]
+  return [{id,title:(target?entry(site,target):planTitle(site,before,left))??'A deleted entry',target,due,...(isOpen?{state:state as AgentPlan['state'],...(by===undefined?{}:{by})}
+   :{state:'dropped' as const,why:rest.length?`It was planned together with ${planTitle(site,before,rest)}, which has changed, gone public or been planned again since. This part did not go public.`:dropped(state,reason)})}]
+ }).sort((a,b)=>a.due-b.due)
 }
