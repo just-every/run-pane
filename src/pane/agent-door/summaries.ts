@@ -8,7 +8,7 @@ import {selectedCopy} from '../date-targets'
 import {usDefaults} from '../locale'
 import type {Page,Revision,Site} from '../model'
 import {noticeChanges} from '../form-notices'
-import {mayHaveGone,earlierAnswer,stopSince} from '../inquiry-replies'
+import {mayHaveGone,earlierAnswer,notSettled,stopSince,unsettledAnswer} from '../inquiry-replies'
 import {settable} from '../held-plans'
 import {editable} from '../publisher-content'
 import {spokenTime} from '../schedule-time'
@@ -120,9 +120,18 @@ export const replySummary:Summary=async(args,ctx)=>{
  if(twice)throw new ToolRefusal('outcome_unknown',mayHaveGone(twice),{next:'Nothing was sent now. Read what Pane sent under answers in pane.inquiries.list.'})
  return {target:{id:String(args.id),...row},recipients:[row.email],text:args.body,items:['Email this answer','Subject: '+args.subject,...await beforeThis(args,ctx)]}
 }
+/** A lasting yes was given to answers that somebody waits for, not to a second one beside a first that may have arrived.
+ * Only a person who read both lets that go. A send that needs nobody's yes stops here. */
+export async function settled({id}:Args,ctx:ToolContext){
+ const open=ctx.approvers.length?null:await unsettledAnswer(ctx.db,String(id))
+ if(open)throw new ToolRefusal('outcome_unknown',notSettled(open),{next:'Nothing was sent now. Give the person the answer you would send, and read answers and status in pane.inquiries.list again before you write.'})
+}
 /** An answer that went before this one, or may have. A request from before it was said here is held to what it showed. */
 async function beforeThis(args:Args,ctx:ToolContext){
  const shown=await asked(args,ctx),mark='Before this one: '
+ // Whoever says yes to a second answer must have read that a first one may have left.
+ const open=shown&&!shown.some(line=>line.startsWith(mark))?await unsettledAnswer(ctx.db,String(args.id)):null
+ if(open)throw new ToolRefusal('outcome_unknown',notSettled(open),{next:'Nothing was sent now. If this answer is still right, ask for it again with a new idempotency_key: the request then shows the earlier one.'})
  if(shown)return shown.filter(line=>line.startsWith(mark))
  const earlier=await earlierAnswer(ctx.db,String(args.id))
  return earlier?[`${mark}Pane sent this person “${earlier.subject}” on ${spokenTime(Date.parse(earlier.created_at),(await liveSite(ctx.db))?.site.automations?.timeZone)}. ${earlier.status==='accepted'?'The mail service took it.':'Nobody knows whether it went out.'}`]:[]

@@ -131,7 +131,7 @@ export async function reply(env:Bindings,session:ApiIdentity,input:Record<string
     typeof input.idempotency!=='string'||!/^[0-9a-f-]{36}$/i.test(input.idempotency))
   throw Error('Send the inquiry id, version, a UUID idempotency key, subject and body.')
  const db=env.DB
- const sent=await replyToInquiry(env,session.operator.id,{id,...message,confirm:'send-reply'},{agent:session.tokenId!,
+ const sent=await replyToInquiry(env,session.operator.id,{id,...message,confirm:'send-reply'},{agent:session.tokenId!,read:!!session.approvedBy,
   checks:[inboxCheck(db,session,'inquiries:reply')],
   condition:takesReply,values:[expected],
   after:[db.prepare(`UPDATE pane_activity SET agent=?,details=? WHERE sequence=(SELECT MAX(sequence) FROM pane_activity)

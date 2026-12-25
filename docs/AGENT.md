@@ -251,8 +251,11 @@ Restoring an earlier version cannot bring back a Vane address that is no longer 
   the draft with `pane.workspace.pages` and writes back what is live, or the owner uses
   **Throw this draft away** in Sites.
 - **When nobody knows whether a mail left**, the agent reads `uncertain`, or that the outcome of
-  the call is unknown. Pane does not send the same words to that inquiry again. Somebody asks the
-  person or looks in the mail service first.
+  the call is unknown. Pane does not send the same words to that inquiry again. Other words go out
+  only after a yes to that very mail, which shows the earlier one, and never on a lasting yes or
+  a rule that allows mail. Somebody asks the person or looks in the mail service first. Then they
+  send the answer under **Inquiries**, or set the status there to **Replied**. After that, or once
+  the person has written again, answers go out as before.
 - **A page for later** is in the draft like every other change, so it goes out with the
   next publication. The agent takes a page that was never on the website out again with
   `leaveOut` in `pane.site.prepare_pages`, or gives it its own time first.
@@ -1583,7 +1586,8 @@ The address always comes from the inquiry. The result holds the `reply` ID,
   UUID. If every answer fails, see
   [When something stopped working](../OPERATIONS.md#when-something-stopped-working).
   `suppressed` means development mail. For `uncertain` or `sending`, ask a
-  person to check the provider before writing again.
+  person to check the provider. Pane refuses another reply to that inquiry until the person
+  has sent one or set the status under Inquiries, or the customer has written again.
 - After a lost response repeat the exact file. The same UUID returns the first
   outcome and never sends twice. A 409 means the inquiry changed. Read it again.
 - Stop, expiry or withdrawal refuses the next reply. Mail already handed over

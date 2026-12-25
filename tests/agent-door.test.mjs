@@ -1286,9 +1286,10 @@ test('an answer to an inquiry through the Business is called accepted, never sen
  assert.deepEqual([refused.delivery,refused.status,refused.messageKey,refused.next],['failed','new',undefined,undefined]);assert.match(refused.why,/^This person opted out/)
  assert.equal(a.mail.length,3,'Nobody is written to twice')
  assert.deepEqual((await item('tom')).answers.map(reply=>reply.delivery),['uncertain'])
- // A new key makes no second mail of the same words, and other words are the agent's to weigh.
+ // A new key makes no second mail, neither of the same words nor of other ones, while nobody knows about the first.
  const again=async(name,body='It is $240.')=>act('pane.inquiries.reply',{id:name+'-inquiry',version:(await item(name)).version,subject:'Your windows',body})
- const held=await again('tom');assert.equal(held.error,'outcome_unknown');assert.match(held.result.content[0].text,/nobody knows whether it went out/);assert.equal(a.mail.length,3)
+ const held=await again('tom');assert.equal(held.error,'outcome_unknown');assert.match(held.result.content[0].text,/nobody knows whether it went out/)
+ const reworded=await again('tom','It costs $240.');assert.equal(reworded.error,'outcome_unknown');assert.match(reworded.result.content[0].text,/Tell a person/);assert.equal(a.mail.length,3)
  // The mail service takes a mail and the store cannot write that down: the mail has left, and nothing says otherwise.
  answer=()=>undefined
  await a.db.prepare("CREATE TRIGGER lost_record BEFORE UPDATE OF status ON pane_inquiry_replies BEGIN SELECT RAISE(ABORT,'store closed'); END").run()
@@ -1304,6 +1305,16 @@ test('an answer to an inquiry through the Business is called accepted, never sen
  answer=()=>Response.json({error:'business_mail_recipient_opted_out'},{status:403})
  const own=await a.request('/app/messages/reply',{method:'POST',headers:{Cookie:a.cookie,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({id:'lea-inquiry',confirm:'send-reply',subject:'Your windows',body:'It is $240.',idempotency:randomUUID()}).toString()})
  assert.equal(own.status,303);assert.match(new URL(own.headers.get('location'),origin).searchParams.get('notice'),/^Not sent\. This person opted out/)
+ // A person who read that the first may have left, and says yes to this one, sends it. So does whoever settles it in the inbox, for later ones.
+ answer=()=>undefined;const count=a.mail.length
+ await agent.policy({...autonomousPolicy(),rules:[{id:'ask',class:'external',do:'approval',approver:['role:owner'],wait:'P30D'},...autonomousPolicy().rules]})
+ const {pending}=await again('tom','It costs $240.')
+ assert.ok((await a.view(pending)).summary.items.some(line=>/^Before this one: .*Nobody knows whether it went out\.$/.test(line)))
+ assert.equal((await a.answer(pending)).state,'executed');assert.equal(a.mail.length,count+1)
+ await agent.policy(mails())
+ assert.equal((await again('ida','It costs $240.')).error,'outcome_unknown')
+ await a.owner('/api/pane/messages/update',{id:'ida-inquiry',status:'replied'})
+ assert.equal(ok(await again('ida','We come on Friday.')).delivery,'accepted');assert.equal(a.mail.length,count+2)
 })
 
 // Every request below is one reply that mails one person. Only the clock moves: nothing waits.

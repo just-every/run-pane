@@ -49,7 +49,9 @@ export async function updateInquiry(db: D1Database, input: Record<string, unknow
  }
  if (followUp !== undefined) { sets.push('follow_up_at=?'); values.push(followUp) }
  if (!sets.length) return {id, status}
- await db.prepare(`UPDATE pane_messages SET ${sets.join(',')} WHERE id=?`).bind(...values, id).run()
+ await db.batch([db.prepare(`UPDATE pane_messages SET ${sets.join(',')} WHERE id=?`).bind(...values, id),
+  // A chosen status, unlike a new owner or date, also settles an answer that nobody knows the outcome of.
+  ...(status !== row.status ? [db.prepare(`UPDATE pane_activity SET details=? WHERE changes()=1 AND sequence=(SELECT MAX(sequence) FROM pane_activity) AND subject='enquiry:'||?`).bind(JSON.stringify({status}), id)] : [])])
  return {id, status}
 }
 

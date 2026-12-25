@@ -1429,7 +1429,11 @@ test('explicit enquiry replies are retained, delivered once at the provider edge
   providerStatus=202
   // Nobody knows whether the first one went out, so the same words are not sent again, whatever the key.
   assert.equal((await agent(answering,'/reply',{...answer,idempotency:crypto.randomUUID(),version:refused.version})).status,400);assert.equal(deliveries.length,before+1)
-  const next={...answer,body:'synthetic-pane-54, asked again',idempotency:crypto.randomUUID(),version:refused.version},race=[next,{...next,idempotency:crypto.randomUUID()}]
+  // Nor are other words, until a person settles it.
+  const next={...answer,body:'synthetic-pane-54, asked again',idempotency:crypto.randomUUID(),version:refused.version}
+  assert.equal((await agent(answering,'/reply',next)).status,400);assert.equal(deliveries.length,before+1)
+  await call('/api/pane/messages/update',{id,status:'closed'});next.version=(await item()).version
+  const race=[next,{...next,idempotency:crypto.randomUUID()}]
   assert.deepEqual((await Promise.all(race.map(body=>agent(answering,'/reply',body)))).map(response=>response.status).sort(),[200,409],'Two agents cannot both answer one version')
   assert.equal(deliveries.length,before+2);assert.deepEqual(deliveries.at(-1).personalizations[0].to,[{email:'synthetic-pane-51@example.test'}])
   const answered=await item();assert.deepEqual([answered.status,answered.answers.at(-1).delivery],['replied','accepted'])
