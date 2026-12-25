@@ -67,7 +67,8 @@ only when the mail service took every one. When the mail service refuses the ema
 was sent, and Pane tries again every 15 minutes for a day. When it refuses only some of several addresses, Pane says so
 and does not try again, because the others would get the email twice: check those addresses. When it is not known whether
 the email left, Pane sends it once more while the inquiry waits: as soon as the mail service has taken another
-email, an hour later at the earliest, or after a day. After more than an hour of refusals such an unclear answer is the
+email, an hour later at the earliest, or after a day. When the email of a day later gets no clear answer either, one
+last email follows once the mail service has taken another. After more than an hour of refusals such an unclear answer is the
 last attempt. Every later email says that you may know the inquiry already. The message stays in the inbox whatever happens to the email. While mail is off, nobody
 is told.
 

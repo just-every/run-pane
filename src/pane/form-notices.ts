@@ -99,15 +99,17 @@ export const noticeAtReceipt="CASE WHEN COALESCE((SELECT json_array_length(recip
 /** A mail service that is down for a while must not leave an inquiry nobody hears of. A refused notice left for certain not, so it goes again. */
 const againAfter=15*60_000,anHour=3_600_000,aDay=86_400_000
 /** Nobody knows whether this notice arrived. It goes out once more, and says so, when the mail service has since taken another
- * mail or a day later. A second one after that would only fill the mailboxes of people who had the first. */
-const once=`m.notice_status IN ('uncertain','sending') AND m.noticed_at<=?1-${anHour} AND m.noticed_at<unixepoch(m.created_at)*1000+${anHour} AND (m.noticed_at<=?1-${aDay}
-  OR EXISTS(SELECT 1 FROM pane_messages l WHERE l.created_at>m.created_at AND l.notice_status='accepted' AND l.noticed_at>m.noticed_at)
-  OR EXISTS(SELECT 1 FROM pane_inquiry_replies r WHERE r.status='accepted' AND unixepoch(r.created_at)*1000>m.noticed_at))`
+ * mail or a day later. The one a day later can fall into the same outage, so only that one may be followed by a last one, when another
+ * mail was taken. Any more would only fill the mailboxes of people who had the first. */
+const early=`m.noticed_at<unixepoch(m.created_at)*1000+${anHour}`,dayLater=`m.noticed_at BETWEEN unixepoch(m.created_at)*1000+${aDay} AND unixepoch(m.created_at)*1000+${aDay+anHour}`
+const once=`m.notice_status IN ('uncertain','sending') AND m.noticed_at<=?1-${anHour} AND (${early} AND m.noticed_at<=?1-${aDay} OR (${early} OR ${dayLater})
+  AND (EXISTS(SELECT 1 FROM pane_messages l WHERE l.created_at>m.created_at AND l.notice_status='accepted' AND l.noticed_at>m.noticed_at)
+  OR EXISTS(SELECT 1 FROM pane_inquiry_replies r WHERE r.status='accepted' AND unixepoch(r.created_at)*1000>m.noticed_at)))`
 /** What became of the email about an inquiry, and whether another attempt is ahead, for whoever looks at it. This is what sendInquiryNotices
  * goes by: an inquiry somebody dealt with gets no more of them, nor does an old one. A refused notice that is over was not sent. */
 export function noticeOutcome(notice:string,status:string,created:string,noticed:number|null,now=Date.now()):{said:string;again:boolean}{
- const said=mailOutcome(notice,noticed??created,now),age=now-Date.parse(created)
- const again=status==='new'&&(said==='pending'?age<aDay:said==='uncertain'&&noticed!==null&&noticed<Date.parse(created)+anHour&&age<3*aDay)
+ const said=mailOutcome(notice,noticed??created,now),age=now-Date.parse(created),tried=noticed===null?NaN:noticed-Date.parse(created)
+ const again=status==='new'&&(said==='pending'?age<aDay:said==='uncertain'&&(tried<anHour||tried>=aDay&&tried<=aDay+anHour)&&age<3*aDay)
  return {said:said==='pending'&&!again?'failed':said,again}
 }
 /** Tells people of what the last drain stored, after it let go of the public site, and never a day late or from a restored archive. */

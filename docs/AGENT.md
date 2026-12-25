@@ -1122,7 +1122,7 @@ the requested time. An approved or autonomous plan misses it 15 minutes
 later. The Worker rechecks the exact copy, grant boundaries, policy, writer,
 issuing owner, reviewer and deadline at execution. The plan becomes stale when
 one of the pages or settings it changes gets other words, in the draft or on
-the website, or when the same page is planned again. Everything else can be
+the website, or when another request plans the same page. Everything else can be
 saved and published meanwhile. `resultRevision` names what went live; verify that one. The owner can still publish independently. Stop cancels
 open agent schedules. Resume cannot revive them. Withdrawal of live approval
 leaves the site offline until the owner restores it.

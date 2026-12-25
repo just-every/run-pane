@@ -910,6 +910,12 @@ test('enquiries carry an owner, status and follow-up time; unanswered ones are r
   mailStatus = 202; await tick(Date.now()); assert.equal(golf().length, 1)
   await later(); await tick(Date.now()); await tick(Date.now())
   assert.deepEqual([golf().length, (await find('Queue Golf')).notice_status], [2, 'accepted']); assert.match(golf()[1].content[0].value, /Perhaps you know this one already/)
+  // An outage longer than a day takes the email of a day later too. One last one follows when the mail service has taken another email.
+  const india = () => mails.filter(mail => /Queue India/.test(mail.subject)), pass = hours => app.db.prepare("UPDATE pane_messages SET created_at=strftime('%Y-%m-%dT%H:%M:%fZ',created_at,?1),noticed_at=noticed_at-?2 WHERE name='Queue India'").bind(`-${hours} hours`, hours * 3_600_000).run()
+  mailStatus = 503; await submit('Queue India'); await pass(24); await tick(Date.now()); await tick(Date.now())
+  assert.deepEqual([india().length, (await find('Queue India')).notice_status], [2, 'uncertain'])
+  mailStatus = 202; await pass(2); await tick(Date.now()); await tick(Date.now())
+  assert.deepEqual([india().length, (await find('Queue India')).notice_status], [3, 'accepted'])
   // A reminder that is due while the refused email still waits for another attempt says that perhaps nobody knows of the enquiry.
   mailStatus = 403; await submit('Queue Hotel'); mailStatus = 202
   const hotel = await find('Queue Hotel'); assert.equal(hotel.notice_status, 'pending')
