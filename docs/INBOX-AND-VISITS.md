@@ -211,9 +211,10 @@ When somebody asks to be forgotten, only the owner can do it, for everything und
 It cannot be undone. Old backup files, the emails about each inquiry in your colleagues' mailboxes, files from
 an earlier form service and your other tools still hold the person. Pane cannot reach any of them.
 
-Pane keeps the numbers of the erased messages and a fingerprint of the address, so that no older backup or list
-brings the person back and no letter goes to them. The fingerprint does not show the address. Whoever already
-knows the address and can read the store could tell that it was erased here.
+Pane keeps the numbers of the erased messages and a fingerprint of the address, so that no older backup or file
+brings these messages back and no letter goes to the person. Answers that were never in Pane still come in with a
+later file from your earlier form service, so erase the person there before you export again. The fingerprint does
+not show the address. Whoever already knows the address and can read the store could tell that it was erased here.
 
 ## Erase a message
 
