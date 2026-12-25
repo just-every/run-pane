@@ -4227,7 +4227,7 @@ test('the copy of an earlier version says how many of its pages are missing and 
  assert.match(leftOut.note,/^8 pages of that version are not in this list: 2 hidden in that version, /);assert.match(leftOut.note,/forms, goals, posts and collection items are never here and are not counted/)
  assert.doesNotMatch(JSON.stringify(leftOut),/barn|cellar|dock|forge|garden|harbour|kiln|loft|attic|sale/i)
  // The list of the pages there now is as it was.
- assert.deepEqual(Object.keys(await (await agent.request('/pages')).json()),['version','revision','currency','site'])
+ assert.deepEqual(Object.keys(await (await agent.request('/pages')).json()),['version','revision','currency','timeZone','site'])
 })
 
 test('an address that a page in the trash holds is refused by its name, and only a person frees it',async t=>{
