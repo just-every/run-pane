@@ -47,11 +47,14 @@ export function publicGallery(site:Site){
 // A button leads only where a page link may, and needs the same permission.
 const linkable=({text,link}:TextBlock)=>{try{return normalizePageLinks([{label:text,url:link?.href}]).length===1}catch{return false}}
 
+/** The library files a person linked from a button of this page. An agent keeps them there, and links no other. */
+const linkedFiles=(page:Page|undefined)=>new Set(page?.sections?.flatMap(section=>section.blocks).flatMap(block=>block.kind==='button'&&block.link?.href.startsWith('file:')?[block.link.href]:[]))
+
 // Only self-contained text and image sections. Never resolve an agent-supplied
 // component, private library reference, original image, PDF or embed.
-const inline=(page:Page,gallery:ReadonlyMap<string,unknown>,scopes:string[])=>!page.layout&&page.importedHtml===undefined&&(!page.sections||page.sections.every(section=>
+const inline=(page:Page,gallery:ReadonlyMap<string,unknown>,scopes:string[],files=linkedFiles(page))=>!page.layout&&page.importedHtml===undefined&&(!page.sections||page.sections.every(section=>
  !section.component&&!section.backgroundImage&&section.blocks.every(block=>
-  !block.content&&(block.kind==='button'?scopes.includes('site:upkeep')&&linkable(block):!block.link)&&(block.kind==='button'||block.kind==='text'||block.kind==='image'&&!block.image?.original||
+  !block.content&&(block.kind==='button'?scopes.includes('site:upkeep')&&(linkable(block)||files.has(block.link?.href??'')):!block.link)&&(block.kind==='button'||block.kind==='text'||block.kind==='image'&&!block.image?.original||
    block.kind==='gallery'&&block.gallery?.items.every(item=>!item.href&&gallery.has(item.asset))))))
 
 /** A picture reads as its alt text, so an agent gives those words once. */
@@ -163,8 +166,8 @@ export function applyCopy(base:Site|null, supplied:Site&Measured, scopes:string[
    const sections=written(()=>normalizeSections(page.sections),place+': ')
    // The plain text of a page is what its blocks say, so nobody has to write it twice.
    if(sections&&page.body===undefined)page.body=sectionText(sections)
-   if(!inline(page,gallery,scopes))throw new PublishingError(place+': Supply text, inline images, current public gallery images and, with permission for page links, buttons to a /site path, an https address, tel: or mailto: only.',403)
    const old=base?.pages.find(old=>old.slug===page.slug)
+   if(!inline(page,gallery,scopes,linkedFiles(old)))throw new PublishingError(place+': Supply text, inline images, current public gallery images and, with permission for page links, buttons to a /site path, an https address, tel: or mailto: only. A button to a library file stays only where a person placed it.',403)
    if(old&&editable(base!,old)&&!inline(old,gallery,scopes))throw new PublishingError(place+': the owner manages the layout here. Leave sections out.',403)
   }
   edits.set(page.slug,page)

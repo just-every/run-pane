@@ -300,6 +300,16 @@ test('an agent learns the shape of a button and a picture at the door, writes th
  assert.ok(items.includes('Button on One week: Start 14 days free, https://pay.example.com/now'),'A button on a new page too')
  await a.approve(pending)
  assert.match(await (await a.request('/site/week')).text(),/href="https:\/\/pay\.example\.com\/now"/)
+ // The owner puts a PDF on that page. The agent goes on writing around its button, and offers that file nowhere else.
+ const upload=new FormData();upload.set('base',(await a.owner('/api/pane')).live.id);upload.set('file',new File([Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF')],'week.pdf',{type:'application/pdf'}))
+ const kept=await (await a.request('/api/pane/library/upload',{method:'POST',headers:{Cookie:a.cookie},body:upload})).json();assert.ok(kept.site,JSON.stringify(kept));const file=kept.site.libraryFiles[0].id
+ const placed=await a.owner('/api/pane/library',{action:'place',kind:'pdf',id:file,page:kept.site.pages.find(page=>page.slug==='week').id??'week',base:kept.id});await a.owner('/api/pane/publish',{revision:placed.id})
+ const read=ok(await agent('pane.site.pages')),{sections}=read.site.pages.find(page=>page.slug==='week'),pdf=sections.at(-1).blocks[0]
+ assert.equal(pdf.link.href,'file:'+file);sections[0].blocks[0].text='A week with us, hour by hour.'
+ const around=ok(await act('pane.site.prepare_blocks',{version:read.version,site:{pages:[{slug:'week',title:'One week',sections}]}}))
+ assert.equal((await act('pane.site.prepare_blocks',{version:around.version,site:{pages:[{slug:'home',sections:[{id:'main',blocks:[pdf]}]}]}})).error,'not_permitted')
+ await agent.policy(autonomousPolicy());assert.equal(ok(await act('pane.site.publish',{version:around.version,revision:around.id})).state,'live')
+ assert.match(await (await a.request('/site/week')).text(),new RegExp('hour by hour[\\s\\S]*/site/files/'+file));await agent.policy(review())
  // A link in a text that came with an import stays. The refusal names the page and the link, so the agent can ask the owner for it.
  const {site}=(await a.owner('/api/pane')).live,moved={slug:'concerts',title:'Concerts',body:'All concerts are free. Spring recital Open house',importedHtml:'<p>All concerts are free.</p><p>Spring recital</p><p><a href="/site/week">Open house</a></p>'}
  const wider=await a.owner('/api/pane/prepare',{site:{...site,pages:[...site.pages,moved]}})
