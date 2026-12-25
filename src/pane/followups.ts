@@ -4,13 +4,13 @@ import { addBusinessDays, localInstant, spokenTime } from './schedule-time'
 import { mailOperator, operators, siteOwner, type Operator } from './team-mail'
 import type { Site } from './model'
 import { mailName } from './visitor-text'
-import { noticeStatus, type NoticeStatus } from './form-notices'
+import { noticeStatus, perhapsUntold, type NoticeStatus } from './form-notices'
 export { mailOn } from './team-mail'
 
 export const inquiryStatuses = ['new', 'replied', 'booked', 'closed', 'spam'] as const
 export type InquiryStatus = typeof inquiryStatuses[number]
 type Window = { zone: string; days: number }
-type Due = { id: string; name: string; created_at: string; assignee: string | null; follow_up_at: number; reminded_at: number | null; notice_status: string | null }
+type Due = { id: string; name: string; created_at: string; assignee: string | null; follow_up_at: number; reminded_at: number | null; untold: number }
 
 /** The business's own clock: its schedule time zone, else US Eastern, and a default of one business day. */
 export const responseWindow = (site?: Site | null): Window => ({zone: site?.automations?.timeZone ?? 'America/New_York', days: site?.responseDays ?? 1})
@@ -78,10 +78,10 @@ export async function reminderStatus(env: Bindings, notices?: NoticeStatus): Pro
   : {email, onArrival, replyWindow: window, note: 'Mail is off here, so Pane reminds nobody about an unanswered inquiry. Look at the inbox regularly.'}
 }
 
-const notify = (env: Bindings, to: Operator, {id, name, notice_status}: Due, kind: 'reminder' | 'escalation', receivedAt: string) => mailOperator(env, to, {
+const notify = (env: Bindings, to: Operator, {id, name, untold}: Due, kind: 'reminder' | 'escalation', receivedAt: string) => mailOperator(env, to, {
  deliveryId: `pane-followup:${id}:${kind}`, subject: kind === 'escalation' ? 'Unanswered enquiry escalated' : 'Enquiry needs a reply',
  words: `${kind === 'escalation' ? 'Escalation: an' : 'Reminder: an'} enquiry from ${mailName(name, 'a visitor')} (received ${receivedAt}) has had no reply within the response window.${
-  notice_status === 'failed' || notice_status === 'uncertain' ? ' The email that Pane sends when an enquiry arrives may not have reached anybody for this one, so perhaps nobody knows of it yet.' : ''}`,
+  untold ? ' The email that Pane sends when an enquiry arrives may not have reached anybody for this one, so perhaps nobody knows of it yet.' : ''}`,
 })
 
 /**
@@ -100,7 +100,7 @@ export async function runFollowUps(env: Bindings, now: number) {
  if (!owner) return {reminded: 0, escalated: 0}
  // An enquiry the site owner was reminded of has nobody further to tell, unless that mail did not get out.
  // First those nobody was told about: the others may only be waiting for their time to escalate.
- const due = (await db.prepare("SELECT id,name,created_at,assignee,follow_up_at,reminded_at,notice_status FROM pane_messages WHERE status='new' AND follow_up_at<=? AND escalated_at IS NULL AND (reminded_at IS NULL OR reminder_to!=? OR reminder_status IN ('failed','uncertain','sending')) ORDER BY reminded_at IS NOT NULL,follow_up_at,id LIMIT 50").bind(now, owner.id).all<Due>()).results
+ const due = (await db.prepare(`SELECT id,name,created_at,assignee,follow_up_at,reminded_at,${perhapsUntold} AS untold FROM pane_messages WHERE status='new' AND follow_up_at<=?1 AND escalated_at IS NULL AND (reminded_at IS NULL OR reminder_to!=?2 OR reminder_status IN ('failed','uncertain','sending')) ORDER BY reminded_at IS NOT NULL,follow_up_at,id LIMIT 50`).bind(now, owner.id).all<Due>()).results
  let reminded = 0, escalated = 0
  for (const row of due) {
   const received = spokenTime(Date.parse(row.created_at), zone)

@@ -1,6 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { hearStop,stopsOf,stopSaid,throughRelay } from './stops/stops'
 import { inquiryStatuses,type InquiryStatus } from './followups'
+import { noticeOutcome } from './form-notices'
 import type { ApiIdentity } from './api-tokens'
 import { answered,replyToInquiry } from './inquiry-replies'
 import { notYetSent,throughBusiness } from './company-mail'
@@ -71,7 +72,7 @@ export async function inquiries(db:D1Database,session:ApiIdentity,query:URLSearc
  const [,tool,count,page]=await db.batch([inboxCheck(db,session,'inquiries:read'),statusStatement(db),
   db.prepare(`SELECT COUNT(*) AS total FROM pane_messages m WHERE ${retained} AND ${matches} AND ${one}`).bind(find,find,only,only,state,state),
   db.prepare(`WITH receipts AS MATERIALIZED (
-    SELECT id,name,email,message,created_at,form_id,status,follow_up_at,CASE acknowledgment_status WHEN 'not_requested' THEN 'off' ELSE acknowledgment_status END AS acknowledgment,CASE notice_status WHEN 'not_requested' THEN 'off' ELSE notice_status END AS noticeStatus,json_extract(submission,'$.agreed') AS agreed,json_extract(submission,'$.imported') AS imported,json_extract(submission,'$.page') AS oldPage
+    SELECT id,name,email,message,created_at,form_id,status,follow_up_at,CASE acknowledgment_status WHEN 'not_requested' THEN 'off' ELSE acknowledgment_status END AS acknowledgment,CASE notice_status WHEN 'not_requested' THEN 'off' ELSE notice_status END AS noticeStatus,noticed_at,json_extract(submission,'$.agreed') AS agreed,json_extract(submission,'$.imported') AS imported,json_extract(submission,'$.page') AS oldPage
     FROM pane_messages m WHERE ${retained} AND ${matches} AND ${one} AND (?='' OR (created_at,id)<(?,?))
     ORDER BY created_at DESC,id DESC LIMIT ?),
    writers AS MATERIALIZED (SELECT id,email,message,form_id,created_at FROM pane_messages m WHERE ${retained} AND email IN (SELECT email FROM receipts))
@@ -79,8 +80,8 @@ export async function inquiries(db:D1Database,session:ApiIdentity,query:URLSearc
    FROM receipts m LEFT JOIN ${answers} a ON a.id=m.id ORDER BY m.created_at DESC,m.id DESC`).bind(find,find,only,only,state,state,date,date,id,limit+1)])
  const {connection,status:salesTool}=salesToolStatus(tool)
  const stops=await stopsOf(db,(page.results as {email:string}[]).map(item=>item.email).filter(Boolean))
- const items=(page.results.slice(0,limit) as {email:string;created_at:string;id:string;status:string;acknowledgment:string;noticeStatus:string;agreed:string|null;imported:string|null;oldPage:string|null;cameFrom:string|null;answers:string|null;salesTool:string|null}[])
-  .map(({oldPage,...item})=>({...item,acknowledgment:mailOutcome(item.acknowledgment,item.created_at),noticeStatus:mailOutcome(item.noticeStatus,item.created_at),agreed:item.agreed?JSON.parse(item.agreed):null,imported:importedFrom(item.imported,oldPage),cameFrom:item.cameFrom?JSON.parse(item.cameFrom):null,answers:(item.answers?JSON.parse(item.answers) as {delivery:string;at:string}[]:[]).map(answer=>({...answer,delivery:mailOutcome(answer.delivery,answer.at)})),
+ const items=(page.results.slice(0,limit) as {email:string;created_at:string;id:string;status:string;acknowledgment:string;noticeStatus:string;noticed_at:number|null;agreed:string|null;imported:string|null;oldPage:string|null;cameFrom:string|null;answers:string|null;salesTool:string|null}[])
+  .map(({oldPage,noticed_at,...item})=>({...item,acknowledgment:mailOutcome(item.acknowledgment,item.created_at),noticeStatus:noticeOutcome(item.noticeStatus,item.status,item.created_at,noticed_at).said,agreed:item.agreed?JSON.parse(item.agreed):null,imported:importedFrom(item.imported,oldPage),cameFrom:item.cameFrom?JSON.parse(item.cameFrom):null,answers:(item.answers?JSON.parse(item.answers) as {delivery:string;at:string}[]:[]).map(answer=>({...answer,delivery:mailOutcome(answer.delivery,answer.at)})),
    salesTool:deliveryView(item.salesTool?JSON.parse(item.salesTool):null,connection,item.status,!!item.imported),noMail:noMail(stops.get(item.email),item.created_at)}))
  const last=items.at(-1)
  return {total:(count.results[0] as {total:number}).total,salesTool,items,next:last&&page.results.length>limit?btoa(JSON.stringify([last.created_at,last.id])):null}

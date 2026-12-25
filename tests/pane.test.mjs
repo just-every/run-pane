@@ -910,6 +910,19 @@ test('enquiries carry an owner, status and follow-up time; unanswered ones are r
   mailStatus = 202; await tick(Date.now()); assert.equal(golf().length, 1)
   await later(); await tick(Date.now()); await tick(Date.now())
   assert.deepEqual([golf().length, (await find('Queue Golf')).notice_status], [2, 'accepted']); assert.match(golf()[1].content[0].value, /Perhaps you know this one already/)
+  // A reminder that is due while the refused email still waits for another attempt says that perhaps nobody knows of the enquiry.
+  mailStatus = 403; await submit('Queue Hotel'); mailStatus = 202
+  const hotel = await find('Queue Hotel'); assert.equal(hotel.notice_status, 'pending')
+  await app.db.prepare('UPDATE pane_messages SET follow_up_at=? WHERE id=?').bind(Date.now() - 1000, hotel.id).run(); await tick(Date.now())
+  assert.match(mails.find(mail => mail.subject === 'Enquiry needs a reply' && /Queue Hotel/.test(JSON.stringify(mail))).content[0].value, /may not have reached anybody/)
+  // Another attempt is promised only while one is ahead: not for an enquiry somebody dealt with, nor for one older than a day.
+  const line = async () => (await (await app.request(hosted + '/app/inquiries', {headers: {Cookie: cookies.owner}})).text()).split('<li>Notice to').find(part => /refused by the mail service|could not be sent/.test(part)) ?? ''
+  const read = async () => (await (await app.request(hosted + '/api/pane/inquiries?id=' + hotel.id, {headers: {Authorization: 'Bearer ' + token}})).json()).items[0].noticeStatus
+  assert.match(await line(), /refused by the mail service, Pane tries again/); assert.equal(await read(), 'pending')
+  await app.db.prepare("UPDATE pane_messages SET status='replied' WHERE id=?").bind(hotel.id).run()
+  assert.match(await line(), /could not be sent/); assert.equal(await read(), 'failed')
+  await app.db.prepare("UPDATE pane_messages SET status='new',created_at=strftime('%Y-%m-%dT%H:%M:%fZ',created_at,'-25 hours') WHERE id=?").bind(hotel.id).run()
+  assert.match(await line(), /could not be sent/); assert.equal(await read(), 'failed')
  } finally { await app.mf.dispose() }
 })
 

@@ -44,11 +44,13 @@ export async function noticeForms(db:D1Database):Promise<{id:string;name:string}
  return [...forms].map(([id,name])=>({id,name}))
 }
 
+/** Pane tried to tell somebody of the inquiry, and at the time ?1 no mail service has said that it took that email. */
+export const perhapsUntold=`(noticed_at IS NOT NULL AND (notice_status IN ('pending','failed','uncertain') OR notice_status='sending' AND noticed_at<=?1-${15*60_000}))`
 /** Inquiries of the last days that still wait and whose email was refused or got no clear answer: somebody has to look, for no email can say so. */
 async function untold(db:D1Database,now=Date.now()):Promise<string|undefined>{
  const row=await db.prepare(`SELECT COUNT(*) AS count,MIN(created_at) AS first,(SELECT json_extract(r.site,'$.automations.timeZone') FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1) AS zone
-  FROM pane_messages WHERE status='new' AND created_at>?1 AND noticed_at IS NOT NULL AND (notice_status IN ('pending','failed','uncertain') OR notice_status='sending' AND noticed_at<=?2)`)
-  .bind(new Date(now-3*aDay).toISOString(),now-againAfter).first<{count:number;first:string;zone:string|null}>()
+  FROM pane_messages WHERE status='new' AND created_at>?2 AND ${perhapsUntold}`)
+  .bind(now,new Date(now-3*aDay).toISOString()).first<{count:number;first:string;zone:string|null}>()
  return row?.count?`The mail service did not clearly take the email about ${row.count===1?'an inquiry that still waits':row.count+' inquiries that still wait'}, since ${spokenTime(Date.parse(row.first),row.zone??undefined)}. Perhaps nobody was told. Look at every inquiry that needs a reply, and ask whoever runs your hosting to look at the mail service.`:undefined
 }
 /** Who is told about new messages, for people and agents who read the inbox. */
@@ -101,8 +103,13 @@ const againAfter=15*60_000,anHour=3_600_000,aDay=86_400_000
 const once=`m.notice_status IN ('uncertain','sending') AND m.noticed_at<=?1-${anHour} AND m.noticed_at<unixepoch(m.created_at)*1000+${anHour} AND (m.noticed_at<=?1-${aDay}
   OR EXISTS(SELECT 1 FROM pane_messages l WHERE l.created_at>m.created_at AND l.notice_status='accepted' AND l.noticed_at>m.noticed_at)
   OR EXISTS(SELECT 1 FROM pane_inquiry_replies r WHERE r.status='accepted' AND unixepoch(r.created_at)*1000>m.noticed_at))`
-/** Whether the one more attempt is still ahead, for whoever looks at the inquiry. */
-export const goesOnceMore=(status:string|null|undefined,created:string,noticed:number,now=Date.now())=>mailOutcome(status??'',noticed,now)==='uncertain'&&noticed<Date.parse(created)+anHour&&now<Date.parse(created)+3*aDay
+/** What became of the email about an inquiry, and whether another attempt is ahead, for whoever looks at it. This is what sendInquiryNotices
+ * goes by: an inquiry somebody dealt with gets no more of them, nor does an old one. A refused notice that is over was not sent. */
+export function noticeOutcome(notice:string,status:string,created:string,noticed:number|null,now=Date.now()):{said:string;again:boolean}{
+ const said=mailOutcome(notice,noticed??created,now),age=now-Date.parse(created)
+ const again=status==='new'&&(said==='pending'?age<aDay:said==='uncertain'&&noticed!==null&&noticed<Date.parse(created)+anHour&&age<3*aDay)
+ return {said:said==='pending'&&!again?'failed':said,again}
+}
 /** Tells people of what the last drain stored, after it let go of the public site, and never a day late or from a restored archive. */
 export async function sendInquiryNotices(env: Bindings): Promise<void> {
  const now=Date.now(),waiting = (await env.DB.prepare(`SELECT m.id FROM pane_messages m WHERE m.status='new' AND m.created_at>?3
