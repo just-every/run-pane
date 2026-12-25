@@ -236,7 +236,7 @@ Restoring an earlier version cannot bring back a Vane address that is no longer 
   arguments to repeat. It shows only this agent's own requests for the same person.
   `current` is false once what it names has changed. A request to publish now ends with any
   change of the draft or the live site. A request for a **date** ends only when the same page,
-  setting, post or entry changes. The yes is judged on the state at that moment.
+  form, setting, post or entry changes. The yes is judged on the state at that moment.
   `dates` in `pane.site.status` lists what goes public by itself and when, what waits for a yes
   to its date, and each date that was dropped in the last two weeks, with the reason. The owner reads the
   same list under **Sites**, with a link to every request. A change that ends a date says so in

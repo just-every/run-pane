@@ -438,6 +438,12 @@
       "name": "0069_stops.sql",
       "sha256": "1cb9923e82c6975294761bedd2403430207aba979498637e07a32df1ecbe42bf",
       "sql": "-- People who told the company not to write to them, once for each address. Pane heard it\n-- itself, took it from another tool, or read it from the company's mail relay. Hash is the\n-- SHA-256 of the address in its one spelling. An erased person keeps only that: a stop then\n-- still holds, and one that comes later does not bring the address back. Source 'erased' is\n-- such a mark without any stop. Told names the relay that has heard of the stop.\nCREATE TABLE pane_stops(\n seq INTEGER NOT NULL UNIQUE, id TEXT NOT NULL UNIQUE, hash TEXT PRIMARY KEY,\n email TEXT, at TEXT NOT NULL, said_to TEXT NOT NULL,\n source TEXT NOT NULL CHECK(source IN ('pane','taken','relay','erased')), told TEXT\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0070_plan_forms.sql",
+      "sha256": "df0ef85bd2244efeb271fe9df3acddb2a84804a782dd49d610b4bd65609cbad1",
+      "sql": "-- A planned page with a form of its own stood or fell with every form of the website, because all forms\n-- were one setting. Each form is now a part of its own. The triggers of 0068 read this view by its name,\n-- and no stored row changes. The order of the forms is no part: no visitor sees it.\nDROP VIEW pane_revision_parts;\nCREATE VIEW pane_revision_parts AS\n SELECT r.id AS revision,'page:'||COALESCE(json_extract(p.value,'$.id'),json_extract(p.value,'$.slug')) AS part,p.value AS value\n FROM pane_revisions r,json_each(r.site,'$.pages') p\n UNION ALL SELECT r.id,'form:'||json_extract(f.value,'$.id'),f.value FROM pane_revisions r,json_each(r.site,'$.forms') f\n UNION ALL SELECT r.id,'site:'||s.key,s.value FROM pane_revisions r,json_each(r.site) s WHERE s.key NOT IN ('pages','posts','forms');\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

@@ -10,7 +10,11 @@ export async function plannedDates(t){
  const a=await ownerAlone(t,{now:()=>now+Date.now()-began}),{agent}=await a.makeKey('Webmaster','work'),at=days=>new Date(start+days*day).toISOString()
  const publicly=async slug=>(await a.request('/site/'+slug)).text(),tick=async()=>assert.equal((await(await a.mf.getWorker()).scheduled({scheduledTime:new Date(now),cron:'* * * * *'})).outcome,'ok')
  const status=async()=>ok(await agent('pane.site.status')),dates=async()=>(await status()).dates.map(({what,state})=>[what,state])
- const draft=async(...pages)=>ok(await agent.act('pane.site.prepare_pages',{version:(await status()).version,site:{pages}}))
+ const draft=async(...pages)=>{
+  // Every page that asks for a form brings its own one along.
+  const forms=pages.filter(page=>page.formId).map(({formId,title})=>({id:formId,name:title,submit:'Send',confirmation:'Thank you.',fields:[{key:'name',type:'text',label:'Name',required:true},{key:'email',type:'email',label:'Email',required:true},{key:'note',type:'message',label:'Message',required:true}]}))
+  return ok(await agent.act('pane.site.prepare_pages',{version:(await status()).version,site:{pages,...(forms.length?{forms}:{})}}))
+ }
  const publish=async({version,id})=>agent.act('pane.site.publish',{version,revision:id})
  const ask=async({version,id},when)=>agent.act('pane.site.schedule',{version,revision:id,at:when})
  const {version}=ok(await agent('pane.site.pages'))
@@ -19,14 +23,14 @@ export async function plannedDates(t){
  const {document}=await a.owner('/agents/api/policy')
  await a.owner('/agents/api/policy',{document:{...document,rules:[{id:'ask',class:'live',do:'approval',approver:['role:owner'],wait:'P30D'},...autonomousPolicy().rules]}},'PUT')
 
- // Two pages wait for a yes to a day each. Neither takes the other along, and no other change ends them.
+ // Two pages wait for a yes to a day each. Neither takes the other along, and no other change ends them, nor the form of another page.
  const {pending:hours}=await ask(await draft({slug:'hours',title:'Opening hours',body:'Spring hours.'}),at(3))
- const {pending:course}=await ask(await draft({slug:'course',title:'Spring course',body:'Ladders for beginners.'}),at(5))
+ const {pending:course}=await ask(await draft({slug:'course',title:'Spring course',body:'Ladders for beginners.',formId:'course-form'}),at(5))
  assert.deepEqual(await dates(),[['Opening hours','waits for a yes'],['Spring course','waits for a yes']])
  assert.match(await a.page('/app/sites'),new RegExp(`Your agent asks for a date[\\s\\S]*Opening hours, planned for [\\s\\S]*href="/agents/approvals/${hours}"`))
  const items=(await a.owner('/agents/api/approvals/'+course)).approval.summary.items
  assert.ok(!items.some(line=>line.includes('Opening hours')),JSON.stringify(items))
- const prices=await draft({slug:'prices',title:'Prices',body:'26 dollars.'})
+ const prices=await draft({slug:'prices',title:'Prices',body:'26 dollars.',formId:'price-form'})
  // A draft sent with the version of another one is refused before anybody is asked.
  const mixed=await ask({...prices,version:prices.version-1},at(4));assert.equal(mixed.error,'changed');assert.match(mixed.result.content[0].text,/does not belong to this draft/)
  const {pending:other}=await publish(prices)

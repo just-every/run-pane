@@ -2,10 +2,11 @@ import {normalizeSite} from './content'
 import type {Site} from './model'
 import {pageId} from './pages'
 
-// The pages and the other settings of a website, each with its exact content. Private posts have dates of their own.
+// The pages, the forms and the other settings of a website, each with its exact content, as in the view pane_revision_parts.
+// Private posts have dates of their own. The order of the forms is no part: no visitor sees it.
 export function parts(site:Site){
- const {pages,posts:_,...settings}=site
- return new Map<string,unknown>([...pages.map(page=>['page:'+pageId(page),page] as const),
+ const {pages,forms=[],posts:_,...settings}=site
+ return new Map<string,unknown>([...pages.map(page=>['page:'+pageId(page),page] as const),...forms.map(form=>['form:'+form.id,form] as const),
   ...Object.entries(settings).filter(([,value])=>value!==undefined).map(([key,value])=>['site:'+key,value] as const)])
 }
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
@@ -19,12 +20,12 @@ export function holds(site:Site,planned:Site,changed:string[]){
  const now=parts(site),next=parts(planned)
  return changed.every(part=>same(now.get(part),next.get(part)))
 }
-/** What a plan brings, in a person's words: its pages by their titles, or that it changes the website's settings. */
-export function planTitle(planned:Site,before:Site|null){
+/** What a plan brings, in a person's words: its pages by their titles, or else its forms by their names, or that it changes the website's settings. */
+export function planTitle(planned:Site,before:Site|null,changed=before?changedParts(planned,before):[]){
  if(!before)return 'The whole draft of the website'
- const changed=changedParts(planned,before),titles=changed.filter(part=>part.startsWith('page:'))
-  .map(part=>[planned,before].flatMap(site=>site.pages.filter(page=>'page:'+pageId(page)===part))[0]!.title)
- return titles.join(', ')||'Settings of the website'
+ const named=<T>(kind:string,of:(site:Site)=>T[],id:(one:T)=>string,name:(one:T)=>string)=>changed.filter(part=>part.startsWith(kind))
+  .map(part=>name([planned,before].flatMap(site=>of(site).filter(one=>kind+id(one)===part))[0]!)).join(', ')
+ return named('page:',site=>site.pages,pageId,page=>page.title)||named('form:',site=>site.forms??[],form=>form.id,form=>`Form “${form.name}”`)||'Settings of the website'
 }
 /** Puts only what a plan itself changed onto another version of the website. Null when that version has other words there. */
 export function onto(planned:Site,before:Site,now:Site):Site|null{
@@ -36,7 +37,8 @@ export function withParts(source:Site,now:Site,changed:string[]):Site|null{
  const next=parts(source),current=parts(now)
  for(const part of changed)if(next.has(part))current.set(part,next.get(part));else current.delete(part)
  const of=(kind:string)=>[...current].filter(([part])=>part.startsWith(kind)).map(([part,value])=>[part.slice(kind.length),value] as const)
- try{return normalizeSite({...Object.fromEntries(of('site:')),...(now.posts?{posts:now.posts}:{}),pages:of('page:').map(([,page])=>page)})}
+ const forms=of('form:').map(([,form])=>form)
+ try{return normalizeSite({...Object.fromEntries(of('site:')),...(forms.length||now.forms?{forms}:{}),...(now.posts?{posts:now.posts}:{}),pages:of('page:').map(([,page])=>page)})}
  catch{return null}
 }
 
