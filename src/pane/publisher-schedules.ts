@@ -1,6 +1,6 @@
 import {approvalStatements,contentHash,publicationTarget,revisionStatement} from './content'
 import type {Revision,Site} from './model'
-import {liveWhen,onto,overtaken} from './plan-parts'
+import {changedParts,liveWhen,onto,overtaken,withParts} from './plan-parts'
 import {checkPublicationScope,explained,onlyFields,publicationClasses,PublishingError} from './publisher-content'
 import {ownerCheck,type OwnerProof,type Policy} from './publisher-control'
 import {publisherCheck,publisherState,snapshot,type Publisher} from './publishing'
@@ -109,16 +109,20 @@ export async function schedule(db:D1Database,publisher:Publisher,input:Record<st
   db.prepare(`INSERT INTO pane_publisher_schedules(id,agent,revision,hash,version,generation,policy,scopes,due,replaces,created_at,state,live)
    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,publisher.agent,revision,target.hash,version,publisher.generation,current.publication,
     current.scopes,due,replace,new Date().toISOString(),state,before??current.live),
-  ...await withoutPlanned(db,publisher,target,current)])
+  ...await withoutPlanned(db,publisher,target,current,before??current.live)])
  return {id,revision,version,at:new Date(due).toISOString(),state,replaces:replace||null}
 }
 
-/** What has its own time leaves the draft, so that nobody publishes it early together with something else. */
-async function withoutPlanned(db:D1Database,publisher:Publisher,target:Revision,current:Awaited<ReturnType<typeof authorized>>){
- const live=current.draft===target.id?await snapshot(db,current.live):null
+/** What has its own time leaves the draft, so that nobody publishes it early together with something else. Somebody can have
+ * gone on from the planned draft before the yes: their work stays theirs, and only the planned parts say again what the website says. */
+async function withoutPlanned(db:D1Database,publisher:Publisher,target:Revision,current:Awaited<ReturnType<typeof authorized>>,from:string|null){
+ const live=await snapshot(db,current.live)
  if(!live)return []
- const site={...live.site,...(target.site.posts?{posts:target.site.posts}:{})}
- return [revisionStatement(db,{id:crypto.randomUUID(),site,actor:publisher.actor,hash:await contentHash(site),created_at:new Date(Math.max(Date.now(),Date.parse(target.created_at)+1)).toISOString()},'agent')]
+ const own=current.draft===target.id,draft=own?target:await snapshot(db,current.draft),before=own?null:await snapshot(db,from)
+ const site=own?{...live.site,...(target.site.posts?{posts:target.site.posts}:{})}:before&&draft&&withParts(live.site,draft.site,changedParts(target.site,before.site))
+ if(!site||!draft)return []
+ const hash=await contentHash(site)
+ return hash===draft.hash?[]:[revisionStatement(db,{id:crypto.randomUUID(),site,actor:own?publisher.actor:draft.actor,hash,created_at:new Date(Math.max(Date.now(),Date.parse(draft.created_at)+1)).toISOString()},own||draft.via==='agent'?'agent':undefined)]
 }
 
 async function checkedPlan(db:D1Database,plan:Plan){

@@ -68,8 +68,15 @@ export async function plannedDates(t){
  await a.owner('/api/pane/publish',{revision:(await a.owner('/api/pane/prepare',{site,base:newest.id})).id})
  assert.match(await publicly('prices'),/27 dollars/);assert.match(await publicly('hours'),/Autumn hours/)
 
+ // The owner goes on from the planned draft before they say yes, and then publishes: their prices go out, the planned page waits for its day.
+ const {pending:summer}=await ask(await draft({slug:'hours',title:'Opening hours',body:'Summer hours.'}),at(9)),{draft:planned}=await a.owner('/api/pane'),more=structuredClone(planned.site)
+ more.pages.find(page=>page.slug==='prices').body='28 dollars.';await a.owner('/api/pane/prepare',{site:more,base:planned.id})
+ assert.equal((await a.answer(summer)).state,'executed')
+ await a.owner('/api/pane/publish',{revision:(await a.owner('/api/pane')).draft.id})
+ assert.match(await publicly('prices'),/28 dollars/);assert.match(await publicly('hours'),/Autumn hours/)
+ assert.ok((await dates()).some(([what,state])=>what==='Opening hours'&&state==='agreed'))
+
  // Stop ends what was agreed, says so, and Resume brings none of it back.
- const {pending:summer}=await ask(await draft({slug:'hours',title:'Opening hours',body:'Summer hours.'}),at(9));await a.answer(summer)
  const {generation}=await a.owner('/api/pane/publishers');await a.owner('/api/pane/publishers/stop',{generation})
  assert.match(await a.page('/app/sites'),/Opening hours, planned for [\s\S]*?Agents were stopped/)
  await a.owner('/api/pane/publishers/resume',{generation:(await a.owner('/api/pane/publishers')).generation})

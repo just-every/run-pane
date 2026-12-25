@@ -28,12 +28,13 @@ export function planTitle(planned:Site,before:Site|null){
 }
 /** Puts only what a plan itself changed onto another version of the website. Null when that version has other words there. */
 export function onto(planned:Site,before:Site,now:Site):Site|null{
- const next=parts(planned),old=parts(before),current=parts(now)
- for(const part of changedParts(planned,before)){
-  if(!same(current.get(part),old.get(part))&&!same(current.get(part),next.get(part)))return null
-  if(next.has(part))current.set(part,next.get(part))
-  else current.delete(part)
- }
+ const next=parts(planned),old=parts(before),current=parts(now),changed=changedParts(planned,before)
+ return changed.every(part=>same(current.get(part),old.get(part))||same(current.get(part),next.get(part)))?withParts(planned,now,changed):null
+}
+/** A version of the website with these parts as another version has them. */
+export function withParts(source:Site,now:Site,changed:string[]):Site|null{
+ const next=parts(source),current=parts(now)
+ for(const part of changed)if(next.has(part))current.set(part,next.get(part));else current.delete(part)
  const of=(kind:string)=>[...current].filter(([part])=>part.startsWith(kind)).map(([part,value])=>[part.slice(kind.length),value] as const)
  try{return normalizeSite({...Object.fromEntries(of('site:')),...(now.posts?{posts:now.posts}:{}),pages:of('page:').map(([,page])=>page)})}
  catch{return null}
