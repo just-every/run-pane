@@ -20,7 +20,7 @@ import {stopTools} from './stop-tools'
 import {answered} from './outcomes'
 import {answerable,asked,cancelSummary,copySummary,dateSummary,inquiry,liveSite,named,open,publication,publicationSummary,replySummary,settled,snapshot,type Args} from './summaries'
 import {agentPlans,type AgentPlan} from '../agent-plans'
-import {fallen,openPlans,settable} from '../held-plans'
+import {fallen,openPlans,settable,settables} from '../held-plans'
 import {spokenTime} from '../schedule-time'
 import {answers} from './standing'
 import {everyone,live,text,type Facts,type Schemas,type Tool} from './tool'
@@ -125,11 +125,17 @@ const planLine=(ctx:ToolContext)=>({id,title,target,due,by,state,why}:AgentPlan)
 const dated=async({state,at}:Args,_:Args,ctx:ToolContext)=>`${state==='pending'?'It waits for a review in Pane, planned for':'It goes public on'} ${spokenTime(Date.parse(at),(await liveSite(ctx.db))?.site.automations?.timeZone)}. Only a change to the same page or entry ends this.`
 
 // Company policy and tools/list say what this agent may do, never the grant's own command names.
-const access=(grant:Route['grant'])=>async({publishing:{publishable,rollback},...result}:Args,{offset}:Args,ctx:ToolContext)=>
- ({...result,...(publishable===undefined?{}:{publishable,rollback}),
+const access=(grant:Route['grant'])=>async({publishing:{publishable,rollback},...result}:Args,{offset}:Args,ctx:ToolContext)=>{
+ let dates:ReturnType<typeof settables>|undefined
+ const works=async(args:Args,all:Args[])=>{
+  const dated=all.filter(one=>one.at!==undefined)
+  return !!(await (dates??=settables(ctx.db,dated)))[dated.indexOf(args)]
+ }
+ return {...result,...(publishable===undefined?{}:{publishable,rollback}),
   // A page of older history carries the site's own state only. Cancelling names no version, so nothing can overtake it.
-  ...(offset?{}:{...await waiting(list.filter(tool=>tool.route.grant===grant&&!tool.readOnly&&tool.classes?.includes('live')),async args=>args.version===undefined||(args.at===undefined?args.version===result.version:!!await settable(ctx.db,args)),ctx),
-   dates:(await agentPlans(ctx.db,(await liveSite(ctx.db))?.site,ctx.now(),ctx.person.id)).filter(plan=>grant==='site'||plan.target?.startsWith('post:')).map(planLine(ctx))})})
+  ...(offset?{}:{...await waiting(list.filter(tool=>tool.route.grant===grant&&!tool.readOnly&&tool.classes?.includes('live')),(args,all)=>args.version===undefined||(args.at===undefined?args.version===result.version:works(args,all)),ctx),
+   dates:(await agentPlans(ctx.db,(await liveSite(ctx.db))?.site,ctx.now(),ctx.person.id)).filter(plan=>grant==='site'||plan.target?.startsWith('post:')).map(planLine(ctx))})}
+}
 
 const dateable=(result:Args)=>({...result,target:'post:'+result.id})
 

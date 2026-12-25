@@ -44,12 +44,14 @@ async function moved(db:D1Database,publisher:Publisher,plan:Pick<Plan,'live'|'re
  return {current,target,checks,effect:{site,draft:draft.id===live.id?null:{...draft,site:kept},after:draft.created_at}}
 }
 
-/** Whether this preparation can still get its date. A yes can come days after the agent asked, and only
+/** Whether each preparation can still get its date. A yes can come days after the agent asked, and only
  * a change to the same pages or settings ends what was asked: the live version it was made against, or null. */
-export async function plannable(db:D1Database,revision:string,version:number):Promise<string|null>{
- const row=await db.prepare(`SELECT c.version,${liveWhen('?1')} AS live,EXISTS(SELECT 1 FROM pane_publication_requests WHERE revision=?1 AND action='publish') AS used
-  FROM pane_agent_control c JOIN pane_revisions r ON r.id=?1 AND r.via='agent' WHERE c.id=1`).bind(revision).first<{version:number;live:string|null;used:number}>()
- return row?.live&&row.version>version&&!row.used&&!await overtaken(db,revision,row.live)?row.live:null
+export async function plannable(db:D1Database,asked:{revision:string;version:number}[]):Promise<(string|null)[]>{
+ const {results}=await db.prepare(`SELECT j.key AS nr,c.version,${liveWhen('p.id')} AS live,EXISTS(SELECT 1 FROM pane_publication_requests WHERE revision=p.id AND action='publish') AS used
+  FROM json_each(?1) j JOIN pane_agent_control c ON c.id=1 JOIN pane_revisions p ON p.id=j.value AND p.via='agent'`).bind(JSON.stringify(asked.map(plan=>plan.revision))).all<{nr:number;version:number;live:string|null;used:number}>()
+ const open=results.filter(row=>row.live&&row.version>asked[row.nr].version&&!row.used),gone=await overtaken(db,open.map(row=>({revision:asked[row.nr].revision,before:row.live!})))
+ const live=new Map(open.filter((_,index)=>!gone.has(index)).map(row=>[row.nr,row.live]))
+ return asked.map((_,nr)=>live.get(nr)??null)
 }
 
 // Use the ordinary whole-revision checks at request, review and execution.
@@ -90,7 +92,7 @@ export async function schedule(db:D1Database,publisher:Publisher,input:Record<st
   throw new PublishingError('Send version, revision and an exact UTC instant.',400)
  const due=futureInstant(at)
  // The same preparation, whatever else was saved or published since it was made.
- const before=await plannable(db,revision,version),now=await authorized(db,publisher)
+ const [before]=await plannable(db,[{revision,version}]),now=await authorized(db,publisher)
  const {current,target,checks}=await (before&&now.version!==version?moved(db,publisher,{live:before,revision,due},now):validate(db,publisher,version,revision,due)).catch(error=>{throw explained(error,409)})
  const prior=await db.prepare('SELECT * FROM pane_publisher_schedules WHERE agent=? AND version=? AND replaces=?')
   .bind(publisher.agent,version,replace).first<Plan>()

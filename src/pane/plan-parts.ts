@@ -45,16 +45,16 @@ export function withParts(source:Site,now:Site,changed:string[]):Site|null{
 /** The version that was public when a draft was saved. */
 export const liveWhen=(revision:string)=>`(SELECT a.revision FROM pane_approvals a JOIN pane_revisions v ON v.id=a.revision JOIN pane_revisions r ON r.id=${revision}
  WHERE a.created_at<=r.created_at AND v.created_at<r.created_at ORDER BY a.created_at DESC,a.rowid DESC LIMIT 1)`
-/** Whether something saved or published since a draft has other words where that draft changes the website. It is the rule by which a set date falls. */
-export async function overtaken(db:D1Database,revision:string,before:string){
- const own=`SELECT part FROM (SELECT part,value FROM pane_revision_parts WHERE revision=?1 EXCEPT SELECT part,value FROM pane_revision_parts WHERE revision=?2)`
- const row=await db.prepare(`SELECT 1 FROM pane_revisions r WHERE r.created_at>(SELECT created_at FROM pane_revisions WHERE id=?1) AND EXISTS(
-   SELECT 1 FROM (SELECT part,value FROM pane_revision_parts WHERE revision=r.id
-    EXCEPT SELECT part,value FROM pane_revision_parts WHERE revision=?1 EXCEPT SELECT part,value FROM pane_revision_parts WHERE revision=?2) changed
-   WHERE changed.part IN (${own}))
-  UNION ALL SELECT 1 FROM pane_state s WHERE s.id=1 AND EXISTS(SELECT 1 FROM (
-    SELECT part FROM (SELECT part,value FROM pane_revision_parts WHERE revision=s.live EXCEPT SELECT part,value FROM pane_revision_parts WHERE revision=?2)
-    UNION SELECT part FROM (SELECT part,value FROM pane_revision_parts WHERE revision=?2 EXCEPT SELECT part,value FROM pane_revision_parts WHERE revision=s.live)) changed
-   WHERE changed.part IN (${own})) LIMIT 1`).bind(revision,before).first()
- return !!row
+/** Which of these drafts, each made from a live version, something saved or published since has other words for where the draft
+ * changes the website. It is the rule by which a set date falls. An editor saves often and many dates can wait, so every
+ * later version is read once for all of them. */
+export async function overtaken(db:D1Database,plans:{revision:string;before:string}[]):Promise<Set<number>>{
+ if(!plans.length)return new Set()
+ const {results}=await db.prepare(`WITH plan AS MATERIALIZED (SELECT j.key AS nr,r.id AS revision,json_extract(j.value,'$.before') AS before,r.created_at AS at FROM json_each(?1) j JOIN pane_revisions r ON r.id=json_extract(j.value,'$.revision')),
+   known AS MATERIALIZED (SELECT revision,part,value FROM pane_revision_parts WHERE revision IN (SELECT revision FROM plan UNION SELECT before FROM plan UNION SELECT live FROM pane_state WHERE id=1)),
+   own AS MATERIALIZED (SELECT p.nr,p.at,n.part,n.value,o.value AS was FROM plan p JOIN known n ON n.revision=p.revision LEFT JOIN known o ON o.revision=p.before AND o.part=n.part WHERE n.value IS NOT o.value)
+  SELECT DISTINCT own.nr FROM (SELECT revision,part,value FROM pane_revision_parts WHERE revision IN (SELECT id FROM pane_revisions WHERE created_at>(SELECT MIN(at) FROM plan)) AND part IN (SELECT part FROM own)) later
+   CROSS JOIN own ON own.part=later.part AND later.value IS NOT own.value AND later.value IS NOT own.was AND own.at<(SELECT created_at FROM pane_revisions WHERE id=later.revision)
+  UNION SELECT own.nr FROM own LEFT JOIN known l ON l.revision=(SELECT live FROM pane_state WHERE id=1) AND l.part=own.part WHERE l.value IS NOT own.was`).bind(JSON.stringify(plans)).all<{nr:number}>()
+ return new Set(results.map(row=>row.nr))
 }

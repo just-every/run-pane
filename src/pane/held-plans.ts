@@ -11,13 +11,21 @@ const kept=14*86_400_000
 const tools=['pane.site.schedule','pane.dates.date','pane.posts.date']
 
 /** Whether a yes can still set this date, and for a plan of pages the live version it was made against. Other changes do not matter. */
-export async function settable(db:D1Database,args:Record<string,any>):Promise<{live:string|null}|null>{
- if(args.target===undefined){
-  const now=await db.prepare('SELECT c.version,s.live FROM pane_agent_control c LEFT JOIN pane_state s ON s.id=1 WHERE c.id=1').first<{version:number;live:string|null}>()
-  if(now?.version===args.version)return {live:now!.live}
-  const live=await plannable(db,String(args.revision),Number(args.version))
+export const settable=async(db:D1Database,args:Record<string,any>)=>(await settables(db,[args]))[0]
+/** The same for many requests, read together: each later version of the website is then read once and not once for each request. */
+export async function settables(db:D1Database,asked:Record<string,any>[]):Promise<({live:string|null}|null)[]>{
+ const whole=asked.filter(args=>args.target===undefined)
+ if(!whole.length)return Promise.all(asked.map(args=>dateable(db,args)))
+ const now=await db.prepare('SELECT c.version,s.live FROM pane_agent_control c LEFT JOIN pane_state s ON s.id=1 WHERE c.id=1').first<{version:number;live:string|null}>()
+ const later=whole.filter(args=>args.version!==now?.version),lives=later.length?await plannable(db,later.map(args=>({revision:String(args.revision),version:Number(args.version)}))):[]
+ return Promise.all(asked.map(args=>{
+  if(args.target!==undefined)return dateable(db,args)
+  if(args.version===now?.version)return {live:now!.live}
+  const live=lives[later.indexOf(args)]
   return live?{live}:null
- }
+ }))
+}
+async function dateable(db:D1Database,args:Record<string,any>):Promise<{live:null}|null>{
  const {results}=await db.prepare('SELECT site FROM pane_revisions WHERE id=?1 OR id=(SELECT id FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1)').bind(String(args.revision)).all<{site:string}>()
  try{
   const copies=results.map(row=>JSON.stringify(selectedCopy(JSON.parse(row.site) as Site,args.target)))
@@ -34,10 +42,11 @@ export async function heldPlans(db:D1Database,now=Date.now()):Promise<HeldPlan[]
    WHERE a.state IN ('pending','expired') AND json_extract(a.saved,'$.tool') IN (SELECT value FROM json_each(?1)) AND json_extract(a.saved,'$.withdrawn') IS NULL AND json_extract(a.saved,'$.expires_at')>?3
   ) held WHERE revision IS NOT NULL AND at IS NOT NULL ORDER BY over,nr DESC LIMIT 50`).bind(JSON.stringify(tools),new Date(now).toISOString(),new Date(now-kept).toISOString())
   .all<{id:string;args:string|null;operator:string;expires:string;over:number;target:string|null;revision:string;at:string;live:string|null}>()
- return Promise.all(results.map(async({id,args,operator,expires,over,target,revision,at,live})=>{
-  const due=Date.parse(at),still=!!over||!!await settable(db,JSON.parse(args!))
+ const waiting=results.filter(row=>!row.over),can=await settables(db,waiting.map(row=>JSON.parse(row.args!)))
+ return results.map(row=>{
+  const {id,operator,expires,over,target,revision,at,live}=row,due=Date.parse(at),still=over||can[waiting.indexOf(row)]
   return {id,target,due,by:Math.min(due,Date.parse(expires)),revision,live:target?null:live,operator,state:!still?'lapsed' as const:over||due<=now?'unanswered' as const:'asked' as const}
- })).then(plans=>plans.filter(plan=>plan.by>now-kept))
+ }).filter(plan=>plan.by>now-kept)
 }
 
 /** Why a date fell, for the owner and for the agent. */
