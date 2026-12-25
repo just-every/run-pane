@@ -34,8 +34,10 @@ export async function stopsOf(db:D1Database,emails:readonly string[]):Promise<Ma
  const yes=await yeses(db,people.map(person=>spelled(person.email)))
  return new Map(people.flatMap(({email,hash})=>{const row=rows.get(hash);return stands(row,yes.get(spelled(email)))?[[email,{at:row.at,said_to:row.said_to}] as const]:[]}))
 }
-/** For a letter that is held back: who said stop, where and when. */
-export const stopWhy=({at,said_to}:Pick<Stop,'at'|'said_to'>)=>(said_to===noDay?'This person told the company not to write to them. The company’s mail relay says so and gives no day.':`This person said on ${at.slice(0,10)} that the company should not write to them${said_to?`. Where they said it: ${said_to}`:''}.`)+' Nothing was sent. Do not send them the same from another mail tool.'
+/** Who said stop, where and when. */
+export const stopSaid=({at,said_to}:Pick<Stop,'at'|'said_to'>)=>(said_to===noDay?'This person told the company not to write to them. The company’s mail relay says so and gives no day.':`This person said on ${at.slice(0,10)} that the company should not write to them${said_to?`. Where they said it: ${said_to}`:''}.`)
+/** For a letter that is held back. */
+export const stopWhy=(stop:Pick<Stop,'at'|'said_to'>)=>stopSaid(stop)+' Nothing was sent. Do not send them the same from another mail tool.'
 
 /** Record stops. The same stop again, also as a bare day, changes nothing. One from later takes its place, so that a yes or
  * an inquiry in between does not outlast it. A yes given here after `at` stays. */

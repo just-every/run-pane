@@ -1,5 +1,6 @@
 import type { Bindings } from '../auth.server'
-import { hearStop,throughRelay } from './stops/stops'
+import { hearStop,stopsOf,stopSaid,throughRelay } from './stops/stops'
+import { inquiryStatuses,type InquiryStatus } from './followups'
 import type { ApiIdentity } from './api-tokens'
 import { answered,replyToInquiry } from './inquiry-replies'
 import { notYetSent,throughBusiness } from './company-mail'
@@ -46,15 +47,19 @@ const retained="NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=m.id)
 export const takesReply=`m.status!='spam' AND ${retained} AND ${version}=?`
 
 const matches="(?='[]' OR EXISTS(SELECT 1 FROM json_each(?) t WHERE instr(lower(m.name||char(10)||m.email||char(10)||m.message),t.value)>0))"
-const one="(?='' OR m.id=?)"
+const one="(?='' OR m.id=?) AND (?='' OR m.status=?)"
 /** SQLite folds A to Z only, so an accented letter is looked for in both cases. */
 const folded=(text:string)=>[...new Set([text.toLowerCase(),...[/(?<![\p{L}\p{M}])[^\u0000-\u007f]/gu,/[^\u0000-\u007f]/gu].map(letters=>text.toLowerCase().replace(letters,letter=>letter.toUpperCase()))])]
 
+/** Somebody who told the company not to write to them. Only an inquiry they sent after that may be answered by mail. */
+const noMail=(stop:{at:string;said_to:string}|undefined,written:string)=>stop?{why:stopSaid(stop),reply:stop.at>=written?'Pane sends no reply to this inquiry.':'They wrote again since, so an answer to this inquiry can go out.'}:null
+
 export async function inquiries(db:D1Database,session:ApiIdentity,query:URLSearchParams){
  const limit=Number(query.get('limit')??50)
- if(!Number.isInteger(limit)||limit<1||limit>100||[...query.keys()].some(k=>!['limit','cursor','find','id'].includes(k)||query.getAll(k).length!==1))
-  throw Error('Use limit 1–100, find, id and the returned cursor.')
- const only=query.get('id')??''
+ if(!Number.isInteger(limit)||limit<1||limit>100||[...query.keys()].some(k=>!['limit','cursor','find','id','status'].includes(k)||query.getAll(k).length!==1))
+  throw Error('Use limit 1–100, find, id, status and the returned cursor.')
+ const only=query.get('id')??'',state=query.get('status')??''
+ if(state&&!inquiryStatuses.includes(state as InquiryStatus))throw Error('Choose the status new, replied, booked, closed or spam. new is everybody who still waits.')
  const words=(query.get('find')??'').trim(),find=JSON.stringify(words?folded(words):[])
  if(words.length>200||query.has('find')&&words.length<2)throw Error('Find needs 2 to 200 characters of a name, an email address or a message.')
  const cursor=query.get('cursor')
@@ -66,18 +71,19 @@ export async function inquiries(db:D1Database,session:ApiIdentity,query:URLSearc
   id=mark[1]
  }
  const [,tool,count,page]=await db.batch([inboxCheck(db,session,'inquiries:read'),statusStatement(db),
-  db.prepare(`SELECT COUNT(*) AS total FROM pane_messages m WHERE ${retained} AND ${matches} AND ${one}`).bind(find,find,only,only),
+  db.prepare(`SELECT COUNT(*) AS total FROM pane_messages m WHERE ${retained} AND ${matches} AND ${one}`).bind(find,find,only,only,state,state),
   db.prepare(`WITH receipts AS MATERIALIZED (
     SELECT id,name,email,message,created_at,form_id,status,follow_up_at,CASE acknowledgment_status WHEN 'not_requested' THEN 'off' ELSE acknowledgment_status END AS acknowledgment,CASE notice_status WHEN 'not_requested' THEN 'off' ELSE notice_status END AS noticeStatus,json_extract(submission,'$.agreed') AS agreed,json_extract(submission,'$.imported') AS imported,json_extract(submission,'$.page') AS oldPage
     FROM pane_messages m WHERE ${retained} AND ${matches} AND ${one} AND (?='' OR (created_at,id)<(?,?))
     ORDER BY created_at DESC,id DESC LIMIT ?),
    writers AS MATERIALIZED (SELECT id,email,message,form_id,created_at FROM pane_messages m WHERE ${retained} AND email IN (SELECT email FROM receipts))
    SELECT m.*,${version} AS version,${origin} AS cameFrom,a.answers,${sameAs} AS sameAs,${delivery} AS salesTool
-   FROM receipts m LEFT JOIN ${answers} a ON a.id=m.id ORDER BY m.created_at DESC,m.id DESC`).bind(find,find,only,only,date,date,id,limit+1)])
+   FROM receipts m LEFT JOIN ${answers} a ON a.id=m.id ORDER BY m.created_at DESC,m.id DESC`).bind(find,find,only,only,state,state,date,date,id,limit+1)])
  const {connection,status:salesTool}=salesToolStatus(tool)
- const items=(page.results.slice(0,limit) as {created_at:string;id:string;status:string;acknowledgment:string;noticeStatus:string;agreed:string|null;imported:string|null;oldPage:string|null;cameFrom:string|null;answers:string|null;salesTool:string|null}[])
+ const stops=await stopsOf(db,(page.results as {email:string}[]).map(item=>item.email).filter(Boolean))
+ const items=(page.results.slice(0,limit) as {email:string;created_at:string;id:string;status:string;acknowledgment:string;noticeStatus:string;agreed:string|null;imported:string|null;oldPage:string|null;cameFrom:string|null;answers:string|null;salesTool:string|null}[])
   .map(({oldPage,...item})=>({...item,acknowledgment:mailOutcome(item.acknowledgment,item.created_at),noticeStatus:mailOutcome(item.noticeStatus,item.created_at),agreed:item.agreed?JSON.parse(item.agreed):null,imported:importedFrom(item.imported,oldPage),cameFrom:item.cameFrom?JSON.parse(item.cameFrom):null,answers:(item.answers?JSON.parse(item.answers) as {delivery:string;at:string}[]:[]).map(answer=>({...answer,delivery:mailOutcome(answer.delivery,answer.at)})),
-   salesTool:deliveryView(item.salesTool?JSON.parse(item.salesTool):null,connection,item.status,!!item.imported)}))
+   salesTool:deliveryView(item.salesTool?JSON.parse(item.salesTool):null,connection,item.status,!!item.imported),noMail:noMail(stops.get(item.email),item.created_at)}))
  const last=items.at(-1)
  return {total:(count.results[0] as {total:number}).total,salesTool,items,next:last&&page.results.length>limit?btoa(JSON.stringify([last.created_at,last.id])):null}
 }

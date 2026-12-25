@@ -1144,6 +1144,11 @@ test('a person who tells any tool of the company to stop gets no letter from Pan
  const asksFirst=await inquiry('wim',ago(0)),evening={email:'wim@example.test',at:ago(0),said_to:words}
  assert.deepEqual([ok(await take([evening])).taken,ok(await take([evening,{...evening,at:today}])).taken],[1,0])
  assert.match(said(await asksFirst()),/company should not write to them/)
+ // Whoever looks at that inquiry reads it before writing an answer, the agent beside it and the owner in place of the form.
+ const [held]=ok(await agent('pane.inquiries.list',{find:'wim@example.test',status:'new'})).items
+ assert.match(held.noMail.why,/company should not write to them/);assert.match(held.noMail.reply,/sends no reply/)
+ assert.equal(ok(await agent('pane.inquiries.list',{find:'wim@example.test',status:'closed'})).total,0)
+ assert.match(await (await a.request('/app/inquiries',{headers:{Cookie:a.cookie}})).text(),/wim@example\.test(?:(?!Reply to enquiry)[\s\S])*?<strong>No mail to this person\.<\/strong>/)
  const asksAgain=await inquiry('wim',ago(0))
  // She writes on the website that all mail must stop. Pane keeps it, and says to take it to the other tools.
  const wrote='wim-'+randomUUID();await a.db.prepare("INSERT INTO pane_messages(id,name,email,message,created_at) VALUES(?,'wim','wim@example.test','Stop mailing me',?)").bind(wrote,ago(0)).run()

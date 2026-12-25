@@ -4490,6 +4490,11 @@ test('delegated inquiry pagination and native totals cover receipts beyond the f
  assert.match(older,/Visitor number 0/)
  assert.match(older,/All messages<\/dt><dd>101/)
  assert.doesNotMatch(older,/Visitor number 100/)
+ // Everybody but the very first has an answer. The one who still waits comes first, for the owner and for the agent.
+ await app.db.prepare("UPDATE pane_messages SET status='replied' WHERE id!=?").bind(ids.at(-1)).run()
+ assert.match(await (await app.request('/app/inquiries',{headers:{Cookie:cookie}})).text(),/Visitor number 0</)
+ const waiting=await (await get('status=new')).json()
+ assert.deepEqual([waiting.total,waiting.items.map(item=>item.id)],[1,[ids.at(-1)]])
 })
 
 test('delegated form edits preserve consent, placements, private assets and separate upkeep permission',async t=>{

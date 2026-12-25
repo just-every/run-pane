@@ -6,6 +6,7 @@ import { trafficBreakdowns } from './visit-data'
 import { goalReports } from './goal-data'
 import { responseWindow } from './followups'
 import { deliveryView,salesToolStatus,statusStatement } from './sales-tool'
+import { stopsOf,stopSaid } from './stops/stops'
 import type { Dashboard } from './model'
 import { revision } from './content'
 export async function dashboardData(db:D1Database,name:string,role:string,operatorId?:string,offset=0):Promise<Dashboard> {
@@ -13,7 +14,8 @@ export async function dashboardData(db:D1Database,name:string,role:string,operat
   db.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 50').all(),
   db.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first(),
   db.batch<Record<string,unknown>>([
-   db.prepare('SELECT * FROM pane_messages ORDER BY created_at DESC,id DESC LIMIT 100 OFFSET ?').bind(offset),
+   // Whoever waits comes first, however many newer messages are already dealt with.
+   db.prepare("SELECT * FROM pane_messages ORDER BY status='new' DESC,created_at DESC,id DESC LIMIT 100 OFFSET ?").bind(offset),
    db.prepare(`SELECT COUNT(*) AS total,COUNT(*) FILTER(WHERE status='new') AS open,
     COUNT(*) FILTER(WHERE status='new' AND follow_up_at<?) AS overdue,
     COUNT(*) FILTER(WHERE created_at>? AND json_extract(submission,'$.imported') IS NULL) AS recent FROM pane_messages`).bind(Date.now(),new Date(Date.now()-7*86400000).toISOString()),
@@ -35,6 +37,8 @@ export async function dashboardData(db:D1Database,name:string,role:string,operat
  const deliveries=new Map((await db.prepare('SELECT * FROM pane_enquiry_deliveries WHERE message_id IN (SELECT value FROM json_each(?))')
   .bind(JSON.stringify(messages[0].results.map(message=>message.id))).all<import('./sales-tool').DeliveryRow&{message_id:string}>()).results.map(row=>[row.message_id,row]))
  for(const message of messages[0].results)message.salesTool=deliveryView(deliveries.get(message.id as string),connection,message.status as string,!!message.submission&&'imported' in JSON.parse(message.submission as string))
+ const stops=await stopsOf(db,messages[0].results.map(message=>message.email as string).filter(Boolean))
+ for(const message of messages[0].results){const stop=stops.get(message.email as string);if(stop)message.stop={why:stopSaid(stop),holds:stop.at>=(message.created_at as string)}}
  for(const message of messages[0].results)message.files=files.results.filter(file=>file.message_id===message.id).map(({id,name,size})=>({id,name,size}))
  const revisions = revs.results.map(revision)
  const liveRevision = live ? revision(live) : null
