@@ -108,6 +108,14 @@ export async function series(t){
  await stop();await hours(8);await stop();await gone(8,'Agents were stopped, which ends every date they had set.')
  // The same days planned anew, each a little earlier, leave none of the old ones missing.
  await planned(8-1/48,1/24);assert.deepEqual((await why()).filter(([when])=>when>=at(8)),[]);await stop()
+ // A stop also ends what still waits for a yes, one day or several, and it stays on both lists after the request has lost what it carried.
+ const asked=await ask(...(await easter()).map((version,index)=>[version,at(9,index*60)])),alone=await draft(contact('Call after ten.')),{pending:other2}=await agent.act('pane.site.schedule',{version:alone.version,revision:alone.id,at:at(9,5)})
+ assert.ok(asked.pending&&other2);await stop()
+ const ended=async()=>assert.deepEqual((await why()).filter(([when])=>when>=at(9)),[0,5,60,120].map(minutes=>[at(9,minutes),'Agents were stopped, or the access behind the request ended, before anybody said yes.']))
+ await ended();await tick()
+ assert.equal(await a.db.prepare("SELECT json_type(saved,'$.args') AS carried FROM agent_door_approvals WHERE id=?").bind(asked.pending).first('carried'),null)
+ await ended();assert.match(await a.page('/app/sites'),/not published<\/strong>[\s\S]*Contact us, planned for [\s\S]*?Agents were stopped, or the access/)
+ assert.equal((await a.owner('/agents/api/approvals/'+asked.pending)).approval.state,'refused')
  for(const from of [5,6,7,8])for(const step of [0,1,2]){now=start+from*day+step*60*minute+minute;await tick();assert.doesNotMatch(await publicly(),/Easter|Ladder|Sundays/)}
 }
 

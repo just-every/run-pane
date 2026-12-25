@@ -61,7 +61,7 @@ export async function agentPlans(db:D1Database,live?:Site,now=Date.now(),person?
  const missing=(plan:Read)=>{
   const {row,site,parts}=plan,again=row.reason==='Planned again'
   // A request takes the place of an earlier one, but not of a date that the owner had agreed to: that it fell is still news.
-  const instead=[...ahead.filter(other=>other.row.state!=='asked'||row.state==='lapsed'||row.state==='unanswered'),...over.filter(other=>after(other,plan))]
+  const instead=[...ahead.filter(other=>other.row.state!=='asked'||['lapsed','unanswered','ended'].includes(row.state)),...over.filter(other=>after(other,plan))]
    // A later day of a series is still missing when what was planned instead comes before it, unless that is a series again.
    .filter(other=>!row.follows||other.row.due>=row.due||other.row.follows)
   const left=parts.filter(part=>!instead.some(other=>other.parts.includes(part))&&!(live&&(row.target?outAnyway(site,live,row.target):holds(live,site,[part]))))
