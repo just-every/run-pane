@@ -916,6 +916,15 @@ test('enquiries carry an owner, status and follow-up time; unanswered ones are r
   assert.deepEqual([india().length, (await find('Queue India')).notice_status], [2, 'uncertain'])
   mailStatus = 202; await pass(2); await tick(Date.now()); await tick(Date.now())
   assert.deepEqual([india().length, (await find('Queue India')).notice_status], [3, 'accepted'])
+  // In a quiet inbox a reminder that arrived shows as well that the mail service works again.
+  // Every email above is put back behind this enquiry. For the reminders the clock ran ahead.
+  await app.db.prepare('UPDATE pane_messages SET noticed_at=noticed_at-3*3600000,reminded_at=reminded_at-60*86400000,escalated_at=escalated_at-60*86400000').run()
+  mailStatus = 503; await submit('Queue Juliet')
+  const juliet = async () => [mails.filter(mail => /Queue Juliet/.test(mail.subject)).length, (await find('Queue Juliet')).notice_status]
+  await app.db.prepare("UPDATE pane_messages SET created_at=strftime('%Y-%m-%dT%H:%M:%fZ',created_at,'-2 hours'),noticed_at=noticed_at-7200000 WHERE name='Queue Juliet'").run()
+  mailStatus = 202; await tick(Date.now()); assert.deepEqual(await juliet(), [1, 'uncertain'])
+  await app.db.prepare("UPDATE pane_messages SET follow_up_at=? WHERE name='Queue Juliet'").bind(Date.now() - 1000).run(); await tick(Date.now()); await tick(Date.now())
+  assert.deepEqual([await juliet(), (await find('Queue Juliet')).reminder_status], [[2, 'accepted'], 'accepted'])
   // A reminder that is due while the refused email still waits for another attempt says that perhaps nobody knows of the enquiry.
   mailStatus = 403; await submit('Queue Hotel'); mailStatus = 202
   const hotel = await find('Queue Hotel'); assert.equal(hotel.notice_status, 'pending')

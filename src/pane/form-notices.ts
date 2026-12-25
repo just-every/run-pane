@@ -104,6 +104,7 @@ const againAfter=15*60_000,anHour=3_600_000,aDay=86_400_000
 const early=`m.noticed_at<unixepoch(m.created_at)*1000+${anHour}`,dayLater=`m.noticed_at BETWEEN unixepoch(m.created_at)*1000+${aDay} AND unixepoch(m.created_at)*1000+${aDay+anHour}`
 const once=`m.notice_status IN ('uncertain','sending') AND m.noticed_at<=?1-${anHour} AND (${early} AND m.noticed_at<=?1-${aDay} OR (${early} OR ${dayLater})
   AND (EXISTS(SELECT 1 FROM pane_messages l WHERE l.created_at>m.created_at AND l.notice_status='accepted' AND l.noticed_at>m.noticed_at)
+  OR EXISTS(SELECT 1 FROM pane_messages l WHERE l.reminder_status='accepted' AND l.reminded_at>m.noticed_at OR l.escalation_status='accepted' AND l.escalated_at>m.noticed_at)
   OR EXISTS(SELECT 1 FROM pane_inquiry_replies r WHERE r.status='accepted' AND unixepoch(r.created_at)*1000>m.noticed_at)))`
 /** What became of the email about an inquiry, and whether another attempt is ahead, for whoever looks at it. This is what sendInquiryNotices
  * goes by: an inquiry somebody dealt with gets no more of them, nor does an old one. A refused notice that is over was not sent. */
@@ -138,7 +139,8 @@ export async function deliverInquiryNotice(env: Bindings, id: string) {
   .bind(owner?.id??null, Date.now(), id, waiting.notice_status, Date.now()-anHour).first<Told>()
  if (!claimed) return
  // An unclear answer and a refusal can follow each other, so every later attempt says that somebody may know already.
- const late=!!waiting.late,deliveryId=`pane-notice:${id}${waiting.notice_status==='pending'?'':':again'}`
+ // A mail service refuses other words under a key it knows, so those words have a key of their own.
+ const late=!!waiting.late,deliveryId=`pane-notice:${id}${late?':again':''}`
  const results = owner
   ? [await mailOperator(env, owner, {deliveryId, subject: 'New enquiry from your website', words: `${late?perhapsKnown+'\n\n':''}${mailName(claimed.name, 'A visitor')} sent an enquiry through your website (received ${received(claimed)}).`})]
   : await Promise.all(told.map((to,index)=>mailTeam(env,to,{deliveryId:`${deliveryId}:${index}`,...withAnswers(env,claimed,late)})))
