@@ -256,7 +256,8 @@ Restoring an earlier version cannot bring back a Vane address that is no longer 
   only after a yes to that very mail, which shows the earlier one, and never on a lasting yes or
   a rule that allows mail. Somebody asks the person or looks in the mail service first. Then they
   send the answer under **Inquiries**, or set the status there to **Replied**. After that, or once
-  the person has written again, answers go out as before.
+  the person has written again, answers go out as before. The same holds for an answer that surely
+  did not leave where Pane could not write that down: `unrecorded` says so.
 - **A page for later** is in the draft like every other change, so it goes out with the
   next publication. The agent takes a page that was never on the website out again with
   `leaveOut` in `pane.site.prepare_pages`, or gives it its own time first.

@@ -88,7 +88,7 @@ export async function replyToInquiry(env:Bindings,actor:string,input:Record<stri
   // The relay names no day with its refusal. It did when it was asked before the mail.
   why=await stopsOf(db,[message.email]).then(stops=>{const stop=stops.get(message.email);return stop&&stopWhy(stop)}).catch(()=>undefined)??optedOutWhy
  }
- return {...outcome(replyId,status,why),unrecorded:kept||status==='failed'||status==='suppressed'?undefined:unrecorded(status)}
+ return {...outcome(replyId,status,why),unrecorded:kept?undefined:unrecorded(status)}
 }
 export type EarlierAnswer={id:string;subject:string;status:string;created_at:string}
 /** Why an agent's answer with the same words stays here. A person can still send it once more by hand. */

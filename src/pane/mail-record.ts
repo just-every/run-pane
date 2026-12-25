@@ -12,4 +12,7 @@ export async function recorded(write:()=>Promise<unknown>):Promise<boolean>{
  }
 }
 /** In place of a record: what is known now and stands nowhere else. */
-export const unrecorded=(status:string)=>`${status==='accepted'?'The mail service took this answer, but Pane':'Pane'} could not write down what became of it, so the inquiry still looks unanswered. Do not send it again. Tell a person, who can look in the mail service.`
+export const unrecorded=(status:string)=>status==='failed'||status==='suppressed'
+ // The record still says that it is being sent. Nobody can tell the two apart later, so the way on leads past a person.
+ ?'Nothing was sent, but Pane could not write that down. So this answer looks as if it may have gone out, and Pane refuses it and any other answer to this inquiry that no person has read. Do not send it again yourself. Tell a person, who sends it in Pane under Inquiries.'
+ :`${status==='accepted'?'The mail service took this answer, but Pane':'Pane'} could not write down what became of it, so the inquiry still looks unanswered. Do not send it again. Tell a person, who can look in the mail service.`

@@ -1295,6 +1295,10 @@ test('an answer to an inquiry through the Business is called accepted, never sen
  await a.db.prepare("CREATE TRIGGER lost_record BEFORE UPDATE OF status ON pane_inquiry_replies BEGIN SELECT RAISE(ABORT,'store closed'); END").run()
  const left=await write('ida');assert.deepEqual([left.delivery,left.status],['accepted','new']);assert.match(left.unrecorded,/Do not send it again/)
  assert.equal((await again('ida')).error,'outcome_unknown');assert.deepEqual(a.mail.map(([to])=>to),['rae@example.test','tom@example.test','lea@example.test','ida@example.test'])
+ // A refused mail that cannot be written down looks the same later. The answer says so at once, and that a person goes on from there.
+ answer=()=>Response.json({error:'business_mail_recipient_opted_out'},{status:403})
+ const unsent=ok(await again('lea'));assert.equal(unsent.delivery,'failed');assert.match(unsent.unrecorded,/^Nothing was sent, but .* Tell a person, who sends it in Pane under Inquiries\.$/)
+ answer=()=>undefined;assert.equal((await again('lea')).error,'outcome_unknown')
  // Every other write the store breaks is unknown, never "nothing was changed".
  await a.db.prepare("CREATE TRIGGER lost_status BEFORE UPDATE OF status ON pane_messages BEGIN SELECT RAISE(ABORT,'store closed'); END").run()
  const broken=await act('pane.inquiries.triage',{id:'lea-inquiry',version:(await item('lea')).version,status:'closed'});assert.equal(broken.error,'execution_failed')
