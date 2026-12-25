@@ -119,9 +119,10 @@ async function copyBase(db:D1Database,current:State){
  // Private posts live in the newest draft. Carry them so a page preparation
  // never drops a writer's work, whichever copy it starts from.
  const fresh=live&&draft?.site.posts?{...live,site:{...live.site,posts:draft.site.posts}}:live
- // What waits for its own day, or for a yes to that day, is no part of the next piece of work: that would go public with it.
- const dated=live&&draft&&await db.prepare(`SELECT 1 FROM pane_publisher_schedules WHERE revision=?1 UNION ALL SELECT 1 FROM agent_door_approvals
-  WHERE state='pending' AND json_extract(saved,'$.tool')='pane.site.schedule' AND json_extract(saved,'$.args.revision')=?1 AND json_extract(saved,'$.withdrawn') IS NULL LIMIT 1`).bind(draft.id).first()
+ // What was meant for its own day is no part of the next piece of work: that would go public with it, even after a no to that day or no answer.
+ // A request that is over has lost its arguments and still names its version.
+ const dated=live&&draft&&await db.prepare(`SELECT 1 FROM pane_publisher_schedules WHERE revision=?1 UNION ALL SELECT 1 FROM pane_unanswered_dates WHERE revision=?1 AND target IS NULL
+  UNION ALL SELECT 1 FROM agent_door_approvals WHERE json_extract(saved,'$.tool')='pane.site.schedule' AND ?1 IN (json_extract(saved,'$.args.revision'),json_extract(saved,'$.summary.nativeTarget.id')) LIMIT 1`).bind(draft.id).first()
  if(!dated&&current.prepared_version===current.version&&current.prepared===draft?.id)return {base:draft,live}
  const setup=!live&&draft?await setupDraft(db,draft):null
  if(setup)return {base:null,live,setup}

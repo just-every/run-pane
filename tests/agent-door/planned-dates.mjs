@@ -112,13 +112,18 @@ export async function plannedDates(t){
  assert.deepEqual((await dates()).filter(([,state])=>state==='agreed'),[['Gutters','agreed']]);assert.match(await a.page('/app/sites'),/Gutters · Goes public/)
  await a.db.prepare("DELETE FROM pane_publisher_schedules WHERE id LIKE 'fell-%'").run()
 
+ // A new page whose day the owner declined, or below never answered, does not go out with the next piece of work.
+ const drafted=async()=>(await a.owner('/api/pane')).draft.site.pages.map(page=>page.slug)
+ const {pending:secret}=await ask(await draft({slug:'secret',title:'Secret',body:'Not yet.'}),at(18));assert.equal((await a.answer(secret,'reject')).state,'rejected')
+
  // A request that ends before its date without an answer says until when it needs the yes, and stays on the list as not published.
  const {document:rules}=await a.owner('/agents/api/policy')
  await a.owner('/agents/api/policy',{document:{...rules,rules:rules.rules.map(rule=>rule.id==='ask'?{...rule,wait:'P1D'}:rule)}},'PUT')
  const {pending:open}=await ask(await draft({slug:'visits',title:'Visits',body:'We come by.'}),at(20)),{expires_at}=(await a.owner('/agents/api/approvals/'+open)).approval
+ assert.ok(!(await drafted()).includes('secret'))
  assert.deepEqual((await status()).dates.filter(({what})=>what==='Visits').map(({answerBy,state})=>[answerBy,state]),[[expires_at,'waits for a yes']])
  assert.match(await a.page('/app/sites'),/Visits, planned for [\s\S]*?It needs your yes before /)
- now+=2*day;assert.ok((await ask(await draft({slug:'team',title:'Team',body:'Two people.'}),at(20))).pending);assert.equal(await a.db.prepare("SELECT json_type(saved,'$.args') AS carried FROM agent_door_approvals WHERE id=?").bind(open).first('carried'),null,'What it carried is gone by now')
+ now+=2*day;assert.ok((await ask(await draft({slug:'team',title:'Team',body:'Two people.'}),at(20))).pending);assert.ok(!(await drafted()).includes('visits'));assert.equal(await a.db.prepare("SELECT json_type(saved,'$.args') AS carried FROM agent_door_approvals WHERE id=?").bind(open).first('carried'),null,'What it carried is gone by now')
  assert.deepEqual((await status()).dates.filter(({what})=>what==='Visits').map(({state,why})=>[state,why]),[['dropped','Nobody said yes in time.']])
  assert.match(await a.page('/app/sites'),/not published<\/strong>[\s\S]*Visits, planned for [\s\S]*?Nobody said yes in time\./)
  now+=15*day;assert.ok(!(await dates()).some(([what])=>what==='Visits'))

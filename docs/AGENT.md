@@ -243,7 +243,8 @@ Restoring an earlier version cannot bring back a Vane address that is no longer 
   same list under **Sites**, with a link to every request. A change that ends a date says so in
   its own answer, in `datesDropped`.
 - **Several dates** can stand beside each other. After a request for a date the next draft starts
-  from the live website again, so each date takes only its own pages along.
+  from the live website again, whatever the answer was, so each date takes only its own pages along.
+  A page whose date got a no or no answer goes public only when the agent sends it again.
   Where the site, a place, an offer or a payment has changed since the agent asked,
   nothing happens: the agent reads again and asks again.
   A request to publish changes or to change an event shows what differs, old beside new.
