@@ -629,6 +629,10 @@ test('past answers from a form service come in once, whatever else is exported l
  // A row that cannot be dated is named by its place, never by its words.
  const left=(await ok(await call('dry-run',{source:answers([ana,['Mia','Holt','mia@example.test','No date here.','']])}))).report.summary.left.find(row=>row.kind==='enquiry'&&/without a date/.test(row.reason))
  assert.deepEqual([left.count,left.examples],[1,['Contact us, row 3: no date']])
+ // A list that a spreadsheet saved with semicolons reads the same. A row with only the title of its page holds no answer.
+ const saved='Submitted at;Page title;Email;Message\r\n01/03/2026 9:00 AM;Contact, Larkspur;kim@example.test;"Two; or three?"\r\n01/04/2026 9:00 AM;Contact, Larkspur;;\r\n'
+ const list=(await ok(await call('dry-run',{source:answers([],{files:[{form:'Old list',csv:saved}]})}))).report
+ assert.equal(list.enquiries.new,1);assert.deepEqual(list.summary.left.find(row=>row.kind==='enquiry').examples,['Old list, row 3: no answer'])
  const refused=async source=>{const response=await call('dry-run',{source});assert.equal(response.status,400);return (await response.json()).error}
  assert.match(await refused(answers([ana],{timeZone:undefined})),/carry no time zone/);assert.match(await refused(answers([ana],{dateOrder:undefined})),/read in two ways/);assert.match(await refused(contact([ana])),/looks like a CSV.*inquiries-csv-v1/)
  assert.equal((await ok(await call('undo',{job:added.id}))).enquiries.removed,1)

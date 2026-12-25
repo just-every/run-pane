@@ -1,5 +1,5 @@
 import { sha256 } from '../modules/import-kit/src/provenance/identity.ts'
-import { csvRows, originUrl } from './import-wxr'
+import { csvRows, csvSeparator, originUrl } from './import-wxr'
 import { localAt, normalizeTimeZone } from './schedule-time'
 import { enquiryId, enquirySummary, type PastEnquiry, type PastEnquirySummary } from './import-enquiries'
 import { isAddress } from './visitor-text'
@@ -62,7 +62,7 @@ export function inquiriesFromCsv(answers:Answers,oldSite?:string):{rows:PastEnqu
  if(new TextEncoder().encode(JSON.stringify(answers.files)).byteLength>maxBytes)throw Error('Move-in accepts up to 8,000,000 bytes of past answers at once. Send the forms one after another.')
  const from=answers.from?.trim()||'Submissions CSV',site=originUrl(oldSite)
  const files=answers.files.map(file=>{
-  const form=file.form.trim(),rows=csvRows(file.csv),header=(rows.shift()??[]).map(value=>value.trim())
+  const form=file.form.trim(),rows=csvRows(file.csv,csvSeparator(file.csv)),header=(rows.shift()??[]).map(value=>value.trim())
   if(!header.length)throw Error('The file for “'+form+'” is empty.')
   // Some services leave out the empty answers at the end of a row.
   const wrong=rows.findIndex(row=>row.length>header.length)
@@ -103,7 +103,8 @@ export function inquiriesFromCsv(answers:Answers,oldSite?:string):{rows:PastEnqu
   const own=new Map<string,number>(),mails=file.header.flatMap((label,at)=>/e-?mail/i.test(label)?[at]:[])
   for(const [n,row] of file.rows.entries()){
    const value=row[file.date],fields=columns.flatMap((column,at)=>at===file.date||at===file.page||!row[at]?[]:[{...column,type:'text',value:row[at]}])
-   if(!value||!fields.length){unreadable++;if(unreadableRows.length<20)unreadableRows.push(file.form+', row '+(n+2)+(value?': no answer':': no date'));continue}
+   // The title of the page a form stood on is kept, but nobody wrote it: a row with nothing else holds no answer.
+   if(!value||fields.every(field=>/^(?:conversion|page) title$/i.test(field.label))){unreadable++;if(unreadableRows.length<20)unreadableRows.push(file.form+', row '+(n+2)+(value?': no answer':': no date'));continue}
    const at=received(value,'row '+(n+2)+' of “'+file.form+'”',file.form,orders[number]??common)
    // The column for it, else one that speaks of email, else the only address in the row. Of several others none is chosen.
    const addresses=[...new Set(fields.map(field=>field.value).filter(isAddress))],email=[file.email,...file.email<0?mails:[]].map(column=>row[column]??'').find(isAddress)??(file.email<0&&addresses.length===1?addresses[0]:'')

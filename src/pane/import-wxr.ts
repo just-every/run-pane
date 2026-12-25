@@ -70,15 +70,20 @@ export function wxrInventory(channel:any,origin?:string,includePageMarkup=true){
  for(const key of ['wp:category','wp:tag','wp:term'])for(const [n,term] of array(channel[key]).entries())items.push({id:key+'-'+n,kind:'taxonomy',title:text(term['wp:cat_name']??term['wp:tag_name']??term['wp:term_name']),reason:reasons.taxonomy})
  return {items,pageSources,postSources}
 }
-/** Quoted CSV fields retain commas, escaped quotes, CRLF and embedded newlines. */
-export function csvRows(source:string):string[][]{
+/** What stands between the columns. A spreadsheet in many countries saves a CSV with semicolons, because the comma is part of a number there. */
+export function csvSeparator(source:string):string{
+ const names=(source.replace(/^\uFEFF/,'').match(/^(?:"(?:[^"]|"")*"|[^"\r\n])*/)?.[0]??'').replace(/"(?:[^"]|"")*"/g,'')
+ return [',',';','\t'].map(mark=>({mark,count:names.split(mark).length})).reduce((best,next)=>next.count>best.count?next:best).mark
+}
+/** Quoted CSV fields retain separators, escaped quotes, CRLF and embedded newlines. */
+export function csvRows(source:string,separator=','):string[][]{
  const rows:string[][]=[];let row:string[]=[],field='',quoted=false,closed=false
  const cell=()=>{row.push(field);field='';closed=false},line=()=>{cell();if(row.some(value=>value!==''))rows.push(row);row=[]}
  source=source.replace(/^\uFEFF/,'')
  for(let i=0;i<source.length;i++){
   const c=source[i]
   if(quoted){if(c!=='"')field+=c;else if(source[i+1]==='"'){field+='"';i++}else{quoted=false;closed=true}}
-  else if(c===',')cell()
+  else if(c===separator)cell()
   else if(c==='\r'||c==='\n'){line();if(c==='\r'&&source[i+1]==='\n')i++}
   else if(closed){if(c!==' '&&c!=='\t')throw Error('Text after CSV closing quote.')}
   else if(c==='"'){if(field)throw Error('CSV quote must start a field.');quoted=true}

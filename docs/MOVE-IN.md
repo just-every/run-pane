@@ -212,9 +212,10 @@ As a tool call, send this as `source` to `pane.imports.plan` and `pane.imports.a
   their own offset. It asks for `timeZone` when a date has none, and for `dateOrder`
   (`--date-order`), `month-first` or `day-first`, when every date can be read both ways. Ask the
   owner. Another date is refused with its row.
+- **What stands between the columns** may be a comma, a semicolon or a tab. A spreadsheet often saves semicolons.
 - **Answers.** Every other column with an answer is kept. A tick for a newsletter
   stays an answer: it is not a consent given to this site.
-- **Rows without a date or without any answer** are counted under `unreadable` and stay behind. `left` names their file and row.
+- **Rows without a date or without any answer** are counted under `unreadable` and stay behind. The title of the page is no answer. `left` names their file and row.
   To bring one that has answers, write a date into a copy of the file, and tell the owner that you chose it.
 
 The plan's `enquiries` counts what is new, and `first` and `last` are the oldest and newest
