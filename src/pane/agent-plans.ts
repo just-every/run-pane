@@ -1,5 +1,5 @@
 import {revision} from './content'
-import {dropped,heldPlans,type HeldPlan} from './held-plans'
+import {dropped,heldPlans,outAnyway,type HeldPlan} from './held-plans'
 import type {Revision,Site} from './model'
 import {changedParts,holds,planTitle} from './plan-parts'
 import {draftChanges} from './ui/draft-changes'
@@ -27,11 +27,6 @@ export async function declinedChanges(db:D1Database,draft:Revision|null,live:Rev
  // That a page changed at all says nothing of what was declined on it. Each line below that names its page itself.
  return declined.size?draftChanges(draft.site,live.site).filter(line=>declined.has(line)&&!line.startsWith('Changed page: ')):[]
 }
-/** Whether the post of a dropped plan is public after all, because somebody published these words another way. */
-const outAnyway=(site:Site,live:Site|undefined,target:string)=>{
- const id=target.startsWith('post:')?target.slice(5):undefined,planned=site.posts?.find(post=>post.id===id)?.content,now=live?.blogPosts?.find(post=>post.id===id)?.content
- return !!planned&&!!now&&planned.title===now.title&&planned.body===now.body
-}
 async function sites(db:D1Database,ids:(string|null)[]){
  const {results}=await db.prepare('SELECT id,site,created_at FROM pane_revisions WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify([...new Set(ids.filter(id=>id))])).all<{id:string;site:string;created_at:string}>()
  return new Map(results.map(row=>[row.id,{site:JSON.parse(row.site) as Site,at:row.created_at}]))
@@ -50,7 +45,7 @@ export async function agentPlans(db:D1Database,live?:Site,now=Date.now(),person?
   ORDER BY p.due LIMIT 50`).bind(since).all<Row>()
  const held=(await heldPlans(db,now)).map(asRow)
  const rows=[...results,...held].filter(row=>!person||!row.target||row.operator===person),fell=rows.filter(row=>!row.target&&!open.includes(row.state))
- // What took the place of a dropped plan can be over by now, because it went public or was called off.
+ // What took the place of a dropped plan can be over by now: it went public, was called off, or fell and is named itself.
  const later=fell.length?(await db.prepare(`SELECT s.rowid AS nr,s.id,s.revision,s.live,s.due,s.state,s.reason FROM pane_publisher_schedules s JOIN pane_revisions r ON r.id=s.revision
    WHERE s.state NOT IN ('pending','scheduled') AND r.created_at>(SELECT MIN(created_at) FROM pane_revisions WHERE id IN (SELECT value FROM json_each(?1))) ORDER BY s.rowid DESC LIMIT 50`)
   .bind(JSON.stringify(fell.map(row=>row.revision))).all<Row>()).results.map(row=>({...row,target:null,operator:''})):[]
@@ -65,7 +60,7 @@ export async function agentPlans(db:D1Database,live?:Site,now=Date.now(),person?
  const missing=(plan:Read)=>{
   const {row,site,parts}=plan,again=row.reason==='Planned again'
   // A request takes the place of an earlier one, but not of a date that the owner had agreed to: that it fell is still news.
-  const instead=[...ahead.filter(other=>other.row.state!=='asked'||row.state==='lapsed'||row.state==='unanswered'),...over.filter(other=>(again||other.row.state==='published')&&after(other,plan))]
+  const instead=[...ahead.filter(other=>other.row.state!=='asked'||row.state==='lapsed'||row.state==='unanswered'),...over.filter(other=>after(other,plan))]
   const left=parts.filter(part=>!instead.some(other=>other.parts.includes(part))&&!(live&&(row.target?outAnyway(site,live,row.target):holds(live,site,[part]))))
   return left.length||!parts.length&&!again?left:null
  }

@@ -90,6 +90,10 @@ export async function plannedDates(t){
  const {pending:one}=await ask(await draft(questions('When do you come?')),at(11));await a.answer(one)
  assert.deepEqual((await dates()).filter(([what])=>/Crew|Questions/.test(what)),[['Crew','dropped'],['Questions','agreed']])
 
+ // A planned page that goes public early in the planned words is no loss, so nobody is told of one.
+ const {pending:early}=await publish(await draft(questions('When do you come?')));assert.doesNotMatch((await a.answer(early)).did??'',/planned date/)
+ assert.deepEqual((await dates()).filter(([what])=>/Crew|Questions/.test(what)),[['Crew','dropped']])
+
  // Stop ends what was agreed, says so, and Resume brings none of it back.
  const {generation}=await a.owner('/api/pane/publishers');await a.owner('/api/pane/publishers/stop',{generation})
  assert.match(await a.page('/app/sites'),/Opening hours, planned for [\s\S]*?Agents were stopped/)

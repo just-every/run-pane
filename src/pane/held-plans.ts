@@ -1,6 +1,6 @@
 import {selectedCopy} from './date-targets'
 import type {Site} from './model'
-import {liveWhen,planTitle} from './plan-parts'
+import {changedParts,holds,liveWhen,planTitle} from './plan-parts'
 import {plannable} from './publisher-schedules'
 import {spokenTime} from './schedule-time'
 
@@ -52,6 +52,17 @@ export function dropped(state:string,reason:string|null):string{
  return reason==='Planned again'?'The same page was planned again, and the newer date counts.':'The same page or entry was changed after this was planned, so it was dropped.'
 }
 
+/** Whether the post or entry of a dropped plan is public after all, because somebody published these words another way. */
+export function outAnyway(site:Site,live:Site|undefined,target:string){
+ const [kind,parent,id]=target.split(':')
+ if(kind==='item'){
+  const [planned,now]=[site,live].map(from=>JSON.stringify(from?.collections?.find(list=>list.id===parent)?.items.find(item=>item.id===id)))
+  return !!planned&&planned===now
+ }
+ const planned=site.posts?.find(post=>post.id===parent)?.content,now=live?.blogPosts?.find(post=>post.id===parent)?.content
+ return !!planned&&!!now&&planned.title===now.title&&planned.body===now.body
+}
+
 type Open={id:string;kind:'schedule'|'date'|'held'}
 /** The dates that stand now, set or waiting for a yes. */
 export async function openPlans(db:D1Database):Promise<Open[]>{
@@ -71,11 +82,17 @@ export async function fallen(db:D1Database,before:Open[]){
  const held=new Set(JSON.parse(ids('held')) as string[]),lapsed=held.size?(await heldPlans(db)).filter(plan=>plan.state==='lapsed'&&held.has(plan.id)):[]
  const asked=await Promise.all(lapsed.map(async plan=>({...plan,reason:null,
   ...(await db.prepare('SELECT site,(SELECT site FROM pane_revisions WHERE id=?2) AS live FROM pane_revisions WHERE id=?1').bind(plan.revision,plan.live).first<{site:string;live:string|null}>())!})))
- return [...results,...asked].map(({target,due,state,reason,site,live})=>{
-  const planned=JSON.parse(site) as Site
+ const ended=[...results,...asked]
+ if(!ended.length)return []
+ const now=await db.prepare('SELECT r.site FROM pane_state s JOIN pane_revisions r ON r.id=s.live WHERE s.id=1').first<{site:string}>(),website=now?JSON.parse(now.site) as Site:undefined
+ return ended.flatMap(({target,due,state,reason,site,live})=>{
+  const planned=JSON.parse(site) as Site,before=live?JSON.parse(live) as Site:null,changed=before&&!target?changedParts(planned,before):[]
+  // Words that somebody published early are no loss.
+  const left=changed.filter(part=>!website||!holds(website,planned,[part]))
+  if(target?outAnyway(planned,website,target):changed.length&&!left.length)return []
   let what=target??''
   if(target)try{const copy:any=selectedCopy(planned,target);what=copy.content?.title??copy.title}catch{/* Its target names it. */}
-  else what=planTitle(planned,live?JSON.parse(live) as Site:null)
-  return {what,plannedFor:new Date(due).toISOString(),spoken:spokenTime(due,planned.automations?.timeZone),why:dropped(state,reason)}
+  else what=planTitle(planned,before,left)
+  return [{what,plannedFor:new Date(due).toISOString(),spoken:spokenTime(due,planned.automations?.timeZone),why:dropped(state,reason)}]
  })
 }
