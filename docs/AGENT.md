@@ -252,6 +252,9 @@ Restoring an earlier version cannot bring back a Vane address that is no longer 
   own **Approve & publish** would publish them. Sites tells the owner so. The agent reads
   the draft with `pane.workspace.pages` and writes back what is live, or the owner uses
   **Throw this draft away** in Sites.
+- **A notice for some days on every page**, such as closed over a holiday, needs no change to a page.
+  The owner enters it as [holiday banner](PUBLISHING.md#show-a-notice-for-some-days) with a start and
+  an end. It ends no date of a page. No tool sets it, so the agent gives the owner the words and both times.
 - **When nobody knows whether a mail left**, the agent reads `uncertain`, or that the outcome of
   the call is unknown. For an agent Pane never sends the same words to that inquiry again. Other
   words go out only after a yes to that very mail, which shows the earlier one, and never on a

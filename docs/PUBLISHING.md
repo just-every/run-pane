@@ -59,6 +59,14 @@ An end date takes a page or collection item off the live website only. Your draf
 it, so **the next publication of the whole website brings it back**. To keep it
 away, put it in the trash before you publish.
 
+## Show a notice for some days
+
+A line such as “We are closed from 26 to 29 March” can stand at the top of every page and leave again by itself.
+Open **Pages → Schedules**, fill in **Holiday banner** with its start and its end, and choose
+**Prepare draft revision**. The owner then chooses **Approve & publish**. The times are in the **Business time zone**
+shown there. **Promotion banner** is a second line of the same kind. Neither changes a page, so every date
+planned for a page stays. To take a notice back, empty its text and publish again.
+
 ## Restore an earlier version
 
 Open **History**. Each row identifies the business, revision, preparation time
