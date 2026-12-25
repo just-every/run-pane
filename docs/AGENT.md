@@ -440,6 +440,9 @@ same function with the inbox file.
    names the page, the part and the rule. `pages` returns the `currency` prices are
    shown in. If it is not the company's, ask the owner to choose it in the page
    editor under **Language and formats** and publish before you write prices.
+   `timeZone` is null until somebody names the company's time zone. Then send it once
+   beside the pages, such as `"timeZone":"Europe/Berlin"`. Until it is published Pane
+   shows every time in New York time. Later only a person changes it.
    Use the slug `home` for `/site`. The slug `contact` carries a working form
    for name, email and message without the forms permission. Give other pages a
    way there, for example

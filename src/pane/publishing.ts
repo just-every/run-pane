@@ -3,7 +3,7 @@ import { approvalStatements, contentHash, publicationTarget, revision, revisionF
 import { usDefaults } from './locale'
 import type { Page, Revision, Site } from './model'
 import { withReplySentences } from './reply-sentence'
-import { applyCopy, checkedCopy, earlierCopy, explained, leftOutOfEarlier, onlyPostWork, publicGallery, checkPublicationScope, publicationClasses, publisherCopy, PublishingError, withoutDrafted, written } from './publisher-content'
+import { applyCopy, checkedCopy, earlierCopy, explained, firstClock, leftOutOfEarlier, onlyPostWork, publicGallery, checkPublicationScope, publicationClasses, publisherCopy, PublishingError, withoutDrafted, written } from './publisher-content'
 import { namesMeasurement } from './publisher-measurement'
 import { firstWebsite, setupDraft } from './starter'
 import { ownerCheck, type Action, type OwnerProof, type Policy } from './publisher-control'
@@ -144,13 +144,15 @@ export async function publisherLibrary(db:D1Database,publisher:Publisher){
 }
 
 const currency=(site:Site|undefined)=>site?.locale?.currency??usDefaults.currency
+/** Null until somebody names it. Pane then shows every time in New York time. */
+const zone=(site:Site|undefined)=>site?.automations?.timeZone??null
 
 /** Current copy, or with a rollback grant the copy of an earlier live revision.
  * That copy goes back through prepare, so posts published since stay live. */
 export async function publisherPages(db:D1Database,publisher:Publisher,revision:string|null=null){
  const current=await publisherState(db,publisher)
  const {base,setup}=await copyBase(db,current)
- if(setup&&revision===null)return {version:current.version,revision:setup.id,currency:currency(setup.site),site:publisherCopy(setup.site,JSON.parse(current.scopes)),
+ if(setup&&revision===null)return {version:current.version,revision:setup.id,currency:currency(setup.site),timeZone:zone(setup.site),site:publisherCopy(setup.site,JSON.parse(current.scopes)),
   setup:'Setup saved this private draft from the company’s details. Nobody published it. Your first prepare replaces all of its pages, so send every page the website needs. Its language, currency and time zone stay.'}
  if(revision!==null){
   if(!current.rollback_allowed)throw new PublishingError('This grant does not include rollback.',403)
@@ -160,7 +162,7 @@ export async function publisherPages(db:D1Database,publisher:Publisher,revision:
   if(!base)throw stale()
   return {version:current.version,revision:earlier.id,currency:currency(base.site),site:earlierCopy(earlier.site,base.site,JSON.parse(current.scopes)),leftOut:leftOutOfEarlier(earlier.site,base.site)}
  }
- return {version:current.version,revision:base?.id??null,currency:currency(base?.site),site:base?publisherCopy(base.site,JSON.parse(current.scopes)):null}
+ return {version:current.version,revision:base?.id??null,currency:currency(base?.site),timeZone:zone(base?.site),site:base?publisherCopy(base.site,JSON.parse(current.scopes)):null}
 }
 
 export async function preparePublication(db:D1Database,publisher:Publisher,version:number,given:Site,website:string){
@@ -168,12 +170,14 @@ export async function preparePublication(db:D1Database,publisher:Publisher,versi
  if(version!==current.version)throw stale()
  const {base:start,live,setup}=await copyBase(db,current),scopes:string[]=JSON.parse(current.scopes)
  // A page prepared for later must not hold back everything else. The agent takes it out and prepares it again when its time comes.
- const {leaveOut,...rest}=(given??{}) as Site&{leaveOut?:unknown},leaving=leaveOut!==undefined
+ const {leaveOut,timeZone,...rest}=(given??{}) as Site&{leaveOut?:unknown;timeZone?:unknown},leaving=leaveOut!==undefined
  const base=leaving?start&&{...start,site:withoutDrafted(start.site,live?.site??null,leaveOut,scopes)!}:start
  if(leaving&&!base)throw new PublishingError('There is no draft to take a page out of.',400)
- // What the website counts can change without naming a page, and so can a page that leaves the draft.
- const input:Site=given&&(leaving||given.pages===undefined&&namesMeasurement(given))?{...rest,pages:rest.pages??[]}:given
- const merged=applyCopy(base?.site??null,input,scopes,website,leaving)
+ // What the website counts can change without naming a page, and so can the time zone and a page that leaves the draft.
+ const alone=leaving||!!base&&timeZone!==undefined
+ const input:Site=given&&(alone||rest.pages===undefined&&namesMeasurement(given))?{...rest,pages:rest.pages??[]}:given&&rest
+ const clock=timeZone===undefined?{}:firstClock(base?.site??setup?.site,timeZone)
+ const merged={...applyCopy(base?.site??null,input,scopes,website,alone),...clock}
  const copy=checkedCopy(setup?firstWebsite(setup.site,merged):merged,input)
  // The first site, or forms this grant manages and this copy names.
  const named=(page:Page)=>!base||scopes.includes('site:forms')&&(input.pages.some(edit=>edit.slug===page.slug)||!!input.forms?.some(form=>form.id===page.formId))

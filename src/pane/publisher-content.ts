@@ -7,6 +7,7 @@ import type { SiteForm } from './forms'
 import { normalizeSite } from './content'
 import { formLabel, label, normalizeForms, ownerOnly } from './form-rules'
 import { normalizePageLinks } from './page-extras'
+import { normalizeTimeZone } from './schedule-time'
 import { normalizeSections, sectionText, type TextBlock } from './sections'
 import type { Page, Site } from './model'
 import { applyMeasurement, fixedMeasurement, measurementCopy, measurementFields, measures, namesMeasurement, revivesVane, type Measured } from './publisher-measurement'
@@ -109,6 +110,15 @@ export function onlyPostWork(draft:Site,snapshot:Site){
   .filter(([,value])=>value!==undefined&&!(Array.isArray(value)&&!value.length)).sort(([a],[b])=>a<b?-1:1))
  return pages(draft)===pages(snapshot)
 }
+
+/** The company's time zone, while nobody has named one. Later planned banners and the reply window follow it, so then only a person changes it. */
+export function firstClock(site:Site|undefined,timeZone:unknown):Pick<Site,'automations'>{
+ const zone=written(()=>normalizeTimeZone(timeZone),'site.timeZone: '),known=site?.automations?.timeZone
+ if(known===zone)return {}
+ if(known)throw new PublishingError(`The company’s time zone is ${known}, and only a person changes it: in Pane under Pages, in Settings, under Schedules as Business time zone. Leave timeZone out.`,403)
+ return {automations:{timeZone:zone,banners:[]}}
+}
+const onlyNamesClock=(target:Site,live:Site)=>!live.automations&&!!target.automations&&!target.automations.banners.length&&!target.automations.review
 
 /** The draft without pages that are only in it. What the website already has, also hidden or in the trash, stays with the owner. */
 export function withoutDrafted(base:Site|null,live:Site|null,slugs:unknown,scopes:string[]):Site|null{
@@ -289,7 +299,8 @@ function lostDestination(target:Site,live:Site):string{
 }
 export function checkPublicationScope(target:Site,live:Site|null,scopes:string[],action?:'publish'|'rollback'){
  const gallery=live?publicGallery(live):new Map()
- const compared=live&&scopes.includes('site:pages')?withoutAdded(target,live,scopes,gallery):target
+ const own=live&&onlyNamesClock(target,live)?{...target,automations:undefined}:target
+ const compared=live&&scopes.includes('site:pages')?withoutAdded(own,live,scopes,gallery):own
  if(isProtected(target)||live&&outsideCopy(compared,scopes,gallery,target)!==outsideCopy(live,scopes,gallery)
     ||live&&action==='rollback'&&revivesVane(target,live)
     ||!live&&target.forms?.some(form=>!ordinary(form)||!publicForm(target,form.id)))

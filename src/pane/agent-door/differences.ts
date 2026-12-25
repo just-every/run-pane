@@ -184,7 +184,7 @@ export function siteChanges(old:Site,now:Site):string[]{
  if(old.locale&&now.locale&&!same(formats(old),formats(now)))other.push('formats for phone numbers, addresses or weeks')
  return [
   ...(old.name===now.name?[]:[`Website name: ${fromTo(old.name,now.name)}`]),...(old.description===now.description?[]:[`Website description: ${fromTo(old.description,now.description)}`]),
-  ...values([['Language',language(old),language(now)],['Currency',money(old),money(now)]]),...(money(old)===money(now)?[]:['Every price keeps its number in the new currency.']),
+  ...values([['Language',language(old),language(now)],['Currency',money(old),money(now)],['Time zone',old.automations?.timeZone??'',now.automations?.timeZone??'']]),...(money(old)===money(now)?[]:['Every price keeps its number in the new currency.']),
   ...(now.forms??[]).flatMap(form=>{const was=before.get(form.id);return !was?[newForm(form)]:same(was,form)?[]:formChanges(was,form)}),
   ...(old.forms??[]).filter(form=>!kept.has(form.id)).map(form=>`Form removed: ${form.name}`),
   ...posts,...measurementChanges(old,now),...accessChanges(old,now),...menu,...forwardChanges(old.redirects,now.redirects),

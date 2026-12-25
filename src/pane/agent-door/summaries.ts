@@ -72,7 +72,7 @@ export const publicationSummary=(verb:string):Summary=>async(args,ctx,env)=>{
  const after=open(site),kept=new Set(after.map(page=>page.slug)),added=after.filter(page=>!before.has(page.slug)),currency=site.locale?.currency??usDefaults.currency
  const forms=new Map([...current?.site.forms??[],...site.forms??[]].map(form=>[form.id,form.name]))
  const changes=[...after.flatMap(page=>{const old=before.get(page.slug);return old&&!(samePage(old,page)&&old.hidden===page.hidden&&old.folder===page.folder)?pageChanges(old,page,currency,forms):[]}),
-  ...(current?siteChanges(current.site,site):[...(site.description?['Website description: '+site.description]:[]),...(site.forms??[]).map(newForm),...measurementChanges(undefined,site)]),
+  ...(current?siteChanges(current.site,site):[...(site.description?['Website description: '+site.description]:[]),...(site.automations?['Time zone: '+site.automations.timeZone]:[]),...(site.forms??[]).map(newForm),...measurementChanges(undefined,site)]),
   ...await noticeChanges(ctx.db,site,current?.site),
   ...added.flatMap(page=>[...newPrices(page,currency),...unseen(page)]),...added.map(page=>'New page: '+page.title),
   ...open(current?.site).filter(page=>!kept.has(page.slug)).map(page=>'No longer public: '+page.title)]
@@ -150,4 +150,5 @@ const each=(what:string,given:unknown)=>Array.isArray(given)?given.map(item=>`${
 export const copySummary=(verb:string):Summary=>({site})=>({...(site?.name?{target:{name:site.name}}:{}),items:[verb,
  ...each('Form',site?.forms),...each('Goal',site?.goals),...each('Campaign name',site?.campaigns),...(site?.analytics?.vane?.origin?['Vane counts visits: '+site.analytics.vane.origin]:[]),
  ...first((Array.isArray(site?.leaveOut)?site.leaveOut:[]).map((slug:unknown)=>'Take out of the draft: '+slug),40),
+ ...(site?.timeZone?['Time zone: '+words(String(site.timeZone))]:[]),
  ...first((site?.pages??[]).map((page:Args)=>'Page: '+(page?.title??page?.slug)),40)]})
