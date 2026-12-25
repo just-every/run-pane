@@ -1440,6 +1440,10 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
 - `--find TEXT` returns only inquiries whose name, email address or message has
   those words, in any letter case. `total` then counts the matches. Use it to look
   one person up instead of reading everyone's messages.
+- `--status new` returns only inquiries that still wait, and `total` is their number. The other
+  statuses are `replied`, `booked`, `closed` and `spam`.
+- `noMail` on an item says that this person told the company not to write to them, when and
+  where, and whether an answer to this inquiry may still go out. Ask the company to ring them.
 - `sameAs` on an item is the `id` of the first inquiry from the same address with
   the same words on the same form, or null. One person pressed send twice. Count
   them once, answer one of the two, and set the other to `closed`. When the answer

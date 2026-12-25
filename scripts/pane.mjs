@@ -117,6 +117,7 @@ Separate integration tokens (owner issues at /api/pane/tokens/create)
   inquiries [--limit N] [--cursor C]  Private inbox page (inquiries:read). cameFrom names the page and campaign,
     agreed the reply sentence the person saw.
     --find TEXT returns only inquiries whose name, email address or message has these words.
+    --status new returns only those who still wait. noMail says that this person wants no mail from the company.
     acknowledgment is the automatic message to the sender: accepted, failed, uncertain, or off when the form
     sends none. The owner switches it on in that page's settings.
     answers lists replies recorded here with their delivery. salesTool is the delivery to the company's
@@ -148,7 +149,7 @@ for(let i=0;i<args.length;i+=2) {
  if(!args[i]?.startsWith('--')||!args[i+1])throw Error('Expected --flag value')
  const flag=args[i].slice(2)
  if(['posts','post-save','post-submit','date','date-copy','dates','cancel-date','schedule','schedules','cancel-schedule','analytics','library','inquiries','triage','reply','send-again','stops','stops-take','status','pages','verify','preview','prepare','publish','rollback'].includes(command)){
-  const flags={posts:[],'post-save':['input'],'post-submit':['input'],analytics:['view','revision','goal','from','to','limit','cursor'],date:['target','version','revision','hash','at','replace'],'date-copy':['target'],dates:['id','state','target','limit','cursor'],'cancel-date':['id'],schedule:['version','revision','at','replace'],schedules:['id'],'cancel-schedule':['id'],status:['offset'],inquiries:['limit','cursor','find'],triage:['input'],reply:['input'],'send-again':['id'],stops:['since'],'stops-take':['input'],pages:['revision'],prepare:['version','input','base'],publish:['version','revision'],rollback:['version','revision'],verify:['revision'],preview:['revision']}
+  const flags={posts:[],'post-save':['input'],'post-submit':['input'],analytics:['view','revision','goal','from','to','limit','cursor'],date:['target','version','revision','hash','at','replace'],'date-copy':['target'],dates:['id','state','target','limit','cursor'],'cancel-date':['id'],schedule:['version','revision','at','replace'],schedules:['id'],'cancel-schedule':['id'],status:['offset'],inquiries:['limit','cursor','find','status'],triage:['input'],reply:['input'],'send-again':['id'],stops:['since'],'stops-take':['input'],pages:['revision'],prepare:['version','input','base'],publish:['version','revision'],rollback:['version','revision'],verify:['revision'],preview:['revision']}
   if(!['origin','session-file','token-file',...(flags[command]??[])].includes(flag)||Object.hasOwn(options,flag))throw Error('Unexpected or repeated option. See --help.')
  }
  if(command==='outcomes'&&(!['origin','session-file','token-file','from','to','breakdown','bookings'].includes(flag)||Object.hasOwn(options,flag)))throw Error('Expected unique outcomes options. Use --from YYYY-MM-DD --to YYYY-MM-DD for a UTC window.')
@@ -212,7 +213,7 @@ if(options.redirects||options['files-at']||options.submissions||options['time-zo
 const target=new URL('/api/pane'+(routes[command]??''),origin)
 if(analytics)for(const key of ['view','revision','goal','from','to','limit','cursor'])if(options[key])target.searchParams.set(key,options[key])
 if(command==='dates')for(const key of ['cursor','limit','state','target'])if(options[key])target.searchParams.set(key,options[key])
-if(command==='inquiries')for(const key of ['cursor','limit','find'])if(options[key])target.searchParams.set(key,options[key])
+if(command==='inquiries')for(const key of ['cursor','limit','find','status'])if(options[key])target.searchParams.set(key,options[key])
 if(command==='stops'&&options.since)target.searchParams.set('since',options.since)
 if(command==='status'&&options.offset)target.searchParams.set('offset',options.offset)
 if(command==='date-copy')target.searchParams.set('target',options.target)

@@ -53,8 +53,10 @@ function settings(){
  for(const button of form.querySelectorAll('[data-text-command]'))button.disabled=!['text','quote'].includes(block()?.kind)
  for(const item of sections){const node=canvas.querySelector(`[data-section="${item.id}"]`);node?.toggleAttribute('data-phone-override',!!item.phone);for(const text of item.blocks)canvas.querySelector(`[data-block="${text.id}"]`)?.toggleAttribute('data-phone-override',!!text.phone)}
  form.querySelector('[data-device-status]').textContent=isPhone()?'Phone settings are independent. Outlined selections keep their phone overrides. Choose Fit or Desktop to edit shared backgrounds.':'Desktop and tablet use desktop settings. Phone overrides are preserved.'
- const message=block()?.kind==='accordion'?'FAQ block selected. Use Edit questions in the canvas.':block()?.format==='div'?'Text block selected. Place the caret in a paragraph to align it independently.':'Text block selected. Edit text on the page or change its layout.'
- form.querySelector('[data-layout-selection]').textContent=((block()??current()).phone?'Phone override · ':'')+(blockId?message:'Section selected. Drag it or use Move earlier and Move later.')
+ const message=block()?.kind==='accordion'?'FAQ block selected. Use Edit questions in the canvas.':block()?.format==='div'?'Text block selected. Place the caret in a paragraph to align it independently.':block()?.kind==='button'?'Button selected. Move it or delete it.':'Text block selected. Edit text on the page or change its layout.'
+ // Delete takes all of what is selected, so its first words say what that is.
+ const all=(block()?.text??current().blocks.map(item=>item.text).join(' ')).replace(/\s+/g,' ').trim(),words=all&&` It says “${all.slice(0,60)}${all.length>60?'…':''}”.`
+ form.querySelector('[data-layout-selection]').textContent=((block()??current()).phone?'Phone override · ':'')+(blockId?message:'Section selected. Drag it or use Move earlier and Move later. Select a block in it to change only that.')+words
 }
 function mountFaqEditor(node,items,open){
  node.draggable=true
