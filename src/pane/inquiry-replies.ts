@@ -14,12 +14,13 @@ type Delegated={agent:string;read:boolean;checks:D1PreparedStatement[];condition
 /** Every answer `r` to the person who sent the inquiry `m`, under whichever inquiry. Whoever presses send twice has two, and reads both answers. */
 const toThem='pane_inquiry_replies r JOIN pane_messages o ON o.id=r.message_id AND lower(o.email)=lower(m.email)'
 /** Nobody knows whether the answer `r` went out, and nothing has settled that. The person who wrote settles it by writing again, and
- * somebody in the inbox by an answer that the mail service took, or by a status, on any inquiry of this person. */
+ * somebody in the inbox by an answer that the mail service took on any inquiry of this person, by a decision on this one, or by
+ * setting another one to replied or booked. Closing another one says only that it was the same question or an old one. */
 const open=`(r.status IN ('sending','uncertain')
   AND NOT EXISTS(SELECT 1 FROM pane_inquiry_replies l JOIN pane_messages k ON k.id=l.message_id WHERE lower(k.email)=lower(m.email) AND l.status='accepted' AND (l.created_at,l.rowid)>(r.created_at,r.rowid))
   AND NOT EXISTS(SELECT 1 FROM pane_messages n WHERE lower(n.email)=lower(m.email) AND n.created_at>r.created_at)
   AND NOT EXISTS(SELECT 1 FROM pane_messages k JOIN pane_activity a ON a.subject='enquiry:'||k.id WHERE lower(k.email)=lower(m.email) AND a.action='workspace.change' AND a.agent IS NULL AND a.actor IS NOT NULL
-   AND (k.status IN ('replied','booked','closed') OR json_extract(a.details,'$.status') IS NOT NULL) AND a.sequence>(SELECT MAX(sequence) FROM pane_activity WHERE subject='enquiry:'||r.message_id AND action='enquiry.reply')))`
+   AND (k.id=r.message_id AND (k.status IN ('replied','booked','closed') OR json_extract(a.details,'$.status') IS NOT NULL) OR json_extract(a.details,'$.status') IN ('replied','booked')) AND a.sequence>(SELECT MAX(sequence) FROM pane_activity WHERE subject='enquiry:'||r.message_id AND action='enquiry.reply')))`
 const unsettled=`(SELECT r.id FROM ${toThem} WHERE ${open} ORDER BY r.created_at DESC,r.rowid DESC LIMIT 1)`
 /** An answer whose very words stay here: for its own inquiry always, and for another one of this person until it is settled. */
 const mayRepeat=`(r.message_id=m.id AND r.status IN ('sending','uncertain') OR ${open})`
