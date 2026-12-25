@@ -227,7 +227,9 @@ here under another date, or its sender and minute with other words, something in
 or the options is different: do not apply. An answer that somebody edited in the old service stays as it came first.
 
 The people who still wait arrive closed too. The owner sets them to **Needs reply** under
-**Inquiries**, or somebody answers them from the usual mailbox.
+**Inquiries**, or somebody answers them from the usual mailbox. From then on the reply window runs
+for them like for a new inquiry, with its [reminders](INBOX-AND-VISITS.md#reminders-about-unanswered-inquiries): where mail is on, set the window first.
+The inbox shows beside each when the person wrote.
 
 ### The new pages and forms
 
@@ -236,19 +238,27 @@ The people who still wait arrive closed too. The owner sets them to **Needs repl
   `pane.site.prepare_forms`, or an [import](#export-format) brings the pages. After an
   import that brings pages the owner publishes first: until then an agent can neither preview nor change
   that draft, except to put [pictures and PDFs](MOVE-FROM-SQUARESPACE.md#bring-pictures-and-pdfs) in their places.
+- **The time zone.** Times in the inbox and in emails follow the website's time zone, and
+  New York until one is set. The agent sends `timeZone` with its first `pane.site.prepare_pages`, or the
+  owner chooses it in the page editor under **Site name and description**.
+- **One form for each page.** A page shows one form, under its text. A second form needs a page of its own.
+- **Several ticks on one question** have no field here. Offer the likely answers as a choice, or ask for them in a text field.
 - **Old addresses** such as `/pricing.html`: the owner adds each one in the page editor
-  under **Redirects** and publishes, before the domain moves.
+  under **Redirects** and publishes, before the domain moves. The agent writes the lines for it. Until then
+  they answer "not found", also `/prices` where the new page is `/site/prices`.
 - **Who gets each form by email.** Pane emails nobody until the owner chooses the
   people under **Inquiries → [Email when a form arrives](INBOX-AND-VISITS.md#email-when-a-form-arrives)**,
   one list for each form. Do this before the switch. The names are on the old
   service's form settings.
 - **A newsletter box** is always a free choice and starts unticked. Somebody can send the
-  form without it, so word the thank-you for both. The owner adds the box.
+  form without it, so word the thank-you for both. The owner adds the box and any file field in the page editor under
+  **Form settings**: open the form, add a field and choose its type, for a newsletter **Email marketing consent**.
 - **What the owner changes in the draft**, an upload to the library included, closes that draft
   to agents until the owner publishes. So let the agent finish the pages and forms first, or
   publish and let it go on from there.
 - **A file to download**, such as a PDF guide of up to 512 KB. The owner uploads it to the
-  library and links it from a published page or post. Only then is it public, at
+  library and links it from a published page or post: **Media library → Add to a page → Place on page** puts it above the
+  page's form, so a guide that people should ask for first needs a page of its own. Only then is it public, at
   `/site/files/` and its ID. Redirect the old address of the file there too, and let the form's thank-you lead to the page with the link.
 
 ### The last days of the old service
