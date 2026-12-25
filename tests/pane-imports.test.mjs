@@ -6,6 +6,7 @@ import {crawlEdge,sourceOrigin} from './import-crawl-edge.mjs'
 import {runtime,origin,settings,exportData,restore} from './runtime.mjs'
 import {gzipSync} from 'node:zlib'
 import {enquiries,exportXml,posts,redirectsCsv,scheduled} from './move-in-company.mjs'
+import {keyAgent} from './agent-door/own-keys.mjs'
 import {createOperatorAuth} from '../src/modules/operator-auth/index.mjs'
 let f,owner,member,verifiedCapture
 const edge=crawlEdge()
@@ -431,6 +432,7 @@ test('a WordPress company keeps its posts, form, menu, search words, old address
  const plan=await ok(await packed('dry-run',{source:envelope}))
  assert.equal((await messages()).length,0,'A preview stores nothing')
  assert.equal(plan.report.counts.page.source,25);assert.equal(plan.report.counts.post.source,60);assert.equal(plan.report.enquiries.new,300)
+ assert.equal((await ok(await packed('dry-run',{source:envelope,openSince:'2026-01-01'}))).report.enquiries.needsReply.count,enquiries.filter(old=>!old.spam).length,'Spam never needs a reply')
  assert.ok(plan.report.inventory.every(item=>item.target||item.reason),'Everything left behind has a reason')
  // A sales tool connected years ago would get every inquiry since. History is not one of them.
  await f.db.prepare("INSERT INTO pane_sales_tool(id,connection,address,secret,connected_at) VALUES(1,'synthetic','https://crm.example.com/in','{}','2000-01-01T00:00:00.000Z')").run()
@@ -636,6 +638,45 @@ test('past answers from a form service come in once, whatever else is exported l
  const refused=async source=>{const response=await call('dry-run',{source});assert.equal(response.status,400);return (await response.json()).error}
  assert.match(await refused(answers([ana],{timeZone:undefined})),/carry no time zone/);assert.match(await refused(answers([ana],{dateOrder:undefined})),/read in two ways/);assert.match(await refused(contact([ana])),/looks like a CSV.*inquiries-csv-v1/)
  assert.equal((await ok(await call('undo',{job:added.id}))).enquiries.removed,1)
+
+ // Nobody answered in the old tool since 5 March, there. The agent learns who these people are, and the owner approves that they come in open.
+ const own=async(path,body,method=body?'POST':'GET')=>{const response=await f.request(path,{method,headers:{Origin:origin,'Content-Type':'application/json',Cookie:owner},...(body?{body:JSON.stringify(body)}:{})});assert.ok(response.ok,path+' '+await response.clone().text());return response.json()}
+ const {key}=await own('/agents/api/keys',{name:'Mover',access:'work',days:1}),agent=keyAgent(f,key.token,origin),{document}=await own('/agents/api/policy')
+ await own('/agents/api/policy',{document:{...document,rules:[{id:'people',class:'sensitive',do:'approval',approver:['role:owner'],wait:'P1D'},...document.rules]}},'PUT')
+ const gus=['Gus','Early','gus@example.test','Too early?','01/05/2026 9:00 AM'],eve=['Eve','Before','eve@example.test','Just before.','03/04/2026 11:50 PM'],noor=['Noor','Haddad','noor@example.test','Is Friday free?','03/05/2026 12:10 AM'],pia=['Pia','Lind','pia@example.test','A quote please.','03/06/2026 9:00 AM'],quin=['Quin','Ode','quin@example.test','Still open?','03/09/2026 9:00 AM']
+ const rest=answers([ana,ana,owl,gus,eve,noor,pia]),openSince='2026-03-05',names=list=>list.map(({name,form,received})=>[name,form,received]),people=async()=>Object.fromEntries((await kept()).map(row=>[row.name.split(' ')[0],row]))
+ assert.deepEqual(names((await agent('pane.imports.plan',{source:rest})).enquiries.newest),[['Pia Lind','Contact us','2026-03-06T17:00:00.000Z'],['Noor Haddad','Contact us','2026-03-05T08:10:00.000Z'],['Eve Before','Contact us','2026-03-05T07:50:00.000Z'],['Gus Early','Contact us','2026-01-05T17:00:00.000Z']])
+ const since=await agent('pane.imports.plan',{source:rest,openSince});assert.deepEqual([since.enquiries.new,since.enquiries.needsReply.count,names(since.enquiries.needsReply.newest).map(row=>row[0]),since.enquiries.newest],[4,2,['Pia Lind','Noor Haddad'],undefined])
+ const refusedSince=async(openSince,send=rest)=>{const response=await call('dry-run',{source:send,openSince});assert.equal(response.status,400);return (await response.json()).error}
+ for(const wrong of ['last week','2026-02-30',''])assert.match(await refusedSince(wrong),/openSince is a date such as/)
+ assert.match(await refusedSince(new Date(Date.now()+2*86400000).toISOString()),/lies in the future/);assert.match(await refusedSince(openSince,source),/this source has none/)
+ assert.equal((await call('apply',{source:rest,fingerprint:since.fingerprint})).status,400,'What was reviewed with openSince is not applied without it');assert.equal((await kept()).length,4)
+ const asking={source:rest,openSince,fingerprint:since.fingerprint,idempotency_key:'open-since'},{pending}=await agent('pane.imports.apply',asking);assert.ok(pending)
+ const {approval}=await own('/agents/api/approvals/'+pending);assert.ok(approval.summary.items.includes('2 past answers since 5 March 2026 come into the inbox as Needs reply. Nobody is written to.'),JSON.stringify(approval.summary))
+ // A yes to an import without openSince opens nobody: the value is part of what is asked.
+ const plain=await agent('pane.imports.plan',{source:rest}),closed=await agent('pane.imports.apply',{source:rest,fingerprint:plain.fingerprint,idempotency_key:'closed'});assert.notEqual(plain.fingerprint,since.fingerprint)
+ assert.ok((await own('/agents/api/approvals/'+closed.pending)).approval.summary.items.every(item=>!/Needs reply/.test(item)))
+ assert.ok((await agent('pane.imports.apply',{source:rest,openSince,fingerprint:since.fingerprint,idempotency_key:'closed'})).isError)
+ const start=Date.now();await own('/agents/api/approvals/'+pending+'/approve',{revision:approval.revision,summary_sha256:approval.summary_sha256})
+ const opened=await agent('pane.imports.apply',asking);assert.deepEqual([opened.enquiries.stored,names(opened.enquiries.needsReply.newest).map(row=>row[0])],[4,['Pia Lind','Noor Haddad']])
+ let inbox=await people();assert.deepEqual(['Ana','Late','Gus','Eve','Noor','Pia'].map(name=>inbox[name].status),['closed','closed','closed','closed','new','new'])
+ for(const {follow_up_at:due,acknowledgment_status} of [inbox.Noor,inbox.Pia])assert.ok(due>start&&due<start+5*86400000&&acknowledgment_status==='not_requested','The time to answer starts with the import')
+ assert.equal(inbox.Eve.follow_up_at,null)
+ assert.match(await (await f.request('/app/inquiries?find=noor%40example.test',{headers:{Cookie:owner}})).text(),/Needs reply[\s\S]*Wrote on[\s\S]*Reply by/)
+ assert.ok(await f.db.prepare('SELECT 1 FROM pane_sales_tool').first());assert.equal((await f.db.prepare('SELECT COUNT(*) AS n FROM pane_enquiry_deliveries').first()).n,0,'The sales tool hears of nobody')
+ await (await f.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'* * * * *'});assert.equal(outboundRequests.length,outside,'Nobody is written to')
+ // The same import again changes nothing, whatever the owner did meanwhile. A later export shows and opens only who is new.
+ await own('/api/pane/messages/update',{id:(await f.db.prepare("SELECT id FROM pane_messages WHERE email='noor@example.test'").first()).id,status:'closed'})
+ await ok(await call('apply',{source:rest,openSince,fingerprint:since.fingerprint}));assert.deepEqual((await people()).Pia,inbox.Pia);assert.equal((await people()).Noor.status,'closed')
+ const more=answers([ana,ana,owl,gus,eve,noor,pia,quin]);assert.deepEqual(names((await agent('pane.imports.plan',{source:more})).enquiries.newest).map(row=>row[0]),['Quin Ode'])
+ const again=await ok(await call('dry-run',{source:more,openSince}));assert.deepEqual([again.report.enquiries.needsReply.count,again.report.enquiries.needsReply.newest[0].name],[1,'Quin Ode'])
+ const third=await ok(await call('apply',{source:more,openSince,fingerprint:again.fingerprint}));inbox=await people();assert.deepEqual([inbox.Noor.status,inbox.Pia.status,inbox.Quin.status],['closed','new','new'])
+ // An agent that only reads the report again gets the number, not the people.
+ assert.deepEqual((await agent('pane.imports.plan',{job:third.id})).enquiries.needsReply,{count:1})
+ // Undo takes back who came in open and was left alone, and keeps the one the owner dealt with.
+ assert.deepEqual((await ok(await call('undo',{job:third.id}))).enquiries,{removed:1,kept:0});assert.deepEqual((await ok(await call('undo',{job:opened.id}))).enquiries,{removed:3,kept:1})
+ assert.deepEqual(Object.keys(await people()).sort(),['Ana','Late','No','Noor'])
+ await own('/agents/api/policy',{document},'PUT')
  assert.equal((await data()).draft.id,before,'The website stays as it was');assert.equal(outboundRequests.length,outside)
 })
 

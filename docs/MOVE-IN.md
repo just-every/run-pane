@@ -49,7 +49,8 @@ The owner downloads the files, publishes and moves the domain. In this section `
 3. The address where the old website stays reachable for its pictures and PDFs,
    such as `https://old.example.com`. The hosting company sets it up. The export
    holds only the addresses of these files, and Pane does not copy them.
-4. The enquiries that still wait for an answer. No export says which they are.
+4. The enquiries that still wait for an answer. No export says which they are. If nobody
+   has answered since some date, ask for that date: [`openSince`](#people-who-still-wait) brings them in open.
 
 Flamingo's own CSV leaves out answers given on older forms, so use the XML.
 
@@ -90,7 +91,7 @@ It also leaves the colours and fonts, language, currency, time zone, planned
 announcements, reply window and the email to the owner about each new inquiry.
 
 Nobody is written to because of an import. Imported enquiries get no
-acknowledgment or reminder, count in no report and never go to the sales tool. To look one up, use
+acknowledgment, count in no report and never go to the sales tool. Closed ones bring no reminder. To look one up, use
 `inquiries --find NAME`. To answer one that still waits, use `reply`.
 
 ### Move the domain
@@ -153,7 +154,7 @@ are dealt with. Closing it ends the `--files-at` addresses.
 
 For a company whose forms were on Squarespace, HubSpot forms or another form service,
 whatever its old website was made with. The answers come into the inbox with
-their dates, closed and marked `imported`. Nobody is written to. This import does not touch the website,
+their dates, marked `imported` and closed, except [those who still wait](#people-who-still-wait). Nobody is written to. This import does not touch the website,
 so it can run before, after and more than once around the move.
 
 **Not tried with a real account.** The reader is proven on invented files. HubSpot and Squarespace
@@ -173,8 +174,8 @@ answers in the inbox after.
     "Form and newsletter storage".
 - **The contacts, with their opt-outs,** when a form signed people up for a
   newsletter. Pane keeps no mailing list, so this file goes to the newsletter tool.
-- The time zone the account or website is set to, the names of people who still wait for an
-  answer, and who got an email from each form. No export says these.
+- The time zone the account or website is set to, since when nobody has answered in the old
+  tool, the names of others who still wait, and who got an email from each form. No export says these.
 
 ### Check and bring them
 
@@ -226,10 +227,27 @@ page, its answers. Use the same options and column names each time. If the plan 
 here under another date, or its sender and minute with other words, something in the file
 or the options is different: do not apply. An answer that somebody edited in the old service stays as it came first.
 
-The people who still wait arrive closed too. The owner sets them to **Needs reply** under
-**Inquiries**, or somebody answers them from the usual mailbox. From then on the reply window runs
-for them like for a new inquiry, with its [reminders](INBOX-AND-VISITS.md#reminders-about-unanswered-inquiries): where mail is on, set the window first.
-The inbox shows beside each when the person wrote.
+### People who still wait
+
+Ask the owner: since when has nobody answered in the old tool? Send that date as `openSince`, beside `source`, to
+`pane.imports.plan` and `pane.imports.apply`, such as `"openSince": "2027-02-25"`. New answers received since then come in as
+**Needs reply** instead of closed. The helper has no option for it.
+
+1. Call `pane.imports.plan` with `openSince`. `enquiries.needsReply` has their `count` and the `newest`, at most 50, each with
+   `received`, `form` and `name`. Without `openSince`, `enquiries.newest` lists the newest that are not here yet, so a later
+   export shows who is new.
+2. Tell the owner who they are. Somebody who was answered from the mailbox meanwhile comes in open too, and the owner closes that one after.
+3. Call `pane.imports.apply` with the same `source`, the same `openSince` and the new `fingerprint`. A plan made without
+   `openSince`, or a yes to it, opens nobody.
+
+- **The date** starts at midnight in the `timeZone` of the files, or in UTC when they name none, as in a WordPress export. A
+  moment such as `2027-02-25T09:00:00-05:00` works too. A date in the future is refused.
+- **Every form in the files counts**, also a newsletter sign-up. Bring such a form in an import of its own, without `openSince`.
+- **What is here already stays as it is.** Somebody who came in closed is set to **Needs reply** by the owner under **Inquiries**.
+- **The time to answer** starts with the import, as when a person reopens an inquiry. Where mail is on,
+  [reminders](INBOX-AND-VISITS.md#reminders-about-unanswered-inquiries) follow, one email for each person who is still
+  unanswered then: 15 people are 15 emails at once. Set the reply window first. The inbox shows beside each when the person wrote.
+- **Undo** takes back those nobody has worked on, open ones too.
 
 ### The new pages and forms
 
@@ -268,7 +286,8 @@ The inbox shows beside each when the person wrote.
 2. Publish the new site, move the domain and send a test through each form at the public
    address. Each test is in the inbox, and its email reached the right person.
 3. A week later export every form again and [send the files in the same way](#check-and-bring-them).
-   Visitors can have the old page open for days. Only answers that are not here yet are added.
+   Visitors can have the old page open for days. Only answers that are not here yet are added. With the same
+   [`openSince`](#people-who-still-wait) they come in as **Needs reply**, and the plan names them.
 4. Close the old service only when a last export brings nothing new, each form's
    test message reached the person who answers it, and the newsletter tool has
    the opt-outs. HubSpot can no longer export the submissions of a form that was deleted.

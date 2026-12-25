@@ -6,6 +6,8 @@ import {parseImportDocument} from '../import-formats'
 import {migrationReport,type MigrationReport} from '../import-report'
 import {reviewedSource} from '../import-wordpress-source'
 import {inquiriesShape} from '../import-inquiries-csv'
+import {newEnquiries} from '../import-enquiries'
+import {spokenTime} from '../schedule-time'
 import {unpacked} from '../packed-json'
 
 type Args=Record<string,any>
@@ -16,6 +18,7 @@ export const importSource={
   'submissions are the CSV files of what past visitors sent through each form. They can come without xml, and from a form service such as HubSpot forms, whatever the old website was made with, they come alone as '+inquiriesShape+'. '+
   'Both take the same files and options: csv is the exported text unchanged, one file for each form, timeZone the zone of the old account, and from the old service’s name. If a file names its columns differently, add date, page, email and name:[…] with its column names to that file. Add dateOrder, month-first or day-first, when Pane says that it cannot tell them apart. '+
   'A later file adds only what is new, as long as it comes with the same options and column names. Leave out what the company does not have. docs/MOVE-IN.md, and docs/MOVE-FROM-SQUARESPACE.md for Squarespace, say what to ask the owner for and what does not come.'},
+ openSince:{type:'string',description:'Only with past answers: the date, such as 2027-02-25, since when nobody has answered in the old tool. Ask the owner. New answers received since then come in as Needs reply instead of closed, spam left out. Send the same value to pane.imports.plan and pane.imports.apply.'},
  packed:{type:'string',minLength:1,description:'Instead of source: base64 of the gzip of the same source text. Use it for an export above about 7 MB, or above 1.8 MB when a person must approve the import. An export can have 8 MB.'},
 }
 /** The native source. A whole WordPress export packs to about a tenth. */
@@ -30,19 +33,23 @@ export async function importInput({packed,kind:_,...args}:Args):Promise<Args>{
 }
 const sum=(rows:{count:number}[])=>rows.reduce((total,row)=>total+row.count,0)
 async function reviewed(args:Args){
- const {source}=await importInput(args)
- return reviewedSource(typeof source==='string'?source:JSON.stringify(source))
+ const {source,openSince}=await importInput(args)
+ return reviewedSource(typeof source==='string'?source:JSON.stringify(source),openSince)
 }
 /** How many people's past messages the import carries. */
 export const pastInquiries=async(args:Args)=>(await reviewed(args)).enquiries.length
+const spoken=(since:string)=>since.length===10?new Date(since).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}):spokenTime(Date.parse(since),'UTC')
 /** What a person approves: how much of each kind comes, and that nothing becomes public. */
-export async function importSummary(args:Args){
- const document=parseImportDocument((await reviewed(args)).source)
+export async function importSummary(args:Args,ctx:ToolContext){
+ const {source,enquiries}=await reviewed(args),document=parseImportDocument(source)
  const past=document.enquiries,{brought,left,settings=[]}=migrationReport(document).summary
+ const open=past?.openSince?(await newEnquiries(ctx.db,enquiries)).filter(row=>row.status==='new').length:0
  return {...(document.site?{target:{name:document.site.name}}:{}),items:[document.site?'Import as an unpublished draft. Nothing becomes public.':'The website does not change.',
   ...[...new Set(brought.map(row=>row.kind))].map(kind=>'Brings '+kind+': '+sum(brought.filter(row=>row.kind===kind))),
   ...settings.map(line=>'Sets for the whole website: '+line),
-  ...(past?['Brings past inquiries into the inbox, closed: up to '+past.count+'. Nobody is written to.',
+  ...(past?[...(past.openSince?[(open===1?'1 past answer since '+spoken(args.openSince)+' comes':open+' past answers since '+spoken(args.openSince)+' come')+' into the inbox as Needs reply. Nobody is written to.',
+    'Their time to answer starts with this import. Where mail is on, Pane then reminds the company of each one that is still unanswered, as of any inquiry.']:[]),
+   'Brings '+(past.openSince?'the other ':'')+'past inquiries into the inbox, closed: up to '+(past.count-open)+'. Nobody is written to.',
    ...listed(Object.entries(past.forms).map(([form,count])=>'Past answers of the form '+form+': '+count),40),
    ...(past.from?['The inbox names their source: '+past.from]:[]),...(past.first?['Dated '+past.first.slice(0,10)+' to '+past.last?.slice(0,10)]:[])]:[]),
   'Left behind: '+sum(left),'Reviewed as: '+args.fingerprint]}

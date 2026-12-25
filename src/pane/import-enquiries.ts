@@ -3,12 +3,15 @@ import { XMLParser, XMLValidator } from 'fast-xml-parser'
 import { array, text } from './import-wxr'
 import { phpTexts, phpValue } from './php-values'
 
-/** An enquiry the old website received. It is history: never new, never answered from here. */
-export type PastEnquiry={id:string;name:string;email:string;message:string;received:string;status:'closed'|'spam';submission:string}
-export type PastEnquirySummary={/** The form service whose CSV files these are. */from?:string;count:number;spam:number;unreadable:number;/** The first of those rows, by file and number and never by their words. */unreadableRows?:string[];/** Entries of Flamingo's address book and sent mail, left out. */people:number;sha256:string;first?:string;last?:string;forms:Record<string,number>}
+/** An enquiry the old website received. It is history, unless the import says since when people still wait: those are new. */
+export type PastEnquiry={id:string;name:string;email:string;message:string;received:string;status:'new'|'closed'|'spam';submission:string}
+export type PastEnquirySummary={/** The form service whose CSV files these are. */from?:string;/** What was received from this moment on comes in as new. */openSince?:string;count:number;spam:number;unreadable:number;/** The first of those rows, by file and number and never by their words. */unreadableRows?:string[];/** Entries of Flamingo's address book and sent mail, left out. */people:number;sha256:string;first?:string;last?:string;forms:Record<string,number>}
 /** `elsewhere`: in the export but not kept by this move. Reopening a report cannot
  * say which of them an earlier move brought and which were erased since. */
-export type PastEnquiryCounts={inExport:number;stored:number;new?:number;fromEarlierMove?:number;erased?:number;elsewhere?:number;/** Here already with other answers, and kept as stored. */changed?:number;/** New, but the same words from the same sender are here under another date. */otherDate?:number;/** New, but the same sender's answer of the same minute is here with other words. */otherWords?:number}
+export type PastEnquiryCounts={inExport:number;stored:number;new?:number;fromEarlierMove?:number;erased?:number;elsewhere?:number;/** Here already with other answers, and kept as stored. */changed?:number;/** New, but the same words from the same sender are here under another date. */otherDate?:number;/** New, but the same sender's answer of the same minute is here with other words. */otherWords?:number;
+ /** With openSince: those this import brings in as new, and who the newest are. */needsReply?:{count:number;newest?:ListedEnquiry[]};/** Without openSince: the newest that are not here yet. */newest?:ListedEnquiry[]}
+/** The id is the one the enquiry has in the inbox, so erasing it there also finds an answer that lists it. */
+export type ListedEnquiry={id:string;received:string;form:string;name:string}
 
 const label=(key:string)=>key.replace(/^your[-_]/,'').replace(/[-_]+/g,' ').trim().replace(/^./,letter=>letter.toUpperCase())||key
 /** One stable identity per old message, so a later export adds only what is new.
@@ -47,14 +50,25 @@ export function pastEnquiries(items:string,origin:string,people:number):{rows:Pa
 const imported="json_extract(m.submission,'$.imported.import')"
 export async function countPastEnquiries(db:D1Database,summary:PastEnquirySummary,importId:string,rows:PastEnquiry[]):Promise<PastEnquiryCounts>{
  const stored=(await db.prepare(`SELECT COUNT(*) AS n FROM pane_messages m WHERE ${imported}=?`).bind(importId).first<{n:number}>())!.n
- if(!rows.length)return {inExport:summary.count,stored,elsewhere:summary.count-stored}
+ const opened=new Set(summary.openSince?(await db.prepare(`SELECT m.id FROM pane_messages m WHERE ${imported}=? AND m.created_at>=? AND m.status!='spam'`).bind(importId,summary.openSince).all<{id:string}>()).results.map(row=>row.id):[])
+ if(!rows.length)return {inExport:summary.count,stored,elsewhere:summary.count-stored,...(summary.openSince?{needsReply:{count:opened.size}}:{})}
+ const fresh=await newEnquiries(db,rows),open=[...rows.filter(row=>row.status==='new'&&opened.has(row.id)),...fresh.filter(row=>row.status==='new')],newest=listed(fresh)
  const ids=JSON.stringify(rows.map(row=>row.id))
  const [here,erased]=(await db.batch<{n:number}>([
   db.prepare('SELECT COUNT(*) AS n FROM pane_messages WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
   db.prepare('SELECT COUNT(*) AS n FROM pane_erased_messages WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
  ])).map(result=>result.results[0].n)
- return {inExport:summary.count,new:rows.length-here-erased,fromEarlierMove:here-stored,erased,stored,...(summary.from?await compared(db,rows):{})}
+ return {inExport:summary.count,new:rows.length-here-erased,fromEarlierMove:here-stored,erased,stored,...(summary.openSince?{needsReply:{count:open.length,newest:listed(open)}}:newest.length?{newest}:{}),...(summary.from?await compared(db,rows):{})}
 }
+/** The rows that are neither here nor erased here. */
+export async function newEnquiries(db:D1Database,rows:PastEnquiry[]){
+ const fresh=new Set((await db.prepare(`SELECT j.value AS id FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM pane_messages m WHERE m.id=j.value)
+  AND NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=j.value)`).bind(JSON.stringify(rows.map(row=>row.id))).all<{id:string}>()).results.map(row=>row.id))
+ return rows.filter(row=>fresh.has(row.id))
+}
+/** Who wrote, newest first and without spam. */
+const listed=(rows:PastEnquiry[]):ListedEnquiry[]=>rows.filter(row=>row.status!=='spam').sort((a,b)=>a.received<b.received?1:a.received>b.received?-1:0).slice(0,50)
+ .map(({id,received,name,submission})=>({id,received,form:JSON.parse(submission).formName.replace(/ \(from the old website\)$/,''),name:name.slice(0,200)}))
 /** A CSV has no numbers of its own. Another time zone or order of day and month, or
  * a question with a new name, makes old answers look new, and a contact edited since
  * changes what is exported. An answer this file has too is no sign of that. */
@@ -67,25 +81,28 @@ async function compared(db:D1Database,rows:PastEnquiry[]){
 }
 /** Stored closed (or as the spam it was), with no acknowledgment, reminder, goal
  * or outcome: nothing is sent to these people and nothing counts as earned here.
+ * One that comes in as new differs only in its time to answer, which starts now
+ * as when a person reopens it, and so in the reminder to the company after that.
  * The sales tool gets every new row within a minute, so history leaves its queue
  * in the same commit. An enquiry already here, or erased here, is left as it is. */
-export async function storePastEnquiries(db:D1Database,actor:string,rows:PastEnquiry[],importId:string){
+export async function storePastEnquiries(db:D1Database,actor:string,rows:PastEnquiry[],importId:string,followUp:number){
  for(let at=0;at<rows.length;){
   const chunk:PastEnquiry[]=[]
   for(let size=0;at<rows.length&&chunk.length<500;at++){size+=JSON.stringify(rows[at]).length*3;if(chunk.length&&size>1500000)break;chunk.push(rows[at])}
-  await db.batch([db.prepare(`INSERT OR IGNORE INTO pane_messages(id,name,email,message,created_at,acknowledgment_status,status,form_id,submission)
+  await db.batch([db.prepare(`INSERT OR IGNORE INTO pane_messages(id,name,email,message,created_at,acknowledgment_status,status,follow_up_at,form_id,submission)
    SELECT json_extract(j.value,'$.id'),json_extract(j.value,'$.name'),json_extract(j.value,'$.email'),json_extract(j.value,'$.message'),json_extract(j.value,'$.received'),'not_requested',
-    json_extract(j.value,'$.status'),json_extract(j.value,'$.submission.formId'),json_set(json_extract(j.value,'$.submission'),'$.imported.import',?)
+    json_extract(j.value,'$.status'),CASE json_extract(j.value,'$.status') WHEN 'new' THEN ? END,json_extract(j.value,'$.submission.formId'),json_set(json_extract(j.value,'$.submission'),'$.imported.import',?)
    FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=json_extract(j.value,'$.id'))
     AND EXISTS(SELECT 1 FROM oa_operators o WHERE o.id=? AND o.status='active' AND o.role IN ('owner','admin'))`)
-   .bind(importId,JSON.stringify(chunk.map(row=>({...row,submission:JSON.parse(row.submission)}))),actor),
+   .bind(followUp,importId,JSON.stringify(chunk.map(row=>({...row,submission:JSON.parse(row.submission)}))),actor),
    db.prepare(`DELETE FROM pane_enquiry_deliveries WHERE message_id IN (SELECT m.id FROM pane_messages m WHERE ${imported}=?)`).bind(importId)])
  }
 }
 /** Undo takes back untouched rows only. One that was answered, assigned or given
- * a status here is this company's work now and stays. */
-export async function removePastEnquiries(db:D1Database,importId:string){
- const touched=`m.status NOT IN ('closed','spam') OR m.decided_at IS NOT NULL OR m.assignee IS NOT NULL OR m.follow_up_at IS NOT NULL OR EXISTS(SELECT 1 FROM pane_inquiry_replies r WHERE r.message_id=m.id)`
+ * a status here is this company's work now and stays. An import with openSince gave
+ * some their status and time itself, so there only a decision since tells. */
+export async function removePastEnquiries(db:D1Database,importId:string,opened:boolean){
+ const touched=`${opened?'':"m.status NOT IN ('closed','spam') OR m.follow_up_at IS NOT NULL OR "}m.decided_at IS NOT NULL OR m.assignee IS NOT NULL OR EXISTS(SELECT 1 FROM pane_inquiry_replies r WHERE r.message_id=m.id)`
  const count=()=>db.prepare(`SELECT COUNT(*) AS n FROM pane_messages m WHERE ${imported}=?`).bind(importId)
  const [before,,kept]=await db.batch<{n:number}>([count(),
   db.prepare(`DELETE FROM pane_messages AS m WHERE ${imported}=? AND NOT (${touched})`).bind(importId),

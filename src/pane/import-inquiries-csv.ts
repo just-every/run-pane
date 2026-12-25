@@ -49,6 +49,14 @@ function wallInstant(naive:number,zone:string,offsets:Map<number,number>):number
  const before=naive-offset(naive-86400000),after=naive-offset(naive+86400000)
  return [before,after].filter(at=>at+offset(at)===naive).sort((a,b)=>a-b)[0]??before
 }
+/** Since when people still wait. A date starts at midnight in the zone of the old account, or in UTC where the export names none. */
+export function sinceInstant(value:unknown,timeZone='UTC'):string{
+ const part=typeof value==='string'?/^(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2}))?$/.exec(value):null,midnight=part?Date.parse(part[1]+'T00:00:00Z'):NaN
+ const real=Number.isFinite(midnight)&&new Date(midnight).toISOString().slice(0,10)===part![1],at=!real?NaN:part![2]?Date.parse(part![0]):wallInstant(midnight,normalizeTimeZone(timeZone),new Map())
+ if(!Number.isFinite(at))throw Error('openSince is a date such as 2027-02-25, or a moment with its offset such as 2027-02-25T09:00:00-05:00.')
+ if(at>Date.now())throw Error('openSince lies in the future. Send the date since when people still wait for an answer. Ask the owner.')
+ return new Date(at).toISOString()
+}
 /** What the dates of one file show about their order. Two orders in one file are no file at all. */
 function shownOrder(values:string[],form:string):Order|undefined{
  const parts=values.map(value=>written.exec(value)).filter(part=>part&&part[1].length<4),day=parts.find(part=>+part![1]>12),month=parts.find(part=>+part![3]>12)

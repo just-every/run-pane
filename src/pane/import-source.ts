@@ -21,9 +21,9 @@ export function importTarget(source:string,actor:string){
 }
 /** Original bytes stay under Base custody. A snapshot, not outbound requests,
  * determines the reviewed operation and its deterministic source identity. */
-export async function moveInSource(received: string, actor: string, retained=false, stored:(site:Site,targetId:string)=>Promise<Site>=async site=>site): Promise<{ source: SourceBundle; mapping: ImportMapping; document: ImportDocument; targetId: string; enquiries: PastEnquiry[]; reviewed: string }> {
+export async function moveInSource(received: string, actor: string, retained=false, stored:(site:Site,targetId:string)=>Promise<Site>=async site=>site, openSince?: unknown): Promise<{ source: SourceBundle; mapping: ImportMapping; document: ImportDocument; targetId: string; enquiries: PastEnquiry[]; reviewed: string }> {
  // A retained source already names its past enquiries by count and digest only.
- const {source,enquiries}=retained?{source:received,enquiries:[]}:reviewedSource(received)
+ const {source,enquiries}=retained?{source:received,enquiries:[]}:reviewedSource(received,openSince)
  const document=parseImportDocument(source)
  for(const post of document.site?.posts??[])if(post.author===importingPerson)post.author=actor
  const {artifactHash,sourceId,targetId}=importTarget(source,actor)

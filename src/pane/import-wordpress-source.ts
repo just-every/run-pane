@@ -1,6 +1,6 @@
 import { originUrl, tags } from './import-wxr'
 import { enquirySummary, pastEnquiries, type PastEnquiry, type PastEnquirySummary } from './import-enquiries'
-import { answerFiles, inquiriesBundle, inquiriesFromCsv, inquiriesShape, type Answers } from './import-inquiries-csv'
+import { answerFiles, inquiriesBundle, inquiriesFromCsv, inquiriesShape, sinceInstant, type Answers } from './import-inquiries-csv'
 
 export const wordpressFormat='wordpress-export-v1'
 /** One WordPress or Squarespace move: its XML export, the old site's redirects when
@@ -34,20 +34,28 @@ const details=/<wp:postmeta>\s*<wp:meta_key>\s*(?:<!\[CDATA\[)?([^<\]]*)(?:\]\]>
 const read=/^(?:_yoast_wpseo_(?:title|metadesc|meta-robots-noindex)|_menu_item_\w+|_form|_messages|_hash)$/
 
 /** What the import keeps and fingerprints. Past enquiries leave the retained
- * source, so a person's words live only in the inbox where they can be erased. */
-export function reviewedSource(source:string):{source:string;enquiries:PastEnquiry[]}{
+ * source, so a person's words live only in the inbox where they can be erased.
+ * openSince stays in it, so it is part of what a person reviews and approves. */
+export function reviewedSource(received:string,openSince?:unknown):{source:string;enquiries:PastEnquiry[]}{
+ const {source,enquiries,timeZone}=withoutAnswers(received)
+ if(openSince===undefined)return {source,enquiries}
+ if(!enquiries.length)throw Error('openSince is for past answers, and this source has none. Leave it out.')
+ const since=sinceInstant(openSince,timeZone),kept=JSON.parse(source)
+ return {source:JSON.stringify({...kept,enquiries:{...kept.enquiries,openSince:since}}),enquiries:enquiries.map(row=>row.status==='closed'&&row.received>=since?{...row,status:'new'}:row)}
+}
+function withoutAnswers(source:string):{source:string;enquiries:PastEnquiry[];timeZone?:string}{
  const answers=inquiriesBundle(source)
  if(answers){
   const {files,...kept}=answers
   if(!files)throw Error('Send past answers as '+inquiriesShape+'.')
   const {rows,summary}=inquiriesFromCsv({...kept,files},answers.site)
-  return {enquiries:rows,source:JSON.stringify({...kept,enquiries:summary})}
+  return {enquiries:rows,source:JSON.stringify({...kept,enquiries:summary}),timeZone:answers.timeZone}
  }
  const wxr=source.trimStart().startsWith('<'),bundle:WordpressBundle|undefined=wxr?{xml:source}:wordpressBundle(source)
  if(!bundle)return {source,enquiries:[]}
  if(bundle.xml===undefined){
   const past=bundle.submissions&&inquiriesFromCsv(bundle.submissions)
-  return past?{source:JSON.stringify({format:wordpressFormat,enquiries:past.summary}),enquiries:past.rows}:{source,enquiries:[]}
+  return past?{source:JSON.stringify({format:wordpressFormat,enquiries:past.summary}),enquiries:past.rows,timeZone:bundle.submissions?.timeZone}:{source,enquiries:[]}
  }
  if(new TextEncoder().encode(bundle.xml).byteLength>fullExportBytes)throw Error('Move-in accepts an export up to 8,000,000 bytes. Take entries that can stay behind, such as old spam in Flamingo, out of a copy of the file.')
  const {xml}=bundle,kept:string[]=[],messages:string[]=[];let from=0,trimmed=false,people=0
@@ -68,5 +76,5 @@ export function reviewedSource(source:string):{source:string;enquiries:PastEnqui
   const more=inquiriesFromCsv(bundle.submissions,base),rows=[...past?.rows??[],...more.rows]
   past={rows,summary:enquirySummary(rows,{...past?.summary.forms,...more.summary.forms},(past?.summary.unreadable??0)+more.summary.unreadable,people,more.summary.from,more.summary.unreadableRows)}
  }
- return {enquiries:past?.rows??[],source:JSON.stringify({format:wordpressFormat,xml:kept.join('')+bundle.xml.slice(from),...(bundle.redirects!==undefined?{redirects:bundle.redirects}:{}),...(bundle.filesAt?{filesAt:bundle.filesAt}:{}),...(past?{enquiries:past.summary}:{})})}
+ return {enquiries:past?.rows??[],timeZone:bundle.submissions?.timeZone,source:JSON.stringify({format:wordpressFormat,xml:kept.join('')+bundle.xml.slice(from),...(bundle.redirects!==undefined?{redirects:bundle.redirects}:{}),...(bundle.filesAt?{filesAt:bundle.filesAt}:{}),...(past?{enquiries:past.summary}:{})})}
 }

@@ -295,7 +295,9 @@ Ask the owner for the files, [from WordPress](MOVE-IN.md#what-to-ask-the-owner-f
    `kind`, such as `redirect` or `page`, also lists each item of that kind.
 2. Compare the counts with the old website, and tell the owner what stays behind and why.
 3. Call `pane.imports.apply` with the same source and the `fingerprint`. This makes a
-   private draft and stores past inquiries, closed. Nobody is written to.
+   private draft and stores past inquiries, closed. Nobody is written to. If nobody has answered in the old
+   tool since some date, `openSince` in both calls brings the inquiries since then in as
+   [Needs reply](MOVE-IN.md#people-who-still-wait). Ask the owner for the date.
 4. The owner looks at the draft, publishes it in Pane under **Sites** and moves the
    domain. No tool publishes an imported site. Then open the old addresses and check
    where they lead.
