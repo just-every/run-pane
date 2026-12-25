@@ -37,7 +37,7 @@ import { unsealedAccess } from './access-view'
 import { changeRejected } from './rejected-content'
 import { requestPageReview, publishPage } from './page-review'
 import { findPersonData,erasePersonData,inquiryErasure,personEmail } from './privacy'
-import { tellBeforeErasure } from './stops/stops'
+import { stopFromInbox, tellBeforeErasure } from './stops/stops'
 import { policyStarters } from './policies'
 import { transferOwnership,revokeContributor } from './ownership'
 import { liveCall } from './outage'
@@ -513,7 +513,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    else{const queued=await sendEarlier(env.DB,input,check);result=queued;notice=queued.queued+(queued.queued===1?' inquiry is':' inquiries are')+' waiting. Pane sends up to 30 a minute.'}
   } else if(action==='messages/update') {
    const live=await env.DB.prepare('SELECT r.* FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1').first()
-   result=await updateInquiry(env.DB,input,live?revision(live).site:null);notice='Enquiry updated.';back='/app/inquiries'
+   result=await updateInquiry(env.DB,input,live?revision(live).site:null);notice='Enquiry updated.'+(input.stopMail==='yes'?await stopFromInbox(env,String(input.id)):'');back='/app/inquiries'
   } else if(action==='people/erase') {
    result=await erasePerson(env.DB,String(input.id??''),input.confirm,env.SESSION_SECRET);notice='Person erased and activity attribution anonymized.'
   } else if(action==='messages/erase') {

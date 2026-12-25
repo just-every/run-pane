@@ -33,6 +33,13 @@ checking your inbox.
 **Inquiries → Find an inquiry** looks through every name, email address and message, also those your company
 brought along from an earlier website.
 
+## When somebody wants no more mail
+
+Tick **This person wants no more mail from us** at their message and choose **Save**. A message that still waited
+is closed. Pane sends this person nothing more unless they write again, and hands the stop on where your mail goes
+through your company's relay. Take the address off the list of every other tool that writes to people.
+**Closed** by itself stops no mail.
+
 ## Email when a form arrives
 
 The owner opens **Inquiries → Email when a form arrives** and chooses who is told.

@@ -122,6 +122,14 @@ export async function hearStop(env:Bindings,email:string):Promise<'told'|'waits'
  return !rejected?'waits':rejected.has(spelled(email))?'rejected':'told'
 }
 
+/** The same from a person in the inbox, who then reads what is left to do. */
+export async function stopFromInbox(env:Bindings,id:string):Promise<string>{
+ const person=await env.DB.prepare('SELECT email FROM pane_messages WHERE id=?').bind(id).first<{email:string}>()
+ if(!person)throw Error('Enquiry not found.')
+ const heard=await hearStop(env,person.email)
+ return ' Pane sends this person no more mail, unless they write again.'+(heard==='waits'?' The company’s mail service has not confirmed it yet. Pane tells it again by itself.':throughRelay(env)&&heard!=='rejected'?'':' If you also write to people with another tool, take this address off its list too.')
+}
+
 /** The address goes with an erasure, so the relay hears this person's stop first. In words why the erasure waits, when it can hear it soon. */
 export async function tellBeforeErasure(env:Bindings,email:string):Promise<string|undefined>{
  const relay=companyRelay(env),row=(await rowsOf(env.DB,[await digest(spelled(email))])).values().next().value

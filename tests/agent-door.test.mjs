@@ -1193,6 +1193,11 @@ test('a person who tells any tool of the company to stop gets no letter from Pan
  // The backup carries them.
  const copy=await runtime();t.after(()=>copy.mf.dispose());assert.equal((await restore(copy.db,await exportData(a.db))).phase,'complete')
  assert.deepEqual(await copy.db.prepare('SELECT COUNT(*) AS n FROM pane_stops').first(),await a.db.prepare('SELECT COUNT(*) AS n FROM pane_stops').first())
+ // A person in the inbox records the same with one tick. The message that waited is closed.
+ const vic='vic-'+randomUUID();await a.db.prepare("INSERT INTO pane_messages(id,name,email,message,created_at) VALUES(?,'vic','vic@example.test','No more mail please',?)").bind(vic,ago(0)).run()
+ const ticked=await a.request('/app/messages/update',{method:'POST',headers:{Cookie:a.cookie,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({id:vic,shown:'new',status:'new',stopMail:'yes',idempotency:randomUUID()}),redirect:'manual'})
+ assert.match(decodeURIComponent(ticked.headers.get('location')).replaceAll('+',' '),/sends this person no more mail/)
+ const [stopped]=ok(await agent('pane.inquiries.list',{find:'vic@example.test'})).items;assert.equal(stopped.status,'closed');assert.match(stopped.noMail.reply,/sends no reply/)
 })
 
 test('Pane tells the company’s mail relay each stop and asks it before a letter',async t=>{

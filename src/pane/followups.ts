@@ -29,6 +29,8 @@ export async function updateInquiry(db: D1Database, input: Record<string, unknow
  if (!row) throw Error('Enquiry not found.')
  const sets: string[] = [], values: unknown[] = []
  let status = row.status
+ // Whoever wants no more mail waits for none.
+ if (input.stopMail === 'yes' && row.status === 'new' && (input.status ?? 'new') === 'new') input = {...input, status: 'closed'}
  // The inbox sends back the status it showed. Unchanged there, it is no choice,
  // even when the sales tool or an answer moved the inquiry on meanwhile.
  if (input.status !== undefined && input.status !== '' && input.status !== input.shown) {
