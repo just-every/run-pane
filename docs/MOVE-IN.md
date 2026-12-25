@@ -244,6 +244,7 @@ Ask the owner: since when has nobody answered in the old tool? Send that date as
   moment such as `2027-02-25T09:00:00-05:00` works too. A date in the future is refused.
 - **Every form in the files counts**, also a newsletter sign-up. Bring such a form in an import of its own, without `openSince`.
 - **What is here already stays as it is.** Somebody who came in closed is set to **Needs reply** by the owner under **Inquiries**.
+  Were it many, undo that import with `pane.imports.undo` and apply the same files again with `openSince`.
 - **The time to answer** starts with the import, as when a person reopens an inquiry. Where mail is on,
   [reminders](INBOX-AND-VISITS.md#reminders-about-unanswered-inquiries) follow, one email for each person who is still
   unanswered then: 15 people are 15 emails at once. Set the reply window first. The inbox shows beside each when the person wrote.
