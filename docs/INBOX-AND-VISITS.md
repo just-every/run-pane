@@ -192,6 +192,19 @@ the message deletes the link and removes status coverage. The aggregate
 submission count stays intact, except that spam is not counted, before or after
 it is erased. Review your privacy notice for this use.
 
+## Erase a person
+
+When somebody asks to be forgotten, only the owner can do it, for everything under one email address at once:
+
+1. Under **Inquiries → Person privacy request** enter the complete address and choose **Find person data**.
+   Pane may ask you to sign in again first.
+2. Read how many messages, replies and other records it found. Somebody who wrote from two addresses needs this
+   twice. If the person wants a copy, choose **Export person data** first.
+3. Open **Erase all matched person data**, tick the box and choose **Permanently erase person data**.
+
+It cannot be undone. Old backup files, the emails about each inquiry in your colleagues' mailboxes, files from
+an earlier form service and your other tools still hold the person. Pane cannot reach any of them.
+
 ## Erase a message
 
 Only the owner can erase contact messages. Open **Erase personal data** on the
