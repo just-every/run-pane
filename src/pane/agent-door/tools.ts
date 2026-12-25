@@ -4,7 +4,8 @@ import {withMoneyDisplay} from '../../modules/agent-door/page-words.ts'
 import type {Bindings} from '../../auth.server'
 import {businessWeekdays,supportedCurrencies,usDefaults} from '../locale'
 import {fieldTypes,openFieldTypes} from '../form-rules'
-import {publicationClasses} from '../publisher-content'
+import {publicationClasses,PublishingError} from '../publisher-content'
+import {daysOf,followed,series} from '../publisher-schedules'
 import {importKinds} from '../import-report'
 import {placeMail} from '../places/messages'
 import {inquiryStatuses} from '../followups'
@@ -90,21 +91,27 @@ const siteWithForms={...site,properties:{...site.properties,forms:formsShape,
 /** The same classes the native publication records, with the highest price anyone can then hold the company to. */
 async function publicationFacts(args:Args,ctx:ToolContext):Promise<Facts>{
  const {next,current}=await publication(args,ctx),control=await ctx.db.prepare('SELECT version FROM pane_agent_control WHERE id=1').first<{version:number}>()
+ let days=[{target:next,before:current?.site}]
  // Refuse here, so nobody is asked to approve a publication that cannot happen.
  if(args.at!==undefined){
+  if(args.replace!==undefined&&await ctx.db.prepare('SELECT 1 FROM pane_site_dates WHERE follows=?').bind(args.replace).first())throw new ToolRefusal('changed',followed,{next:'Nobody was asked.'})
   if(!await settable(ctx.db,args))throw new ToolRefusal('changed','A page or setting that this version changes was changed again since.',{next:'Read pane.site.status and pane.site.pages, prepare it again and ask for its date again.'})
-  const had=await ctx.db.prepare('SELECT state,due FROM pane_publisher_schedules WHERE revision=? AND replaces=?').bind(args.revision,args.replace??'').first<{state:string;due:number}>()
+  if(args.before!==undefined)days=await series(ctx.db,args,current?.site,ctx.person.id).catch(error=>{throw error instanceof PublishingError?new ToolRefusal('request_invalid',error.message,{next:'Correct the days and call again. If the website changed while you prepared them, prepare every day again. Nobody was asked.'}):error})
+  const [start,...rest]=daysOf(args),had=await ctx.db.prepare(`SELECT state,due,(SELECT json_group_array(due) FROM (SELECT due FROM pane_series_steps WHERE series=p.id ORDER BY due)) AS later
+   FROM pane_publisher_schedules p WHERE revision=? AND replaces=?`).bind(start.revision,args.replace??'').first<{state:string;due:number;later:string}>()
   // One draft, one version. With the version of another draft the yes would set nothing, or take that draft's date away.
   if(!await asked(args,ctx)&&await ctx.db.prepare(`SELECT 1 FROM pane_agent_control c WHERE c.version=?2 AND ?1!=(SELECT id FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1)
-   UNION ALL SELECT 1 FROM pane_publisher_schedules WHERE version=?2 AND revision!=?1
+   UNION ALL SELECT 1 FROM pane_publisher_schedules WHERE version=?2 AND revision!=?4
    UNION ALL SELECT 1 FROM agent_door_approvals WHERE state='pending' AND json_extract(saved,'$.tool')='pane.site.schedule' AND json_extract(saved,'$.withdrawn') IS NULL AND json_extract(saved,'$.expires_at')>?3
-    AND json_extract(saved,'$.args.version')=?2 AND json_extract(saved,'$.args.revision')!=?1 LIMIT 1`).bind(args.revision,args.version,new Date().toISOString()).first())
+    AND json_extract(saved,'$.args.version')=?2 AND json_extract(saved,'$.args.revision')!=?1 LIMIT 1`).bind(args.revision,args.version,new Date().toISOString(),start.revision).first())
    throw new ToolRefusal('changed','This version does not belong to this draft.',{next:'Send version and id as the same prepare returned them, id as revision. Nobody was asked.'})
   if(had&&!['pending','scheduled'].includes(had.state))throw new ToolRefusal('changed','This draft already had a date, and that date has ended.',{next:'Prepare the same pages again and ask for a date for the new draft. Nobody was asked.'})
-  if(had&&had.due!==Date.parse(args.at))throw new ToolRefusal('changed','This draft already has another date.',{next:'Read its id in pane.site.schedules and send it as replace. Nobody was asked.'})
+  if(had&&(rest.length||had.later!=='[]')&&JSON.stringify([had.due,...JSON.parse(had.later)])!==JSON.stringify([start,...rest].map(day=>Date.parse(day.at))))
+   throw new ToolRefusal('changed','This draft already has other days.',{next:'To change them, cancel the open schedule, prepare the versions again and ask for the new days. Nobody was asked.'})
+  if(had&&had.due!==Date.parse(start.at))throw new ToolRefusal('changed','This draft already has another date.',{next:'Read its id in pane.site.schedules and send it as replace. Nobody was asked.'})
  }else if(control?.version!==args.version)throw new ToolRefusal('changed','The draft or live site changed since this version was read.',{next:'Read pane.site.status and pane.site.pages, prepare again and check the preview.'})
- const prices=[next.site,current?.site].flatMap(site=>open(site).flatMap(page=>page.business?.prices.map(price=>price.cents)??[]))
- return publicationClasses(next.site,current?.site).includes('commitment')
+ const prices=days.flatMap(day=>[day.target.site,day.before]).flatMap(site=>open(site).flatMap(page=>page.business?.prices.map(price=>price.cents)??[]))
+ return days.some(day=>publicationClasses(day.target.site,day.before).includes('commitment'))
   ?[everyone,live,{class:'commitment',facts:{measure:Math.max(...prices),currency:next.site.locale?.currency??usDefaults.currency,counterparty:'public'}}]:[everyone,live]
 }
 
@@ -120,9 +127,13 @@ async function dateFacts(args:Args,ctx:ToolContext):Promise<Facts>{
 }
 
 const planStates={asked:'waits for a yes',pending:'waits for a yes',scheduled:'agreed',dropped:'dropped'}
-const planLine=(ctx:ToolContext)=>({id,title,target,due,by,state,why}:AgentPlan)=>({what:title,...(target?{target}:{}),plannedFor:new Date(due).toISOString(),state:planStates[state],...(by===undefined?{}:{answerBy:new Date(by).toISOString()}),...(why?{why}:{}),...(state==='asked'?{url:`${ctx.origin}/agents/approvals/${id}`}:{id})})
+const planLine=(ctx:ToolContext)=>({id,title,target,due,by,state,why,follows}:AgentPlan)=>({what:title,...(target?{target}:{}),plannedFor:new Date(due).toISOString(),state:planStates[state],...(by===undefined?{}:{answerBy:new Date(by).toISOString()}),...(why?{why}:{}),...(follows?{follows}:{}),...(state==='asked'?{url:`${ctx.origin}/agents/approvals/${id}`}:{id})})
 /** What the owner reads under a yes to a date, and the agent with it. */
-const dated=async({state,at}:Args,_:Args,ctx:ToolContext)=>`${state==='pending'?'It waits for a review in Pane, planned for':'It goes public on'} ${spokenTime(Date.parse(at),(await liveSite(ctx.db))?.site.automations?.timeZone)}. Only a change to the same page or entry ends this.`
+const dated=async({state,at,then}:Args,_:Args,ctx:ToolContext)=>{
+ const zone=(await liveSite(ctx.db))?.site.automations?.timeZone,days=[{at},...then??[]].map(day=>spokenTime(Date.parse(day.at),zone))
+ return then?`The days are set: ${days.join('; ')}. Only a change to the same page ends them, and then all that are still ahead.`
+  :`${state==='pending'?'It waits for a review in Pane, planned for':'It goes public on'} ${days[0]}. Only a change to the same page or entry ends this.`
+}
 
 // Company policy and tools/list say what this agent may do, never the grant's own command names.
 const access=(grant:Route['grant'])=>async({publishing:{publishable,rollback},...result}:Args,{offset}:Args,ctx:ToolContext)=>{
@@ -184,8 +195,10 @@ const list:Tool[]=[
   properties:{version,revision},required:['version','revision'],summary:publicationSummary('Restore this website version'),kind:'revision',
   description:'Put an earlier live revision from history back. If later changes outside your permissions prevent it, read that copy with pane.site.pages and prepare it again.'},
  {name:'pane.site.schedule',title:'Publish the draft at a time',scope:'pane:site.schedule',route:post('site','/schedules'),clauses:['API-001','PUBLISH-003'],classes:['external','live','commitment'],facts:publicationFacts,
-  properties:{version,revision,at,replace:text('Id of the open schedule this one replaces.')},required:['version','revision','at'],summary:publicationSummary('Publish this website version'),did:dated,kind:'revision',
-  description:'Publish what your exact latest draft changes at a set time. It falls only when one of the same pages or settings changes, before the yes and after it; the rest of the website stays as it is by then. Afterwards your next draft starts from the live website again, so several dates can stand beside each other, each with its own pages. Check the outcome with pane.site.schedules after that time: resultRevision is what went public.'},
+  properties:{version,revision,at,replace:text('Id of the open schedule this one replaces.'),
+   before:{type:'array',minItems:1,maxItems:5,description:'Earlier days for the same pages, in their order. Prepare all versions one after the other before you call: each starts from the one before. revision and at name the last day.',
+    items:{type:'object',required:['revision','at'],properties:{revision,at},additionalProperties:false}}},required:['version','revision','at'],summary:publicationSummary('Publish this website version'),did:dated,kind:'revision',
+  description:'Publish what your exact latest draft changes at a set time. It falls only when one of the same pages or settings changes, before the yes and after it; the rest of the website stays as it is by then. Afterwards your next draft starts from the live website again, so several dates can stand beside each other, each with its own pages. When the same page changes on several days, such as a notice that goes up and comes down again, send the earlier days as before: one yes sets them all, and when one falls the later ones fall with it. Check the outcome with pane.site.schedules after that time: resultRevision is what went public.'},
  {name:'pane.site.schedules',title:'Read website schedules',scope:'pane:site.schedule',route:get('site','/schedules'),readOnly:true,clauses:['API-001'],properties:{id:text('One schedule id.')},description:'Read your website schedules and what became of each.'},
  {name:'pane.site.cancel_schedule',title:'Cancel a website schedule',scope:'pane:site.schedule',route:post('site','/schedules/cancel'),clauses:['API-001'],classes:['live'],facts:()=>[live],properties:{id:text('Schedule id.')},required:['id'],
   description:'Withdraw one open website schedule.',summary:cancelSummary('Cancel this schedule','pane_publisher_schedules'),kind:'schedule'},

@@ -90,7 +90,10 @@ export async function previewPage(site:Site,slug:string,request:Request,url:URL,
 // of its own that still has a date, and only its public pages.
 async function ownDraft(db:D1Database,publisher:Publisher,id:string){
  const current=await publisherState(db,publisher)
- const planned=await db.prepare("SELECT 1 FROM pane_publisher_schedules WHERE revision=? AND agent=? AND state IN ('pending','scheduled')").bind(id,publisher.agent).first()
+ // While a series waits for its yes, its earlier versions are neither the latest draft nor dated.
+ const planned=await db.prepare(`SELECT 1 FROM pane_site_dates WHERE revision=?1 AND agent=?2 AND state IN ('pending','scheduled') UNION ALL
+  SELECT 1 FROM agent_door_approvals a JOIN pane_door_grants g ON g.token=?2 AND g.agent=json_extract(a.saved,'$.principal.agent.id'),json_each(a.saved,'$.args.before') b
+  WHERE a.state='pending' AND json_extract(a.saved,'$.tool')='pane.site.schedule' AND json_extract(a.saved,'$.withdrawn') IS NULL AND json_extract(b.value,'$.revision')=?1`).bind(id,publisher.agent).first()
  if(!planned&&current.prepared!==id)throw new PublishingError('Preview only your latest preparation, or a version that pane.site.schedules shows with a date ahead. Read status.',403)
  if(!planned&&current.draft!==id)throw new PublishingError('A newer draft replaced this preparation. Read pages and prepare again.',403)
  const {site}=(await snapshot(db,id))!,pages=site.pages.filter(page=>editable(site,page)),shown=new Set(pages.map(page=>page.slug))

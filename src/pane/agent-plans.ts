@@ -5,8 +5,8 @@ import {changedParts,holds,planTitle} from './plan-parts'
 import {draftChanges} from './ui/draft-changes'
 
 /** What an agent planned, by its name: asked for and waiting for the owner's yes, still ahead, or dropped without going public. */
-export type AgentPlan={id:string;title:string;target:string|null;due:number;state:'asked'|'pending'|'scheduled'|'dropped';why?:string;/** Until when a yes still works, while it waits for one. */by?:number}
-type Row={id:string;target:string|null;due:number;by?:number;state:string;reason:string|null;revision:string;live:string|null;operator:string;/** Plans of pages in the order they were made. */nr?:number|null}
+export type AgentPlan={id:string;title:string;target:string|null;due:number;state:'asked'|'pending'|'scheduled'|'dropped';why?:string;/** Until when a yes still works, while it waits for one. */by?:number;/** A later day of a series, and the schedule or request it stands and falls with. */follows?:string}
+type Row={id:string;target:string|null;due:number;by?:number;state:string;reason:string|null;revision:string;live:string|null;operator:string;/** Plans of pages in the order they were made. */nr?:number|null;follows?:string|null}
 const open=['asked','pending','scheduled']
 
 const entry=(site:Site,target:string)=>{
@@ -39,8 +39,8 @@ export async function agentPlans(db:D1Database,live?:Site,now=Date.now(),person?
  const since=now-14*86_400_000
  // Every plan is a whole website to read, so there is an end to them. Those that fell never take the place of one that is ahead.
  const {results}=await db.prepare(`SELECT * FROM (SELECT p.*,t.operator_id AS operator,ROW_NUMBER() OVER(PARTITION BY p.state IN ('pending','scheduled') ORDER BY p.due) AS place FROM (
-   SELECT id,agent,target,revision,NULL AS live,due,state,reason,NULL AS nr FROM pane_publisher_dates d WHERE NOT EXISTS(SELECT 1 FROM pane_publisher_dates n WHERE n.target=d.target AND n.rowid>d.rowid)
-   UNION ALL SELECT id,agent,NULL,revision,live,due,state,reason,rowid FROM pane_publisher_schedules
+   SELECT id,agent,target,revision,NULL AS live,due,state,reason,NULL AS nr,NULL AS follows FROM pane_publisher_dates d WHERE NOT EXISTS(SELECT 1 FROM pane_publisher_dates n WHERE n.target=d.target AND n.rowid>d.rowid)
+   UNION ALL SELECT id,agent,NULL,revision,live,due,state,reason,nr,follows FROM pane_site_dates
   ) p JOIN pane_api_tokens t ON t.id=p.agent
   WHERE p.state IN ('pending','scheduled') OR p.due>?1 AND (p.state IN ('stale','missed','refused') OR p.state='cancelled' AND p.reason IS NOT NULL)
   ) WHERE place<=50 ORDER BY due`).bind(since).all<Row>()
@@ -62,14 +62,16 @@ export async function agentPlans(db:D1Database,live?:Site,now=Date.now(),person?
   const {row,site,parts}=plan,again=row.reason==='Planned again'
   // A request takes the place of an earlier one, but not of a date that the owner had agreed to: that it fell is still news.
   const instead=[...ahead.filter(other=>other.row.state!=='asked'||row.state==='lapsed'||row.state==='unanswered'),...over.filter(other=>after(other,plan))]
+   // A later day of a series is still missing when what was planned instead comes before it, unless that is a series again.
+   .filter(other=>!row.follows||other.row.due>=row.due||other.row.follows)
   const left=parts.filter(part=>!instead.some(other=>other.parts.includes(part))&&!(live&&(row.target?outAnyway(site,live,row.target):holds(live,site,[part]))))
   return left.length||!parts.length&&!again?left:null
  }
  return plans.flatMap(plan=>{
-  const {row:{id,target,due,by,state,reason},site,before,parts}=plan,isOpen=open.includes(state),left=isOpen?parts:missing(plan)
+  const {row:{id,target,due,by,state,reason,follows},site,before,parts}=plan,isOpen=open.includes(state),left=isOpen?parts:missing(plan)
   if(!left)return []
   const rest=left.length<parts.length?parts.filter(part=>!left.includes(part)):[]
-  return [{id,title:(target?entry(site,target):planTitle(site,before,left))??'A deleted entry',target,due,...(isOpen?{state:state as AgentPlan['state'],...(by===undefined?{}:{by})}
-   :{state:'dropped' as const,why:rest.length?`It was planned together with ${planTitle(site,before,rest)}, which has changed, gone public or been planned again since. This part did not go public.`:dropped(state,reason)})}]
+  return [{id,title:(target?entry(site,target):planTitle(site,before,left))??'A deleted entry',target,due,...(follows?{follows}:{}),...(isOpen?{state:state as AgentPlan['state'],...(by===undefined?{}:{by})}
+   :{state:'dropped' as const,why:rest.length?`It was planned together with ${planTitle(site,before,rest)}, which has changed, gone public or been planned again since. This part did not go public.`:dropped(state,reason,follows)})}]
  }).sort((a,b)=>a.due-b.due)
 }

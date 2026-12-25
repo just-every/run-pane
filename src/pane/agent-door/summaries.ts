@@ -11,6 +11,7 @@ import {noticeChanges} from '../form-notices'
 import {mayHaveGone,earlierAnswer,notSettled,stopSince,unsettledAnswer} from '../inquiry-replies'
 import {settable} from '../held-plans'
 import {editable} from '../publisher-content'
+import {series} from '../publisher-schedules'
 import {spokenTime} from '../schedule-time'
 import {newButtons,newForm,newPrices,pageChanges,samePage,siteChanges} from './differences'
 import {measurementChanges} from './measurement-changes'
@@ -67,20 +68,31 @@ async function formLine(site:Site,args:Args,ctx:ToolContext,env:Bindings){
  const warning=formWarning(await formStatus(env,ctx.now(),site))
  return warning?[asOf+warning]:[]
 }
-export const publicationSummary=(verb:string):Summary=>async(args,ctx,env)=>{
- const {next,current}=await publication(args,ctx),site=next.site,before=new Map(open(current?.site).map(page=>[page.slug,page]))
+/** What one version changes against the website, or against the day before it in a series. */
+async function changeLines(site:Site,current:Site|undefined,ctx:ToolContext):Promise<string[]>{
+ const before=new Map(open(current).map(page=>[page.slug,page]))
  const after=open(site),kept=new Set(after.map(page=>page.slug)),added=after.filter(page=>!before.has(page.slug)),currency=site.locale?.currency??usDefaults.currency
- const forms=new Map([...current?.site.forms??[],...site.forms??[]].map(form=>[form.id,form.name]))
+ const forms=new Map([...current?.forms??[],...site.forms??[]].map(form=>[form.id,form.name]))
  const changes=[...after.flatMap(page=>{const old=before.get(page.slug);return old&&!(samePage(old,page)&&old.hidden===page.hidden&&old.folder===page.folder)?pageChanges(old,page,currency,forms):[]}),
-  ...(current?siteChanges(current.site,site):[...(site.description?['Website description: '+site.description]:[]),...(site.automations?['Time zone: '+site.automations.timeZone]:[]),...(site.forms??[]).map(newForm),...measurementChanges(undefined,site)]),
-  ...await noticeChanges(ctx.db,site,current?.site),
+  ...(current?siteChanges(current,site):[...(site.description?['Website description: '+site.description]:[]),...(site.automations?['Time zone: '+site.automations.timeZone]:[]),...(site.forms??[]).map(newForm),...measurementChanges(undefined,site)]),
+  ...await noticeChanges(ctx.db,site,current),
   ...added.flatMap(page=>[...newPrices(page,currency),...unseen(page)]),...added.map(page=>'New page: '+page.title),
-  ...open(current?.site).filter(page=>!kept.has(page.slug)).map(page=>'No longer public: '+page.title)]
+  ...open(current).filter(page=>!kept.has(page.slug)).map(page=>'No longer public: '+page.title)]
  // The preview shows changed text and new pages, so only those are ever cut. Link addresses, prices and forms are always here.
  const seen=(line:string)=>line.startsWith('Text on ')||line.startsWith('New page: '),rest=changes.filter(line=>!seen(line))
- const listed=changes.length>100?[...rest,...first(changes.filter(seen),Math.max(20,100-rest.length))]:changes
+ return changes.length>100?[...rest,...first(changes.filter(seen),Math.max(20,100-rest.length))]:changes
+}
+export const publicationSummary=(verb:string):Summary=>async(args,ctx,env)=>{
+ const {next,current}=await publication(args,ctx),site=next.site,look=(id:string)=>new URL('/preview/'+id,ctx.origin).href
+ if(args.before!==undefined){
+  const days=await series(ctx.db,args,current?.site,ctx.person.id),each=await Promise.all(days.map(async({due,target,before},index)=>
+   [`Day ${index+1} of ${days.length}: ${moment(new Date(due).toISOString(),site)}. ${index?`Against day ${index}`:'Against the website'}, this version changes what follows`,`See day ${index+1} first: ${look(target.id)}`,...await changeLines(target.site,before,ctx)]))
+  return {target:{id:next.id,name:site.name},items:[`Change the same pages on ${days.length} days, with one yes`,
+   'It needs your yes before day 1, and before this request expires if that is sooner. Other changes to the website leave it alone. A change to one of the same pages ends every day that is still ahead.',
+   ...await formLine(site,args,ctx,env),...each.flat()]}
+ }
  return {target:{id:next.id,name:next.site.name},items:[verb+(args.at?' at '+moment(args.at,site):''),...(args.at?[await onlyThen(args,ctx)]:[]),...(args.replace?['Replaces schedule '+args.replace]:[]),
-  'See it first: '+new URL('/preview/'+next.id,ctx.origin).href,...await formLine(site,args,ctx,env),...listed]}
+  'See it first: '+look(next.id),...await formLine(site,args,ctx,env),...await changeLines(site,current?.site,ctx)]}
 }
 /** The exact copy that becomes public, read from the revision the call names. */
 export const dateSummary:Summary=async(args,ctx)=>{
@@ -150,7 +162,9 @@ export const cancelSummary=(verb:string,table:'pane_publisher_dates'|'pane_publi
   const copy:Args=selectedCopy(kept.site,plan.target)
   what=copy.content?'Post':'Entry in '+copy.collection.title;name=copy.content?.title??copy.title
  }catch{return {items}}
+ const later=plan.target?null:await ctx.db.prepare('SELECT count(*) AS days FROM pane_site_dates WHERE follows=?').bind(String(args.id)).first<{days:number}>()
  return {target:{id:String(args.id),name},items:[verb,what+': '+name,'Planned for '+spokenTime(plan.due,kept.site.automations?.timeZone),
+  ...(later?.days?[`This also ends the later days of its series: ${later.days}`]:[]),
   ...(plan.target?[]:['See that version: '+new URL('/preview/'+plan.revision,ctx.origin).href]),...items.slice(1)]}
 }
 const ids=(verb:string,args:Args):string[]=>[verb,...['id','target','at','revision'].flatMap(key=>args[key]?[key+': '+args[key]]:[])]

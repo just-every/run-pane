@@ -255,6 +255,14 @@ Restoring an earlier version cannot bring back a Vane address that is no longer 
 - **A notice for some days on every page**, such as closed over a holiday, needs no change to a page.
   The owner enters it as [holiday banner](PUBLISHING.md#show-a-notice-for-some-days) with a start and
   an end. It ends no date of a page. No tool sets it, so the agent gives the owner the words and both times.
+- **The same page on several days**, such as a note that goes up and comes down again, is one
+  request. The agent prepares each version on top of the one before, then calls
+  `pane.site.schedule` once: `version`, `revision` and `at` name the last day, `before` lists up to
+  five earlier ones as `{revision, at}`. All days must change the same pages. Another page gets a
+  date of its own, prepared after this request. The owner reads each day with what it changes
+  against the day before, and one yes sets them all. When one day falls, all later ones fall with
+  it, and each is listed with its day and the reason. In `dates` and in `pane.site.schedules` a
+  later day has `follows`, the id of the day or request it depends on. Cancel that one to end the rest.
 - **When nobody knows whether a mail left**, the agent reads `uncertain`, or that the outcome of
   the call is unknown. For an agent Pane never sends the same words to that inquiry again. Other
   words go out only after a yes to that very mail, which shows the earlier one, and never on a
@@ -1098,8 +1106,10 @@ pane_agent cancel-schedule --id REPLACEMENT_ID
 ```
 
 - `POST /api/pane/schedules` takes JSON with numeric `version`, `revision`,
-  `at` and optionally `replace`. The response includes `id`, canonical `at`
-  and `state`. Autonomous plans return `scheduled` (exit 0). Review plans
+  `at` and optionally `replace`, or `before` for earlier days of the same pages, a list
+  of `{revision, at}` in their order. The response includes `id`, canonical `at`
+  and `state`, and with `before` the later days in `then`. A grant whose publications are
+  reviewed one by one takes no `before`. Autonomous plans return `scheduled` (exit 0). Review plans
   return `pending` (HTTP 202, exit 2). Neither response means the copy is live.
 - `GET /api/pane/schedules` lists the latest 20 for this grant. Add `?id=ID`
   to inspect one, including older results. On an uncertain response, read

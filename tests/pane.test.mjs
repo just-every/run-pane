@@ -4629,9 +4629,10 @@ test('publishing says what is wrong with the caller’s own input and keeps its 
   const response=await agent.request(path),{error}=await response.json()
   assert.equal(response.status,status,error);assert.doesNotMatch(error,/pane_|D1|SQL|no such|JSON|position/);assert.match(error,/status/)
  }
- await app.db.prepare('ALTER TABLE pane_publisher_schedules RENAME TO synthetic_missing').run()
+ const {sql:dates}=await app.db.prepare("SELECT sql FROM sqlite_master WHERE type='view' AND name='pane_site_dates'").first()
+ await app.db.prepare('DROP VIEW pane_site_dates').run()
  await inside(409,'/schedules')
- await app.db.prepare('ALTER TABLE synthetic_missing RENAME TO pane_publisher_schedules').run()
+ await app.db.prepare(dates).run()
  await app.db.prepare("INSERT INTO pane_revisions(id,site,hash,actor,created_at) SELECT 'synthetic-broken','{',hash,actor,'2098-01-01T00:00:00.000Z' FROM pane_revisions LIMIT 1").run()
  await inside(500,'/pages')
 })

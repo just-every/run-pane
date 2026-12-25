@@ -66,12 +66,14 @@ export const liveWhen=(revision:string)=>`(SELECT a.revision FROM pane_approvals
  WHERE a.created_at<=r.created_at AND v.created_at<r.created_at ORDER BY a.created_at DESC,a.rowid DESC LIMIT 1)`
 /** Which of these drafts, each made from a live version, something saved or published since has other words for where the draft
  * changes the website. It is the rule by which a set date falls. An editor saves often and many dates can wait, so every
- * later version is read once for all of them. */
-export async function overtaken(db:D1Database,plans:{revision:string;before:string}[]):Promise<Set<number>>{
+ * later version is read once for all of them. A series is its first draft here, and its last one is where others go on from. */
+export async function overtaken(db:D1Database,plans:{revision:string;before:string;last?:string}[]):Promise<Set<number>>{
  if(!plans.length)return new Set()
- const {results}=await db.prepare(`WITH plan AS MATERIALIZED (SELECT j.key AS nr,r.id AS revision,json_extract(j.value,'$.before') AS before,r.created_at AS at FROM json_each(?1) j JOIN pane_revisions r ON r.id=json_extract(j.value,'$.revision')),
-   known AS MATERIALIZED (SELECT revision,part,value FROM pane_revision_parts WHERE revision IN (SELECT revision FROM plan UNION SELECT before FROM plan UNION SELECT live FROM pane_state WHERE id=1)),
-   own AS MATERIALIZED (SELECT p.nr,p.at,n.part,n.value,o.value AS was FROM plan p JOIN known n ON n.revision=p.revision LEFT JOIN known o ON o.revision=p.before AND o.part=n.part WHERE n.value IS NOT o.value)
+ const {results}=await db.prepare(`WITH plan AS MATERIALIZED (SELECT j.key AS nr,r.id AS revision,json_extract(j.value,'$.before') AS before,e.id AS last,e.created_at AS at FROM json_each(?1) j JOIN pane_revisions r ON r.id=json_extract(j.value,'$.revision')
+    JOIN pane_revisions e ON e.id=COALESCE(json_extract(j.value,'$.last'),r.id)),
+   known AS MATERIALIZED (SELECT revision,part,value FROM pane_revision_parts WHERE revision IN (SELECT revision FROM plan UNION SELECT before FROM plan UNION SELECT last FROM plan UNION SELECT live FROM pane_state WHERE id=1)),
+   own AS MATERIALIZED (SELECT p.nr,p.at,n.part,e.value,o.value AS was FROM plan p JOIN known n ON n.revision=p.revision LEFT JOIN known o ON o.revision=p.before AND o.part=n.part
+    LEFT JOIN known e ON e.revision=p.last AND e.part=n.part WHERE n.value IS NOT o.value)
   SELECT DISTINCT own.nr FROM (SELECT revision,part,value FROM pane_revision_parts WHERE revision IN (SELECT id FROM pane_revisions WHERE created_at>(SELECT MIN(at) FROM plan)) AND part IN (SELECT part FROM own)) later
    CROSS JOIN own ON own.part=later.part AND later.value IS NOT own.value AND later.value IS NOT own.was AND own.at<(SELECT created_at FROM pane_revisions WHERE id=later.revision)
   UNION SELECT own.nr FROM own LEFT JOIN known l ON l.revision=(SELECT live FROM pane_state WHERE id=1) AND l.part=own.part WHERE l.value IS NOT own.was`).bind(JSON.stringify(plans)).all<{nr:number}>()

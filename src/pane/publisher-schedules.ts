@@ -1,18 +1,44 @@
 import {approvalStatements,contentHash,publicationTarget,revisionStatement} from './content'
 import type {Revision,Site} from './model'
-import {changedParts,liveWhen,onto,overtaken,withParts} from './plan-parts'
+import {changedParts,holds,liveWhen,onto,overtaken,planTitle,withParts} from './plan-parts'
 import {checkPublicationScope,explained,onlyFields,publicationClasses,PublishingError} from './publisher-content'
 import {ownerCheck,type OwnerProof,type Policy} from './publisher-control'
 import {publisherCheck,publisherState,snapshot,type Publisher} from './publishing'
 
 export const windowMs=15*60_000
-type Plan={id:string;agent:string;revision:string;hash:string;version:number;generation:number;policy:Policy;scopes:string;due:number;state:string;replaces:string;reviewer:string|null;reason:string|null;finished_at:number|null;live:string|null;result_revision:string|null}
+type Plan={id:string;agent:string;revision:string;hash:string;version:number;generation:number;policy:Policy;scopes:string;due:number;state:string;replaces:string;reviewer:string|null;reason:string|null;finished_at:number|null;live:string|null;result_revision:string|null;/** The open schedule that a later day of a series waits for. */follows?:string|null}
 export const future=`UPDATE pane_audit_context SET valid=? > MAX(unixepoch('subsec')*1000,
  COALESCE((SELECT scheduled_at FROM pane_schedule_clock WHERE id=1),0)) WHERE id=1`
 const conflict=()=>new PublishingError('Schedule or authority changed. Check schedules and prepare again.')
-const summary=({id,revision,version,due,state,replaces,reason,finished_at,result_revision}:Plan)=>({
- id,revision,version,at:new Date(due).toISOString(),state,replaces:replaces||null,reason,finishedAt:finished_at,resultRevision:result_revision,
+const summary=({id,revision,version,due,state,replaces,reason,finished_at,result_revision,follows}:Plan)=>({
+ id,revision,version,at:new Date(due).toISOString(),state,replaces:replaces||null,reason,finishedAt:finished_at,resultRevision:result_revision,...(follows?{follows}:{}),
 })
+/** The days one call asks for, in their order. Without before it is one. */
+export const daysOf=({before,revision,at}:Record<string,any>):{revision:string;at:string}[]=>[...(Array.isArray(before)?before:[]),{revision,at}]
+export const followed='Later days of a series follow that schedule, so it cannot be replaced alone. Cancel it, which ends them too, and ask for the whole series again.'
+/** Every day of a series, with the version its own version was made from. All change the same pages, so whatever ends the day that is open
+ * ends the later ones by the same rule, and nobody finds a page of theirs planned under another one. */
+export async function series(db:D1Database,input:Record<string,any>,live:Site|undefined,actor:string):Promise<{due:number;target:Revision;before:Site;from:string|null}[]>{
+ const {before,replace}=input
+ if(!Array.isArray(before)||!before.length||before.length>5)throw new PublishingError('Send before as a list of one to five earlier versions, each with revision and at.',400)
+ if(replace!==undefined)throw new PublishingError('A series replaces no schedule. Cancel the open one first, then ask for the series.',400)
+ if(!live)throw new PublishingError('Nothing is public yet. Publish the website first, then ask for a series.')
+ before.forEach((day,index)=>onlyFields(day,['revision','at'],`Day ${index+1} in before`))
+ const days:{due:number;target:Revision;before:Site;from:string|null}[]=[]
+ let first:string[]=[]
+ for(const [index,{revision,at}] of daysOf(input).entries()){
+  const last=days.at(-1),due=futureInstant(at),own=typeof revision==='string'&&await db.prepare("SELECT 1 FROM pane_revisions WHERE id=? AND via='agent' AND actor=?").bind(revision,actor).first()
+  if(!own)throw new PublishingError(`Day ${index+1} names no version that you prepared. Send the id that prepare returned.`)
+  if(last&&due<=last.due)throw new PublishingError(`Day ${index+1} is not later than day ${index}. Send the days in their order, the last one as revision and at.`,400)
+  const target=(await snapshot(db,revision))!,made=last?last.target.site:live,changed=changedParts(target.site,made)
+  if(!changed.length)throw new PublishingError(`Day ${index+1} changes nothing. Leave it out, or prepare its version again.`,400)
+  if(!last)first=changed
+  const more=changed.filter(part=>!first.includes(part)),less=first.filter(part=>!changed.includes(part)),[one,other]=more.length?[index+1,1]:[1,index+1]
+  if(more.length||less.length)throw new PublishingError(`Day ${one} changes ${more.length?planTitle(target.site,made,more):planTitle(days[0].target.site,days[0].before,less)}, and day ${other} does not. All days of a series must change the same pages. Ask for the series with the pages they share, and then prepare each other page on its own and give it its own date.`,400)
+  days.push({due,target,before:made,from:last?.target.id??null})
+ }
+ return days
+}
 async function authorized(db:D1Database,publisher:Publisher){
  const current=await publisherState(db,publisher)
  if(!JSON.parse(current.scopes).includes('site:schedule'))throw new PublishingError('Scheduling is outside this grant.',403)
@@ -22,20 +48,22 @@ export async function schedules(db:D1Database,publisher:Publisher,query:URLSearc
  await authorized(db,publisher)
  const id=query.get('id')
  if(query.size&&(!id||query.size!==1))throw new PublishingError('Supply one schedule id.',400)
- const rows=await db.prepare(`SELECT * FROM pane_publisher_schedules WHERE agent=? AND (? IS NULL OR id=?)
-  ORDER BY rowid DESC LIMIT 20`).bind(publisher.agent,id,id).all<Plan>()
+ const rows=await db.prepare(`SELECT * FROM pane_site_dates WHERE agent=? AND (? IS NULL OR id=?)
+  ORDER BY nr DESC,due DESC LIMIT 20`).bind(publisher.agent,id,id).all<Plan>()
  if(id&&!rows.results.length)throw new PublishingError('Schedule not found.',404)
  return {schedules:rows.results.map(summary)}
 }
 
 // Something else was saved or published after this was planned. The plan keeps its
 // time and takes only its own pages and settings to the website as it is then.
-async function moved(db:D1Database,publisher:Publisher,plan:Pick<Plan,'live'|'revision'|'due'>,current:Awaited<ReturnType<typeof authorized>>){
+async function moved(db:D1Database,publisher:Publisher,plan:Pick<Plan,'live'|'revision'|'due'>,current:Awaited<ReturnType<typeof authorized>>,last?:Site){
  if(!plan.live||!current.live||!current.draft||current.expires_at&&plan.due>=current.expires_at)throw conflict()
  const [target,before,live,draft]=await Promise.all([publicationTarget(db,plan.revision,'publish'),
   snapshot(db,plan.live),snapshot(db,current.live),snapshot(db,current.draft)])
  if(!before||!live||!draft||target.via!=='agent'||target.actor!==publisher.actor||target.hash!==await contentHash(target.site))throw conflict()
- const site=onto(target.site,before.site,live.site),kept=onto(target.site,before.site,draft.site)
+ // Somebody can have gone on from the last draft of a series before the yes. What it plans is still no change of theirs.
+ const own=changedParts(target.site,before.site),rest=last&&holds(draft.site,last,own)?withParts(live.site,draft.site,own):draft.site
+ const site=onto(target.site,before.site,live.site),kept=rest&&onto(target.site,before.site,rest)
  if(!site||!kept)throw conflict()
  checkPublicationScope(site,live.site,JSON.parse(current.scopes))
  const checks=[publisherCheck(db,publisher,current,{classes:publicationClasses(site,live.site),decision:current.publication,scheduled:true},undefined,plan.revision),
@@ -45,11 +73,13 @@ async function moved(db:D1Database,publisher:Publisher,plan:Pick<Plan,'live'|'re
 }
 
 /** Whether each preparation can still get its date. A yes can come days after the agent asked, and only
- * a change to the same pages or settings ends what was asked: the live version it was made against, or null. */
-export async function plannable(db:D1Database,asked:{revision:string;version:number}[]):Promise<(string|null)[]>{
+ * a change to the same pages or settings ends what was asked: the live version it was made against, or null.
+ * A series is asked with its first version, and with the last one, to which its version number belongs. The website can have changed between
+ * the two, so its first version is always held against the live version of its own time. */
+export async function plannable(db:D1Database,asked:{revision:string;version:number;last?:string}[]):Promise<(string|null)[]>{
  const {results}=await db.prepare(`SELECT j.key AS nr,c.version,${liveWhen('p.id')} AS live,EXISTS(SELECT 1 FROM pane_publication_requests WHERE revision=p.id AND action='publish') AS used
   FROM json_each(?1) j JOIN pane_agent_control c ON c.id=1 JOIN pane_revisions p ON p.id=j.value AND p.via='agent'`).bind(JSON.stringify(asked.map(plan=>plan.revision))).all<{nr:number;version:number;live:string|null;used:number}>()
- const open=results.filter(row=>row.live&&row.version>asked[row.nr].version&&!row.used),gone=await overtaken(db,open.map(row=>({revision:asked[row.nr].revision,before:row.live!})))
+ const open=results.filter(row=>row.live&&row.version>=asked[row.nr].version+(asked[row.nr].last===undefined?1:0)&&!row.used),gone=await overtaken(db,open.map(row=>({revision:asked[row.nr].revision,before:row.live!,last:asked[row.nr].last})))
  const live=new Map(open.filter((_,index)=>!gone.has(index)).map(row=>[row.nr,row.live]))
  return asked.map((_,nr)=>live.get(nr)??null)
 }
@@ -85,22 +115,32 @@ export function futureInstant(at:unknown){
  return due
 }
 export async function schedule(db:D1Database,publisher:Publisher,input:Record<string,unknown>){
- onlyFields(input,['revision','version','at','replace'])
- const {revision,version,at,replace=''}=input
- if(typeof revision!=='string'||!revision||typeof version!=='number'||!Number.isSafeInteger(version)||
+ onlyFields(input,['revision','version','at','replace','before'])
+ const {revision:last,version,at,replace=''}=input
+ if(typeof last!=='string'||!last||typeof version!=='number'||!Number.isSafeInteger(version)||
   typeof replace!=='string'||(input.replace!==undefined&&!replace))
   throw new PublishingError('Send version, revision and an exact UTC instant.',400)
- const due=futureInstant(at)
+ const [{revision,at:start}]=daysOf(input),until=futureInstant(at),due=futureInstant(start)
  // The same preparation, whatever else was saved or published since it was made.
- const [before]=await plannable(db,[{revision,version}]),now=await authorized(db,publisher)
- const {current,target,checks}=await (before&&now.version!==version?moved(db,publisher,{live:before,revision,due},now):validate(db,publisher,version,revision,due)).catch(error=>{throw explained(error,409)})
+ const [before]=await plannable(db,[{revision,version,...(input.before===undefined?{}:{last})}]),now=await authorized(db,publisher)
+ const days=input.before===undefined?[]:await series(db,input,(await snapshot(db,before??now.live))?.site,publisher.actor),steps=days.slice(1)
+ if(steps.length&&!before)throw conflict()
+ const {current,target:checked,checks}=await (before&&now.version!==version?moved(db,publisher,{live:before,revision,due:until},now,days.at(-1)?.target.site):validate(db,publisher,version,last,until)).catch(error=>{throw explained(error,409)})
+ if(steps.length&&current.publication==='review')throw new PublishingError('Every publication of this grant is reviewed on its own, so it takes no series. Ask for one date at a time.',403)
+ for(const {target,before} of days){
+  if(target.hash!==await contentHash(target.site))throw conflict()
+  checkPublicationScope(target.site,before,JSON.parse(current.scopes))
+ }
+ if(replace&&await db.prepare('SELECT 1 FROM pane_site_dates WHERE follows=?').bind(replace).first())throw new PublishingError(followed)
+ const target=days[0]?.target??checked
  const prior=await db.prepare('SELECT * FROM pane_publisher_schedules WHERE agent=? AND version=? AND replaces=?')
   .bind(publisher.agent,version,replace).first<Plan>()
  if(prior){
-  if(prior.revision!==revision||prior.due!==due||!['pending','scheduled'].includes(prior.state))throw conflict()
-  return summary(prior)
+  const {results}=await db.prepare('SELECT revision,due FROM pane_series_steps WHERE series=? ORDER BY due').bind(prior.id).all()
+  if(prior.revision!==revision||prior.due!==due||!['pending','scheduled'].includes(prior.state)||JSON.stringify(results)!==JSON.stringify(steps.map(day=>({revision:day.target.id,due:day.due}))))throw conflict()
+  return {...summary(prior),...later(steps)}
  }
- const id=crypto.randomUUID(),state=current.publication==='review'?'pending':'scheduled'
+ const id=crypto.randomUUID(),ids=[id,...steps.map(()=>crypto.randomUUID())],state=current.publication==='review'?'pending':'scheduled'
  if(replace)checks.push(
   db.prepare(`UPDATE pane_audit_context SET valid=EXISTS(SELECT 1 FROM pane_publisher_schedules
    WHERE id=? AND agent=? AND version=? AND state IN ('pending','scheduled') AND due!=?) WHERE id=1`)
@@ -111,20 +151,24 @@ export async function schedule(db:D1Database,publisher:Publisher,input:Record<st
   db.prepare(`INSERT INTO pane_publisher_schedules(id,agent,revision,hash,version,generation,policy,scopes,due,replaces,created_at,state,live)
    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,publisher.agent,revision,target.hash,version,publisher.generation,current.publication,
     current.scopes,due,replace,new Date().toISOString(),state,before??current.live),
-  ...await withoutPlanned(db,publisher,target,current,before??current.live)])
- return {id,revision,version,at:new Date(due).toISOString(),state,replaces:replace||null}
+  ...steps.map((day,index)=>db.prepare('INSERT INTO pane_series_steps(id,series,after,revision,hash,live,due) VALUES(?,?,?,?,?,?,?)').bind(ids[index+1],id,ids[index],day.target.id,day.target.hash,day.from,day.due)),
+  ...await withoutPlanned(db,publisher,target,current,before??current.live,last)])
+ return {id,revision,version,at:new Date(due).toISOString(),state,replaces:replace||null,...later(steps)}
 }
+/** The days of a series after its first, for whoever asked for it. */
+const later=(steps:{due:number;target:Revision}[])=>steps.length?{then:steps.map(day=>({revision:day.target.id,at:new Date(day.due).toISOString()}))}:{}
 
 /** What has its own time leaves the draft, so that nobody publishes it early together with something else. Somebody can have
  * gone on from the planned draft before the yes: their work stays theirs, and only the planned parts say again what the website says. */
-async function withoutPlanned(db:D1Database,publisher:Publisher,target:Revision,current:Awaited<ReturnType<typeof authorized>>,from:string|null){
+async function withoutPlanned(db:D1Database,publisher:Publisher,target:Revision,current:Awaited<ReturnType<typeof authorized>>,from:string|null,last:string){
  const live=await snapshot(db,current.live)
  if(!live)return []
- const own=current.draft===target.id,draft=own?target:await snapshot(db,current.draft),before=own?null:await snapshot(db,from)
- const site=own?{...live.site,...(target.site.posts?{posts:target.site.posts}:{})}:before&&draft&&withParts(live.site,draft.site,changedParts(target.site,before.site))
+ const own=current.draft===last,draft=await snapshot(db,current.draft),before=own?null:await snapshot(db,from)
+ const site=own?{...live.site,...(draft!.site.posts?{posts:draft!.site.posts}:{})}:before&&draft&&withParts(live.site,draft.site,changedParts(target.site,before.site))
  if(!site||!draft)return []
  const hash=await contentHash(site)
- return hash===draft.hash?[]:[revisionStatement(db,{id:crypto.randomUUID(),site,actor:own?publisher.actor:draft.actor,hash,created_at:new Date(Math.max(Date.now(),Date.parse(draft.created_at)+1)).toISOString()},own||draft.via==='agent'?'agent':undefined)]
+ // The last day of a series often says what is public today. Its first day still needs a draft after it: only then is it merged into the website.
+ return hash===draft.hash&&last===target.id?[]:[revisionStatement(db,{id:crypto.randomUUID(),site,actor:own?publisher.actor:draft.actor,hash,created_at:new Date(Math.max(Date.now(),Date.parse(draft.created_at)+1)).toISOString()},own||draft.via==='agent'?'agent':undefined)]
 }
 
 async function checkedPlan(db:D1Database,plan:Plan){
