@@ -1,7 +1,7 @@
 import {normalizeSite} from './content'
 import type {Page,Site} from './model'
 import {pageId} from './pages'
-import {givenReplySentence} from './reply-sentence'
+import {givenReplySentence,standardReplySentence} from './reply-sentence'
 
 // The pages, the forms and the other settings of a website, each part as in the view pane_revision_parts.
 // Private posts have dates of their own. The order of the forms is no part: no visitor sees it.
@@ -45,15 +45,17 @@ export function onto(planned:Site,before:Site,now:Site):Site|null{
  return changed.every(part=>[old.get(part),next.get(part)].includes(current.get(part)))?withParts(planned,now,changed):null
 }
 /** A planned page with what Pane by itself gave the same page of the website meanwhile, such as the reply sentence in the website's new language. */
-const dressed=(page:Page,here:Page|undefined):Page=>here?{...(here.id?{id:here.id}:{}),...(givenKind(here)?{kind:here.kind}:{}),...page,
- ...(givenReplySentence(here)&&(!page.replySentence||givenReplySentence(page))?{replySentence:here.replySentence}:{})}:page
+const dressed=(page:Page,here:Page|undefined,now:Site):Page=>({...(here?.id?{id:here.id}:{}),...(here&&givenKind(here)?{kind:here.kind}:{}),...page,
+ ...(givenReplySentence(here)&&(!page.replySentence||givenReplySentence(page))?{replySentence:here!.replySentence}
+  // A page that shows its first form that day gets the sentence as the website speaks then.
+  :givenReplySentence(page)?{replySentence:standardReplySentence(now,page)}:{})})
 /** A version of the website with these parts as another version has them. */
 export function withParts(source:Site,now:Site,changed:string[]):Site|null{
  const next=parts(source),current=parts(now)
  for(const part of changed){
   const value=next.get(part)
   if(value===undefined)current.delete(part)
-  else current.set(part,part.startsWith('page:')?dressed(value as Page,current.get(part) as Page|undefined):value)
+  else current.set(part,part.startsWith('page:')?dressed(value as Page,current.get(part) as Page|undefined,now):value)
  }
  const of=(kind:string)=>[...current].filter(([part])=>part.startsWith(kind)).map(([part,value])=>[part.slice(kind.length),value] as const)
  const forms=of('form:').map(([,form])=>form)
