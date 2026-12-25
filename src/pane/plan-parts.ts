@@ -1,24 +1,36 @@
 import {normalizeSite} from './content'
-import type {Site} from './model'
+import type {Page,Site} from './model'
 import {pageId} from './pages'
+import {givenReplySentence} from './reply-sentence'
 
-// The pages, the forms and the other settings of a website, each with its exact content, as in the view pane_revision_parts.
+// The pages, the forms and the other settings of a website, each part as in the view pane_revision_parts.
 // Private posts have dates of their own. The order of the forms is no part: no visitor sees it.
 export function parts(site:Site){
  const {pages,forms=[],posts:_,...settings}=site
  return new Map<string,unknown>([...pages.map(page=>['page:'+pageId(page),page] as const),...forms.map(form=>['form:'+form.id,form] as const),
   ...Object.entries(settings).filter(([,value])=>value!==undefined).map(([key,value])=>['site:'+key,value] as const)])
 }
-const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
+const givenKind=(page:Page)=>page.kind==='contact'&&page.slug==='contact'
+/** The parts as they are compared. A save in the editor gives every page its id, the contact page its kind, every page with a form its standard
+ * reply sentence and the page itself an empty list of links. Nobody wrote that, so it changes no page. The id is in the name of the part. */
+const said=(site:Site)=>new Map([...parts(site)].map(([part,value])=>{
+ if(!part.startsWith('page:'))return [part,JSON.stringify(value)]
+ const page={...value as Page}
+ delete page.id
+ if(givenKind(page))delete page.kind
+ if(!page.links?.length)delete page.links
+ if(givenReplySentence(page))delete page.replySentence
+ return [part,JSON.stringify(page)]
+}))
 /** The parts one version changes against another. */
 export function changedParts(planned:Site,before:Site){
- const next=parts(planned),old=parts(before)
- return [...new Set([...next.keys(),...old.keys()])].filter(part=>!same(next.get(part),old.get(part)))
+ const next=said(planned),old=said(before)
+ return [...new Set([...next.keys(),...old.keys()])].filter(part=>next.get(part)!==old.get(part))
 }
 /** Whether a version already has what a plan brings. */
 export function holds(site:Site,planned:Site,changed:string[]){
- const now=parts(site),next=parts(planned)
- return changed.every(part=>same(now.get(part),next.get(part)))
+ const now=said(site),next=said(planned)
+ return changed.every(part=>now.get(part)===next.get(part))
 }
 /** What a plan brings, in a person's words: its pages by their titles, or else its forms by their names, or that it changes the website's settings. */
 export function planTitle(planned:Site,before:Site|null,changed=before?changedParts(planned,before):[]){
@@ -29,13 +41,20 @@ export function planTitle(planned:Site,before:Site|null,changed=before?changedPa
 }
 /** Puts only what a plan itself changed onto another version of the website. Null when that version has other words there. */
 export function onto(planned:Site,before:Site,now:Site):Site|null{
- const next=parts(planned),old=parts(before),current=parts(now),changed=changedParts(planned,before)
- return changed.every(part=>same(current.get(part),old.get(part))||same(current.get(part),next.get(part)))?withParts(planned,now,changed):null
+ const next=said(planned),old=said(before),current=said(now),changed=changedParts(planned,before)
+ return changed.every(part=>[old.get(part),next.get(part)].includes(current.get(part)))?withParts(planned,now,changed):null
 }
+/** A planned page with what Pane by itself gave the same page of the website meanwhile, such as the reply sentence in the website's new language. */
+const dressed=(page:Page,here:Page|undefined):Page=>here?{...(here.id?{id:here.id}:{}),...(givenKind(here)?{kind:here.kind}:{}),...page,
+ ...(givenReplySentence(here)&&(!page.replySentence||givenReplySentence(page))?{replySentence:here.replySentence}:{})}:page
 /** A version of the website with these parts as another version has them. */
 export function withParts(source:Site,now:Site,changed:string[]):Site|null{
  const next=parts(source),current=parts(now)
- for(const part of changed)if(next.has(part))current.set(part,next.get(part));else current.delete(part)
+ for(const part of changed){
+  const value=next.get(part)
+  if(value===undefined)current.delete(part)
+  else current.set(part,part.startsWith('page:')?dressed(value as Page,current.get(part) as Page|undefined):value)
+ }
  const of=(kind:string)=>[...current].filter(([part])=>part.startsWith(kind)).map(([part,value])=>[part.slice(kind.length),value] as const)
  const forms=of('form:').map(([,form])=>form)
  try{return normalizeSite({...Object.fromEntries(of('site:')),...(forms.length||now.forms?{forms}:{}),...(now.posts?{posts:now.posts}:{}),pages:of('page:').map(([,page])=>page)})}

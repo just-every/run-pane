@@ -11,6 +11,7 @@ import {exportData,restore,runtime,settings} from './runtime.mjs'
 import {classMail,firstMail,olderStore} from './agent-door/today.mjs'
 import {firstWebsite,sentTwice} from './agent-door/first-website.mjs'
 import {plannedDates} from './agent-door/planned-dates.mjs'
+import {editorSaves} from './agent-door/editor-saves.mjs'
 import {besideBusiness,outsideActs,ownAgent} from './agent-door/own-keys.mjs'
 
 const origin='https://harrowlane.example.test'
@@ -1428,5 +1429,6 @@ test('the inbox says when one person sent the same message again',t=>sentTwice(t
 test('a store of 0.1.28 with waiting requests is updated, erased and restored',t=>olderStore(t,company))
 test('an owner without a Business or mail lets their own agent in with a key, says yes in the browser and stops it',t=>ownAgent(t))
 test('pages planned for different days keep them through every other change, and what falls is told',t=>plannedDates(t))
+test('an owner who saves other pages in the editor keeps every planned date, set or waiting for a yes',t=>editorSaves(t))
 test('the door names what people outside did by ids and times, and the read that shows it',t=>outsideActs(t))
 test('an own key works beside the agent of a paired Business, and looking opens nothing that writes',t=>besideBusiness(t,company))

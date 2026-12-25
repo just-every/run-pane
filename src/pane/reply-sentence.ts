@@ -6,6 +6,7 @@ import { pageId } from './pages'
 export type Agreed = { text: string; at: string }
 
 // It asks for an answer and nothing else. Marketing has its own separate box.
+// The view pane_revision_parts knows these sentences too: another one here needs a migration of that view.
 const standard: Record<string, string> = {
  'en-US': 'Please reply to me by email about this inquiry.',
  en: 'Please reply to me by email about this enquiry.',
@@ -21,7 +22,9 @@ export function pageLocale(site: Site, page: Page | undefined) {
  return locale
 }
 const language = (locale = 'en') => locale.slice(0, 2)
-export const standardReplySentence = (site: Site, page: Page) => { const locale = pageLocale(site, page) ?? 'en'; return standard[locale] ?? standard[language(locale)] }
+/** Pane gave the page this sentence by itself, in one language or another. */
+export const givenReplySentence = (page: Page | undefined) => !!page?.replySentence && Object.values(standard).includes(page.replySentence)
+export const standardReplySentence =(site: Site, page: Page) => { const locale = pageLocale(site, page) ?? 'en'; return standard[locale] ?? standard[language(locale)] }
 
 export function normalizeReplySentence(value: unknown): string | undefined {
  if (value === undefined || value === null) return undefined
