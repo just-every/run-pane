@@ -67,7 +67,7 @@ try {
   await inbox.getByLabel('Reply text',{exact:true}).fill('Synthetic reply '+width)
   await capture(inbox,'inbox-compose-'+width)
   await Promise.all([inbox.waitForURL(url=>url.pathname==='/app/inquiries'&&url.searchParams.has('notice')),inbox.getByRole('button',{name:'Send reply',exact:true}).click()])
-  assert.match(await inbox.locator('main').innerText(),/suppressed/)
+  assert.match(await inbox.locator('main').innerText(),/not sent in development or demo/)
   await capture(inbox,'inbox-reply-'+width)
   const reporter=people.reporting.page;await reporter.setViewportSize({width,height:1000});await reporter.goto(origin+'/app/sites')
   await reporter.getByRole('heading',{name:'Reports',exact:true}).waitFor()

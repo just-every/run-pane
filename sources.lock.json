@@ -124,7 +124,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "652da801027a5fff3ad85c0fcb84655852c333729d03f78a7bef25082633193d",
+      "sha256": "9fa2682b516b3a0737269708b195b2d16c163ada1fc71a3eecd664ce7d23f3e5",
       "executable": false
     },
     ".gitignore": {
@@ -1268,7 +1268,7 @@
       "executable": false
     },
     "scripts/access-journey.mjs": {
-      "sha256": "a0b379b0cff74f17c83fc3ae1bff2b03e42ac1758c84e05b49656259ceb113d2",
+      "sha256": "3d1a5215effd7f572486fbfea8754b942950d1ba590af7e55d046bc5bc60e604",
       "executable": false
     },
     "scripts/accessibility-journey.mjs": {
