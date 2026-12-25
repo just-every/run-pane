@@ -903,6 +903,12 @@ test('enquiries carry an owner, status and follow-up time; unanswered ones are r
   await app.db.prepare("UPDATE pane_messages SET noticed_at=noticed_at-16*60000 WHERE name='Queue Foxtrot'").run()
   await tick(Date.now()); await tick(Date.now())
   assert.deepEqual([recipients().slice(refused), (await find('Queue Foxtrot')).notice_status], [['desk@example.test'], 'accepted'])
+  // After an unclear answer it goes out once more, when the mail service has shown that it works again, and says so.
+  mailStatus = 503; await submit('Queue Golf'); assert.equal((await find('Queue Golf')).notice_status, 'uncertain')
+  const golf = () => mails.filter(mail => /Queue Golf/.test(mail.subject)), later = () => app.db.prepare("UPDATE pane_messages SET created_at=strftime('%Y-%m-%dT%H:%M:%fZ',created_at,'-2 hours'),noticed_at=noticed_at-7200000 WHERE name='Queue Golf'").run()
+  mailStatus = 202; await tick(Date.now()); assert.equal(golf().length, 1)
+  await later(); await tick(Date.now()); await tick(Date.now())
+  assert.deepEqual([golf().length, (await find('Queue Golf')).notice_status], [2, 'accepted']); assert.match(golf()[1].content[0].value, /Perhaps you know this one already/)
  } finally { await app.mf.dispose() }
 })
 

@@ -52,7 +52,8 @@ then asks you to answer in Pane.
 The inquiry shows what became of the email. With several addresses it says accepted
 only when the mail service took every one. When the mail service refuses the email for everybody, nothing
 was sent, and Pane tries again every 15 minutes for a day. When it is not known whether the email left, or one of
-several people has it, Pane does not send it again. The message stays in the inbox whatever happens to the email. While mail is off, nobody
+several people has it, Pane sends it once more while the inquiry waits: as soon as the mail service has taken another
+email, an hour later at the earliest, or after a day. That email says that you may know it already. The message stays in the inbox whatever happens to the email. While mail is off, nobody
 is told.
 
 A website that Pane set up from your company's answers starts with the site owner. So does
