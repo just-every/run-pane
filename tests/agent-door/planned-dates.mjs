@@ -26,7 +26,10 @@ export async function plannedDates(t){
  assert.match(await a.page('/app/sites'),new RegExp(`Your agent asks for a date[\\s\\S]*Opening hours, planned for [\\s\\S]*href="/agents/approvals/${hours}"`))
  const items=(await a.owner('/agents/api/approvals/'+course)).approval.summary.items
  assert.ok(!items.some(line=>line.includes('Opening hours')),JSON.stringify(items))
- const {pending:other}=await publish(await draft({slug:'prices',title:'Prices',body:'26 dollars.'}))
+ const prices=await draft({slug:'prices',title:'Prices',body:'26 dollars.'})
+ // A draft sent with the version of another one is refused before anybody is asked.
+ const mixed=await ask({...prices,version:prices.version-1},at(4));assert.equal(mixed.error,'changed');assert.match(mixed.result.content[0].text,/does not belong to this draft/)
+ const {pending:other}=await publish(prices)
  await a.answer(other)
  assert.match(await publicly('prices'),/26 dollars/);assert.match(await publicly('hours'),/Winter hours/)
  assert.match((await a.answer(hours)).did,/^It goes public on .*Only a change to the same page or entry ends this\.$/)

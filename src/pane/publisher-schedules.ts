@@ -95,7 +95,7 @@ export async function schedule(db:D1Database,publisher:Publisher,input:Record<st
  const prior=await db.prepare('SELECT * FROM pane_publisher_schedules WHERE agent=? AND version=? AND replaces=?')
   .bind(publisher.agent,version,replace).first<Plan>()
  if(prior){
-  if(prior.due!==due||!['pending','scheduled'].includes(prior.state))throw conflict()
+  if(prior.revision!==revision||prior.due!==due||!['pending','scheduled'].includes(prior.state))throw conflict()
   return summary(prior)
  }
  const id=crypto.randomUUID(),state=current.publication==='review'?'pending':'scheduled'

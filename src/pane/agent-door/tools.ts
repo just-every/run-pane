@@ -18,7 +18,7 @@ import {outside} from './outside'
 import {placeTools} from './place-tools'
 import {stopTools} from './stop-tools'
 import {answered} from './outcomes'
-import {answerable,cancelSummary,copySummary,dateSummary,inquiry,liveSite,named,open,publication,publicationSummary,replySummary,settled,snapshot,type Args} from './summaries'
+import {answerable,asked,cancelSummary,copySummary,dateSummary,inquiry,liveSite,named,open,publication,publicationSummary,replySummary,settled,snapshot,type Args} from './summaries'
 import {agentPlans,type AgentPlan} from '../agent-plans'
 import {fallen,openPlans,settable} from '../held-plans'
 import {spokenTime} from '../schedule-time'
@@ -94,6 +94,12 @@ async function publicationFacts(args:Args,ctx:ToolContext):Promise<Facts>{
  if(args.at!==undefined){
   if(!await settable(ctx.db,args))throw new ToolRefusal('changed','A page or setting that this version changes was changed again since.',{next:'Read pane.site.status and pane.site.pages, prepare it again and ask for its date again.'})
   const had=await ctx.db.prepare('SELECT state,due FROM pane_publisher_schedules WHERE revision=? AND replaces=?').bind(args.revision,args.replace??'').first<{state:string;due:number}>()
+  // One draft, one version. With the version of another draft the yes would set nothing, or take that draft's date away.
+  if(!await asked(args,ctx)&&await ctx.db.prepare(`SELECT 1 FROM pane_agent_control c WHERE c.version=?2 AND ?1!=(SELECT id FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1)
+   UNION ALL SELECT 1 FROM pane_publisher_schedules WHERE version=?2 AND revision!=?1
+   UNION ALL SELECT 1 FROM agent_door_approvals WHERE state='pending' AND json_extract(saved,'$.tool')='pane.site.schedule' AND json_extract(saved,'$.withdrawn') IS NULL AND json_extract(saved,'$.expires_at')>?3
+    AND json_extract(saved,'$.args.version')=?2 AND json_extract(saved,'$.args.revision')!=?1 LIMIT 1`).bind(args.revision,args.version,new Date().toISOString()).first())
+   throw new ToolRefusal('changed','This version does not belong to this draft.',{next:'Send version and id as the same prepare returned them, id as revision. Nobody was asked.'})
   if(had&&!['pending','scheduled'].includes(had.state))throw new ToolRefusal('changed','This draft already had a date, and that date has ended.',{next:'Prepare the same pages again and ask for a date for the new draft. Nobody was asked.'})
   if(had&&had.due!==Date.parse(args.at))throw new ToolRefusal('changed','This draft already has another date.',{next:'Read its id in pane.site.schedules and send it as replace. Nobody was asked.'})
  }else if(control?.version!==args.version)throw new ToolRefusal('changed','The draft or live site changed since this version was read.',{next:'Read pane.site.status and pane.site.pages, prepare again and check the preview.'})
