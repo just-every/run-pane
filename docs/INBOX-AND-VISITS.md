@@ -74,15 +74,16 @@ an earlier version. Everywhere else it is nobody until the owner chooses.
 
 ## Reminders about unanswered inquiries
 
-Pane emails you when an inquiry is still **New** after its **Follow up by** time.
+Pane emails you when an inquiry still says **Needs reply** after its **Follow up by** time.
 Unless someone changes that time, it is your reply window after the inquiry
 arrived, at the same time of day. That is one business day until you set another
-number, as described below. Weekends do not count. Pane uses the time zone
+number, as described below. Weekends do not count. Public holidays do, because Pane does not
+know yours: before one, choose a later **Follow up by** where it matters. Pane uses the time zone
 from **Schedules**, or US Eastern when none is set.
 
 - The first email, “Enquiry needs a reply”, goes to the person under **Owner** on
   the inquiry. If it is unassigned, it goes to the site owner.
-- If that person was not the site owner and the inquiry is still **New** one
+- If that person was not the site owner and the inquiry still says **Needs reply** one
   reply window later, the site owner gets “Unanswered enquiry escalated”. The site
   owner also gets it when the mail service did not accept their own first email.
 
@@ -94,7 +95,7 @@ details. The inquiry lists each reminder and whether the mail service accepted i
 Accepted means that the service took the mail, not that it was sent or read.
 
 To stop them for one inquiry, answer it from Pane or set any status other than
-**New**. To delay them, choose a later **Follow up by**. For all new inquiries,
+**Needs reply**. To delay them, choose a later **Follow up by**. For all new inquiries,
 set **Reply window (business days)** to as many as 10 and publish. It is in the page editor under
 **Site name and description**. Inquiries that already wait keep their time.
 There is no switch that turns reminders off for the whole site.
@@ -204,6 +205,10 @@ When somebody asks to be forgotten, only the owner can do it, for everything und
 
 It cannot be undone. Old backup files, the emails about each inquiry in your colleagues' mailboxes, files from
 an earlier form service and your other tools still hold the person. Pane cannot reach any of them.
+
+Pane keeps the numbers of the erased messages and a fingerprint of the address, so that no older backup or list
+brings the person back and no letter goes to them. The fingerprint does not show the address. Whoever already
+knows the address and can read the store could tell that it was erased here.
 
 ## Erase a message
 
