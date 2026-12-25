@@ -1439,6 +1439,8 @@ test('explicit enquiry replies are retained, delivered once at the provider edge
   assert.equal(deliveries.length,before+3)
   const sent=(await (await app.request(hosted+'/api/pane/activity',{headers:{Cookie:cookie}})).json()).filter(event=>event.action==='enquiry.reply'&&event.agent)
   assert.equal(sent.length,3);assert.doesNotMatch(JSON.stringify(sent),/synthetic-pane-5|example\.test/)
+  // The owner sees beside each answer whether a person or an agent sent it.
+  const inbox=await (await app.request(hosted+'/app/inquiries',{headers:{Cookie:cookie}})).text();assert.deepEqual([inbox.match(/· sent by an agent for /g)?.length,inbox.match(/· sent by (?!an agent)/g)?.length],[3,3])
   assert.equal((await app.db.prepare('SELECT COUNT(*) AS count FROM pane_inquiry_replies WHERE message_id=?').bind(id).first()).count,6)
   const archive=await exportData(app.db),restored=await runtime()
   try{assert.equal((await restore(restored.db,archive)).phase,'complete');assert.equal((await restored.db.prepare('SELECT COUNT(*) AS count FROM pane_inquiry_replies').first()).count,6)}finally{await restored.mf.dispose()}

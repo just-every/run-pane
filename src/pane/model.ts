@@ -19,7 +19,7 @@ export type Dashboard = {
  ownershipPeople?: {id:string;name:string;email:string}[];
  formRejectionCount?: number;
  formRejections?: import('./form-protection').FormRejection[];
- replies: {id:string;message_id:string;subject:string;body:string;status:string;created_at:string}[];
+ replies: {id:string;message_id:string;subject:string;body:string;status:string;created_at:string;actor:string|null;by_agent:number}[];
  locale?: string;
  timeZone?: string;
  roleLabel?: string;
