@@ -397,6 +397,7 @@ test('reviewed posts, pages and items publish at Chicago nine with immutable app
   assert.equal((await call('/api/pane/page-schedule-approve',pageSchedule,{Cookie:''})).status,401)
   await ok(await call('/api/pane/page-schedule-approve',pageSchedule));await ok(await call('/api/pane/page-schedule',{...pageSchedule,page:'hours',request:hoursReview.id}))
   assert.deepEqual((await state()).schedules.pages.map(entry=>[entry.slug,entry.approved,entry.published,entry.end]).sort(),[['about',true,false,pageSchedule.end],['hours',false,false,pageSchedule.end]],'What will change by itself is on the list')
+  const early=/<div class="notice" role="alert">([^<]*) has a day of its own under Page schedules\. “Approve &amp; publish” publishes the whole draft, so it goes public at once\.<\/div>/.exec(await (await f.request(origin+'/app/sites',{headers:{Cookie:cookie}})).text());assert.equal(early?.[1],planned.pages.find(page=>page.slug==='about').title,'Only the page with an agreed day is named')
   const privatePages=structuredClone(planned);privatePages.pages.find(page=>page.slug==='about').body='Newer private page work';privatePages.pages[0].body='Unrelated unpublished homepage'
   await ok(await call('/api/pane/prepare',{base:pageSource.id,site:privatePages}))
   await tick('2026-11-04T14:59:00Z');assert.ok(!(await(await f.request(origin+'/site/about')).text()).includes('Approved scheduled page'))

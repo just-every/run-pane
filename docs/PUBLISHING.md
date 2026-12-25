@@ -65,7 +65,11 @@ A line such as “We are closed from 26 to 29 March” can stand at the top of e
 Open **Pages → Schedules**, fill in **Holiday banner** with its start and its end, and choose
 **Prepare draft revision**. The owner then chooses **Approve & publish**. The times are in the **Business time zone**
 shown there. **Promotion banner** is a second line of the same kind. Neither changes a page, so every date
-planned for a page stays. To take a notice back, empty its text and publish again.
+an agent planned stays. To take a notice back, empty its text and publish again.
+
+**Approve & publish** publishes everything in the draft with it. So a page that you changed and gave a
+[day of its own](#publish-a-page-at-a-set-time) goes public at once, and one that its end date took off the website
+comes back. Sites lists what the draft changes, and names a page that still waits for its day. Publish the notice before you change such a page, or after its day.
 
 ## Restore an earlier version
 

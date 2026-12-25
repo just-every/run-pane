@@ -254,7 +254,8 @@ Restoring an earlier version cannot bring back a Vane address that is no longer 
   **Throw this draft away** in Sites.
 - **A notice for some days on every page**, such as closed over a holiday, needs no change to a page.
   The owner enters it as [holiday banner](PUBLISHING.md#show-a-notice-for-some-days) with a start and
-  an end. It ends no date of a page. No tool sets it, so the agent gives the owner the words and both times.
+  an end. It ends no date that an agent set. The owner publishes it with everything else in the draft, so a page
+  the owner gave a day of its own goes public with it. No tool sets it, so the agent gives the owner the words and both times.
 - **The same page on several days**, such as a note that goes up and comes down again, is one
   request. The agent prepares each version on top of the one before, then calls
   `pane.site.schedule` once: `version`, `revision` and `at` name the last day, `before` lists up to
