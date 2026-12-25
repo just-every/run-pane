@@ -30,6 +30,7 @@ import { paragraphs, publicPage } from '../public-view'
 import { changeSummary, siteChanges, type PageChange } from './changes'
 import { declinedNote } from './draft-changes'
 import { planned } from './schedule-status'
+import { pendingDraft } from './shell'
 import { escape, form, hidden, icon, key, pageBrick, short, when } from './kit'
 
 const sitePath = (slug: string,site?: Site) => site ? pagePath(site,slug) : slug === 'home' ? '/site' : `/site/${slug}`
@@ -85,13 +86,13 @@ function alertCard(data: Dashboard, page: Page, change: PageChange, canPreview: 
 }
 
 function pageBar(data: Dashboard, slug: string, changed: number, owner: boolean, canPreview: boolean): string {
-  const draft = data.draft!, site = draft.site, same = draft.id === data.live?.id
+  const draft = data.draft!, site = draft.site, same = !pendingDraft(data)
   const by = data.people[draft.actor] ?? 'a former team member'
   const action = owner ? `<span data-publication-action${same ? ' hidden' : ''}>${form('/app/publish', hidden('revision', draft.id), 'Approve & publish', 'primary')}</span>` : same ? '' : canPreview ? `<a class="button primary" href="/preview/${encodeURIComponent(draft.id)}/${homeSlug(site)}">Preview draft</a>` : ''
   const note = same ? 'The live site matches the newest revision' : `Prepared by ${draft.via === 'agent' ? 'agent for ' : ''}${escape(by)}${owner && canPreview ? ` · <a href="/preview/${encodeURIComponent(draft.id)}/${homeSlug(site)}">Preview draft</a>` : ' · the owner approves it'}`
   const live = data.live ? `<span class="pill pill-plain">Live <code>${short(data.live.id)}</code></span>` : '<span class="pill pill-plain">Not published yet</span>'
   // A draft may wait for days before it goes public: the approval holds that time, the draft only when it was saved.
-  const at = same ? data.approvals.find(approval => approval.revision === draft.id)?.created_at ?? draft.created_at : draft.created_at
+  const at = same ? data.approvals.find(approval => approval.revision === data.live!.id)?.created_at ?? draft.created_at : draft.created_at
   return `<div class="pagebar"><div class="pagebar-page"><h1 class="path">${sitePath(slug,site)}</h1><span class="pill pill-state">${same ? 'Live' : 'Draft'}</span><span class="saved">${same ? 'Published' : 'Prepared'} ${when(at, 'short',data.timeZone,data.locale)}</span></div><div class="pagebar-tools">${owner?'<a class="button secondary small" href="/app/library">Media library</a>':''}<fieldset class="device-toggle"><legend class="visually-hidden">Preview on</legend><label><input type="radio" name="device" value="phone" checked>Phone</label><label><input type="radio" name="device" value="desktop">Desktop</label></fieldset>${!same && data.live ? `<span class="pill pill-changes"><i aria-hidden="true"></i>${changed} of ${activePages(draft.site).length} pages changed</span>` : ''}${live}</div><div class="pagebar-action" data-live="${escape(data.live?.id ?? '')}">${action}<small data-publication-note>${note}</small></div></div>`
 }
 

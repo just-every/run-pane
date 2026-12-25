@@ -10,8 +10,11 @@ export type Tab = 'sites' | 'pages' | 'posts' | 'inquiries' | 'moves' | 'collect
 const tabs: [Tab, string, string][] = [['sites', 'Sites', '/app/sites'], ['pages', 'Pages', '/app'], ['posts','Posts','/app/posts'],['collections','Collections','/app/collections'], ['comments','Comments','/app/comments'], ['inquiries', 'Inquiries', '/app/inquiries'], ['places', 'Places', '/app/places'], ['moves', 'Moves', '/app/moves']]
 
 /** The site's one-line state, as the switcher and the Sites tile say it. */
+/** What an approval would publish. A newest version with the very words of the live website holds nothing to publish. */
+export const pendingDraft = (data: Dashboard) => data.draft && data.draft.id !== data.live?.id && data.draft.hash !== data.live?.hash ? data.draft : null
+
 export function siteStatus(data: Dashboard): string {
-  const pending = data.draft && data.draft.id !== data.live?.id
+  const pending = pendingDraft(data)
   if (data.live) return `${activePages(data.live.site).length} pages live${pending ? ' + 1 draft' : ''}`
   return data.draft ? 'Draft prepared, not published yet' : 'No pages yet'
 }

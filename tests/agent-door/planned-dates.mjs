@@ -58,11 +58,21 @@ export async function plannedDates(t){
  now=start+5*day+60_000;await tick()
  assert.equal((await a.request('/site/course')).status,404)
 
+ // After a yes the draft says what the website says, so there is nothing to publish. An owner who publishes it all the same
+ // and changes another page later does not bring the old words back.
+ const {pending:autumn}=await ask(await draft({slug:'hours',title:'Opening hours',body:'Autumn hours.'}),at(7));await a.answer(autumn)
+ assert.doesNotMatch(await a.page('/app/sites'),/action="\/app\/publish"/)
+ await a.owner('/api/pane/publish',{revision:(await a.owner('/api/pane')).draft.id})
+ now=start+7*day+60_000;await tick();assert.match(await publicly('hours'),/Autumn hours/)
+ const {draft:newest}=await a.owner('/api/pane'),site=structuredClone(newest.site);site.pages.find(page=>page.slug==='prices').body='27 dollars.'
+ await a.owner('/api/pane/publish',{revision:(await a.owner('/api/pane/prepare',{site,base:newest.id})).id})
+ assert.match(await publicly('prices'),/27 dollars/);assert.match(await publicly('hours'),/Autumn hours/)
+
  // Stop ends what was agreed, says so, and Resume brings none of it back.
  const {pending:summer}=await ask(await draft({slug:'hours',title:'Opening hours',body:'Summer hours.'}),at(9));await a.answer(summer)
  const {generation}=await a.owner('/api/pane/publishers');await a.owner('/api/pane/publishers/stop',{generation})
  assert.match(await a.page('/app/sites'),/Opening hours, planned for [\s\S]*?Agents were stopped/)
  await a.owner('/api/pane/publishers/resume',{generation:(await a.owner('/api/pane/publishers')).generation})
  now=start+9*day+60_000;await tick()
- assert.match(await publicly('hours'),/Spring hours/)
+ assert.match(await publicly('hours'),/Autumn hours/)
 }

@@ -179,8 +179,9 @@ export async function runPublisherSchedules(db:D1Database,now:number){
    const at=Math.max(effective,effect?Date.parse(effect.after)+1:0)
    const version=async(site:Site,actor:string,time:number):Promise<Revision>=>
     ({id:crypto.randomUUID(),site,actor,hash:await contentHash(site),created_at:new Date(time).toISOString()})
-   // Where nothing else went public meanwhile, this is the very version that was looked at.
-   const published=effect&&await contentHash(effect.site)!==plan.hash&&await version(effect.site,publisher.actor,at)
+   // Where nothing else went public meanwhile, this is the very version that was looked at. Only when a draft is
+   // saved after it, though: the newest version is where the next change starts, and must hold what is public.
+   const published=effect&&(!effect.draft||await contentHash(effect.site)!==plan.hash)&&await version(effect.site,publisher.actor,at)
    // Unfinished work stays the draft and now holds what went public too.
    const retained=effect?.draft&&await version(effect.draft.site,effect.draft.actor,at+1)
    const revision=published?published.id:plan.revision
