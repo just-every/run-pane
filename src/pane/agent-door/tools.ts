@@ -18,6 +18,9 @@ import {placeTools} from './place-tools'
 import {stopTools} from './stop-tools'
 import {answered} from './outcomes'
 import {answerable,cancelSummary,copySummary,dateSummary,inquiry,liveSite,named,open,publication,publicationSummary,replySummary,snapshot,type Args} from './summaries'
+import {agentPlans,type AgentPlan} from '../agent-plans'
+import {fallen,openPlans,settable} from '../held-plans'
+import {spokenTime} from '../schedule-time'
 import {answers} from './standing'
 import {everyone,live,text,type Facts,type Schemas,type Tool} from './tool'
 import {waiting} from './waiting'
@@ -84,10 +87,14 @@ const siteWithForms={...site,properties:{...site.properties,forms:formsShape,
 
 /** The same classes the native publication records, with the highest price anyone can then hold the company to. */
 async function publicationFacts(args:Args,ctx:ToolContext):Promise<Facts>{
- const control=await ctx.db.prepare('SELECT version FROM pane_agent_control WHERE id=1').first<{version:number}>()
- const {next,current}=await publication(args,ctx)
+ const {next,current}=await publication(args,ctx),control=await ctx.db.prepare('SELECT version FROM pane_agent_control WHERE id=1').first<{version:number}>()
  // Refuse here, so nobody is asked to approve a publication that cannot happen.
- if(control?.version!==args.version)throw new ToolRefusal('changed','The draft or live site changed since this version was read.',{next:'Read pane.site.status and pane.site.pages, prepare again and check the preview.'})
+ if(args.at!==undefined){
+  if(!await settable(ctx.db,args))throw new ToolRefusal('changed','A page or setting that this version changes was changed again since.',{next:'Read pane.site.status and pane.site.pages, prepare it again and ask for its date again.'})
+  const had=await ctx.db.prepare('SELECT state,due FROM pane_publisher_schedules WHERE revision=? AND replaces=?').bind(args.revision,args.replace??'').first<{state:string;due:number}>()
+  if(had&&!['pending','scheduled'].includes(had.state))throw new ToolRefusal('changed','This draft already had a date, and that date has ended.',{next:'Prepare the same pages again and ask for a date for the new draft. Nobody was asked.'})
+  if(had&&had.due!==Date.parse(args.at))throw new ToolRefusal('changed','This draft already has another date.',{next:'Read its id in pane.site.schedules and send it as replace. Nobody was asked.'})
+ }else if(control?.version!==args.version)throw new ToolRefusal('changed','The draft or live site changed since this version was read.',{next:'Read pane.site.status and pane.site.pages, prepare again and check the preview.'})
  const prices=[next.site,current?.site].flatMap(site=>open(site).flatMap(page=>page.business?.prices.map(price=>price.cents)??[]))
  return publicationClasses(next.site,current?.site).includes('commitment')
   ?[everyone,live,{class:'commitment',facts:{measure:Math.max(...prices),currency:next.site.locale?.currency??usDefaults.currency,counterparty:'public'}}]:[everyone,live]
@@ -104,11 +111,17 @@ async function dateFacts(args:Args,ctx:ToolContext):Promise<Facts>{
  return prices.length?[everyone,live,{class:'commitment',facts:{measure:Math.round(Math.max(...prices)*100),currency:'USD',counterparty:'public'}}]:[everyone,live]
 }
 
+const planStates={asked:'waits for a yes',pending:'waits for a yes',scheduled:'agreed',dropped:'dropped'}
+const planLine=(ctx:ToolContext)=>({id,title,target,due,state,why}:AgentPlan)=>({what:title,...(target?{target}:{}),plannedFor:new Date(due).toISOString(),state:planStates[state],...(why?{why}:{}),...(state==='asked'?{url:`${ctx.origin}/agents/approvals/${id}`}:{id})})
+/** What the owner reads under a yes to a date, and the agent with it. */
+const dated=async({state,at}:Args,_:Args,ctx:ToolContext)=>`${state==='pending'?'It waits for a review in Pane, planned for':'It goes public on'} ${spokenTime(Date.parse(at),(await liveSite(ctx.db))?.site.automations?.timeZone)}. Only a change to the same page or entry ends this.`
+
 // Company policy and tools/list say what this agent may do, never the grant's own command names.
 const access=(grant:Route['grant'])=>async({publishing:{publishable,rollback},...result}:Args,{offset}:Args,ctx:ToolContext)=>
  ({...result,...(publishable===undefined?{}:{publishable,rollback}),
   // A page of older history carries the site's own state only. Cancelling names no version, so nothing can overtake it.
-  ...(offset?{}:await waiting(list.filter(tool=>tool.route.grant===grant&&!tool.readOnly&&tool.classes?.includes('live')),args=>args.version===undefined||args.version===result.version,ctx))})
+  ...(offset?{}:{...await waiting(list.filter(tool=>tool.route.grant===grant&&!tool.readOnly&&tool.classes?.includes('live')),async args=>args.version===undefined||(args.at===undefined?args.version===result.version:!!await settable(ctx.db,args)),ctx),
+   dates:(await agentPlans(ctx.db,(await liveSite(ctx.db))?.site,ctx.now(),ctx.person.id)).filter(plan=>grant==='site'||plan.target?.startsWith('post:')).map(planLine(ctx))})})
 
 const dateable=(result:Args)=>({...result,target:'post:'+result.id})
 
@@ -124,8 +137,8 @@ const dateTools=(prefix:string,grant:'site'|'post',scope:string,clauses:string[]
   {...common,name:prefix+'date_copy',title:'Read the copy to date',route:get(grant,'/date-copy'),readOnly:true,properties:{target,...own},required:['target'],
    description:'Read the exact submitted copy of one '+(grant==='post'?'of your posts':'post or collection item')+' with the revision, version and hash that setting a date needs.'},
   {...common,name:prefix+'date',title:grant==='post'?'Publish one of its own posts at a set time':'Publish one post or item at a set time',route:post(grant,'/dates'),...(grant==='site'?{classes:['external','live','commitment'],facts:dateFacts}:{classes:['external','live'],facts:()=>[everyone,live]}),
-   description:'Publish only this exact copy at a set time. '+(grant==='post'?'A person can still edit or withdraw it before then.':'Nothing else in the draft goes live.')+' Several dates from the same draft can wait beside each other. Once set, a date falls only when this copy itself changes. While it still needs a yes, any other saved change or publication on the website drops the request, and '+prefix+'dates does not list it. Check the outcome there after that time.',
-   properties:{target,version,revision,hash:text('hash from '+prefix+'date_copy.'),at,replace:text('Id of the open date this one replaces.'),...own},required:['target','version','revision','hash','at'],summary:dateSummary,kind:'date'},
+   description:'Publish only this exact copy at a set time. '+(grant==='post'?'A person can still edit or withdraw it before then.':'Nothing else in the draft goes live.')+' Several dates from the same draft can wait beside each other. A date falls only when this copy itself changes, before the yes and after it. While it still needs a yes, '+prefix+'dates does not list it: dates in the status does. Check the outcome there after that time.',
+   properties:{target,version,revision,hash:text('hash from '+prefix+'date_copy.'),at,replace:text('Id of the open date this one replaces.'),...own},required:['target','version','revision','hash','at'],summary:dateSummary,did:dated,kind:'date'},
   {...common,name:prefix+'dates',title:'Read dates',route:get(grant,'/dates'),readOnly:true,properties:{id:text('One date id, used alone.'),state:text('open or one exact state.'),target,...page,...own},
    description:'Read the dates you set and what became of each. published gives resultRevision.'},
   {...common,name:prefix+'cancel_date',title:grant==='post'?'Cancel the date of one of its own posts':'Cancel the date of one item',route:post(grant,'/dates/cancel'),classes:['live'],facts:()=>[live],properties:{id:text('Date id.'),...own},required:['id'],
@@ -135,7 +148,7 @@ const dateTools=(prefix:string,grant:'site'|'post',scope:string,clauses:string[]
 
 const list:Tool[]=[
  {name:'pane.site.status',title:'Read website status',scope:'pane:site.read',route:get('site',''),readOnly:true,output:access('site'),clauses:['API-001'],properties:{offset:{type:'integer',minimum:0}},
-  description:'Start here. Read the current version, draft, live revision and earlier live revisions. A null live means the website is not published yet. publishable is your draft that can go live now. waiting lists what you already asked for and a person has not answered, such as a publication: tool, arguments, askedAt and approval with its url and expires_at. It comes without offset, which only pages through older history. Never ask for it a second time. Give the person the url, and repeat the call with exactly those arguments to read its result. Where current is false, the draft or live site changed since, so a yes will not carry it out: prepare and ask again. formStatus says whether visitors can send a message: when state is closed no form works, and reason, next and who say what to do. unknown is not open. visitCounting names the Vane site that counts this website, for reading the same visits there, or says that none is connected and who can do it.'},
+  description:'Start here. Read the current version, draft, live revision and earlier live revisions. A null live means the website is not published yet. publishable is your draft that can go live now. waiting lists what you already asked for and a person has not answered, such as a publication: tool, arguments, askedAt and approval with its url and expires_at. It comes without offset, which only pages through older history. Never ask for it a second time. Give the person the url, and repeat the call with exactly those arguments to read its result. Where current is false, what it names changed since, so a yes will not carry it out: prepare and ask again. dates lists what goes public by itself and when, what waits for a yes to its date, and what was dropped in the last two weeks with the reason: read it whenever somebody asks what goes public next, and tell the owner about every dropped one. A date the owner set in Pane is not in it. formStatus says whether visitors can send a message: when state is closed no form works, and reason, next and who say what to do. unknown is not open. visitCounting names the Vane site that counts this website, for reading the same visits there, or says that none is connected and who can do it.'},
  {name:'pane.site.pages',title:'Read page copy',scope:'pane:site.read',route:get('site','/pages'),readOnly:true,clauses:['API-001'],properties:{revision:text('An earlier live revision from history, to read its copy. Needs the rollback permission.')},
   description:'Read the public pages you can change, with the version to send to pane.site.prepare and the currency prices are shown in. A null site means nothing has been written yet. setup is there while these pages are only a private draft from the company’s details: your first prepare replaces all of them. Pages that are hidden, need a password or a sign-in or are in the trash are never in the list. With revision it holds only the pages that are public now as well, and leftOut says how many pages of that version are missing and why, without their names.'},
  {name:'pane.site.library',title:'List public images',scope:'pane:site.media',route:get('site','/library'),readOnly:true,clauses:['API-001'],
@@ -157,8 +170,8 @@ const list:Tool[]=[
   properties:{version,revision},required:['version','revision'],summary:publicationSummary('Restore this website version'),kind:'revision',
   description:'Put an earlier live revision from history back. If later changes outside your permissions prevent it, read that copy with pane.site.pages and prepare it again.'},
  {name:'pane.site.schedule',title:'Publish the draft at a time',scope:'pane:site.schedule',route:post('site','/schedules'),clauses:['API-001','PUBLISH-003'],classes:['external','live','commitment'],facts:publicationFacts,
-  properties:{version,revision,at,replace:text('Id of the open schedule this one replaces.')},required:['version','revision','at'],summary:publicationSummary('Publish this website version'),kind:'revision',
-  description:'Publish what your exact latest draft changes at a set time. Once set, it falls only when one of the same pages or settings changes; the rest of the website stays as it is by then. While it still needs a yes, any other saved change drops the request. Check the outcome with pane.site.schedules after that time: resultRevision is what went public.'},
+  properties:{version,revision,at,replace:text('Id of the open schedule this one replaces.')},required:['version','revision','at'],summary:publicationSummary('Publish this website version'),did:dated,kind:'revision',
+  description:'Publish what your exact latest draft changes at a set time. It falls only when one of the same pages or settings changes, before the yes and after it; the rest of the website stays as it is by then. Afterwards your next draft starts from the live website again, so several dates can stand beside each other, each with its own pages. Check the outcome with pane.site.schedules after that time: resultRevision is what went public.'},
  {name:'pane.site.schedules',title:'Read website schedules',scope:'pane:site.schedule',route:get('site','/schedules'),readOnly:true,clauses:['API-001'],properties:{id:text('One schedule id.')},description:'Read your website schedules and what became of each.'},
  {name:'pane.site.cancel_schedule',title:'Cancel a website schedule',scope:'pane:site.schedule',route:post('site','/schedules/cancel'),clauses:['API-001'],classes:['live'],facts:()=>[live],properties:{id:text('Schedule id.')},required:['id'],
   description:'Withdraw one open website schedule.',summary:cancelSummary('Cancel this schedule','pane_publisher_schedules'),kind:'schedule'},
@@ -240,6 +253,9 @@ async function chooseBlog(db:D1Database,args:Args){
   {next:blogs.length?'Send blog with one of these ids.':'Ask the owner to create and publish a blog in Pane first.'})
 }
 
+/** For the owner, under a yes that ended a date. The door shows 300 letters. */
+const endedDates=(lost:{what:string;spoken:string}[])=>`This ended ${lost.length===1?'a planned date':lost.length+' planned dates'}: ${lost.map(({what,spoken})=>`${what}, ${spoken}`).join('; ')}.`.slice(0,170)
+
 /** A draft or post is one row in the database. Only an export, which Pane stores in parts, may be larger. */
 const most=1_900_000
 function fits(args:Args){
@@ -274,8 +290,10 @@ export function paneTools(env:Bindings):ToolDefinition[]{
    const chosen=blog?await chooseBlog(ctx.db,args):undefined
    const {blog:_,...own}=args,native:Args=input?await input(args,ctx):own
    if(chosen&&route.path.startsWith('/posts/'))native.blog=chosen
-   const result=await callPane(env,ctx,route,native,!readOnly,chosen)
-   return {result:output?await output(result,args,ctx):result,...(did?{did:did(result)}:{})}
+   const plans=readOnly||schemas||route.grant==='inbox'?[]:await openPlans(ctx.db)
+   const result=await callPane(env,ctx,route,native,!readOnly,chosen),lost=await fallen(ctx.db,plans)
+   const said=[...(did?[await did(result,args,ctx)]:[]),...(lost.length?[endedDates(lost)]:[])].join(' ')
+   return {result:{...(output?await output(result,args,ctx):result),...(lost.length?{datesDropped:lost,datesNext:'These will not go public. Tell the owner. If one is still wanted, prepare that page again with everything it should say and ask for its date again.'}:{})},...(said?{did:said}:{})}
   },
  },{commitment:cents}))]
 }

@@ -1,6 +1,6 @@
-import {approvalStatements,contentHash,normalizeSite,publicationTarget,revisionStatement} from './content'
+import {approvalStatements,contentHash,publicationTarget,revisionStatement} from './content'
 import type {Revision,Site} from './model'
-import {pageId} from './pages'
+import {liveWhen,onto,overtaken} from './plan-parts'
 import {checkPublicationScope,explained,onlyFields,publicationClasses,PublishingError} from './publisher-content'
 import {ownerCheck,type OwnerProof,type Policy} from './publisher-control'
 import {publisherCheck,publisherState,snapshot,type Publisher} from './publishing'
@@ -28,40 +28,28 @@ export async function schedules(db:D1Database,publisher:Publisher,query:URLSearc
  return {schedules:rows.results.map(summary)}
 }
 
-// The pages and the other settings of a website, each with its exact content. Private posts have dates of their own.
-function parts(site:Site){
- const {pages,posts:_,...settings}=site
- return new Map<string,unknown>([...pages.map(page=>['page:'+pageId(page),page] as const),
-  ...Object.entries(settings).filter(([,value])=>value!==undefined).map(([key,value])=>['site:'+key,value] as const)])
-}
-/** Puts only what a plan itself changed onto another version of the website. Refuses when that version has other words there. */
-function onto(planned:Site,before:Site,now:Site):Site{
- const next=parts(planned),old=parts(before),current=parts(now)
- const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
- for(const part of new Set([...next.keys(),...old.keys()])){
-  if(same(next.get(part),old.get(part)))continue
-  if(!same(current.get(part),old.get(part))&&!same(current.get(part),next.get(part)))throw conflict()
-  if(next.has(part))current.set(part,next.get(part))
-  else current.delete(part)
- }
- const of=(kind:string)=>[...current].filter(([part])=>part.startsWith(kind)).map(([part,value])=>[part.slice(kind.length),value] as const)
- try{return normalizeSite({...Object.fromEntries(of('site:')),...(now.posts?{posts:now.posts}:{}),pages:of('page:').map(([,page])=>page)})}
- catch{throw conflict()}
-}
-
 // Something else was saved or published after this was planned. The plan keeps its
 // time and takes only its own pages and settings to the website as it is then.
-async function moved(db:D1Database,publisher:Publisher,plan:Plan,current:Awaited<ReturnType<typeof authorized>>){
+async function moved(db:D1Database,publisher:Publisher,plan:Pick<Plan,'live'|'revision'|'due'>,current:Awaited<ReturnType<typeof authorized>>){
  if(!plan.live||!current.live||!current.draft||current.expires_at&&plan.due>=current.expires_at)throw conflict()
  const [target,before,live,draft]=await Promise.all([publicationTarget(db,plan.revision,'publish'),
   snapshot(db,plan.live),snapshot(db,current.live),snapshot(db,current.draft)])
  if(!before||!live||!draft||target.via!=='agent'||target.actor!==publisher.actor||target.hash!==await contentHash(target.site))throw conflict()
- const site=onto(target.site,before.site,live.site)
+ const site=onto(target.site,before.site,live.site),kept=onto(target.site,before.site,draft.site)
+ if(!site||!kept)throw conflict()
  checkPublicationScope(site,live.site,JSON.parse(current.scopes))
  const checks=[publisherCheck(db,publisher,current,{classes:publicationClasses(site,live.site),decision:current.publication,scheduled:true},undefined,plan.revision),
   db.prepare(`UPDATE pane_audit_context SET valid=EXISTS(SELECT 1 FROM pane_revisions r JOIN pane_state s ON s.id=1 AND s.live=?
    WHERE r.id=? AND r.hash=? AND r.site=?) WHERE id=1`).bind(live.id,target.id,target.hash,JSON.stringify(target.site))]
- return {current,target,checks,effect:{site,draft:draft.id===live.id?null:{...draft,site:onto(target.site,before.site,draft.site)},after:draft.created_at}}
+ return {current,target,checks,effect:{site,draft:draft.id===live.id?null:{...draft,site:kept},after:draft.created_at}}
+}
+
+/** Whether this preparation can still get its date. A yes can come days after the agent asked, and only
+ * a change to the same pages or settings ends what was asked: the live version it was made against, or null. */
+export async function plannable(db:D1Database,revision:string,version:number):Promise<string|null>{
+ const row=await db.prepare(`SELECT c.version,${liveWhen('?1')} AS live,EXISTS(SELECT 1 FROM pane_publication_requests WHERE revision=?1 AND action='publish') AS used
+  FROM pane_agent_control c JOIN pane_revisions r ON r.id=?1 AND r.via='agent' WHERE c.id=1`).bind(revision).first<{version:number;live:string|null;used:number}>()
+ return row?.live&&row.version>version&&!row.used&&!await overtaken(db,revision,row.live)?row.live:null
 }
 
 // Use the ordinary whole-revision checks at request, review and execution.
@@ -101,7 +89,9 @@ export async function schedule(db:D1Database,publisher:Publisher,input:Record<st
   typeof replace!=='string'||(input.replace!==undefined&&!replace))
   throw new PublishingError('Send version, revision and an exact UTC instant.',400)
  const due=futureInstant(at)
- const {current,target,checks}=await validate(db,publisher,version,revision,due).catch(error=>{throw explained(error,409)})
+ // The same preparation, whatever else was saved or published since it was made.
+ const before=await plannable(db,revision,version),now=await authorized(db,publisher)
+ const {current,target,checks}=await (before&&now.version!==version?moved(db,publisher,{live:before,revision,due},now):validate(db,publisher,version,revision,due)).catch(error=>{throw explained(error,409)})
  const prior=await db.prepare('SELECT * FROM pane_publisher_schedules WHERE agent=? AND version=? AND replaces=?')
   .bind(publisher.agent,version,replace).first<Plan>()
  if(prior){
@@ -118,8 +108,17 @@ export async function schedule(db:D1Database,publisher:Publisher,input:Record<st
   db.prepare(future).bind(due),
   db.prepare(`INSERT INTO pane_publisher_schedules(id,agent,revision,hash,version,generation,policy,scopes,due,replaces,created_at,state,live)
    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,publisher.agent,revision,target.hash,version,publisher.generation,current.publication,
-    current.scopes,due,replace,new Date().toISOString(),state,current.live)])
+    current.scopes,due,replace,new Date().toISOString(),state,before??current.live),
+  ...await withoutPlanned(db,publisher,target,current)])
  return {id,revision,version,at:new Date(due).toISOString(),state,replaces:replace||null}
+}
+
+/** What has its own time leaves the draft, so that nobody publishes it early together with something else. */
+async function withoutPlanned(db:D1Database,publisher:Publisher,target:Revision,current:Awaited<ReturnType<typeof authorized>>){
+ const live=current.draft===target.id?await snapshot(db,current.live):null
+ if(!live)return []
+ const site={...live.site,...(target.site.posts?{posts:target.site.posts}:{})}
+ return [revisionStatement(db,{id:crypto.randomUUID(),site,actor:publisher.actor,hash:await contentHash(site),created_at:new Date(Math.max(Date.now(),Date.parse(target.created_at)+1)).toISOString()},'agent')]
 }
 
 async function checkedPlan(db:D1Database,plan:Plan){
@@ -180,10 +179,11 @@ export async function runPublisherSchedules(db:D1Database,now:number){
    const at=Math.max(effective,effect?Date.parse(effect.after)+1:0)
    const version=async(site:Site,actor:string,time:number):Promise<Revision>=>
     ({id:crypto.randomUUID(),site,actor,hash:await contentHash(site),created_at:new Date(time).toISOString()})
-   const published=effect&&await version(effect.site,publisher.actor,at)
+   // Where nothing else went public meanwhile, this is the very version that was looked at.
+   const published=effect&&await contentHash(effect.site)!==plan.hash&&await version(effect.site,publisher.actor,at)
    // Unfinished work stays the draft and now holds what went public too.
    const retained=effect?.draft&&await version(effect.draft.site,effect.draft.actor,at+1)
-   const revision=published?.id??plan.revision
+   const revision=published?published.id:plan.revision
    await db.batch([...checks,
     db.prepare(`UPDATE pane_audit_context SET actor=?,valid=EXISTS(
      SELECT 1 FROM pane_publisher_schedules s JOIN pane_api_tokens t ON t.id=s.agent

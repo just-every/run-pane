@@ -30,8 +30,9 @@ function scheduleHistory(schedules: ScheduleOverview, locale = 'en-US'): string 
 /** What agents planned. A plan that was dropped after a yes stands first, for the approval itself says no more about it. */
 export function planned(data: Dashboard): string {
  if (!data.agentPlans?.length) return ''
- const time = (at: number) => businessTime(at, data.timeZone ?? 'America/New_York', data.locale), dropped = data.agentPlans.filter(plan => plan.state === 'dropped'), ahead = data.agentPlans.filter(plan => plan.state !== 'dropped')
+ const time = (at: number) => businessTime(at, data.timeZone ?? 'America/New_York', data.locale), dropped = data.agentPlans.filter(plan => plan.state === 'dropped'), asked = data.agentPlans.filter(plan => plan.state === 'asked'), ahead = data.agentPlans.filter(plan => plan.state === 'pending' || plan.state === 'scheduled')
  return (dropped.length ? `<div class="notice" role="alert"><strong>Planned by an agent, but not published</strong><ul>${dropped.map(plan => `<li>${escape(plan.title)}, planned for ${time(plan.due)}. ${escape(plan.why!)}</li>`).join('')}</ul><p>It needs a new time and your yes again. Tell your agent if you still want it.</p></div>` : '') +
+  (asked.length ? `<h3>Your agent asks for a date</h3><ul>${asked.map(plan => `<li>${escape(plan.title)}, planned for ${time(plan.due)}. <a href="/agents/approvals/${escape(plan.id)}">Read it and answer</a></li>`).join('')}</ul><p class="help">Without your yes before that time it does not go public.</p>` : '') +
   (ahead.length ? `<h3>Planned by agents</h3><ul>${ahead.map(plan => `<li>${escape(plan.title)} · ${plan.state === 'pending' ? 'Waiting for your review' : 'Goes public'} ${time(plan.due)}</li>`).join('')}</ul><p class="help">Other changes to the website leave a plan alone. If the same page or entry changes before then, its plan is dropped and not published.</p>` : '')
 }
 

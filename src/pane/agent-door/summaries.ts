@@ -9,6 +9,7 @@ import {usDefaults} from '../locale'
 import type {Page,Revision,Site} from '../model'
 import {noticeChanges} from '../form-notices'
 import {mayHaveGone,earlierAnswer,stopSince} from '../inquiry-replies'
+import {settable} from '../held-plans'
 import {editable} from '../publisher-content'
 import {spokenTime} from '../schedule-time'
 import {newButtons,newForm,newPrices,pageChanges,samePage,siteChanges} from './differences'
@@ -26,7 +27,9 @@ export const open=(site:Site|undefined)=>site&&!isProtected(site)?site.pages.fil
 export async function publication(args:Args,ctx:ToolContext){
  const next=await snapshot(ctx.db,args.revision)
  if(!next)throw new ToolRefusal('not_found','Pane has no such revision.',{next:'Use the id that pane.site.prepare returned, or one from history in pane.site.status.'})
- return {next,current:await liveSite(ctx.db)}
+ // A date is a promise about this version's own changes, so it is held against the website it was made from, not that of the day of the yes.
+ const base=args.at===undefined?null:await settable(ctx.db,args)
+ return {next,current:base?await snapshot(ctx.db,base.live):await liveSite(ctx.db)}
 }
 
 /** A person approves what they can read here, so nothing is left out in silence. */
@@ -45,8 +48,9 @@ function unseen(page:Page):string[]{
  return [...(page.links??[]).map(link=>`Link on ${page.title}: ${link.label} → ${link.url}`),...newButtons(page),
   ...(same(page.search??{},{})?[]:[`Search result for ${page.title}: ${title||'standard title'}. ${description||'Standard description.'}${noindex?' Hidden from search.':''}${canonical?' Points to '+canonical+'.':''}`])]
 }
-/** A request stays open for days, longer than many a planned time, and every other change drops the request. */
-const onlyThen='It needs your yes before then. Until you say yes, any other change to the website or its draft drops this request. After your yes, only a change to the same page or entry does.'
+/** A request stays open for days, longer than many a planned time. A request from before other changes left it alone keeps the line it was asked with. */
+const needsYes='It needs your yes before then.'
+const onlyThen=async(args:Args,ctx:ToolContext)=>(await asked(args,ctx))?.find(line=>line.startsWith(needsYes))??needsYes+' Other changes to the website leave this request and your yes alone. Only a change to the same page or entry ends them.'
 /** What the owner was shown while this very call waits for their yes, or null when it is only being asked now. */
 export async function asked(args:Args,ctx:ToolContext):Promise<string[]|null>{
  const row=await ctx.db.prepare(`SELECT json_extract(saved,'$.summary.items') AS items FROM agent_door_approvals
@@ -75,7 +79,7 @@ export const publicationSummary=(verb:string):Summary=>async(args,ctx,env)=>{
  // The preview shows changed text and new pages, so only those are ever cut. Link addresses, prices and forms are always here.
  const seen=(line:string)=>line.startsWith('Text on ')||line.startsWith('New page: '),rest=changes.filter(line=>!seen(line))
  const listed=changes.length>100?[...rest,...first(changes.filter(seen),Math.max(20,100-rest.length))]:changes
- return {target:{id:next.id,name:next.site.name},items:[verb+(args.at?' at '+moment(args.at,site):''),...(args.at?[onlyThen]:[]),...(args.replace?['Replaces schedule '+args.replace]:[]),
+ return {target:{id:next.id,name:next.site.name},items:[verb+(args.at?' at '+moment(args.at,site):''),...(args.at?[await onlyThen(args,ctx)]:[]),...(args.replace?['Replaces schedule '+args.replace]:[]),
   'See it first: '+new URL('/preview/'+next.id,ctx.origin).href,...await formLine(site,args,ctx,env),...listed]}
 }
 /** The exact copy that becomes public, read from the revision the call names. */
@@ -89,7 +93,7 @@ export const dateSummary:Summary=async(args,ctx)=>{
  const values=Object.entries(copy.values??{}).map(([key,value])=>key+': '+words(typeof value==='string'?value:JSON.stringify(value)))
  // A collection item has no preview of its own, and a request from before posts had one is held to what it showed.
  const look='See it first: '+new URL(`/preview/${kept!.id}/${args.target}?at=${encodeURIComponent(args.at)}`,ctx.origin).href,before=copy.blogSettings?await asked(args,ctx):[]
- return {target:{id:args.target,name:title},items:[`Publish this copy at ${moment(args.at,kept!.site)}`,onlyThen,...(args.replace?['Replaces date '+args.replace]:[]),...(!before||before.includes(look)?[look]:[]),'Title: '+title,
+ return {target:{id:args.target,name:title},items:[`Publish this copy at ${moment(args.at,kept!.site)}`,await onlyThen(args,ctx),...(args.replace?['Replaces date '+args.replace]:[]),...(!before||before.includes(look)?[look]:[]),'Title: '+title,
   ...(copy.byline?['By: '+copy.byline]:[]),...(copy.excerpt?['Excerpt: '+words(copy.excerpt)]:[]),...(content.body?['Text: '+words(content.body)]:[]),
   ...(content.slug&&copy.blogSettings?[`Address: /site/${copy.blogSettings.prefix}/${content.slug}`]:[]),...(copy.categories?.length?['Categories: '+copy.categories.join(', ')]:[]),...(copy.tags?.length?['Tags: '+copy.tags.join(', ')]:[]),...unseen({...content,title} as Page),
   ...(content.sections?.length||copy.featuredImage?['It also has pictures or other blocks. Look at it in Pane under Posts.']:[]),...first(values,100)]}

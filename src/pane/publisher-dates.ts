@@ -168,7 +168,8 @@ export async function proposeDate(db:D1Database,publisher:Publisher,input:Record
   if(prior.agent!==publisher.agent||prior.hash!==hash||prior.version!==version||prior.due!==due||!['pending','scheduled'].includes(prior.state))throw conflict()
   return summary(prior)
  }
- if(!replace&&(current.version!==version||current.draft!==revision))throw conflict()
+ // A yes can come days later. What else changed by then does not matter: validate compares this copy with the draft of now.
+ if(!replace&&(version>current.version||version===current.version&&current.draft!==revision))throw conflict()
  if(!await db.prepare('SELECT 1 WHERE '+available).bind(target,target).first())
   throw new PublishingError('A human date or expiry reserves this target. Ask the owner to resolve it.')
  const plan:Plan={id:crypto.randomUUID(),reviewer:null,agent:publisher.agent,target,revision,hash,version,generation:publisher.generation,
@@ -179,7 +180,7 @@ export async function proposeDate(db:D1Database,publisher:Publisher,input:Record
  if(replace&&(!previous||previous.target!==target||previous.revision!==revision||previous.hash!==hash||
   previous.version!==version||previous.due===due||!['pending','scheduled'].includes(previous.state)))throw conflict()
  const validated=await validate(db,publisher,plan).catch(error=>{throw explained(error,409)})
- if(!replace&&validated.current.version!==version)throw conflict()
+ if(!replace&&validated.current.version!==current.version)throw conflict()
  const {checks}=validated
  if(previous)checks.push(unchanged(db,previous),db.prepare(future).bind(previous.due),
   db.prepare("UPDATE pane_publisher_dates SET state='replaced' WHERE id=?").bind(previous.id))

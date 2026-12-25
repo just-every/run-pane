@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict'
+import {autonomousPolicy} from '../../src/modules/agent-door/conformance/crypto.mjs'
+import {ok,ownerAlone} from './own-keys.mjs'
+
+const day=86_400_000
+
+/** Several pages, each planned for its own day, beside everything else that happens to a website. Only the clock moves. */
+export async function plannedDates(t){
+ const start=Date.now()+day,began=Date.now();let now=start
+ const a=await ownerAlone(t,{now:()=>now+Date.now()-began}),{agent}=await a.makeKey('Webmaster','work'),at=days=>new Date(start+days*day).toISOString()
+ const publicly=async slug=>(await a.request('/site/'+slug)).text(),tick=async()=>assert.equal((await(await a.mf.getWorker()).scheduled({scheduledTime:new Date(now),cron:'* * * * *'})).outcome,'ok')
+ const status=async()=>ok(await agent('pane.site.status')),dates=async()=>(await status()).dates.map(({what,state})=>[what,state])
+ const draft=async(...pages)=>ok(await agent.act('pane.site.prepare_pages',{version:(await status()).version,site:{pages}}))
+ const publish=async({version,id})=>agent.act('pane.site.publish',{version,revision:id})
+ const ask=async({version,id},when)=>agent.act('pane.site.schedule',{version,revision:id,at:when})
+ const {version}=ok(await agent('pane.site.pages'))
+ const first=ok(await agent.act('pane.site.prepare',{version,site:{name:'Harrow Lane',description:'Window cleaning.',pages:[{slug:'home',title:'Clear windows',body:'We clean windows.'},{slug:'contact',title:'Contact us',body:'Write to us.'}]}}))
+ ok(await publish(first));ok(await publish(await draft({slug:'hours',title:'Opening hours',body:'Winter hours.'},{slug:'prices',title:'Prices',body:'24 dollars.'})))
+ const {document}=await a.owner('/agents/api/policy')
+ await a.owner('/agents/api/policy',{document:{...document,rules:[{id:'ask',class:'live',do:'approval',approver:['role:owner'],wait:'P30D'},...autonomousPolicy().rules]}},'PUT')
+
+ // Two pages wait for a yes to a day each. Neither takes the other along, and no other change ends them.
+ const {pending:hours}=await ask(await draft({slug:'hours',title:'Opening hours',body:'Spring hours.'}),at(3))
+ const {pending:course}=await ask(await draft({slug:'course',title:'Spring course',body:'Ladders for beginners.'}),at(5))
+ assert.deepEqual(await dates(),[['Opening hours','waits for a yes'],['Spring course','waits for a yes']])
+ assert.match(await a.page('/app/sites'),new RegExp(`Your agent asks for a date[\\s\\S]*Opening hours, planned for [\\s\\S]*href="/agents/approvals/${hours}"`))
+ const items=(await a.owner('/agents/api/approvals/'+course)).approval.summary.items
+ assert.ok(!items.some(line=>line.includes('Opening hours')),JSON.stringify(items))
+ const {pending:other}=await publish(await draft({slug:'prices',title:'Prices',body:'26 dollars.'}))
+ await a.answer(other)
+ assert.match(await publicly('prices'),/26 dollars/);assert.match(await publicly('hours'),/Winter hours/)
+ assert.match((await a.answer(hours)).did,/^It goes public on .*Only a change to the same page or entry ends this\.$/)
+ assert.equal((await a.answer(course)).state,'executed')
+ assert.deepEqual(await dates(),[['Opening hours','agreed'],['Spring course','agreed']])
+ // An older version comes back. It holds neither page in its new words, so both dates stand.
+ const {pending:back}=await agent.act('pane.site.rollback',{version:(await status()).version,revision:(await status()).history[1].revision})
+ await a.answer(back)
+ assert.match(await publicly('prices'),/24 dollars/);assert.deepEqual(await dates(),[['Opening hours','agreed'],['Spring course','agreed']])
+
+ // Other words on a planned page end its date alone, and whoever changed it reads so.
+ const changed=await draft({slug:'course',title:'Spring course',body:'Ladders for everybody.'})
+ assert.deepEqual(changed.datesDropped.map(({what,plannedFor})=>[what,plannedFor]),[['Spring course',at(5)]]);assert.match(changed.datesNext,/Tell the owner/)
+ assert.deepEqual(await dates(),[['Opening hours','agreed'],['Spring course','dropped']])
+ assert.match(await a.page('/app/sites'),/Planned by an agent, but not published<\/strong><ul><li>Spring course, planned for /)
+ const {pending:anew}=await ask(changed,at(5))
+ // The same page changes once more before the yes. Then the yes carries nothing out.
+ const later=await draft({slug:'course',title:'Spring course',body:'Ladders for experts.'})
+ assert.deepEqual(later.datesDropped.map(({what})=>what),['Spring course'])
+ assert.notEqual((await a.answer(anew)).state,'executed')
+ // A draft whose date was withdrawn is not asked about again: it could not get a second one.
+ const {pending:last}=await ask(later,at(5));await a.answer(last)
+ const {id}=(await status()).dates.find(({what,state})=>what==='Spring course'&&state==='agreed'),{pending:cancel}=await agent.act('pane.site.cancel_schedule',{id})
+ await a.answer(cancel)
+ assert.equal((await ask(later,at(6))).error,'changed')
+
+ now=start+3*day+60_000;await tick()
+ assert.match(await publicly('hours'),/Spring hours/);assert.match(await publicly('prices'),/24 dollars/)
+ now=start+5*day+60_000;await tick()
+ assert.equal((await a.request('/site/course')).status,404)
+
+ // Stop ends what was agreed, says so, and Resume brings none of it back.
+ const {pending:summer}=await ask(await draft({slug:'hours',title:'Opening hours',body:'Summer hours.'}),at(9));await a.answer(summer)
+ const {generation}=await a.owner('/api/pane/publishers');await a.owner('/api/pane/publishers/stop',{generation})
+ assert.match(await a.page('/app/sites'),/Opening hours, planned for [\s\S]*?Agents were stopped/)
+ await a.owner('/api/pane/publishers/resume',{generation:(await a.owner('/api/pane/publishers')).generation})
+ now=start+9*day+60_000;await tick()
+ assert.match(await publicly('hours'),/Spring hours/)
+}

@@ -234,7 +234,15 @@ Restoring an earlier version cannot bring back a Vane address that is no longer 
   `waiting` in `pane.site.status`, or for its post dates in `pane.posts.status`. It lists
   what the agent asked for, when, until when it waits, the approval address and the exact
   arguments to repeat. It shows only this agent's own requests for the same person.
-  `current` is false once the draft or the live site has changed. The yes is judged on the state at that moment.
+  `current` is false once what it names has changed. A request to publish now ends with any
+  change of the draft or the live site. A request for a **date** ends only when the same page,
+  setting, post or entry changes. The yes is judged on the state at that moment.
+  `dates` in `pane.site.status` lists what goes public by itself and when, what waits for a yes
+  to its date, and each date that was dropped in the last two weeks, with the reason. The owner reads the
+  same list under **Sites**, with a link to every request. A change that ends a date says so in
+  its own answer, in `datesDropped`.
+- **Several dates** can stand beside each other. After a request for a date the next draft starts
+  from the live website again, so each date takes only its own pages along.
   Where the site, a place, an offer or a payment has changed since the agent asked,
   nothing happens: the agent reads again and asks again.
   A request to publish changes or to change an event shows what differs, old beside new.
@@ -242,6 +250,9 @@ Restoring an earlier version cannot bring back a Vane address that is no longer 
   own **Approve & publish** would publish them. Sites tells the owner so. The agent reads
   the draft with `pane.workspace.pages` and writes back what is live, or the owner uses
   **Throw this draft away** in Sites.
+- **When nobody knows whether a mail left**, the agent reads `uncertain`, or that the outcome of
+  the call is unknown. Pane does not send the same words to that inquiry again. Somebody asks the
+  person or looks in the mail service first.
 - **A page for later** is in the draft like every other change, so it goes out with the
   next publication. The agent takes a page that was never on the website out again with
   `leaveOut` in `pane.site.prepare_pages`, or gives it its own time first.

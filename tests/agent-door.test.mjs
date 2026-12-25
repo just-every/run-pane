@@ -10,6 +10,7 @@ import {createOperatorAuth} from '../src/modules/operator-auth/index.mjs'
 import {exportData,restore,runtime,settings} from './runtime.mjs'
 import {classMail,firstMail,olderStore} from './agent-door/today.mjs'
 import {firstWebsite,sentTwice} from './agent-door/first-website.mjs'
+import {plannedDates} from './agent-door/planned-dates.mjs'
 import {besideBusiness,outsideActs,ownAgent} from './agent-door/own-keys.mjs'
 
 const origin='https://harrowlane.example.test'
@@ -403,7 +404,7 @@ test('an agent moves a WordPress site through the door, the owner publishes it, 
  assert.deepEqual([(await opened(look,{})).status,(await opened(look,{})).to?.startsWith('/signin')],[303,true])
  assert.equal((await opened(`${origin}/preview/${revision}/post:nobody`)).status,404)
  const now=(await a.owner('/api/pane')).draft;await a.owner('/api/pane/prepare',{base:now.id,site:{...now.site,posts:draft.posts}})
- assert.deepEqual(items.toSpliced(2,1),['Publish this copy at '+new Date(at).toLocaleString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short',timeZone:'America/Chicago'}),'It needs your yes before then. Until you say yes, any other change to the website or its draft drops this request. After your yes, only a change to the same page or entry does.','Title: First frost','By: Tamarack','Text: Close the damper.',`Address: /site/${live.site.blogs.find(blog=>blog.id===(list.blog?.id??list.blog)).prefix}/first-frost`])
+ assert.deepEqual(items.toSpliced(2,1),['Publish this copy at '+new Date(at).toLocaleString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short',timeZone:'America/Chicago'}),'It needs your yes before then. Other changes to the website leave this request and your yes alone. Only a change to the same page or entry ends them.','Title: First frost','By: Tamarack','Text: Close the damper.',`Address: /site/${live.site.blogs.find(blog=>blog.id===(list.blog?.id??list.blog)).prefix}/first-frost`])
  assert.equal((await agent('pane.posts.list',{blog:'no-such-blog'})).error,'blog_required')
  const other=enquiries.find(old=>old.email&&old.email!==asked.email),searches=async()=>JSON.stringify((await a.db.prepare('SELECT saved FROM agent_door_approvals').all()).results).includes(other.email)
  assert.ok((await agent('pane.inquiries.list',{find:other.email})).pending)
@@ -1391,5 +1392,6 @@ test('setup keeps the first pages private when asked, and the agent’s first we
 test('the inbox says when one person sent the same message again',t=>sentTwice(t,company))
 test('a store of 0.1.28 with waiting requests is updated, erased and restored',t=>olderStore(t,company))
 test('an owner without a Business or mail lets their own agent in with a key, says yes in the browser and stops it',t=>ownAgent(t))
+test('pages planned for different days keep them through every other change, and what falls is told',t=>plannedDates(t))
 test('the door names what people outside did by ids and times, and the read that shows it',t=>outsideActs(t))
 test('an own key works beside the agent of a paired Business, and looking opens nothing that writes',t=>besideBusiness(t,company))
