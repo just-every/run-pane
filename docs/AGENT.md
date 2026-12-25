@@ -1422,7 +1422,7 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   site owner, who gets the sender's name and a link without the answers. Only the
   owner changes this, in **Inquiries → [Email when a form arrives](INBOX-AND-VISITS.md#email-when-a-form-arrives)**.
   `noticeStatus` on an item is `accepted` when the mail service took that email,
-  `pending` until then, `failed`, `uncertain` or `suppressed` when it did not or
+  `pending` until then, also while Pane tries a refused email again, `failed`, `uncertain` or `suppressed` when it did not or
   nobody knows, and `off` when nobody was to be emailed.
 - `reminders.email` is false where mail is off. Pane then reminds nobody about an
   unanswered inquiry, so read the inbox regularly. `reminders.onArrival` says

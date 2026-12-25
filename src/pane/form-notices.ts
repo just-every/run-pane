@@ -86,14 +86,17 @@ export const forgetRecipient=(db:Pick<D1Database,'prepare'>,email:string)=>db.pr
 /** Whether a message that is stored now has anybody to tell: its form's list, else the one for every other form, else what the site chose. */
 export const noticeAtReceipt="CASE WHEN COALESCE((SELECT json_array_length(recipients)>0 FROM pane_form_notices WHERE form_id IN (?,'*') ORDER BY form_id='*' LIMIT 1),?) THEN 'pending' ELSE 'not_requested' END"
 
+/** A mail service that is down for a while must not leave an inquiry nobody hears of. A refused notice left for certain not, so it goes again. */
+const againAfter=15*60_000,aDay=86_400_000
 /** Tells people of what the last drain stored, after it let go of the public site, and never a day late or from a restored archive. */
 export async function sendInquiryNotices(env: Bindings): Promise<void> {
- const waiting = (await env.DB.prepare(`SELECT id FROM pane_messages WHERE notice_status='pending' AND status='new' AND created_at>? ORDER BY created_at,id LIMIT 40`)
-  .bind(new Date(Date.now() - 86400000).toISOString()).all<{ id: string }>()).results
+ const now=Date.now(),waiting = (await env.DB.prepare(`SELECT id FROM pane_messages WHERE notice_status='pending' AND status='new' AND created_at>? AND (noticed_at IS NULL OR noticed_at<=?) ORDER BY created_at,id LIMIT 40`)
+  .bind(new Date(now - aDay).toISOString(),now-againAfter).all<{ id: string }>()).results
  await Promise.all(waiting.map(({ id }) => deliverInquiryNotice(env, id)))
 }
 
-/** Accepted only when every address was accepted. */
+/** Accepted only when every address was accepted. When every one was refused the notice waits for another attempt. Once one
+ * of them may have it there is none, so nobody is told twice. The last attempt of the day stays failed. */
 const worst=(results:TeamDelivery[])=>(['failed','uncertain','suppressed'] as const).find(status=>results.includes(status))??'accepted'
 /** One durable claim, one attempt for each address. An inquiry somebody already dealt with needs no notice, and the stored message never depends on it. */
 export async function deliverInquiryNotice(env: Bindings, id: string) {
@@ -109,10 +112,11 @@ export async function deliverInquiryNotice(env: Bindings, id: string) {
   (SELECT json_extract(r.site,'$.automations.timeZone') FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1) AS zone`)
   .bind(owner?.id??null, Date.now(), id).first<Told>()
  if (!claimed) return
- const status = owner
-  ? await mailOperator(env, owner, {deliveryId: `pane-notice:${id}`, subject: 'New enquiry from your website', words: `${mailName(claimed.name, 'A visitor')} sent an enquiry through your website (received ${received(claimed)}).`})
-  : worst(await Promise.all(told.map((to,index)=>mailTeam(env,to,{deliveryId:`pane-notice:${id}:${index}`,...withAnswers(env,claimed)}))))
- await recorded(() => env.DB.prepare("UPDATE pane_messages SET notice_status=? WHERE id=? AND notice_status='sending'").bind(status, id).run())
+ const results = owner
+  ? [await mailOperator(env, owner, {deliveryId: `pane-notice:${id}`, subject: 'New enquiry from your website', words: `${mailName(claimed.name, 'A visitor')} sent an enquiry through your website (received ${received(claimed)}).`})]
+  : await Promise.all(told.map((to,index)=>mailTeam(env,to,{deliveryId:`pane-notice:${id}:${index}`,...withAnswers(env,claimed)})))
+ const again=results.every(result=>result==='failed')&&Date.now()+againAfter<Date.parse(claimed.created_at)+aDay
+ await recorded(() => env.DB.prepare("UPDATE pane_messages SET notice_status=? WHERE id=? AND notice_status='sending'").bind(again?'pending':worst(results), id).run())
 }
 type Told={name:string;email:string;created_at:string;submission:string|null;zone:string|null}
 const received=({created_at,zone}:Told)=>spokenTime(Date.parse(created_at),zone??undefined)

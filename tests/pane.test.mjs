@@ -895,6 +895,14 @@ test('enquiries carry an owner, status and follow-up time; unanswered ones are r
   const late = mails.slice(lost).filter(mail => /Queue Echo/.test(JSON.stringify(mail)))
   assert.deepEqual(late.map(mail => [mail.personalizations[0].to[0].email, mail.subject]), [['owner@example.test', 'Unanswered enquiry escalated']])
   assert.match(late[0].content[0].value, /may not have reached anybody/)
+  // A plain refusal is known: nothing left. That email goes again later, until the mail service takes it, and then never more.
+  mailStatus = 403; await submit('Queue Foxtrot')
+  assert.equal((await find('Queue Foxtrot')).notice_status, 'pending')
+  const refused = mails.length; mailStatus = 202
+  await tick(Date.now()); assert.equal(mails.length, refused)
+  await app.db.prepare("UPDATE pane_messages SET noticed_at=noticed_at-16*60000 WHERE name='Queue Foxtrot'").run()
+  await tick(Date.now()); await tick(Date.now())
+  assert.deepEqual([recipients().slice(refused), (await find('Queue Foxtrot')).notice_status], [['desk@example.test'], 'accepted'])
  } finally { await app.mf.dispose() }
 })
 

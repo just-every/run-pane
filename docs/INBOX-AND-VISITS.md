@@ -50,8 +50,9 @@ a reply does not reach the person, because the relay takes no reply address. The
 then asks you to answer in Pane.
 
 The inquiry shows what became of the email. With several addresses it says accepted
-only when the mail service took every one. Pane never sends it a second time, and the
-message stays in the inbox whatever happens to the email. While mail is off, nobody
+only when the mail service took every one. When the mail service refuses the email for everybody, nothing
+was sent, and Pane tries again every 15 minutes for a day. When it is not known whether the email left, or one of
+several people has it, Pane does not send it again. The message stays in the inbox whatever happens to the email. While mail is off, nobody
 is told.
 
 A website that Pane set up from your company's answers starts with the site owner. So does
