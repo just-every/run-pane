@@ -259,7 +259,8 @@ The inbox shows beside each when the person wrote.
 - **A file to download**, such as a PDF guide of up to 512 KB. The owner uploads it to the
   library and links it from a published page or post: **Media library → Add to a page → Place on page** puts it above the
   page's form, so a guide that people should ask for first needs a page of its own. Only then is it public, at
-  `/site/files/` and its ID. Redirect the old address of the file there too, and let the form's thank-you lead to the page with the link.
+  `/site/files/` and its ID. Redirect the old address of the file there too, and let the form's
+  **Confirmation redirect** under **Form settings** open the page with the link. An address inside the thank-you text cannot be clicked.
 
 ### The last days of the old service
 
