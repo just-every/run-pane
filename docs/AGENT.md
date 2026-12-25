@@ -1429,7 +1429,7 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   whether somebody gets an email as soon as an inquiry arrives, from every form
   that has no choice of its own.
 - `reminders.replyWindow` holds the company's own time for an answer. `businessDays`
-  counts Monday to Friday, and the owner sets it under **Reply window (business days)**.
+  counts Monday to Friday, and the owner sets it in the page editor under **Site name and description** as **Reply window (business days)**.
   `companySet` is false while they chose no other number than Pane's standard, and
   `note` says so. `businessDays` is null while no website is live. Use this number
   when you plan answers or write a confirmation, never one of your own.

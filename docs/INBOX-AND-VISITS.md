@@ -81,7 +81,8 @@ Accepted means that the service took the mail, not that it was sent or read.
 
 To stop them for one inquiry, answer it from Pane or set any status other than
 **New**. To delay them, choose a later **Follow up by**. For all new inquiries,
-set **Reply window (business days)** in the page editor to as many as 10 and publish.
+set **Reply window (business days)** to as many as 10 and publish. It is in the page editor under
+**Site name and description**. Inquiries that already wait keep their time.
 There is no switch that turns reminders off for the whole site.
 
 While mail is off, nobody gets a reminder, and **Inquiries** says so. Look at the

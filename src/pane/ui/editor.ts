@@ -88,7 +88,7 @@ function pageBar(data: Dashboard, slug: string, changed: number, owner: boolean,
   const draft = data.draft!, site = draft.site, same = draft.id === data.live?.id
   const by = data.people[draft.actor] ?? 'a former team member'
   const action = owner ? `<span data-publication-action${same ? ' hidden' : ''}>${form('/app/publish', hidden('revision', draft.id), 'Approve & publish', 'primary')}</span>` : same ? '' : canPreview ? `<a class="button primary" href="/preview/${encodeURIComponent(draft.id)}/${homeSlug(site)}">Preview draft</a>` : ''
-  const note = same ? 'The live site matches the newest revision' : `Prepared by ${escape(by)}${owner && canPreview ? ` · <a href="/preview/${encodeURIComponent(draft.id)}/${homeSlug(site)}">Preview draft</a>` : ' · the owner approves it'}`
+  const note = same ? 'The live site matches the newest revision' : `Prepared by ${draft.via === 'agent' ? 'agent for ' : ''}${escape(by)}${owner && canPreview ? ` · <a href="/preview/${encodeURIComponent(draft.id)}/${homeSlug(site)}">Preview draft</a>` : ' · the owner approves it'}`
   const live = data.live ? `<span class="pill pill-plain">Live <code>${short(data.live.id)}</code></span>` : '<span class="pill pill-plain">Not published yet</span>'
   // A draft may wait for days before it goes public: the approval holds that time, the draft only when it was saved.
   const at = same ? data.approvals.find(approval => approval.revision === draft.id)?.created_at ?? draft.created_at : draft.created_at
