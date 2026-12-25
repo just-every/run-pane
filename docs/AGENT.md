@@ -1433,7 +1433,8 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   `notices.trouble` is there only while the mail service did not clearly take the email about
   an inquiry that still waits. Tell the owner the same day, for no email can.
   `noticeStatus` on an item is `accepted` when the mail service took that email,
-  `pending` until then, also while Pane tries a refused email again, `failed` or `suppressed` when it did not,
+  `pending` until then, also while Pane tries a refused email again, `suppressed` when it did not, `failed` when at least one of the
+  chosen people did not get it,
   `uncertain` when nobody knows, and `off` when nobody was to be emailed.
 - `reminders.email` is false where mail is off. Pane then reminds nobody about an
   unanswered inquiry, so read the inbox regularly. `reminders.onArrival` says

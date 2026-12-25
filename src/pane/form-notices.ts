@@ -51,7 +51,7 @@ async function untold(db:D1Database,now=Date.now()):Promise<string|undefined>{
  const row=await db.prepare(`SELECT COUNT(*) AS count,MIN(created_at) AS first,(SELECT json_extract(r.site,'$.automations.timeZone') FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1) AS zone
   FROM pane_messages WHERE status='new' AND created_at>?2 AND ${perhapsUntold}`)
   .bind(now,new Date(now-3*aDay).toISOString()).first<{count:number;first:string;zone:string|null}>()
- return row?.count?`The mail service did not clearly take the email about ${row.count===1?'an inquiry that still waits':row.count+' inquiries that still wait'}, since ${spokenTime(Date.parse(row.first),row.zone??undefined)}. Perhaps nobody was told. Look at every inquiry that needs a reply, and ask whoever runs your hosting to look at the mail service.`:undefined
+ return row?.count?`The mail service did not clearly take the email about ${row.count===1?'an inquiry that still waits':row.count+' inquiries that still wait'}, since ${spokenTime(Date.parse(row.first),row.zone??undefined)}. Perhaps nobody was told, or not everybody who should know. Look at every inquiry that needs a reply, and ask whoever runs your hosting to look at the mail service.`:undefined
 }
 /** Who is told about new messages, for people and agents who read the inbox. */
 export async function noticeStatus(env:Bindings):Promise<NoticeStatus>{
@@ -123,7 +123,7 @@ export async function sendInquiryNotices(env: Bindings): Promise<void> {
 const worst=(results:TeamDelivery[])=>(['failed','uncertain','suppressed'] as const).find(status=>results.includes(status))??'accepted'
 /** One durable claim, one attempt for each address. An inquiry somebody already dealt with needs no notice, and the stored message never depends on it. */
 export async function deliverInquiryNotice(env: Bindings, id: string) {
- const waiting=await env.DB.prepare(`SELECT form_id,notice_status FROM pane_messages m WHERE id=?2 AND status='new' AND (notice_status='pending' OR ${once})`).bind(Date.now(),id).first<{form_id:string|null;notice_status:string}>()
+ const waiting=await env.DB.prepare(`SELECT form_id,notice_status,noticed_at IS NOT NULL AS late FROM pane_messages m WHERE id=?2 AND status='new' AND (notice_status='pending' OR ${once})`).bind(Date.now(),id).first<{form_id:string|null;notice_status:string;late:number}>()
  if(!waiting)return
  const saved=await lists(env.DB),told=saved.get(waiting.form_id??'')??saved.get(everyOther)??[ownerOnly]
  const owner=told[0]===ownerOnly?siteOwner(await operators(env.DB)):undefined
@@ -135,18 +135,19 @@ export async function deliverInquiryNotice(env: Bindings, id: string) {
   (SELECT json_extract(r.site,'$.automations.timeZone') FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1) AS zone`)
   .bind(owner?.id??null, Date.now(), id, waiting.notice_status, Date.now()-anHour).first<Told>()
  if (!claimed) return
- const second=waiting.notice_status!=='pending',deliveryId=`pane-notice:${id}${second?':again':''}`
+ // An unclear answer and a refusal can follow each other, so every later attempt says that somebody may know already.
+ const late=!!waiting.late,deliveryId=`pane-notice:${id}${waiting.notice_status==='pending'?'':':again'}`
  const results = owner
-  ? [await mailOperator(env, owner, {deliveryId, subject: 'New enquiry from your website', words: `${second?perhapsKnown+'\n\n':''}${mailName(claimed.name, 'A visitor')} sent an enquiry through your website (received ${received(claimed)}).`})]
-  : await Promise.all(told.map((to,index)=>mailTeam(env,to,{deliveryId:`${deliveryId}:${index}`,...withAnswers(env,claimed,second)})))
+  ? [await mailOperator(env, owner, {deliveryId, subject: 'New enquiry from your website', words: `${late?perhapsKnown+'\n\n':''}${mailName(claimed.name, 'A visitor')} sent an enquiry through your website (received ${received(claimed)}).`})]
+  : await Promise.all(told.map((to,index)=>mailTeam(env,to,{deliveryId:`${deliveryId}:${index}`,...withAnswers(env,claimed,late)})))
  const again=results.every(result=>result==='failed')&&Date.now()+againAfter<Date.parse(claimed.created_at)+aDay
  await recorded(() => env.DB.prepare("UPDATE pane_messages SET notice_status=? WHERE id=? AND notice_status='sending'").bind(again?'pending':worst(results), id).run())
 }
 type Told={name:string;email:string;created_at:string;submission:string|null;zone:string|null}
 const received=({created_at,zone}:Told)=>spokenTime(Date.parse(created_at),zone??undefined)
-const perhapsKnown='Perhaps you know this one already. The mail service gave no clear answer when Pane told you the first time.'
+const perhapsKnown='This email comes late. Perhaps you know this one already: the mail service did not clearly take the first email about it.'
 /** Pane's own words come first. What a stranger wrote stands below them behind a mark, so it never passes for Pane's. */
-function withAnswers(env:Bindings,told:Told,second:boolean):{subject:string;text:string;replyTo?:string}{
+function withAnswers(env:Bindings,told:Told,late:boolean):{subject:string;text:string;replyTo?:string}{
  const {name,email,submission}=told
  const {formName='Contact',page='',fields=[]}:Partial<Submission>=submission?JSON.parse(submission):{}
  // The rer relay takes no reply address, so there the answer goes out from Pane.
@@ -155,7 +156,7 @@ function withAnswers(env:Bindings,told:Told,second:boolean):{subject:string;text
   // A box left empty is said, so that nobody takes the person for a subscriber.
   :field.type.endsWith('consent')?[field.label+': not ticked']:[])
  return {subject:`${formName}: ${mailName(name,'a visitor')}`.replace(/\p{Cc}+/gu,' ').slice(0,200),...(replyTo?{replyTo}:{}),
-  text:[...(second?[perhapsKnown]:[]),`Somebody sent “${formName}” on your website, from the page ${page==='home'?'/site':'/site/'+page} (received ${received(told)}).`,
+  text:[...(late?[perhapsKnown]:[]),`Somebody sent “${formName}” on your website, from the page ${page==='home'?'/site':'/site/'+page} (received ${received(told)}).`,
    replyTo?'Reply to this email to answer from your own mail, then mark the inquiry as replied in Pane. Until then Pane counts it as unanswered.':'Answer in Pane. A reply to this email does not reach the person.',
    inboxLink(env),'What the person wrote:\n'+answers.join('\n').replace(/\r\n?/g,'\n').replace(/[^\P{Cc}\n]|[\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu,' ').replace(/^/gm,'> ')].join('\n\n')}
 }

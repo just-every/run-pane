@@ -36,7 +36,8 @@ brought along from an earlier website.
 ## When somebody wants no more mail
 
 Tick **This person wants no more mail from us** at their message and choose **Save**. A message that still waited
-is closed. Pane sends this person nothing more unless they write again, and hands the stop on where your mail goes
+is closed. Pane sends this person nothing more unless they write again. The one exception is what they need to know
+about [a place they hold](PLACES.md) on an event, or money they owe for it. Pane hands the stop on where your mail goes
 through your company's relay. Take the address off the list of every other tool that writes to people.
 **Closed** by itself stops no mail.
 
@@ -63,9 +64,11 @@ then asks you to answer in Pane.
 
 The inquiry shows what became of the email. With several addresses it says accepted
 only when the mail service took every one. When the mail service refuses the email for everybody, nothing
-was sent, and Pane tries again every 15 minutes for a day. When it is not known whether the email left, or one of
-several people has it, Pane sends it once more while the inquiry waits: as soon as the mail service has taken another
-email, an hour later at the earliest, or after a day. That email says that you may know it already. The message stays in the inbox whatever happens to the email. While mail is off, nobody
+was sent, and Pane tries again every 15 minutes for a day. When it refuses only some of several addresses, Pane says so
+and does not try again, because the others would get the email twice: check those addresses. When it is not known whether
+the email left, Pane sends it once more while the inquiry waits: as soon as the mail service has taken another
+email, an hour later at the earliest, or after a day. After more than an hour of refusals such an unclear answer is the
+last attempt. Every later email says that you may know the inquiry already. The message stays in the inbox whatever happens to the email. While mail is off, nobody
 is told.
 
 A website that Pane set up from your company's answers starts with the site owner. So does
