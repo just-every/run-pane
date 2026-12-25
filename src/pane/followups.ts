@@ -1,4 +1,5 @@
 import type { Bindings } from '../auth.server'
+import { recorded } from './mail-record'
 import { addBusinessDays, localInstant, spokenTime } from './schedule-time'
 import { mailOperator, operators, siteOwner, type Operator } from './team-mail'
 import type { Site } from './model'
@@ -95,7 +96,7 @@ export async function runFollowUps(env: Bindings, now: number) {
  if (!owner) return {reminded: 0, escalated: 0}
  // An enquiry the site owner was reminded of has nobody further to tell, unless that mail did not get out.
  // First those nobody was told about: the others may only be waiting for their time to escalate.
- const due = (await db.prepare("SELECT id,name,created_at,assignee,follow_up_at,reminded_at,notice_status FROM pane_messages WHERE status='new' AND follow_up_at<=? AND escalated_at IS NULL AND (reminded_at IS NULL OR reminder_to!=? OR reminder_status IN ('failed','uncertain')) ORDER BY reminded_at IS NOT NULL,follow_up_at,id LIMIT 50").bind(now, owner.id).all<Due>()).results
+ const due = (await db.prepare("SELECT id,name,created_at,assignee,follow_up_at,reminded_at,notice_status FROM pane_messages WHERE status='new' AND follow_up_at<=? AND escalated_at IS NULL AND (reminded_at IS NULL OR reminder_to!=? OR reminder_status IN ('failed','uncertain','sending')) ORDER BY reminded_at IS NOT NULL,follow_up_at,id LIMIT 50").bind(now, owner.id).all<Due>()).results
  let reminded = 0, escalated = 0
  for (const row of due) {
   const received = spokenTime(Date.parse(row.created_at), zone)
@@ -104,13 +105,13 @@ export async function runFollowUps(env: Bindings, now: number) {
    const claim = await db.prepare("UPDATE pane_messages SET reminded_at=?,reminder_to=?,reminder_status='sending' WHERE id=? AND status='new' AND reminded_at IS NULL").bind(now, to.id, row.id).run()
    if (!claim.meta.changes) continue
    const status = await notify(env, to, row, 'reminder', received)
-   await db.prepare('UPDATE pane_messages SET reminder_status=? WHERE id=?').bind(status, row.id).run()
+   await recorded(() => db.prepare('UPDATE pane_messages SET reminder_status=? WHERE id=?').bind(status, row.id).run())
    reminded++
   } else if (addBusinessDays(row.follow_up_at, days, zone) <= now) {
    const claim = await db.prepare("UPDATE pane_messages SET escalated_at=?,escalated_to=?,escalation_status='sending' WHERE id=? AND status='new' AND escalated_at IS NULL").bind(now, owner.id, row.id).run()
    if (!claim.meta.changes) continue
    const status = await notify(env, owner, row, 'escalation', received)
-   await db.prepare('UPDATE pane_messages SET escalation_status=? WHERE id=?').bind(status, row.id).run()
+   await recorded(() => db.prepare('UPDATE pane_messages SET escalation_status=? WHERE id=?').bind(status, row.id).run())
    escalated++
   }
  }

@@ -1,5 +1,6 @@
 // Who hears at once that a form was sent, and the one email each of them gets.
 import type { Bindings } from '../auth.server'
+import { recorded } from './mail-record'
 import type { Site } from './model'
 import { isUpload } from './form-uploads'
 import { activePages } from './pages'
@@ -111,7 +112,7 @@ export async function deliverInquiryNotice(env: Bindings, id: string) {
  const status = owner
   ? await mailOperator(env, owner, {deliveryId: `pane-notice:${id}`, subject: 'New enquiry from your website', words: `${mailName(claimed.name, 'A visitor')} sent an enquiry through your website (received ${received(claimed)}).`})
   : worst(await Promise.all(told.map((to,index)=>mailTeam(env,to,{deliveryId:`pane-notice:${id}:${index}`,...withAnswers(env,claimed)}))))
- await env.DB.prepare("UPDATE pane_messages SET notice_status=? WHERE id=? AND notice_status='sending'").bind(status, id).run()
+ await recorded(() => env.DB.prepare("UPDATE pane_messages SET notice_status=? WHERE id=? AND notice_status='sending'").bind(status, id).run())
 }
 type Told={name:string;email:string;created_at:string;submission:string|null;zone:string|null}
 const received=({created_at,zone}:Told)=>spokenTime(Date.parse(created_at),zone??undefined)

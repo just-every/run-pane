@@ -8,7 +8,7 @@ import {selectedCopy} from '../date-targets'
 import {usDefaults} from '../locale'
 import type {Page,Revision,Site} from '../model'
 import {noticeChanges} from '../form-notices'
-import {stopSince} from '../inquiry-replies'
+import {mayHaveGone,earlierAnswer,stopSince} from '../inquiry-replies'
 import {editable} from '../publisher-content'
 import {spokenTime} from '../schedule-time'
 import {newButtons,newForm,newPrices,pageChanges,samePage,siteChanges} from './differences'
@@ -112,7 +112,16 @@ export const replySummary:Summary=async(args,ctx)=>{
  if(!row||!await answerable(ctx.db,args))throw new ToolRefusal('changed','Inquiry unavailable or changed, or its status does not allow this. Read again.',{next:'Read pane.inquiries.list again before you decide what to do. Nothing was sent.'})
  const stop=await stopSince(ctx.db,String(args.id))
  if(stop)throw new ToolRefusal('said_stop',stop,{next:'Do not answer this inquiry by mail. Close it, or ask somebody at the company to phone.'})
- return {target:{id:String(args.id),...row},recipients:[row.email],text:args.body,items:['Email this answer','Subject: '+args.subject]}
+ const twice=await earlierAnswer(ctx.db,String(args.id),{subject:String(args.subject),body:String(args.body)})
+ if(twice)throw new ToolRefusal('outcome_unknown',mayHaveGone(twice),{next:'Nothing was sent now. Read what Pane sent under answers in pane.inquiries.list.'})
+ return {target:{id:String(args.id),...row},recipients:[row.email],text:args.body,items:['Email this answer','Subject: '+args.subject,...await beforeThis(args,ctx)]}
+}
+/** An answer that went before this one, or may have. A request from before it was said here is held to what it showed. */
+async function beforeThis(args:Args,ctx:ToolContext){
+ const shown=await asked(args,ctx),mark='Before this one: '
+ if(shown)return shown.filter(line=>line.startsWith(mark))
+ const earlier=await earlierAnswer(ctx.db,String(args.id))
+ return earlier?[`${mark}Pane sent this person “${earlier.subject}” on ${spokenTime(Date.parse(earlier.created_at),(await liveSite(ctx.db))?.site.automations?.timeZone)}. ${earlier.status==='accepted'?'The mail service took it.':'Nobody knows whether it went out.'}`]:[]
 }
 /** What a cancelled date or schedule would have published, and when. */
 export const cancelSummary=(verb:string,table:'pane_publisher_dates'|'pane_publisher_schedules'):Summary=>async(args,ctx)=>{

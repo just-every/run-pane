@@ -96,7 +96,9 @@ export async function placesPrivateResponse(request:Request,env:Bindings,session
  }catch(error){
   if(error instanceof PlaceChanged)return json({error:error.message+' Read it again.'},409)
   if(error instanceof LinkNotPermitted)return json({error:error.message},403)
-  if(error instanceof MailOff||error instanceof ResultUnread)return json({error:error.message},503)
+  // Mails left, so this is an answer and no error: a caller that reads "failed" would send them again.
+  if(error instanceof ResultUnread)return json({result:'unknown',next:error.message})
+  if(error instanceof MailOff)return json({error:error.message},503)
   throw error
  }
 }

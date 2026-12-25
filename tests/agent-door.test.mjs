@@ -1270,9 +1270,22 @@ test('an answer to an inquiry through the Business is called accepted, never sen
  assert.deepEqual([refused.delivery,refused.status,refused.messageKey,refused.next],['failed','new',undefined,undefined]);assert.match(refused.why,/^This person opted out/)
  assert.equal(a.mail.length,3,'Nobody is written to twice')
  assert.deepEqual((await item('tom')).answers.map(reply=>reply.delivery),['uncertain'])
+ // A new key makes no second mail of the same words, and other words are the agent's to weigh.
+ const again=async(name,body='It is $240.')=>act('pane.inquiries.reply',{id:name+'-inquiry',version:(await item(name)).version,subject:'Your windows',body})
+ const held=await again('tom');assert.equal(held.error,'outcome_unknown');assert.match(held.result.content[0].text,/nobody knows whether it went out/);assert.equal(a.mail.length,3)
+ // The mail service takes a mail and the store cannot write that down: the mail has left, and nothing says otherwise.
+ answer=()=>undefined
+ await a.db.prepare("CREATE TRIGGER lost_record BEFORE UPDATE OF status ON pane_inquiry_replies BEGIN SELECT RAISE(ABORT,'store closed'); END").run()
+ const left=await write('ida');assert.deepEqual([left.delivery,left.status],['accepted','new']);assert.match(left.unrecorded,/Do not send it again/)
+ assert.equal((await again('ida')).error,'outcome_unknown');assert.deepEqual(a.mail.map(([to])=>to),['rae@example.test','tom@example.test','lea@example.test','ida@example.test'])
+ // Every other write the store breaks is unknown, never "nothing was changed".
+ await a.db.prepare("CREATE TRIGGER lost_status BEFORE UPDATE OF status ON pane_messages BEGIN SELECT RAISE(ABORT,'store closed'); END").run()
+ const broken=await act('pane.inquiries.triage',{id:'lea-inquiry',version:(await item('lea')).version,status:'closed'});assert.equal(broken.error,'execution_failed')
+ for(const name of ['lost_record','lost_status'])await a.db.prepare('DROP TRIGGER '+name).run()
  // The owner reads the same in the inbox.
  const page=await (await a.request('/app/inquiries',{headers:{Cookie:a.cookie}})).text()
  assert.match(page,/Accepted means that the mail service took it, not that it was sent or read/)
+ answer=()=>Response.json({error:'business_mail_recipient_opted_out'},{status:403})
  const own=await a.request('/app/messages/reply',{method:'POST',headers:{Cookie:a.cookie,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({id:'lea-inquiry',confirm:'send-reply',subject:'Your windows',body:'It is $240.',idempotency:randomUUID()}).toString()})
  assert.equal(own.status,303);assert.match(new URL(own.headers.get('location'),origin).searchParams.get('notice'),/^Not sent\. This person opted out/)
 })

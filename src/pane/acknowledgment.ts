@@ -1,4 +1,5 @@
 import type { Bindings } from '../auth.server'
+import { recorded } from './mail-record'
 import { operatorMail } from '../mail.server.mjs'
 
 export type Acknowledgment = { subject: string; text: string; responseTime: string }
@@ -42,8 +43,8 @@ export async function deliverAcknowledgment(env: Bindings, id: string): Promise<
 
  const finish = async (status: DeliveryStatus, provider: string | null = null, providerId: string | null = null): Promise<DeliveryResult> => {
   // Erasure during the provider request must never recreate the message or its receipt.
-  await env.DB.prepare(`UPDATE pane_messages SET acknowledgment_status=?,acknowledgment_provider=?,acknowledgment_provider_id=?
-   WHERE id=? AND acknowledgment_status='sending'`).bind(status, provider, providerId, id).run()
+  await recorded(() => env.DB.prepare(`UPDATE pane_messages SET acknowledgment_status=?,acknowledgment_provider=?,acknowledgment_provider_id=?
+   WHERE id=? AND acknowledgment_status='sending'`).bind(status, provider, providerId, id).run())
   return { status }
  }
 

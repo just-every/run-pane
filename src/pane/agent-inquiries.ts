@@ -3,6 +3,7 @@ import { hearStop,throughRelay } from './stops/stops'
 import type { ApiIdentity } from './api-tokens'
 import { answered,replyToInquiry } from './inquiry-replies'
 import { notYetSent,throughBusiness } from './company-mail'
+import { mailOutcome } from './mail-record'
 import { delivery,deliveryView,salesToolStatus,statusStatement } from './sales-tool'
 
 // Run inside the audited batch. Its transaction already checks token, native
@@ -74,8 +75,8 @@ export async function inquiries(db:D1Database,session:ApiIdentity,query:URLSearc
    SELECT m.*,${version} AS version,${origin} AS cameFrom,a.answers,${sameAs} AS sameAs,${delivery} AS salesTool
    FROM receipts m LEFT JOIN ${answers} a ON a.id=m.id ORDER BY m.created_at DESC,m.id DESC`).bind(find,find,only,only,date,date,id,limit+1)])
  const {connection,status:salesTool}=salesToolStatus(tool)
- const items=(page.results.slice(0,limit) as {created_at:string;id:string;status:string;agreed:string|null;imported:string|null;oldPage:string|null;cameFrom:string|null;answers:string|null;salesTool:string|null}[])
-  .map(({oldPage,...item})=>({...item,agreed:item.agreed?JSON.parse(item.agreed):null,imported:importedFrom(item.imported,oldPage),cameFrom:item.cameFrom?JSON.parse(item.cameFrom):null,answers:item.answers?JSON.parse(item.answers):[],
+ const items=(page.results.slice(0,limit) as {created_at:string;id:string;status:string;acknowledgment:string;noticeStatus:string;agreed:string|null;imported:string|null;oldPage:string|null;cameFrom:string|null;answers:string|null;salesTool:string|null}[])
+  .map(({oldPage,...item})=>({...item,acknowledgment:mailOutcome(item.acknowledgment,item.created_at),noticeStatus:mailOutcome(item.noticeStatus,item.created_at),agreed:item.agreed?JSON.parse(item.agreed):null,imported:importedFrom(item.imported,oldPage),cameFrom:item.cameFrom?JSON.parse(item.cameFrom):null,answers:(item.answers?JSON.parse(item.answers) as {delivery:string;at:string}[]:[]).map(answer=>({...answer,delivery:mailOutcome(answer.delivery,answer.at)})),
    salesTool:deliveryView(item.salesTool?JSON.parse(item.salesTool):null,connection,item.status,!!item.imported)}))
  const last=items.at(-1)
  return {total:(count.results[0] as {total:number}).total,salesTool,items,next:last&&page.results.length>limit?btoa(JSON.stringify([last.created_at,last.id])):null}
@@ -130,7 +131,10 @@ export async function reply(env:Bindings,session:ApiIdentity,input:Record<string
   after:[db.prepare(`UPDATE pane_activity SET agent=?,details=? WHERE sequence=(SELECT MAX(sequence) FROM pane_activity)
    AND action='enquiry.reply' AND agent IS NULL AND EXISTS(SELECT 1 FROM pane_inquiry_replies r WHERE r.id=? AND r.status='sending' AND pane_activity.subject='enquiry:'||r.message_id)`)
    .bind(session.tokenId,JSON.stringify({classes:['external','sensitive'],decision:'authorized',items:1}),input.idempotency)]})
- const row=sent&&await db.prepare(`SELECT m.status,${version} AS version FROM pane_messages m WHERE m.id=?`).bind(id).first<{status:string;version:number}>()
- return row?{id,reply:sent.id,delivery:sent.status,...(sent.why?{why:sent.why}:{}),status:row.status,version:row.version,
-  ...(throughBusiness(env)&&['accepted','uncertain','sending'].includes(sent.status)?{messageKey:'pane-reply:'+sent.id,next:notYetSent}:{})}:null
+ if(!sent)return null
+ // The mail has left or failed by now. That the inquiry cannot be read, or was erased meanwhile, changes nothing about it.
+ const row=await db.prepare(`SELECT m.status,${version} AS version FROM pane_messages m WHERE m.id=?`).bind(id).first<{status:string;version:number}>().catch(()=>undefined)
+ if(row===null&&sent.status==='failed')return null
+ return {id,reply:sent.id,delivery:sent.status,...(sent.why?{why:sent.why}:{}),...(sent.unrecorded?{unrecorded:sent.unrecorded}:{}),...(row?{status:row.status,version:row.version}:{}),
+  ...(throughBusiness(env)&&['accepted','uncertain','sending'].includes(sent.status)?{messageKey:'pane-reply:'+sent.id,next:notYetSent}:{})}
 }
