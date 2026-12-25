@@ -107,7 +107,9 @@ export async function fallen(db:D1Database,before:Open[]){
  return ended.flatMap(({target,due,state,reason,follows,site,live})=>{
   const planned=JSON.parse(site) as Site,before=live?JSON.parse(live) as Site:null,changed=before&&!target?changedParts(planned,before):[]
   // Words that somebody published early are no loss.
-  const left=changed.filter(part=>!website||!holds(website,planned,[part]))
+  const missing=changed.filter(part=>!website||!holds(website,planned,[part]))
+  // The day that brings back today's words is lost all the same when the day before it was planned anew.
+  const left=!missing.length&&follows&&reason==='Planned again'?changed:missing
   if(target?outAnyway(planned,website,target):changed.length&&!left.length)return []
   let what=target??''
   if(target)try{const copy:any=selectedCopy(planned,target);what=copy.content?.title??copy.title}catch{/* Its target names it. */}

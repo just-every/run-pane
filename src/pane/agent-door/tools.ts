@@ -147,7 +147,7 @@ const planLine=(ctx:ToolContext)=>({id,title,target,due,by,state,why,follows}:Ag
 /** What the owner reads under a yes to a date, and the agent with it. */
 const dated=async({state,at,then}:Args,_:Args,ctx:ToolContext)=>{
  const zone=(await liveSite(ctx.db))?.site.automations?.timeZone,days=[{at},...then??[]].map(day=>spokenTime(Date.parse(day.at),zone))
- return then?`The days are set: ${days.join('; ')}. Only a change to one of the same pages or settings ends them, and then all that are still ahead.`
+ return then?`${days.length} days are set, the first on ${days[0]}, the last on ${days.at(-1)}. Only a change to one of the same pages or settings ends them, and then all that are still ahead.`
   :`${state==='pending'?'It waits for a review in Pane, planned for':'It goes public on'} ${days[0]}. Only a change to the same page or entry ends this.`
 }
 
@@ -297,8 +297,15 @@ async function chooseBlog(db:D1Database,args:Args){
   {next:blogs.length?'Send blog with one of these ids.':'Ask the owner to create and publish a blog in Pane first.'})
 }
 
-/** For the owner, under a yes that ended a date. The door shows 300 letters. */
-const endedDates=(lost:{what:string;spoken:string}[])=>`This ended ${lost.length===1?'a planned date':lost.length+' planned dates'}: ${lost.map(({what,spoken})=>`${what}, ${spoken}`).join('; ')}.`.slice(0,170)
+/** For the owner, under a yes that ended a date. The door shows 300 letters, so what has no room there is counted and not cut. */
+const endedDates=(lost:{what:string;spoken:string}[],room:number)=>{
+ const start=`This ended ${lost.length===1?'a planned date':lost.length+' planned dates'}`,named=lost.map(({what,spoken})=>`${what}, ${spoken}`)
+ for(let count=named.length;count;count--){
+  const text=`${start}: ${named.slice(0,count).join('; ')}${count<named.length?`; and ${named.length-count} more, listed under Sites`:''}.`
+  if(text.length<=room)return text
+ }
+ return start+', listed under Sites.'
+}
 
 /** A draft or post is one row in the database. Only an export, which Pane stores in parts, may be larger. */
 const most=1_900_000
@@ -336,7 +343,7 @@ export function paneTools(env:Bindings):ToolDefinition[]{
    if(chosen&&route.path.startsWith('/posts/'))native.blog=chosen
    const plans=readOnly||schemas||route.grant==='inbox'?[]:await openPlans(ctx.db)
    const result=await callPane(env,ctx,route,native,!readOnly,chosen),lost=await fallen(ctx.db,plans)
-   const said=[...(did?[await did(result,args,ctx)]:[]),...(lost.length?[endedDates(lost)]:[])].join(' ')
+   const done=did?await did(result,args,ctx):'',said=[...(lost.length?[endedDates(lost,Math.max(60,299-done.length))]:[]),...(done?[done]:[])].join(' ')
    return {result:{...(output?await output(result,args,ctx):result),...(lost.length?{datesDropped:lost,datesNext:'These will not go public. Tell the owner. If they are still wanted, prepare the pages again with everything they should say and ask for the dates again. Where a page changes on several days, ask for all its days in one pane.site.schedule with before, the day it had as the first. Then prepare every other page of a dropped date on its own and give it its date again.'}:{})},...(said?{did:said}:{})}
   },
  },{commitment:cents}))]

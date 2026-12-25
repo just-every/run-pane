@@ -58,7 +58,7 @@ export async function series(t){
  await look()
  // The owner goes on from the last of the drafts before the yes. Their page is no part of the series.
  const {draft:newest}=await a.owner('/api/pane'),more=structuredClone(newest.site);more.pages.find(page=>page.slug==='contact').body='Call us.';await a.owner('/api/pane/prepare',{site:more,base:newest.id})
- const {did}=await a.answer(pending);assert.match(did,/^The days are set: .*; .*; .*\. Only a change to one of the same pages or settings ends them, and then all that are still ahead\.$/)
+ const {did}=await a.answer(pending);assert.match(did,/^3 days are set, the first on .*, the last on .*\. Only a change to one of the same pages or settings ends them, and then all that are still ahead\.$/)
  assert.deepEqual(await dates(),all('agreed'));await look()
  const {schedules}=ok(await agent('pane.site.schedules')),head=schedules.find(plan=>!plan.follows)
  assert.deepEqual(schedules.map(({at,state,follows})=>[at,state,follows]),[[at(3),'scheduled',head.id],[at(2),'scheduled',head.id],[at(1),'scheduled',undefined]])
