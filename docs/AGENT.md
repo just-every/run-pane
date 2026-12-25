@@ -746,11 +746,21 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.35 use the [switch checklist](../CHANGELOG.md). It has no migration. Pause and drain before each
+For 0.1.36 use the [switch checklist](../CHANGELOG.md). It applies `0070_plan_forms.sql`, `0071_unanswered_dates.sql`,
+`0072_series.sql` and `0073_stopped_requests.sql` once, in this order, before its Worker serves. Pause and drain before each
 switch, and wait until no request at `/agents` still reads **Approved. The action is running**. Keep both stores, the
 full ledger, audit, receipts and access controls.
 
-From 0.1.30 to 0.1.34 a lasting yes that the owner took back could return, when an earlier yes to the same kind
+After the update compare `dates` in `pane.site.status` with what the owner expects. Until 0.1.35 a new plan took the
+pages of an earlier one along, and the update leaves such a plan as it is. Prepare a page with the wrong day again and
+ask for its date again. Then have the owner look under **Inquiries** for answers marked as unknown.
+
+Before an undo to 0.1.35, and while 0.1.36 still serves, decide what waits at `/agents`. While 0.1.35 serves, plan no
+second page, because that takes the first one's day away, and send no answer twice when a call ends in an error: the
+mail may have left. 0.1.35 publishes the agreed days of a series and shows only the next one. Go back as
+[Go back](../OPERATIONS.md#go-back) says for new migrations, and leave 0070 to 0073 recorded.
+
+**Earlier 0.1.35 switch.** It has no migration. From 0.1.30 to 0.1.34 a lasting yes that the owner took back could return, when an earlier yes to the same kind
 finished after it. The update stops that and does not undo it: a lasting yes that already returned still
 stands. So have the owner open `/agents` once 0.1.35 serves and take back, under
 **Goes out without asking you**, every kind they do not want. Only then may they loosen a rule they set to
