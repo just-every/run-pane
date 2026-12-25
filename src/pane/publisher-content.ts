@@ -114,16 +114,16 @@ export function onlyPostWork(draft:Site,snapshot:Site){
 export function withoutDrafted(base:Site|null,live:Site|null,slugs:unknown,scopes:string[]):Site|null{
  if(!Array.isArray(slugs)||!slugs.length||slugs.length>100||slugs.some(slug=>typeof slug!=='string'))throw new PublishingError('site.leaveOut must be a list of page slugs, such as ["summer-course"].',400)
  if(!scopes.includes('site:pages'))throw new PublishingError('Taking a new page out of the draft needs a grant that can add pages.',403)
- if(!base||!live)throw new PublishingError('Before the first publication send every page the website needs. A page you leave out is then not in the draft.',400)
+ if(!base)throw new PublishingError('There is no draft to take a page out of. Send the pages the website needs.',400)
  const leaving=new Set<Page>()
  for(const slug of slugs){
-  if(live.pages.some(page=>page.slug===slug||pageId(page)===slug))throw new PublishingError(label('Page','under leaveOut',slug)+' is already part of the website. Only the owner takes it away, in Sites.',403)
+  if(live?.pages.some(page=>page.slug===slug||pageId(page)===slug))throw new PublishingError(label('Page','under leaveOut',slug)+' is already part of the website. Only the owner takes it away, in Sites.',403)
   const page=base.pages.find(page=>page.slug===slug)
   if(page&&!editable(base,page))throw new PublishingError(label('Page','under leaveOut',slug)+' is not one you can change.',403)
   if(page)leaving.add(page)
  }
  const pages=base.pages.filter(page=>!leaving.has(page)),placed=new Set(pages.map(page=>page.formId)),gone=new Set([...leaving].map(page=>page.formId))
- return {...base,pages,...(base.forms?{forms:base.forms.filter(form=>!gone.has(form.id)||placed.has(form.id)||live.forms?.some(old=>old.id===form.id))}:{})}
+ return {...base,pages,...(base.forms?{forms:base.forms.filter(form=>!gone.has(form.id)||placed.has(form.id)||live?.forms?.some(old=>old.id===form.id))}:{})}
 }
 
 /** Who can free an address that a page in the trash holds. A page that was closed to visitors is not named to an agent. */

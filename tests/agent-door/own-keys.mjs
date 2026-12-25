@@ -68,7 +68,10 @@ export async function ownAgent(t){
  assert.equal((await a.db.prepare('SELECT COUNT(*) AS n FROM pane_revisions').first()).n,0)
 
  // Working publishes, unless the owner wants to say yes to that.
- const first=ok(await work.agent.act('pane.site.prepare',draft))
+ // A page tried out in the first draft leaves it again, before anything is public.
+ const tried=ok(await work.agent.act('pane.site.prepare',{...draft,site:{...draft.site,pages:[...pages,{slug:'trial',title:'Trial',body:'Only a test.'}]}}))
+ const first=ok(await work.agent.act('pane.site.prepare_pages',{version:tried.version,site:{leaveOut:['trial']}}))
+ assert.deepEqual(ok(await work.agent('pane.site.pages')).site.pages.map(page=>page.slug),['home','contact'])
  assert.equal(ok(await work.agent.act('pane.site.publish',{version:first.version,revision:first.id})).state,'live')
  const {document}=await a.owner('/agents/api/policy')
  await a.owner('/agents/api/policy',{document:{...document,rules:[{id:'public',class:'live',do:'approval',approver:['role:owner'],wait:'P30D'},...document.rules]}},'PUT')
