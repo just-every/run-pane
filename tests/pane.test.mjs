@@ -382,8 +382,8 @@ test('an approved form acknowledgment reaches the provider once with owner wordi
   providerStatus = 400
   const refused = crypto.randomUUID()
   assert.equal((await submit(refused)).status, 303, 'A refused email never costs the visitor or the inbox the message')
-  assert.equal(await noticed(refused), 'failed')
-  assert.match(await (await app.request(hosted + '/app/inquiries', {headers: {Cookie: cookie}})).text(), /Notice to the people chosen for this form could not be sent/)
+  assert.equal(await noticed(refused), 'pending', 'Nothing left, so Pane tries again later')
+  assert.match(await (await app.request(hosted + '/app/inquiries', {headers: {Cookie: cookie}})).text(), /Notice to the people chosen for this form refused by the mail service, Pane tries again/)
   providerStatus = 202
   assert.equal((await notice('')).status, 200)
   const quiet = crypto.randomUUID(), sent = deliveries.length
