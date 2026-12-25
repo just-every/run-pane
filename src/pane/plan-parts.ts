@@ -1,4 +1,5 @@
 import {normalizeSite} from './content'
+import {usDefaults} from './locale'
 import type {Page,Site} from './model'
 import {pageId} from './pages'
 import {givenReplySentence,standardReplySentence} from './reply-sentence'
@@ -61,6 +62,14 @@ export function withParts(source:Site,now:Site,changed:string[]):Site|null{
  const forms=of('form:').map(([,form])=>form)
  try{return normalizeSite({...Object.fromEntries(of('site:')),...(forms.length||now.forms?{forms}:{}),...(now.posts?{posts:now.posts}:{}),pages:of('page:').map(([,page])=>page)})}
  catch{return null}
+}
+const priceList=(site:Site,part:string)=>JSON.stringify((parts(site).get(part) as Page|undefined)?.business?.prices??[])
+/** Why a plan cannot go public as the website is now, although nobody has other words for its pages. A price on a page names no currency of its
+ * own, so what was agreed in one is no promise in another. Undefined when nothing stands in its way. */
+export function obstacle(planned:Site,before:Site,now:Site):string|undefined{
+ const changed=changedParts(planned,before),[was,is]=[planned,now].map(site=>site.locale?.currency??usDefaults.currency)
+ if(was!==is&&changed.some(part=>part.startsWith('page:')&&priceList(planned,part)!==priceList(before,part)))return `Its prices were written in ${was}, and the website now shows ${is}.`
+ return withParts(planned,now,changed)?undefined:'It needs something that is no longer on the website, such as the form it shows.'
 }
 
 /** The version that was public when a draft was saved. */

@@ -239,7 +239,9 @@ Restoring an earlier version cannot bring back a Vane address that is no longer 
   form, setting, post or entry changes. The yes is judged on the state at that moment.
   `dates` in `pane.site.status` lists what goes public by itself and when, what waits for a yes
   to its date and until when a yes works (`answerBy`), and each date that was dropped in the last two weeks,
-  with the reason. A request that nobody answered in time is one of them. The owner reads the
+  with the reason. A request that nobody answered in time is one of them. A date with a `problem` will
+  not go public as the website is now: the owner took away the form the page shows, or changed the currency
+  in which its prices were written. The owner reads the
   same list under **Sites**, with a link to every request. A change that ends a date says so in
   its own answer, in `datesDropped`.
 - **Several dates** can stand beside each other. After a request for a date the next draft starts

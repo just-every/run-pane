@@ -1,7 +1,7 @@
 import {approvalStatements,contentHash,publicationTarget,revisionStatement} from './content'
 import type {Revision,Site} from './model'
 import {pageId} from './pages'
-import {changedParts,holds,liveWhen,onto,overtaken,planTitle,withParts} from './plan-parts'
+import {changedParts,holds,liveWhen,obstacle,onto,overtaken,planTitle,withParts} from './plan-parts'
 import {checkPublicationScope,explained,onlyFields,publicationClasses,PublishingError} from './publisher-content'
 import {ownerCheck,type OwnerProof,type Policy} from './publisher-control'
 import {publisherCheck,publisherState,snapshot,type Publisher} from './publishing'
@@ -92,7 +92,7 @@ async function moved(db:D1Database,publisher:Publisher,plan:Pick<Plan,'live'|'re
  // Somebody can have gone on from the last draft of a series before the yes. What it plans is still no change of theirs.
  const own=changedParts(target.site,before.site),rest=last&&holds(draft.site,last,own)?withParts(live.site,draft.site,own):draft.site
  const site=onto(target.site,before.site,live.site),kept=rest&&onto(target.site,before.site,rest)
- if(!site||!kept)throw conflict()
+ if(!site||!kept||obstacle(target.site,before.site,live.site))throw conflict()
  checkPublicationScope(site,live.site,JSON.parse(current.scopes))
  const checks=[publisherCheck(db,publisher,current,{classes:publicationClasses(site,live.site),decision:current.publication,scheduled:true},undefined,plan.revision),
   db.prepare(`UPDATE pane_audit_context SET valid=EXISTS(SELECT 1 FROM pane_revisions r JOIN pane_state s ON s.id=1 AND s.live=?
