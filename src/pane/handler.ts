@@ -377,7 +377,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    result=env.PANE_LIVE?await liveCall(env,action==='privacy/erase'?'/privacy/erase':'/privacy/find',{email,confirm:input.confirm,actor:privacyActor}):action==='privacy/erase'?await erasePersonData(env.DB,email,input.confirm,privacyActor,[],env.SESSION_SECRET):await findPersonData(env.DB,email)
    if(action==='privacy/export')return new Response(JSON.stringify(result,null,2),{headers:{'content-type':'application/json','content-disposition':'attachment; filename="pane-person.json"','cache-control':'no-store'}})
    if(action==='privacy/find'&&!api){const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id),caps,actor);data.privacyRequest=result as import('./privacy').PersonPrivacy;return document('Person privacy request',workspace(data,'/app/inquiries',''))}
-   notice='Person data erased. Backup and replay fences are retained; Pane has asked no other service to erase its copies: that is still for you to do.'+(action==='privacy/erase'?copiesNotice((result as Awaited<ReturnType<typeof erasePersonData>>).crmDeliveries):'');back='/app/inquiries'
+   notice='Person data erased. Pane keeps marks without a name or an address, so that no older backup brings this person back. It has asked no other service to erase its copies: that is still for you to do.'+(action==='privacy/erase'?copiesNotice((result as Awaited<ReturnType<typeof erasePersonData>>).crmDeliveries):'');back='/app/inquiries'
   }else if(action==='ownership/transfer'){
    result=await transferOwnership(env,request,input);notice='Ownership transferred. Sign in again as an editor.';back='/signin?returnTo=%2Fapp'
   }else if(action==='team/revoke'){
@@ -535,7 +535,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
     wire.prepare('DELETE FROM pane_messages WHERE id=?').bind(id),
     ...await agentErasure(env.DB,env.SESSION_SECRET,[id]),
    ]);const elsewhere=copiesElsewhere(copies.results as {message_id:string;copies:string}[])
-   result={erased:id,crmDeliveries:elsewhere};notice='Contact message erased. Its replay fence is retained.'+copiesNotice(elsewhere);back='/app/inquiries'
+   result={erased:id,crmDeliveries:elsewhere};notice='Contact message erased. Pane keeps a mark without any of its words, so that it cannot come back.'+copiesNotice(elsewhere);back='/app/inquiries'
   } else return json({error:'Not found.'},404)
   if(result&&typeof result==='object'&&'site' in result)result=visibleRevision(result as import('./model').Revision,caps,actor,'created_at' in result?scopes:undefined)
   return api?json(result):new Response(null,{status:303,headers:{location:back+(back.includes('?')?'&':'?')+'notice='+encodeURIComponent(notice)}})
