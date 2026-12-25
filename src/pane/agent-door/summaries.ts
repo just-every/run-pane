@@ -49,8 +49,8 @@ function unseen(page:Page):string[]{
   ...(same(page.search??{},{})?[]:[`Search result for ${page.title}: ${title||'standard title'}. ${description||'Standard description.'}${noindex?' Hidden from search.':''}${canonical?' Points to '+canonical+'.':''}`])]
 }
 /** A request stays open for days, longer than many a planned time. A request from before other changes left it alone keeps the line it was asked with. */
-const needsYes='It needs your yes before then.'
-const onlyThen=async(args:Args,ctx:ToolContext)=>(await asked(args,ctx))?.find(line=>line.startsWith(needsYes))??needsYes+' Other changes to the website leave this request and your yes alone. Only a change to the same page or entry ends them.'
+const needsYes='It needs your yes before then'
+const onlyThen=async(args:Args,ctx:ToolContext)=>(await asked(args,ctx))?.find(line=>line.startsWith(needsYes))??needsYes+', and before this request expires if that is sooner. Other changes to the website leave this request and your yes alone. Only a change to the same page or entry ends them.'
 /** What the owner was shown while this very call waits for their yes, or null when it is only being asked now. */
 export async function asked(args:Args,ctx:ToolContext):Promise<string[]|null>{
  const row=await ctx.db.prepare(`SELECT json_extract(saved,'$.summary.items') AS items FROM agent_door_approvals

@@ -444,6 +444,12 @@
       "name": "0070_plan_forms.sql",
       "sha256": "df0ef85bd2244efeb271fe9df3acddb2a84804a782dd49d610b4bd65609cbad1",
       "sql": "-- A planned page with a form of its own stood or fell with every form of the website, because all forms\n-- were one setting. Each form is now a part of its own. The triggers of 0068 read this view by its name,\n-- and no stored row changes. The order of the forms is no part: no visitor sees it.\nDROP VIEW pane_revision_parts;\nCREATE VIEW pane_revision_parts AS\n SELECT r.id AS revision,'page:'||COALESCE(json_extract(p.value,'$.id'),json_extract(p.value,'$.slug')) AS part,p.value AS value\n FROM pane_revisions r,json_each(r.site,'$.pages') p\n UNION ALL SELECT r.id,'form:'||json_extract(f.value,'$.id'),f.value FROM pane_revisions r,json_each(r.site,'$.forms') f\n UNION ALL SELECT r.id,'site:'||s.key,s.value FROM pane_revisions r,json_each(r.site) s WHERE s.key NOT IN ('pages','posts','forms');\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0071_unanswered_dates.sql",
+      "sha256": "3fcf3702e8df2592825efddb42111f53e54b0f13e86c1396341174d1422de858",
+      "sql": "-- A request for a date that nobody answered loses what it carried once it has expired. What it asked for stays here,\n-- so that the owner and the agent can still read that this did not go public. It names a version and a target, no person.\nCREATE TABLE pane_unanswered_dates(id TEXT PRIMARY KEY, target TEXT, revision TEXT NOT NULL, at TEXT NOT NULL);\nCREATE TRIGGER pane_date_unanswered AFTER UPDATE OF saved ON agent_door_approvals\nWHEN OLD.state IN ('pending','expired') AND NEW.state IN ('pending','expired') AND json_type(OLD.saved,'$.args') IS NOT NULL AND json_type(NEW.saved,'$.args') IS NULL\n AND json_extract(OLD.saved,'$.withdrawn') IS NULL AND json_extract(OLD.saved,'$.tool') IN ('pane.site.schedule','pane.dates.date','pane.posts.date') BEGIN\n INSERT OR IGNORE INTO pane_unanswered_dates(id,target,revision,at)\n SELECT OLD.id,json_extract(OLD.saved,'$.args.target'),json_extract(OLD.saved,'$.args.revision'),json_extract(OLD.saved,'$.args.at')\n WHERE json_extract(OLD.saved,'$.args.revision') IS NOT NULL AND json_extract(OLD.saved,'$.args.at') IS NOT NULL;\nEND;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
