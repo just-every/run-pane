@@ -10,7 +10,7 @@ import { inboxLink, mailOn, mailOperator, mailTeam, operators, siteOwner, type T
 import { isAddress, mailName } from './visitor-text'
 
 export type FormNotice = {form:string;name:string;recipients:string[]}
-export type NoticeStatus = {email:boolean;forms:FormNotice[];/** Every form that is not listed. */otherForms:string[];note:string}
+export type NoticeStatus = {email:boolean;forms:FormNotice[];/** Every form that is not listed. */otherForms:string[];note:string;/** Only while people may not know of an inquiry that waits. */trouble?:string}
 /** The list for every form without one of its own. */
 export const everyOther='*'
 /** In place of addresses: the site owner, who gets the sender's name and a link but no answers. */
@@ -44,13 +44,21 @@ export async function noticeForms(db:D1Database):Promise<{id:string;name:string}
  return [...forms].map(([id,name])=>({id,name}))
 }
 
+/** Inquiries of the last days that still wait and whose email was refused or got no clear answer: somebody has to look, for no email can say so. */
+async function untold(db:D1Database,now=Date.now()):Promise<string|undefined>{
+ const row=await db.prepare(`SELECT COUNT(*) AS count,MIN(created_at) AS first,(SELECT json_extract(r.site,'$.automations.timeZone') FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1) AS zone
+  FROM pane_messages WHERE status='new' AND created_at>?1 AND noticed_at IS NOT NULL AND (notice_status IN ('pending','failed','uncertain') OR notice_status='sending' AND noticed_at<=?2)`)
+  .bind(new Date(now-3*aDay).toISOString(),now-againAfter).first<{count:number;first:string;zone:string|null}>()
+ return row?.count?`The mail service did not clearly take the email about ${row.count===1?'an inquiry that still waits':row.count+' inquiries that still wait'}, since ${spokenTime(Date.parse(row.first),row.zone??undefined)}. Perhaps nobody was told. Look at every inquiry that needs a reply, and ask whoever runs your hosting to look at the mail service.`:undefined
+}
 /** Who is told about new messages, for people and agents who read the inbox. */
 export async function noticeStatus(env:Bindings):Promise<NoticeStatus>{
+ const trouble=await untold(env.DB)
  const email=mailOn(env),saved=await lists(env.DB)
  const otherForms=saved.get(everyOther)??(await env.DB.prepare("SELECT 1 FROM pane_revisions r JOIN pane_state s ON s.live=r.id WHERE s.id=1 AND json_extract(r.site,'$.inquiryNotice')").first()?[ownerOnly]:[])
  const own=[...saved].filter(([form])=>form!==everyOther),names=own.length?new Map((await noticeForms(env.DB)).map(form=>[form.id,form.name])):undefined
  const forms=own.map(([form,recipients])=>({form,name:names?.get(form)??form,recipients}))
- return {email,forms,otherForms,note:!email?'Mail is off here, so Pane emails nobody when a form arrives. Look at the inbox regularly.'
+ return {email,forms,otherForms,...(trouble?{trouble}:{}),note:!email?'Mail is off here, so Pane emails nobody when a form arrives. Look at the inbox regularly.'
   :otherForms.length||forms.some(form=>form.recipients.length)?'Pane emails these people within a minute after a form arrives. An empty list means that nobody is emailed. The owner changes this in Inquiries, under Email when a form arrives.'
   :'Pane emails nobody when a form arrives. The owner can choose people in Inquiries, under Email when a form arrives.'}
 }

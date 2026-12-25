@@ -1426,6 +1426,8 @@ node scripts/pane.mjs outcomes --origin http://127.0.0.1:8787 --token-file /priv
   other form. An empty list is nobody. The word `owner` in place of an address is the
   site owner, who gets the sender's name and a link without the answers. Only the
   owner changes this, in **Inquiries → [Email when a form arrives](INBOX-AND-VISITS.md#email-when-a-form-arrives)**.
+  `notices.trouble` is there only while the mail service did not clearly take the email about
+  an inquiry that still waits. Tell the owner the same day, for no email can.
   `noticeStatus` on an item is `accepted` when the mail service took that email,
   `pending` until then, also while Pane tries a refused email again, `failed` or `suppressed` when it did not,
   `uncertain` when nobody knows, and `off` when nobody was to be emailed.
