@@ -101,6 +101,14 @@ export async function plannedDates(t){
  now=start+9*day+60_000;await tick()
  assert.match(await publicly('hours'),/Autumn hours/)
 
+ // Fifty dates that fell, all due earlier, do not push the one that was agreed off the lists.
+ const {pending:gutters}=await ask(await draft({slug:'gutters',title:'Gutters',body:'We clear gutters.'}),at(19));await a.answer(gutters)
+ const {columns}=await a.db.prepare("SELECT group_concat(name) AS columns FROM pragma_table_info('pane_publisher_schedules') WHERE name NOT IN ('id','version')").first()
+ await a.db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<50) INSERT INTO pane_publisher_schedules(id,version,${columns})
+  SELECT 'fell-'||i,version+1000+i,${columns} FROM n,(SELECT * FROM pane_publisher_schedules WHERE state='cancelled' AND reason IS NOT NULL ORDER BY rowid DESC LIMIT 1)`).run()
+ assert.deepEqual((await dates()).filter(([,state])=>state==='agreed'),[['Gutters','agreed']]);assert.match(await a.page('/app/sites'),/Gutters · Goes public/)
+ await a.db.prepare("DELETE FROM pane_publisher_schedules WHERE id LIKE 'fell-%'").run()
+
  // A request that ends before its date without an answer says until when it needs the yes, and stays on the list as not published.
  const {document:rules}=await a.owner('/agents/api/policy')
  await a.owner('/agents/api/policy',{document:{...rules,rules:rules.rules.map(rule=>rule.id==='ask'?{...rule,wait:'P1D'}:rule)}},'PUT')

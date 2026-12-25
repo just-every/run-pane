@@ -37,12 +37,13 @@ const asRow=(plan:HeldPlan):Row=>({...plan,reason:null})
  * With a person, only the posts and entries that this person's agents planned are named. */
 export async function agentPlans(db:D1Database,live?:Site,now=Date.now(),person?:string):Promise<AgentPlan[]>{
  const since=now-14*86_400_000
- const {results}=await db.prepare(`SELECT p.*,t.operator_id AS operator FROM (
+ // Every plan is a whole website to read, so there is an end to them. Those that fell never take the place of one that is ahead.
+ const {results}=await db.prepare(`SELECT * FROM (SELECT p.*,t.operator_id AS operator,ROW_NUMBER() OVER(PARTITION BY p.state IN ('pending','scheduled') ORDER BY p.due) AS place FROM (
    SELECT id,agent,target,revision,NULL AS live,due,state,reason,NULL AS nr FROM pane_publisher_dates d WHERE NOT EXISTS(SELECT 1 FROM pane_publisher_dates n WHERE n.target=d.target AND n.rowid>d.rowid)
    UNION ALL SELECT id,agent,NULL,revision,live,due,state,reason,rowid FROM pane_publisher_schedules
   ) p JOIN pane_api_tokens t ON t.id=p.agent
   WHERE p.state IN ('pending','scheduled') OR p.due>?1 AND (p.state IN ('stale','missed','refused') OR p.state='cancelled' AND p.reason IS NOT NULL)
-  ORDER BY p.due LIMIT 50`).bind(since).all<Row>()
+  ) WHERE place<=50 ORDER BY due`).bind(since).all<Row>()
  const held=(await heldPlans(db,now)).map(asRow)
  const rows=[...results,...held].filter(row=>!person||!row.target||row.operator===person),fell=rows.filter(row=>!row.target&&!open.includes(row.state))
  // What took the place of a dropped plan can be over by now: it went public, was called off, or fell and is named itself.
