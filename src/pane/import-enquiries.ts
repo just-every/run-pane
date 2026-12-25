@@ -50,7 +50,7 @@ export function pastEnquiries(items:string,origin:string,people:number):{rows:Pa
 const imported="json_extract(m.submission,'$.imported.import')"
 export async function countPastEnquiries(db:D1Database,summary:PastEnquirySummary,importId:string,rows:PastEnquiry[]):Promise<PastEnquiryCounts>{
  const stored=(await db.prepare(`SELECT COUNT(*) AS n FROM pane_messages m WHERE ${imported}=?`).bind(importId).first<{n:number}>())!.n
- const opened=new Set(summary.openSince?(await db.prepare(`SELECT m.id FROM pane_messages m WHERE ${imported}=? AND m.created_at>=? AND m.status!='spam'`).bind(importId,summary.openSince).all<{id:string}>()).results.map(row=>row.id):[])
+ const opened=new Set(summary.openSince?(await db.prepare(`SELECT m.id FROM pane_messages m WHERE ${imported}=? AND m.created_at>=? AND m.status='new'`).bind(importId,summary.openSince).all<{id:string}>()).results.map(row=>row.id):[])
  if(!rows.length)return {inExport:summary.count,stored,elsewhere:summary.count-stored,...(summary.openSince?{needsReply:{count:opened.size}}:{})}
  const fresh=await newEnquiries(db,rows),open=[...rows.filter(row=>row.status==='new'&&opened.has(row.id)),...fresh.filter(row=>row.status==='new')],newest=listed(fresh)
  const ids=JSON.stringify(rows.map(row=>row.id))

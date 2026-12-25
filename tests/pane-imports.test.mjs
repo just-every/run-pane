@@ -668,6 +668,7 @@ test('past answers from a form service come in once, whatever else is exported l
  // The same import again changes nothing, whatever the owner did meanwhile. A later export shows and opens only who is new.
  await own('/api/pane/messages/update',{id:(await f.db.prepare("SELECT id FROM pane_messages WHERE email='noor@example.test'").first()).id,status:'closed'})
  await ok(await call('apply',{source:rest,openSince,fingerprint:since.fingerprint}));assert.deepEqual((await people()).Pia,inbox.Pia);assert.equal((await people()).Noor.status,'closed')
+ assert.deepEqual(names((await agent('pane.imports.plan',{source:rest,openSince})).enquiries.needsReply.newest).map(row=>row[0]),['Pia Lind'],'Whoever was dealt with no longer needs a reply')
  const more=answers([ana,ana,owl,gus,eve,noor,pia,quin]);assert.deepEqual(names((await agent('pane.imports.plan',{source:more})).enquiries.newest).map(row=>row[0]),['Quin Ode'])
  const again=await ok(await call('dry-run',{source:more,openSince}));assert.deepEqual([again.report.enquiries.needsReply.count,again.report.enquiries.needsReply.newest[0].name],[1,'Quin Ode'])
  const third=await ok(await call('apply',{source:more,openSince,fingerprint:again.fingerprint}));inbox=await people();assert.deepEqual([inbox.Noor.status,inbox.Pia.status,inbox.Quin.status],['closed','new','new'])
