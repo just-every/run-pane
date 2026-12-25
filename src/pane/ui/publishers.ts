@@ -36,11 +36,11 @@ export function publishers(data:Awaited<ReturnType<typeof publishingControls>>&{
   return `<article class="card"><h3>${escape(grant?.name)} · ${plan.state==='pending'?'Review needed':'Scheduled'}</h3>
    <p>Publish what this revision changes at ${when(new Date(plan.due),'full',zone,locale)} (<code>${at}</code>), up to 15 minutes late. Pages it did not change stay as they are on the website by then.</p>
    <p>Revision <code>${escape(plan.revision)}</code> · Agent <code>${escape(plan.agent)}</code></p>
-   ${plan.reason?'<p>'+escape(plan.reason)+'</p>':''}
+   ${plan.reason?'<p>'+escape(plan.reason)+'</p>':''}${plan.later?`<p>The same pages change again on ${plan.later===1?'1 later day, which ends':plan.later+' later days, which end'} with it. Every day is listed in <a href="/app/sites">Sites</a>.</p>`:''}
    <div class="actions"><a class="text-link" href="/preview/${encodeURIComponent(plan.revision)}">Preview exact revision</a>
    ${plan.state==='pending'?form('/app/publishers/schedule-approve',fields,'Approve schedule','primary')+
     form('/app/publishers/schedule-deny',fields,'Deny','secondary'):''}
-   ${form('/app/publishers/schedule-cancel',fields,'Cancel schedule','secondary')}</div></article>`
+   ${form('/app/publishers/schedule-cancel',fields,plan.later?`Cancel schedule and ${plan.later} later day${plan.later===1?'':'s'}`:'Cancel schedule','secondary')}</div></article>`
  }).join('')
  const dates=data.dates.map(plan=>{
   const fields=hidden('id',plan.id)+hidden('revision',plan.revision)+hidden('at',plan.at)+hidden('target',plan.target)+hidden('hash',plan.hash)

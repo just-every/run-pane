@@ -6,8 +6,8 @@ import {spokenTime} from './schedule-time'
 
 /** A date an agent asked for that waits for a person's yes, needed by the end of the request or by the date itself, whichever comes first.
  * lapsed: the same page or entry changed since, so a yes no longer works. unanswered: that time passed without a yes.
- * ended: agents were stopped, or the access behind the request ended. */
-export type HeldPlan={id:string;target:string|null;due:number;by:number;revision:string;live:string|null;operator:string;state:'asked'|'lapsed'|'unanswered'|'ended';/** A later day of a series. */follows?:string}
+ * ended: agents were stopped, or the access behind the request ended. refused: a yes came and could not be carried out for another reason. */
+export type HeldPlan={id:string;target:string|null;due:number;by:number;revision:string;live:string|null;operator:string;state:'asked'|'lapsed'|'unanswered'|'ended'|'refused';/** A later day of a series. */follows?:string}
 const kept=14*86_400_000
 const tools=['pane.site.schedule','pane.dates.date','pane.posts.date']
 
@@ -33,24 +33,27 @@ async function dateable(db:D1Database,args:Record<string,any>):Promise<{live:nul
   return copies.length&&copies.every(copy=>copy===copies[0])?{live:null}:null
  }catch{return null}
 }
+// Why a request without a no was refused, by its code. A time that has passed is the only thing about the call itself that can go wrong after it was asked.
+const refusals:Record<string,'lapsed'|'unanswered'|'ended'>={changed:'lapsed',approval_evidence_changed:'lapsed',revision_conflict:'lapsed',request_invalid:'unanswered',approval_expired:'unanswered',
+ approval_authority_lost:'ended',approval_unbound:'ended',sponsor_unavailable:'ended',consent_revoked:'ended',insufficient_scope:'ended',agents_stopped:'ended',grant_revoked:'ended',role_required:'ended'}
 export async function heldPlans(db:D1Database,now=Date.now()):Promise<HeldPlan[]>{
  // An expired or ended request has lost its arguments, and pane_unanswered_dates keeps what it asked for.
  const {results}=await db.prepare(`SELECT *,${liveWhen("COALESCE(json_extract(held.before,'$[0].revision'),held.revision)")} AS live FROM (
    SELECT a.rowid AS nr,a.id,json_extract(a.saved,'$.args') AS args,json_extract(a.saved,'$.principal.person.id') AS operator,json_extract(a.saved,'$.expires_at') AS expires,
-    a.state!='pending' OR json_extract(a.saved,'$.expires_at')<=?2 AS over,a.state='refused' AS ended,
+    a.state!='pending' OR json_extract(a.saved,'$.expires_at')<=?2 AS over,iif(a.state='refused',COALESCE(json_extract(a.result,'$.code'),''),NULL) AS code,
     COALESCE(json_extract(a.saved,'$.args.target'),d.target) AS target,COALESCE(json_extract(a.saved,'$.args.revision'),d.revision) AS revision,COALESCE(json_extract(a.saved,'$.args.at'),d.at) AS at,
     COALESCE(json_extract(a.saved,'$.args.before'),(SELECT json_group_array(json_object('revision',u.revision,'at',u.at)) FROM (SELECT * FROM pane_unanswered_dates WHERE substr(id,1,length(a.id)+1)=a.id||':' ORDER BY id) u)) AS before
    FROM agent_door_approvals a LEFT JOIN pane_unanswered_dates d ON d.id=a.id
-   WHERE (a.state IN ('pending','expired') AND json_extract(a.saved,'$.withdrawn') IS NULL OR a.state='refused' AND json_extract(a.saved,'$.withdrawn') IN ('approval_authority_lost','sponsor_unavailable'))
+   WHERE (a.state IN ('pending','expired') AND json_extract(a.saved,'$.withdrawn') IS NULL OR a.state='refused' AND d.id IS NOT NULL AND json_extract(a.result,'$.code') IS NOT 'subject_erased')
     AND json_extract(a.saved,'$.tool') IN (SELECT value FROM json_each(?1)) AND json_extract(a.saved,'$.expires_at')>?3
   ) held WHERE revision IS NOT NULL AND at IS NOT NULL ORDER BY over,nr DESC LIMIT 50`).bind(JSON.stringify(tools),new Date(now).toISOString(),new Date(now-kept).toISOString())
-  .all<{id:string;args:string|null;operator:string;expires:string;over:number;ended:number;target:string|null;revision:string;at:string;live:string|null;before:string}>()
+  .all<{id:string;args:string|null;operator:string;expires:string;over:number;code:string|null;target:string|null;revision:string;at:string;live:string|null;before:string}>()
  const waiting=results.filter(row=>!row.over),can=await settables(db,waiting.map(row=>JSON.parse(row.args!)))
  return results.flatMap(row=>{
-  const {id,operator,expires,over,ended,target,revision,at,live,before}=row,days=daysOf({before:JSON.parse(before),revision,at}),first=Date.parse(days[0].at),still=over||can[waiting.indexOf(row)]
+  const {id,operator,expires,over,code,target,revision,at,live,before}=row,days=daysOf({before:JSON.parse(before),revision,at}),first=Date.parse(days[0].at),still=over||can[waiting.indexOf(row)]
   // One yes sets all days of a series, and it is needed before the first of them.
   return days.map((day,index)=>({id,target,due:Date.parse(day.at),by:Math.min(first,Date.parse(expires)),revision:day.revision,live:target?null:index?days[index-1].revision:live,operator,
-   state:ended?'ended' as const:!still?'lapsed' as const:over||first<=now?'unanswered' as const:'asked' as const,...(index?{follows:id}:{})}))
+   state:code!==null?refusals[code]??'refused' as const:!still?'lapsed' as const:over||first<=now?'unanswered' as const:'asked' as const,...(index?{follows:id}:{})}))
  }).filter(plan=>plan.by>now-kept)
 }
 
@@ -60,7 +63,7 @@ export function dropped(state:string,reason:string|null,follows?:string|null):st
  if(reason==='Publication window passed')return 'The website could not publish it at its time.'
  if(state==='missed')return 'Nobody approved it in time.'
  if(state==='unanswered')return 'Nobody said yes in time.'
- if(state==='ended')return 'Agents were stopped, or the access behind the request ended, before anybody said yes.'
+ if(state==='ended')return 'Agents were stopped, or the access behind the request ended, before a yes could count.'
  if(state==='lapsed')return 'The same page or entry was changed before anybody said yes. A yes no longer works.'
  if(state==='refused')return 'What it would publish is no longer allowed or no longer there.'
  if(state==='cancelled')return reason==='Agents stopped'?'Agents were stopped, which ends every date they had set.'

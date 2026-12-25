@@ -11,7 +11,9 @@ import {noticeChanges} from '../form-notices'
 import {mayHaveGone,earlierAnswer,notSettled,stopSince,unsettledAnswer} from '../inquiry-replies'
 import {settable} from '../held-plans'
 import {editable} from '../publisher-content'
-import {series} from '../publisher-schedules'
+import {followedDay,series} from '../publisher-schedules'
+import {agentPlans} from '../agent-plans'
+import {changedParts} from '../plan-parts'
 import {spokenTime} from '../schedule-time'
 import {newButtons,newForm,newPrices,pageChanges,samePage,siteChanges} from './differences'
 import {measurementChanges} from './measurement-changes'
@@ -82,16 +84,26 @@ async function changeLines(site:Site,current:Site|undefined,ctx:ToolContext):Pro
  const seen=(line:string)=>line.startsWith('Text on ')||line.startsWith('New page: '),rest=changes.filter(line=>!seen(line))
  return changes.length>100?[...rest,...first(changes.filter(seen),Math.max(20,100-rest.length))]:changes
 }
+/** Agreed dates for the same pages do not outlive a new one. Most ended when the agent prepared it, and other pages can have been part of them.
+ * What was so when this was asked stays in the request, as for the line on forms. */
+const ends='An agreed date for the same pages or settings: '
+async function endedLines(site:Site,before:Site|undefined,args:Args,ctx:ToolContext){
+ const shown=await asked(args,ctx)
+ if(shown)return shown.filter(line=>line.startsWith(ends))
+ const parts=before?changedParts(site,before):[],plans=await agentPlans(ctx.db,(await liveSite(ctx.db))?.site,ctx.now())
+ return first(plans.filter(plan=>plan.agreed&&plan.id!==args.replace&&plan.due>ctx.now()&&plan.parts.some(part=>parts.includes(part)))
+  .map(plan=>`${ends}${plan.title}, ${moment(new Date(plan.due).toISOString(),site)}. It ${plan.state==='dropped'?'has already ended':'ends with your yes'}.`),12)
+}
 export const publicationSummary=(verb:string):Summary=>async(args,ctx,env)=>{
  const {next,current}=await publication(args,ctx),site=next.site,look=(id:string)=>new URL('/preview/'+id,ctx.origin).href
  if(args.before!==undefined){
   const days=await series(ctx.db,args,current?.site,ctx.person.id),each=await Promise.all(days.map(async({due,target,before},index)=>
    [`Day ${index+1} of ${days.length}: ${moment(new Date(due).toISOString(),site)}. ${index?`Against day ${index}`:'Against the website'}, this version changes what follows`,`See day ${index+1} first: ${look(target.id)}`,...await changeLines(target.site,before,ctx)]))
   return {target:{id:next.id,name:site.name},items:[`Change the same pages on ${days.length} days, with one yes`,
-   'It needs your yes before day 1, and before this request expires if that is sooner. Other changes to the website leave it alone. A change to one of the same pages ends every day that is still ahead.',
-   ...await formLine(site,args,ctx,env),...each.flat()]}
+   'It needs your yes before day 1, and before this request expires if that is sooner. Other changes to the website leave it alone. A change to one of the same pages or settings ends every day that is still ahead.',
+   ...await endedLines(days[0].target.site,days[0].before,args,ctx),...await formLine(site,args,ctx,env),...each.flat()]}
  }
- return {target:{id:next.id,name:next.site.name},items:[verb+(args.at?' at '+moment(args.at,site):''),...(args.at?[await onlyThen(args,ctx)]:[]),...(args.replace?['Replaces schedule '+args.replace]:[]),
+ return {target:{id:next.id,name:next.site.name},items:[verb+(args.at?' at '+moment(args.at,site):''),...(args.at?[await onlyThen(args,ctx),...await endedLines(site,current?.site,args,ctx)]:[]),...(args.replace?['Replaces schedule '+args.replace]:[]),
   'See it first: '+look(next.id),...await formLine(site,args,ctx,env),...await changeLines(site,current?.site,ctx)]}
 }
 /** The exact copy that becomes public, read from the revision the call names. */
@@ -153,6 +165,8 @@ export const cancelSummary=(verb:string,table:'pane_publisher_dates'|'pane_publi
  // Only the agent that set it can cancel it, and only while it is open. Nobody is asked about any other.
  const plan=await ctx.db.prepare(`SELECT p.* FROM ${table} p JOIN pane_door_grants g ON g.token=p.agent JOIN pane_api_tokens t ON t.id=g.token
   WHERE p.id=? AND p.state IN ('pending','scheduled') AND g.agent=? AND t.operator_id=?`).bind(String(args.id),ctx.agent.id,ctx.person.id).first<{revision:string;due:number;target?:string}>()
+ const later=plan?null:await followedDay(ctx.db,args.id,ctx.agent.id)
+ if(later)throw new ToolRefusal('changed',later.message,{next:'Nobody was asked.'})
  if(!plan)throw new ToolRefusal('changed','This is not an open date that you set.',{next:'Read your dates or schedules again. It may be cancelled, replaced or published already.'})
  const items=ids(verb,args),shown=await asked(args,ctx),kept=await snapshot(ctx.db,plan.revision)
  // A request from before this said more is held to what it showed.
@@ -162,9 +176,9 @@ export const cancelSummary=(verb:string,table:'pane_publisher_dates'|'pane_publi
   const copy:Args=selectedCopy(kept.site,plan.target)
   what=copy.content?'Post':'Entry in '+copy.collection.title;name=copy.content?.title??copy.title
  }catch{return {items}}
- const later=plan.target?null:await ctx.db.prepare('SELECT count(*) AS days FROM pane_site_dates WHERE follows=?').bind(String(args.id)).first<{days:number}>()
+ const rest=plan.target?null:await ctx.db.prepare('SELECT count(*) AS days FROM pane_site_dates WHERE follows=?').bind(String(args.id)).first<{days:number}>()
  return {target:{id:String(args.id),name},items:[verb,what+': '+name,'Planned for '+spokenTime(plan.due,kept.site.automations?.timeZone),
-  ...(later?.days?[`This also ends the later days of its series: ${later.days}`]:[]),
+  ...(rest?.days?[`This also ends the later days of its series: ${rest.days}`]:[]),
   ...(plan.target?[]:['See that version: '+new URL('/preview/'+plan.revision,ctx.origin).href]),...items.slice(1)]}
 }
 const ids=(verb:string,args:Args):string[]=>[verb,...['id','target','at','revision'].flatMap(key=>args[key]?[key+': '+args[key]]:[])]

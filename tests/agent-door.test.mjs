@@ -11,7 +11,7 @@ import {exportData,restore,runtime,settings} from './runtime.mjs'
 import {classMail,firstMail,olderStore} from './agent-door/today.mjs'
 import {firstWebsite,sentTwice} from './agent-door/first-website.mjs'
 import {plannedDates} from './agent-door/planned-dates.mjs'
-import {series,seriesAuthority} from './agent-door/series.mjs'
+import {series,seriesAuthority,seriesOnDate} from './agent-door/series.mjs'
 import {editorSaves} from './agent-door/editor-saves.mjs'
 import {besideBusiness,outsideActs,ownAgent} from './agent-door/own-keys.mjs'
 
@@ -1457,6 +1457,7 @@ test('a store of 0.1.28 with waiting requests is updated, erased and restored',t
 test('an owner without a Business or mail lets their own agent in with a key, says yes in the browser and stops it',t=>ownAgent(t))
 test('pages planned for different days keep them through every other change, and what falls is told',t=>plannedDates(t))
 test('one page changes on several days after one yes, one day after the other, and what ends a day ends the later ones',t=>series(t))
+test('two of three pages with an agreed date get a note for some days, and every day and the third page still come',t=>seriesOnDate(t))
 test('one yes to several days covers their prices, and none of them outlives a no, no answer or the key',t=>seriesAuthority(t))
 test('an owner who saves other pages in the editor keeps every planned date, set or waiting for a yes',t=>editorSaves(t))
 test('the door names what people outside did by ids and times, and the read that shows it',t=>outsideActs(t))

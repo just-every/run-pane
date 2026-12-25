@@ -259,7 +259,13 @@ Restoring an earlier version cannot bring back a Vane address that is no longer 
   request. The agent prepares each version on top of the one before, then calls
   `pane.site.schedule` once: `version`, `revision` and `at` name the last day, `before` lists up to
   five earlier ones as `{revision, at}`. All days must change the same pages. Another page gets a
-  date of its own, prepared after this request. The owner reads each day with what it changes
+  date of its own, prepared after this request. After a series is refused because its days change
+  different pages, the next draft starts from the live website again. Do the pages already have an
+  agreed date? Preparing them with other words ends it. Say home, contact and prices change on
+  15 March, and now home and contact need a note from 19 to 30 March: ask for one series of home and
+  contact on the 15th, 19th and 30th, then for prices alone on the 15th. The request tells the owner
+  which agreed date it ends or has ended. No day takes a page off the website, and none can come
+  after the agent's key ends. The owner reads each day with what it changes
   against the day before, and one yes sets them all. When one day falls, all later ones fall with
   it, and each is listed with its day and the reason. In `dates` and in `pane.site.schedules` a
   later day has `follows`, the id of the day or request it depends on. Cancel that one to end the rest.

@@ -39,7 +39,7 @@ export async function publishingControls(db:D1Database){
    WHERE t.publication IS NULL ORDER BY t.created_at DESC,t.id`),
   db.prepare(`SELECT o.id,o.display_name,o.role,r.roles FROM oa_operators o
    LEFT JOIN pane_roles r ON r.operator_id=o.id WHERE o.status='active' ORDER BY o.display_name`),
-  db.prepare(`SELECT id,agent,revision,due,state,reason FROM pane_publisher_schedules
+  db.prepare(`SELECT id,agent,revision,due,state,reason,(SELECT count(*) FROM pane_site_dates d WHERE d.follows=p.id) AS later FROM pane_publisher_schedules p
    WHERE state IN ('pending','scheduled') ORDER BY due`),
   db.prepare(`SELECT d.id,d.agent,d.target,d.revision,d.hash,d.due,d.state,d.reason,r.site
    FROM pane_publisher_dates d JOIN pane_revisions r ON r.id=d.revision
@@ -53,7 +53,7 @@ export async function publishingControls(db:D1Database){
   blogs:blogs.results as {id:string;title:string}[],
   dates:(dates.results as {id:string;agent:string;target:string;revision:string;hash:string;due:number;state:string;reason:string|null;site:string}[])
    .map(({site,...plan})=>({...plan,copy:selectedCopy(JSON.parse(site),plan.target),at:new Date(plan.due).toISOString()})),
-  schedules:(schedules.results as {id:string;agent:string;revision:string;due:number;state:string;reason:string|null}[])
+  schedules:(schedules.results as {id:string;agent:string;revision:string;due:number;state:string;reason:string|null;/** Days that follow it in a series and end with it. */later:number}[])
    .map(plan=>({...plan,at:new Date(plan.due).toISOString()})),
   integrations:integrations.results as {id:string;name:string;display_name:string;scopes:string;expires_at:number;revoked_at:number|null}[],
   operators:operators.results as {id:string;display_name:string;role:string;roles:string|null}[],

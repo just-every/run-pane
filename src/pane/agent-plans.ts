@@ -5,7 +5,8 @@ import {changedParts,holds,planTitle} from './plan-parts'
 import {draftChanges} from './ui/draft-changes'
 
 /** What an agent planned, by its name: asked for and waiting for the owner's yes, still ahead, or dropped without going public. */
-export type AgentPlan={id:string;title:string;target:string|null;due:number;state:'asked'|'pending'|'scheduled'|'dropped';why?:string;/** Until when a yes still works, while it waits for one. */by?:number;/** A later day of a series, and the schedule or request it stands and falls with. */follows?:string}
+export type AgentPlan={id:string;title:string;target:string|null;due:number;state:'asked'|'pending'|'scheduled'|'dropped';why?:string;/** Until when a yes still works, while it waits for one. */by?:number;/** A later day of a series, and the schedule or request it stands and falls with. */follows?:string
+ /** What of the website it changes and is not public. */parts:string[];/** It had the yes it needed. */agreed:boolean}
 type Row={id:string;target:string|null;due:number;by?:number;state:string;reason:string|null;revision:string;live:string|null;operator:string;/** Plans of pages in the order they were made. */nr?:number|null;follows?:string|null}
 const open=['asked','pending','scheduled']
 
@@ -71,7 +72,7 @@ export async function agentPlans(db:D1Database,live?:Site,now=Date.now(),person?
   const {row:{id,target,due,by,state,reason,follows},site,before,parts}=plan,isOpen=open.includes(state),left=isOpen?parts:missing(plan)
   if(!left)return []
   const rest=left.length<parts.length?parts.filter(part=>!left.includes(part)):[]
-  return [{id,title:(target?entry(site,target):planTitle(site,before,left))??'A deleted entry',target,due,...(follows?{follows}:{}),...(isOpen?{state:state as AgentPlan['state'],...(by===undefined?{}:{by})}
+  return [{id,title:(target?entry(site,target):planTitle(site,before,left))??'A deleted entry',target,due,parts:left,agreed:!!plan.row.nr&&!['pending','missed'].includes(state),...(follows?{follows}:{}),...(isOpen?{state:state as AgentPlan['state'],...(by===undefined?{}:{by})}
    :{state:'dropped' as const,why:rest.length?`It was planned together with ${planTitle(site,before,rest)}, which has changed, gone public or been planned again since. This part did not go public.`:dropped(state,reason,follows)})}]
  }).sort((a,b)=>a.due-b.due)
 }

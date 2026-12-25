@@ -4,8 +4,8 @@ import {withMoneyDisplay} from '../../modules/agent-door/page-words.ts'
 import type {Bindings} from '../../auth.server'
 import {businessWeekdays,supportedCurrencies,usDefaults} from '../locale'
 import {fieldTypes,openFieldTypes} from '../form-rules'
-import {publicationClasses,PublishingError} from '../publisher-content'
-import {daysOf,followed,series} from '../publisher-schedules'
+import {checkPublicationScope,publicationClasses,PublishingError} from '../publisher-content'
+import {checkDays,daysOf,futureInstant,replaceable,series} from '../publisher-schedules'
 import {importKinds} from '../import-report'
 import {placeMail} from '../places/messages'
 import {inquiryStatuses} from '../followups'
@@ -14,7 +14,7 @@ import {importInput,importResult,importSource,importSummary,pastInquiries,placeF
 import {withMeasurement} from './measurement-schema'
 import {withBlocks} from './block-schema'
 import {messageTools} from './message-tools'
-import {ownAgent} from './grants'
+import {nativeScopes,ownAgent} from './grants'
 import {outside} from './outside'
 import {placeTools} from './place-tools'
 import {stopTools} from './stop-tools'
@@ -88,15 +88,30 @@ const formsShape={type:'array',description:'Forms to add or change, each complet
 const siteWithForms={...site,properties:{...site.properties,forms:formsShape,
  pages:{...site.properties.pages,items:{...site.properties.pages.items,properties:{...site.properties.pages.items.properties,formId:{type:'string',description:'The id of the form this page shows. Leave it out to keep what is there.'}}}}}}
 
+/** A date in the past, or after the key that asks for it has ended, would need a yes that comes to nothing. */
+async function inTime(args:Args,ctx:ToolContext){
+ try{futureInstant(daysOf(args)[0].at)}catch(error){throw error instanceof PublishingError?new ToolRefusal('request_invalid',error.message,{next:'Nobody was asked.'}):error}
+ const until=ownAgent(ctx)?await ctx.db.prepare('SELECT expires_at FROM agent_door_installer_grants WHERE agent=?').bind(ctx.agent.id).first<number>('expires_at'):null
+ const days=daysOf(args),late=until?days.findIndex(day=>Date.parse(day.at)>=until):-1
+ if(late>=0)throw new ToolRefusal('request_invalid',`Your key ends on ${spokenTime(until!,(await liveSite(ctx.db))?.site.automations?.timeZone)}, before ${days.length>1?'day '+(late+1):'this date'}.`,
+  {next:`Choose an earlier time, or ask the owner for a new key at ${ctx.origin}/agents/keys. Nobody was asked.`})
+}
+
 /** The same classes the native publication records, with the highest price anyone can then hold the company to. */
 async function publicationFacts(args:Args,ctx:ToolContext):Promise<Facts>{
  const {next,current}=await publication(args,ctx),control=await ctx.db.prepare('SELECT version FROM pane_agent_control WHERE id=1').first<{version:number}>()
  let days=[{target:next,before:current?.site}]
  // Refuse here, so nobody is asked to approve a publication that cannot happen.
  if(args.at!==undefined){
-  if(args.replace!==undefined&&await ctx.db.prepare('SELECT 1 FROM pane_site_dates WHERE follows=?').bind(args.replace).first())throw new ToolRefusal('changed',followed,{next:'Nobody was asked.'})
+  const plain=(error:unknown)=>{throw error instanceof PublishingError?new ToolRefusal('request_invalid',error.message,{next:'Correct this and call again. Nobody was asked.'}):error}
+  if(args.before!==undefined)await checkDays(ctx.db,args,ctx.person.id).catch(plain)
+  else if(args.replace!==undefined)await replaceable(ctx.db,args.replace).catch(plain)
+  await inTime(args,ctx)
   if(!await settable(ctx.db,args))throw new ToolRefusal('changed','A page or setting that this version changes was changed again since.',{next:'Read pane.site.status and pane.site.pages, prepare it again and ask for its date again.'})
-  if(args.before!==undefined)days=await series(ctx.db,args,current?.site,ctx.person.id).catch(error=>{throw error instanceof PublishingError?new ToolRefusal('request_invalid',error.message,{next:'Correct the days and call again. If the website changed while you prepared them, prepare every day again. Nobody was asked.'}):error})
+  if(args.before!==undefined)days=await series(ctx.db,args,current?.site,ctx.person.id).catch(plain)
+  // What is outside the agent's permissions is refused at the yes too, and then the owner agreed for nothing.
+  for(const [index,{target,before}] of days.entries())if(before)try{checkPublicationScope(target.site,before,nativeScopes('site',ctx.scopes))}
+   catch(error){throw error instanceof PublishingError?new ToolRefusal('not_permitted',(days.length>1?`Day ${index+1}: `:'')+error.message,{next:'Prepare it again without that change. Nobody was asked.'}):error}
   const [start,...rest]=daysOf(args),had=await ctx.db.prepare(`SELECT state,due,(SELECT json_group_array(due) FROM (SELECT due FROM pane_series_steps WHERE series=p.id ORDER BY due)) AS later
    FROM pane_publisher_schedules p WHERE revision=? AND replaces=?`).bind(start.revision,args.replace??'').first<{state:string;due:number;later:string}>()
   // One draft, one version. With the version of another draft the yes would set nothing, or take that draft's date away.
@@ -117,6 +132,7 @@ async function publicationFacts(args:Args,ctx:ToolContext):Promise<Facts>{
 
 /** The price of a dated item is a published price too, before and after the date. */
 async function dateFacts(args:Args,ctx:ToolContext):Promise<Facts>{
+ await inTime(args,ctx)
  const [,collection,id]=String(args.target??'').split(':'),sites=[(await snapshot(ctx.db,args.revision))?.site,(await liveSite(ctx.db))?.site]
  const prices=sites.flatMap(site=>{
   const from=site?.collections?.find(entry=>entry.id===collection),item=from?.items.find(entry=>entry.id===id)
@@ -131,7 +147,7 @@ const planLine=(ctx:ToolContext)=>({id,title,target,due,by,state,why,follows}:Ag
 /** What the owner reads under a yes to a date, and the agent with it. */
 const dated=async({state,at,then}:Args,_:Args,ctx:ToolContext)=>{
  const zone=(await liveSite(ctx.db))?.site.automations?.timeZone,days=[{at},...then??[]].map(day=>spokenTime(Date.parse(day.at),zone))
- return then?`The days are set: ${days.join('; ')}. Only a change to the same page ends them, and then all that are still ahead.`
+ return then?`The days are set: ${days.join('; ')}. Only a change to one of the same pages or settings ends them, and then all that are still ahead.`
   :`${state==='pending'?'It waits for a review in Pane, planned for':'It goes public on'} ${days[0]}. Only a change to the same page or entry ends this.`
 }
 
@@ -198,7 +214,7 @@ const list:Tool[]=[
   properties:{version,revision,at,replace:text('Id of the open schedule this one replaces.'),
    before:{type:'array',minItems:1,maxItems:5,description:'Earlier days for the same pages, in their order. Prepare all versions one after the other before you call: each starts from the one before. revision and at name the last day.',
     items:{type:'object',required:['revision','at'],properties:{revision,at},additionalProperties:false}}},required:['version','revision','at'],summary:publicationSummary('Publish this website version'),did:dated,kind:'revision',
-  description:'Publish what your exact latest draft changes at a set time. It falls only when one of the same pages or settings changes, before the yes and after it; the rest of the website stays as it is by then. Afterwards your next draft starts from the live website again, so several dates can stand beside each other, each with its own pages. When the same page changes on several days, such as a notice that goes up and comes down again, send the earlier days as before: one yes sets them all, and when one falls the later ones fall with it. Check the outcome with pane.site.schedules after that time: resultRevision is what went public.'},
+  description:'Publish what your exact latest draft changes at a set time. It falls only when one of the same pages or settings changes, before the yes and after it; the rest of the website stays as it is by then. Afterwards your next draft starts from the live website again, so several dates can stand beside each other, each with its own pages. When the same page changes on several days, such as a notice that goes up and comes down again, send the earlier days as before: one yes sets them all, and when one falls the later ones fall with it. Do these pages already have a date? Preparing them with other words ends it: make that day the first of the series, and afterwards give every other page of that date its own date. Check the outcome with pane.site.schedules after that time: resultRevision is what went public.'},
  {name:'pane.site.schedules',title:'Read website schedules',scope:'pane:site.schedule',route:get('site','/schedules'),readOnly:true,clauses:['API-001'],properties:{id:text('One schedule id.')},description:'Read your website schedules and what became of each.'},
  {name:'pane.site.cancel_schedule',title:'Cancel a website schedule',scope:'pane:site.schedule',route:post('site','/schedules/cancel'),clauses:['API-001'],classes:['live'],facts:()=>[live],properties:{id:text('Schedule id.')},required:['id'],
   description:'Withdraw one open website schedule.',summary:cancelSummary('Cancel this schedule','pane_publisher_schedules'),kind:'schedule'},
@@ -321,7 +337,7 @@ export function paneTools(env:Bindings):ToolDefinition[]{
    const plans=readOnly||schemas||route.grant==='inbox'?[]:await openPlans(ctx.db)
    const result=await callPane(env,ctx,route,native,!readOnly,chosen),lost=await fallen(ctx.db,plans)
    const said=[...(did?[await did(result,args,ctx)]:[]),...(lost.length?[endedDates(lost)]:[])].join(' ')
-   return {result:{...(output?await output(result,args,ctx):result),...(lost.length?{datesDropped:lost,datesNext:'These will not go public. Tell the owner. If one is still wanted, prepare that page again with everything it should say and ask for its date again.'}:{})},...(said?{did:said}:{})}
+   return {result:{...(output?await output(result,args,ctx):result),...(lost.length?{datesDropped:lost,datesNext:'These will not go public. Tell the owner. If they are still wanted, prepare the pages again with everything they should say and ask for the dates again. Where a page changes on several days, ask for all its days in one pane.site.schedule with before, the day it had as the first. Then prepare every other page of a dropped date on its own and give it its date again.'}:{})},...(said?{did:said}:{})}
   },
  },{commitment:cents}))]
 }

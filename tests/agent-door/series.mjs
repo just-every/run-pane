@@ -31,7 +31,7 @@ export async function series(t){
 
  // Another page in only one of the days, days out of order and a day that changes nothing are refused before anybody is asked.
  const one=await draft(home(note)),two=await draft(home(note,course),contact('Closed over Easter.')),refused=async(...days)=>{const {error,result}=await ask(...days);assert.equal(error,'request_invalid');return result.content[0].text}
- assert.match(await refused([one,at(2)],[two,at(3)]),/Day 2 changes Contact us, and day 1 does not\. All days of a series must change the same pages\..* give it its own date/)
+ assert.match(await refused([one,at(2)],[two,at(3)]),/Day 2 changes Contact us, and day 1 does not\. All days of a series must change the same pages and settings\..* give it its own date/)
  assert.match(await refused([one,at(3)],[two,at(2)]),/Day 2 is not later than day 1/)
  assert.match(await refused([two,at(2)],[two,at(3)]),/Day 2 changes nothing/)
  assert.equal((await status()).dates.length,0)
@@ -58,7 +58,7 @@ export async function series(t){
  await look()
  // The owner goes on from the last of the drafts before the yes. Their page is no part of the series.
  const {draft:newest}=await a.owner('/api/pane'),more=structuredClone(newest.site);more.pages.find(page=>page.slug==='contact').body='Call us.';await a.owner('/api/pane/prepare',{site:more,base:newest.id})
- const {did}=await a.answer(pending);assert.match(did,/^The days are set: .*; .*; .*\. Only a change to the same page ends them, and then all that are still ahead\.$/)
+ const {did}=await a.answer(pending);assert.match(did,/^The days are set: .*; .*; .*\. Only a change to one of the same pages or settings ends them, and then all that are still ahead\.$/)
  assert.deepEqual(await dates(),all('agreed'));await look()
  const {schedules}=ok(await agent('pane.site.schedules')),head=schedules.find(plan=>!plan.follows)
  assert.deepEqual(schedules.map(({at,state,follows})=>[at,state,follows]),[[at(3),'scheduled',head.id],[at(2),'scheduled',head.id],[at(1),'scheduled',undefined]])
@@ -111,12 +111,56 @@ export async function series(t){
  // A stop also ends what still waits for a yes, one day or several, and it stays on both lists after the request has lost what it carried.
  const asked=await ask(...(await easter()).map((version,index)=>[version,at(9,index*60)])),alone=await draft(contact('Call after ten.')),{pending:other2}=await agent.act('pane.site.schedule',{version:alone.version,revision:alone.id,at:at(9,5)})
  assert.ok(asked.pending&&other2);await stop()
- const ended=async()=>assert.deepEqual((await why()).filter(([when])=>when>=at(9)),[0,5,60,120].map(minutes=>[at(9,minutes),'Agents were stopped, or the access behind the request ended, before anybody said yes.']))
+ const ended=async()=>assert.deepEqual((await why()).filter(([when])=>when>=at(9)),[0,5,60,120].map(minutes=>[at(9,minutes),'Agents were stopped, or the access behind the request ended, before a yes could count.']))
  await ended();await tick()
  assert.equal(await a.db.prepare("SELECT json_type(saved,'$.args') AS carried FROM agent_door_approvals WHERE id=?").bind(asked.pending).first('carried'),null)
  await ended();assert.match(await a.page('/app/sites'),/not published<\/strong>[\s\S]*Contact us, planned for [\s\S]*?Agents were stopped, or the access/)
  assert.equal((await a.owner('/agents/api/approvals/'+asked.pending)).approval.state,'refused')
  for(const from of [5,6,7,8])for(const step of [0,1,2]){now=start+from*day+step*60*minute+minute;await tick();assert.doesNotMatch(await publicly(),/Easter|Ladder|Sundays/)}
+}
+
+/** Three pages have an agreed date on 15 March, and then two of them need a note from 19 to 30 March. */
+export async function seriesOnDate(t){
+ const start=Date.now()+day,began=Date.now();let now=start
+ const a=await ownerAlone(t,{now:()=>now+Date.now()-began}),{agent}=await a.makeKey('Webmaster','work',30),march=date=>new Date(start+(date-14)*day).toISOString()
+ const publicly=async slug=>(await a.request('/site/'+slug)).text(),tick=async()=>assert.equal((await(await a.mf.getWorker()).scheduled({scheduledTime:new Date(now),cron:'* * * * *'})).outcome,'ok')
+ const status=async()=>ok(await agent('pane.site.status')),items=async id=>(await a.owner('/agents/api/approvals/'+id)).approval.summary.items
+ const home=(words='')=>({slug:'home',title:'Clear windows',body:said+words}),contact=(words='')=>({slug:'contact',title:'Contact us',body:'Write to us.'+words}),prices=(words='')=>({slug:'prices',title:'Prices',body:'Ask us.'+words})
+ const prepare=async site=>ok(await agent.act('pane.site.prepare_pages',{version:(await status()).version,site})),draft=(...pages)=>prepare({pages})
+ const ask=(...days)=>{const last=days.at(-1);return agent.act('pane.site.schedule',{version:last[0].version,revision:last[0].id,at:last[1],...(days.length>1?{before:days.slice(0,-1).map(([{id},at])=>({revision:id,at}))}:{})})}
+ const refused=async(...days)=>{const {error,result}=await ask(...days);assert.equal(error,'request_invalid');return result.content[0].text}
+ const {version}=ok(await agent('pane.site.pages')),first=ok(await agent.act('pane.site.prepare',{version,site:{name:'Harrow Lane',description:'Window cleaning.',pages:[home(),contact(),prices()]}}))
+ ok(await agent.act('pane.site.publish',{version:first.version,revision:first.id}))
+ const {document}=await a.owner('/agents/api/policy');await a.owner('/agents/api/policy',{document:{...document,rules:[{id:'ask',class:'live',do:'approval',approver:['role:owner'],wait:'P30D'},...autonomousPolicy().rules]}},'PUT')
+ const spring=' New for spring.',closed=' Closed for a while.'
+
+ const all=await ask([await draft(home(spring),contact(spring),prices(spring)),march(15)]);assert.equal((await a.answer(all.pending)).state,'executed')
+ // The note ends the agreed date, and the answer says how all of it comes back.
+ const ended=await draft(home(spring+closed),contact(spring+closed));assert.equal(ended.datesDropped.length,1)
+ assert.match(ended.datesNext,/all its days in one pane\.site\.schedule with before, the day it had as the first\. Then prepare every other page/)
+ // The third page in the first day only is refused, and the next draft no longer carries it.
+ const both=await draft(home(spring),contact(spring),prices(spring)),two=await draft(home(spring+closed),contact(spring+closed))
+ assert.match(await refused([both,march(15)],[two,march(19)]),/Day 1 changes Prices, and day 2 does not\..*Your next draft starts from the live website again/)
+ const days=[[await draft(home(spring),contact(spring)),march(15)],[await draft(home(spring+closed),contact(spring+closed)),march(19)],[await draft(home(spring),contact(spring)),march(30)]]
+ // What no yes could set is refused before one is asked for, with the day.
+ assert.match(await refused(...days.slice(0,2),[days[2][0],march(60)]),/Your key ends on .*, before day 3\./)
+ assert.match(await refused([{id:'mistyped'},march(15)],...days.slice(1)),/Day 1 names no version that you prepared/)
+ const series=await ask(...days),before=/^An agreed date for the same pages or settings: .*Prices, .*It has already ended\.$/
+ assert.ok((await items(series.pending)).some(line=>before.test(line)),JSON.stringify(series));assert.equal((await a.answer(series.pending)).state,'executed')
+ const rest=await ask([await draft(prices(spring)),march(15)]);assert.equal((await a.answer(rest.pending)).state,'executed')
+ assert.deepEqual((await status()).dates.map(({what,plannedFor,state})=>[what,plannedFor,state]),[['Clear windows, Contact us',march(15),'agreed'],['Prices',march(15),'agreed'],...[19,30].map(date=>['Clear windows, Contact us',march(date),'agreed'])])
+ assert.match(await a.page('/app/publishers'),/Cancel schedule and 2 later days/)
+ const later=ok(await agent('pane.site.schedules')).schedules.find(plan=>plan.follows)
+ assert.match((await agent.act('pane.site.cancel_schedule',{id:later.id})).result.content[0].text,new RegExp('follows schedule '+later.follows))
+ // A page that is new on one day does not leave on the next: nobody is asked.
+ const fair=await draft({slug:'fair',title:'Spring fair',body:'Come and see.'}),without=await prepare({leaveOut:['fair']})
+ assert.match(await refused([fair,march(16)],[without,march(17)]),/Day 2 takes Spring fair off the website, and only the owner does that/)
+ assert.equal((await status()).dates.filter(({state})=>state!=='agreed').length,0)
+
+ const shown=async()=>{const [one,two,three]=await Promise.all(['','contact','prices'].map(publicly));return [one,two,three].map(text=>[/New for spring/.test(text),/Closed for a while/.test(text)])}
+ assert.deepEqual(await shown(),[[false,false],[false,false],[false,false]])
+ for(const [date,note] of [[15,false],[19,true],[30,false]]){now=start+(date-14)*day+minute;await tick();await tick();assert.deepEqual(await shown(),[[true,note],[true,note],[true,false]],'on '+date+' March')}
+ assert.deepEqual((await status()).dates,[])
 }
 
 /** What the yes covers, and what ends without one or with the key behind it. */
@@ -148,9 +192,16 @@ export async function seriesAuthority(t){
 
  // An owner's change to the page before the yes ends all days: the yes sets none of them.
  const late=await ask(3,{body:said+note},{body:said+note+course}),{draft:newest}=await a.owner('/api/pane'),edited=structuredClone(newest.site);edited.pages[0].body='We clean windows and frames.'
- await a.owner('/api/pane/prepare',{site:edited,base:newest.id});assert.deepEqual((await told()).map(([when,state,why])=>[when,state,/before anybody said yes/.test(why)]),[[at(3),'dropped',true],[at(3,60),'dropped',true]])
- assert.notEqual((await a.answer(late.pending)).state,'executed')
+ const lost=async()=>assert.deepEqual((await told()).map(([when,state,why])=>[when,state,/before anybody said yes/.test(why)]),[[at(3),'dropped',true],[at(3,60),'dropped',true]])
+ await a.owner('/api/pane/prepare',{site:edited,base:newest.id});await lost()
+ // Pressing Approve anyway changes nothing on that list.
+ assert.equal((await a.answer(late.pending)).state,'refused');await lost()
  await a.owner('/api/pane/prepare',{site:(await a.owner('/api/pane')).live.site,base:(await a.owner('/api/pane')).draft.id});await a.owner('/api/pane/publish',{revision:(await a.owner('/api/pane')).draft.id})
+
+ // A yes that comes after the day itself. One date alone is told in the same way.
+ const single=await draft({body:said+note}),{pending:slow}=await agent.act('pane.site.schedule',{version:single.version,revision:single.id,at:at(1)});assert.ok(slow)
+ now=start+day+minute;const overdue=async()=>assert.deepEqual((await told()).filter(([when])=>when<at(3)),[[at(1),'dropped','Nobody said yes in time.']])
+ await overdue();assert.equal((await a.answer(slow)).state,'refused');await overdue();await tick();assert.doesNotMatch(await publicly(),/Easter/)
 
  // Nobody answers. When the request is over it has lost what it carried, and every day it asked for is still told.
  await policy('P1D');const quiet=await ask(5,{body:said+note},{body:said+note+course});assert.ok(quiet.pending)
