@@ -39,6 +39,9 @@ export async function plannedDates(t){
  assert.match((await a.answer(hours)).did,/^It goes public on .*Only a change to the same page or entry ends this\.$/)
  assert.equal((await a.answer(course)).state,'executed')
  assert.deepEqual(await dates(),[['Opening hours','agreed'],['Spring course','agreed']])
+ // The agent looks again at what goes public that day, however many drafts came since.
+ const ahead=ok(await agent('pane.site.schedules')).schedules.find(plan=>plan.at===at(3)),look=ok(await agent('pane.site.preview',{revision:ahead.revision}))
+ assert.match(await (await a.request(look.pages.find(page=>page.slug==='hours').url)).text(),/Spring hours/)
  // An older version comes back. It holds neither page in its new words, so both dates stand.
  const {pending:back}=await agent.act('pane.site.rollback',{version:(await status()).version,revision:(await status()).history[1].revision})
  await a.answer(back)

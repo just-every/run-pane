@@ -86,12 +86,13 @@ export async function previewPage(site:Site,slug:string,request:Request,url:URL,
  return adobeResponse(draftLinks(site,url,whole).transform(page),site.styles)
 }
 
-// Only this grant's own latest preparation while it is the newest draft, and
-// only its public pages.
+// Only this grant's own latest preparation while it is the newest draft, or a version
+// of its own that still has a date, and only its public pages.
 async function ownDraft(db:D1Database,publisher:Publisher,id:string){
  const current=await publisherState(db,publisher)
- if(current.prepared!==id)throw new PublishingError('Preview only your latest preparation. Read status.',403)
- if(current.draft!==id)throw new PublishingError('A newer draft replaced this preparation. Read pages and prepare again.',403)
+ const planned=await db.prepare("SELECT 1 FROM pane_publisher_schedules WHERE revision=? AND agent=? AND state IN ('pending','scheduled')").bind(id,publisher.agent).first()
+ if(!planned&&current.prepared!==id)throw new PublishingError('Preview only your latest preparation, or a version that pane.site.schedules shows with a date ahead. Read status.',403)
+ if(!planned&&current.draft!==id)throw new PublishingError('A newer draft replaced this preparation. Read pages and prepare again.',403)
  const {site}=(await snapshot(db,id))!,pages=site.pages.filter(page=>editable(site,page)),shown=new Set(pages.map(page=>page.slug))
  // A menu that also leads to a closed page must not stop the others from opening.
  const open=(items:MenuItem[]):MenuItem[]=>items.flatMap(item=>{
