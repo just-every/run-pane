@@ -141,6 +141,12 @@ export async function seriesOnDate(t){
  // The third page in the first day only is refused, and the next draft no longer carries it.
  const both=await draft(home(spring),contact(spring),prices(spring)),two=await draft(home(spring+closed),contact(spring+closed))
  assert.match(await refused([both,march(15)],[two,march(19)]),/Day 1 changes Prices, and day 2 does not\..*Your next draft starts from the live website again/)
+ // Nor does it carry what the agent had already prepared on top of the last day.
+ const wide=await draft(home(spring),contact(spring),prices(spring)),narrow=await draft(home(spring+closed),contact(spring+closed));await draft({slug:'about',title:'About us',body:'Two of us.'})
+ assert.match(await refused([wide,march(15)],[narrow,march(19)]),/Day 1 changes Prices, and day 2 does not/)
+ const fresh=await draft({slug:'about',title:'About us',body:'Three of us.'}),{draft:next}=await a.owner('/api/pane');assert.equal(next.id,fresh.id)
+ assert.doesNotMatch(JSON.stringify(next.site),/New for spring|Closed for a while/)
+ await prepare({leaveOut:['about']})
  const days=[[await draft(home(spring),contact(spring)),march(15)],[await draft(home(spring+closed),contact(spring+closed)),march(19)],[await draft(home(spring),contact(spring)),march(30)]]
  // What no yes could set is refused before one is asked for, with the day.
  assert.match(await refused(...days.slice(0,2),[days[2][0],march(60)]),/Your key ends on .*, before day 3\./)

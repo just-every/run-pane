@@ -50,8 +50,10 @@ export async function series(db:D1Database,input:Record<string,any>,live:Site|un
  let first:string[]=[]
  // The days cannot be cured from this draft: it holds what they do not share. So the next one starts from the live website, as after any request for a date.
  const apart=async(why:string)=>{
-  await db.prepare('INSERT OR IGNORE INTO pane_unanswered_dates(id,target,revision,at) VALUES(?,NULL,?,?)').bind('apart:'+input.revision,input.revision,input.at).run()
-  return new PublishingError(why+' Your next draft starts from the live website again, so prepare every day anew.',400)
+  // What the agent prepared on top of the last day holds all days too.
+  await db.prepare(`INSERT OR IGNORE INTO pane_unanswered_dates(id,target,revision,at) SELECT 'apart:'||id,NULL,id,?2 FROM pane_revisions
+   WHERE id=?1 OR via='agent' AND actor=?3 AND id=(SELECT id FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1)`).bind(input.revision,input.at,actor).run()
+  return new PublishingError(why+' Your next draft starts from the live website again, so prepare every day anew, and what you prepared since.',400)
  }
  for(const [index,{revision}] of daysOf(input).entries()){
   const last=days.at(-1),due=dues[index],target=(await snapshot(db,revision))!,made=last?last.target.site:live,changed=changedParts(target.site,made)
