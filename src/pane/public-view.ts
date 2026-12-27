@@ -27,6 +27,13 @@ export const paragraphs = (body: string) => body.split(/\n\s*\n/).map(text => te
 /** Plain words for a visitor, in which a whole web address opens what it names. Closing punctuation belongs to the sentence. */
 export const plainWords = (text: string) => text.split(/(https:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]])/).map((part, index) => index % 2 ? `<a href="${escape(part)}">${escape(part)}</a>` : escape(part)).join('')
 
+/** Resolve from the address the browser opened, including a revision without a page suffix. */
+export function previewPageUrl(pathname: string) {
+  const [, , revisionId, ...path] = pathname.split('/')
+  const prefix = path.length > 1 ? '../'.repeat(path.length - 1) : revisionId && !path.length ? `./${revisionId}/` : './'
+  return (slug: string) => prefix + slug.split('/').map(encodeURIComponent).join('/')
+}
+
 /**
  * One business page. `live` is the published site at /site; `preview` is a
  * revision at /preview/<id>/<slug> under the draft banner; `frame` is the same
@@ -35,9 +42,7 @@ export const plainWords = (text: string) => text.split(/(https:\/\/[^\s<>"']+[^\
  */
 export function publicPage(site: Site, slug: string, mode: 'live' | 'preview' | 'frame', gpc = false, quiet = false, turnstileKey?: string | null, formState?: FormState, fontBase?:string, renderProof?: string, places = ''): string {
   const page = site.pages.find(candidate => candidate.slug === slug && !candidate.deleted)
-  const [, , revisionId, ...previewPath]=(fontBase??'').split('/')
-  const previewPrefix=previewPath.length>1?'../'.repeat(previewPath.length-1):revisionId&&!previewPath.length?`./${revisionId}/`:'./'
-  const pageUrl = (value: string) => mode === 'preview' ? previewPrefix+encodeURIComponent(value) : mode === 'frame' ? `/app?page=${encodeURIComponent(value)}` : pagePath(site,value)
+  const pageUrl = mode === 'preview' ? previewPageUrl(fontBase ?? '') : (value: string) => mode === 'frame' ? `/app?page=${encodeURIComponent(value)}` : pagePath(site,value)
   const words = mode === 'frame' ? escape : plainWords
   let body = page?.importedHtml ? importedBody(page.importedHtml,{navigation:mode!=='live',prefixIds:mode==='frame'?'pn-imported-':'',picture:pictureMarkup(site,mode==='live'?(id,width)=>pagePath(site,slug)+'?pane-image='+id+'&width='+width:undefined),link:old=>{
    const href=pdfLink(site,old)

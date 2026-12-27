@@ -4940,7 +4940,7 @@
       "executable": false
     },
     "src/pane/preview.ts": {
-      "sha256": "6032a840a810f62ed2989accd25afcc2a00e1725a1a01a66f62d5723d4783877",
+      "sha256": "461d507b6cd709131db57d5ff603150e963d43ae50d181bbef17ee393eb89564",
       "executable": false
     },
     "src/pane/privacy.ts": {
@@ -4952,7 +4952,7 @@
       "executable": false
     },
     "src/pane/public-view.ts": {
-      "sha256": "0ce4eb32d127194f599eccf2976339df236221ab31cc1da40d8f6f3526446d2c",
+      "sha256": "8650c15d6a64ec5fc35b0759b3764e4087f1863545f159c5e4400d0db23a8375",
       "executable": false
     },
     "src/pane/public.ts": {
