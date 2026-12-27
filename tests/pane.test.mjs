@@ -1016,8 +1016,76 @@ async function pageTrashFixture(t){
   assert.equal(await (await app.request('/site/hours')).text(),live)
   return saved.draft
  }
- return {get,post,ok,trash,initial,target,reopened}
+ return {get,post,ok,trash,initial,target,reopened,state}
 }
+
+test('page trash refuses a stale form and reviews only that page against the latest draft',async t=>{
+ const {post,ok,initial,target,reopened,state}=await pageTrashFixture(t)
+ const deleted=await ok(post('/api/pane/content/delete',{...target,base:initial.id}))
+ const site=deleted.site
+ site.pages[2].body='Meet by the fountain.'
+ site.pages.push({slug:'museum/noon',title:'Noon tours',body:'A later page.'})
+ const latest=await ok(post('/api/pane/prepare',{site,base:deleted.id}))
+ const stale={...target,base:deleted.id,restoreSlug:'museum/noon',restoreMenu:'omit'}
+ for(const [path,body] of [['/api/pane/content/restore',stale],['/api/pane/content/restore',new URLSearchParams(stale)],['/app/content/restore',stale]]){
+  const api=await post(path,body)
+  assert.equal(api.status,409)
+  assert.deepEqual(await api.json(),{error:'Another editor saved a newer draft. Compare their changes before saving yours.',latest})
+ }
+ const conflict=await post('/app/content/restore',new URLSearchParams(stale))
+ assert.equal(conflict.status,409)
+ assert.match(conflict.headers.get('content-type'),/text\/html/)
+ assert.match(conflict.headers.get('cache-control'),/no-store/)
+ const html=await conflict.text()
+ assert.match(html,/Page not restored/)
+ assert.match(html,/Nothing was saved or published/)
+ assert.ok(html.includes('href="/preview/'+latest.id+'"'))
+ assert.match(html,/Open at noon\./)
+ assert.match(html,/Noon tours.*\/site\/museum\/noon/)
+ assert.match(html,/name="restoreSlug"[^>]* required value=""/)
+ assert.match(html,/name="restoreMenu" required><option value="">Choose a placement/)
+ assert.ok(html.includes('name="base" value="'+latest.id+'"'))
+ assert.doesNotMatch(html,/A later page\.|Meet by the fountain\.|\/app\/publish/)
+ const invalid=await post('/app/content/restore',new URLSearchParams({...stale,restoreSlug:'visit/reserved'}))
+ assert.equal(invalid.status,409)
+ assert.doesNotMatch(await invalid.text(),/visit\/reserved/,'An invalid address is not offered on the new form')
+ assert.deepEqual((await state()).draft,latest)
+ const restored=await post('/app/content/restore',new URLSearchParams({...stale,base:latest.id,restoreSlug:'museum/day'}))
+ assert.equal(restored.status,303)
+ const draft=await reopened(latest.id)
+ assert.equal(draft.site.pages[1].slug,'museum/day')
+ assert.ok(draft.site.pages[1].hidden)
+ assert.deepEqual(draft.site.pages.slice(2),latest.site.pages.slice(2))
+ const again=await post('/app/content/restore',new URLSearchParams(stale))
+ assert.equal(again.status,409)
+ const already=await again.text()
+ assert.match(already,/already.*\/site\/museum\/day/)
+ assert.doesNotMatch(already,/<form/)
+ assert.deepEqual((await state()).draft,draft)
+ const second=await ok(post('/api/pane/content/delete',{...target,base:draft.id}))
+ const outOfDate=await post('/app/content/restore',new URLSearchParams({...stale,restoreSlug:'museum/fresh'}))
+ assert.equal(outOfDate.status,409)
+ const replaced=await outOfDate.text()
+ assert.match(replaced,/no longer available/)
+ assert.doesNotMatch(replaced,/<form|museum\/fresh/,'A new deletion is a different choice, even with the same page ID')
+ assert.deepEqual((await state()).draft,second)
+})
+
+test('page history reopens the exact version after a newer save groups identical page text',async t=>{
+ const {get,post,ok,initial,target,state}=await pageTrashFixture(t)
+ const site=structuredClone(initial.site)
+ site.pages[2].body='New meeting place.'
+ const later=await ok(post('/api/pane/prepare',{site,base:initial.id}))
+ const stale=await post('/app/content/restore',new URLSearchParams({...target,base:initial.id,revision:initial.id}))
+ assert.equal(stale.status,409)
+ const html=await stale.text()
+ assert.doesNotMatch(html,/<form/,'Read the current page first when it is already in the draft')
+ const link=html.match(/href="([^"]+)">Review this version in History/)[1].replaceAll('&amp;','&')
+ const review=await (await get(link)).text()
+ assert.ok(review.includes('name="revision" value="'+initial.id+'"'))
+ assert.ok(review.includes('name="base" value="'+later.id+'"'))
+ assert.deepEqual((await state()).draft,later)
+})
 
 test('page trash keeps the typed footer link already saved by a later organizer edit',async t=>{
  const {get,post,ok,trash,initial,target,reopened}=await pageTrashFixture(t)
@@ -1076,6 +1144,21 @@ test('page trash and history show the other destinations in the renamed dropdown
  }
  const choices={...target,revision:initial.id,restoreSlug:'visit-guide/noon',restoreMenu:'saved'}
  assert.equal((await post('/api/pane/content/restore',{...choices,base:deleted.id})).status,409)
+ const stale=await post('/app/content/restore',new URLSearchParams({...choices,base:deleted.id}))
+ assert.equal(stale.status,409)
+ const review=await stale.text()
+ assert.match(review,/Open at noon\./)
+ assert.doesNotMatch(review,/Open at one\./)
+ assert.ok(review.includes('name="revision" value="'+initial.id+'"'))
+ assert.ok(review.includes('name="base" value="'+later.id+'"'))
+ assert.match(review,/name="restoreSlug"[^>]* value="visit-guide\/noon"/)
+ assert.match(review,/Plan a visit → Opening times, before “Tours”/)
+ assert.match(review,/The existing “Opening times” button stays at <bdi>\/site\/hours/)
+ assert.match(review,/Footer → Guide, already here at \/site\/visit-guide\/noon/)
+ assert.match(review,/name="restoreMenu" required><option value="">Choose a placement/)
+ const unavailable=await post('/app/content/restore',new URLSearchParams({...choices,base:deleted.id,revision:deleted.id}))
+ assert.equal(unavailable.status,409)
+ assert.doesNotMatch(await unavailable.text(),/<form|Open at one\./,'Never switch a missing version to another source')
  const restore=await post('/app/content/restore',new URLSearchParams({...choices,base:later.id}))
  assert.equal(restore.status,303,await restore.text())
  const draft=await reopened(later.id)

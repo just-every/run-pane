@@ -5,6 +5,7 @@ import {DraftConflict,revision,revisionForDraft} from './content'
 import {latestContent,PostDenied} from './posts'
 import {pageAtDeletion,recordDeletions,restoreTrash,restoreHistorical,trashItems} from './lifecycle'
 import type {LifecycleSite,LifecycleTarget,LifecycleTransition} from './lifecycle'
+import {pageId} from './pages'
 import type {Page,Revision} from './model'
 
 type Actor={id:string;role:string}
@@ -31,11 +32,15 @@ async function authorize(db:D1Database,actor:Actor,site:LifecycleSite,target:Lif
  if(!caps.includes('posts:write')||!post||!manages(actor)&&post.author!==actor.id)throw new PostDenied('This post is outside your content permissions.')
  return post.content
 }
+async function retainedRevision(db:D1Database,id:string){
+ const row=await db.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(id).first()
+ return row&&revision(row)
+}
 async function retainedPage(db:D1Database,site:LifecycleSite,id:string,at:string){
  const entry=trashItems(site,at).find(item=>item.kind==='page'&&item.id===id)
  if(!entry)throw Error('This page is not retained.')
- const source=await db.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(entry.sourceRevision).first()
- const page=source&&pageAtDeletion(revision(source).site,entry)
+ const source=await retainedRevision(db,entry.sourceRevision)
+ const page=source&&pageAtDeletion(source.site,entry)
  if(!page)throw Error('This page is not retained.')
  return page
 }
@@ -52,6 +57,35 @@ async function person(db:D1Database,id:string){
  const row=await db.prepare('SELECT display_name FROM oa_operators WHERE id=? AND NOT EXISTS(SELECT 1 FROM pane_anonymized_people WHERE id=?)').bind(id,id).first<{display_name:string}>()
  return row?.display_name??'Former person'
 }
+
+/** Reopen only the deletion the editor saw, even if the same page has since
+ * been restored and deleted again. History may be many screens back. */
+export async function pageRestoreReview(db:D1Database,actor:Actor,draft:Revision,input:Record<string,unknown>){
+ const target=lifecycleTarget(input)
+ if(target.kind!=='page'||typeof input.base!=='string')return
+ const current=await authorize(db,actor,draft.site,target)
+ const entry=trashItems(draft.site,new Date().toISOString()).find(item=>item.kind==='page'&&item.id===target.id)
+ if(!entry&&current&&typeof input.revision==='string'){
+  // Anchor History just above the selected version. The first screen may
+  // have moved or grouped identical pages under a newer revision.
+  const next=await db.prepare(`SELECT created_at,id FROM pane_revisions
+   WHERE (created_at,id)>(SELECT created_at,id FROM pane_revisions WHERE id=?)
+   ORDER BY created_at,id LIMIT 1`).bind(input.revision).first<{created_at:string;id:string}>()
+  return {before:next?next.created_at+'|'+next.id:undefined}
+ }
+ if(!entry)return
+ const prior=await retainedRevision(db,input.base)
+ const seen=prior?.site.trash?.findLast(item=>item.kind==='page'&&item.id===target.id)
+ if(!seen||seen.restoredAt||seen.deletion!==entry.deletion||seen.sourceRevision!==entry.sourceRevision)return
+ const source=await retainedRevision(db,entry.sourceRevision),deleted=source&&pageAtDeletion(source.site,entry)
+ if(!deleted)return
+ const version=typeof input.revision==='string'&&input.revision?await retainedRevision(db,input.revision):undefined
+ const selected=input.revision?version?.site.pages.find(page=>pageId(page)===target.id&&!page.deleted):deleted
+ if(!selected)return
+ return {copy:{...target,...pageSettings(deleted),title:selected.title,body:selected.body,revision:version?.id,
+  actor:await person(db,version?.actor??entry.actor),at:version?.created_at??entry.deletedAt}}
+}
+
 export async function contentTrash(db:D1Database,actor:Actor,kind?:string,collection?:string){
  const row=await current(db),site=row.site as LifecycleSite,caps=await capabilities(db,actor),rows=[]
  if(kind&&!['page','post','item'].includes(kind))throw Error('Choose page, post or collection item trash.')
