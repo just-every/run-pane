@@ -977,6 +977,173 @@ test('published navigation keeps ordered dropdowns, links, CTA, footer and share
  } finally {await app.mf.dispose()}
 })
 
+function restoreFields(html){
+ const form=html.match(/<form [^>]*action="\/app\/content\/restore"[^>]*>(.*?)<\/form>/s)
+ assert.ok(form,'The editor offers a restore for the reviewed copy')
+ return new URLSearchParams([...form[1].matchAll(/name="([^"]+)" value="([^"]*)"/g)].map(([,name,value])=>[name,value]))
+}
+
+for(const kind of ['post','item'])test(kind+' restore reviews a stale form without replacing a correction or publishing a draft',async t=>{
+ const isPost=kind==='post',app=await runtime({isolatedLive:true})
+ t.after(()=>app.mf.dispose())
+ let writer='',owner=''
+ const get=(path,cookie=writer)=>app.request(path,{headers:{Cookie:cookie}})
+ const post=(path,body,cookie=writer,headers={})=>app.request(path,{method:'POST',headers:{Cookie:cookie,Origin:origin,
+  'Content-Type':body instanceof URLSearchParams?'application/x-www-form-urlencoded':'application/json',...headers},
+  body:body instanceof URLSearchParams?body:JSON.stringify(body)})
+ const expect=async(pending,status=200)=>{const response=await pending;assert.equal(response.status,status);return response}
+ const ok=async pending=>(await expect(pending)).json()
+ const form=(path,fields,cookie)=>expect(post(path,new URLSearchParams(fields),cookie),303)
+ const read=async path=>(await expect(get(path))).text()
+ const state=async()=>{
+  const {draft,live,revisions,approvals}=await ok(get('/api/pane',owner))
+  const restores=(await ok(get('/api/pane/activity',owner))).filter(event=>event.action.startsWith('content.restore'))
+  return {draft,live,revisions,approvals,restores}
+ }
+ const base=async()=>(await ok(get('/api/pane',owner))).draft.id
+ owner=(await expect(post('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Pottery owner'}),303)).headers.get('set-cookie').split(';')[0]
+ await form('/setup',{confirm:'yes'},owner)
+ let invitation
+ const auth=createOperatorAuth({db:app.db,config:{...settings,origin,local:true},clientIp:()=> '127.0.0.1',mailSender:{send:async value=>{invitation=value;return {status:'accepted',provider:'test-network-edge',providerMessageId:null}}}})
+ await auth.invite(new Request(origin+'/auth/invite',{method:'POST',headers:{Host:new URL(origin).host,Origin:origin,Cookie:owner}}),{email:'wren@example.test',displayName:'Wren',role:'member'})
+ const person=await app.db.prepare('SELECT id FROM oa_operators WHERE display_name=?').bind('Wren').first()
+ const setRoles=roles=>ok(post('/api/pane/roles/set',{operatorId:person.id,roles},owner))
+ await setRoles([isPost?'author':'editor'])
+ writer=(await expect(post('/auth/confirm',{token:new URL(invitation.text.match(/http:\/\/[^\s]+/)[0]).searchParams.get('token')}),303)).headers.get('set-cookie').split(';')[0]
+
+ const item=body=>({id:'pair',slug:'pair',title:'Wheel offer',values:{details:{body},fee:0}})
+ const liveText='Monday lessons.',chosen='Two seats <together> & clay.',corrected='Arrive at four.'
+ const site={name:'Fern pottery',description:'An imaginary studio',pages:[{slug:'home',title:'Home',body:'Try the wheel.'}],
+  blogs:[{id:'news',title:'News',prefix:'news',comments:false,pageSize:10}],
+  collections:['offers','classes'].map(id=>({id,prefix:id,title:id,fields:[{id:'details',label:'Details',type:'richText'},{id:'fee',label:'Fee',type:'price'}],items:id==='offers'?[item(liveText)]:[]}))}
+ const first=await ok(post('/api/pane/prepare',{site},owner))
+ await ok(post('/api/pane/publish',{revision:first.id},owner))
+ const saveItem=async(collection,body,cookie)=>form('/app/collections/items/save',{base:await base(),collection,...item(body),values:JSON.stringify(item(body).values)},cookie)
+ const savePost=async(body,cookie,id,slug='pair')=>form('/app/posts/save',{base:await base(),blog:'news',...(id?{id}:{}),slug,title:'Wheel offer',body,byline:'Fern staff',authorSlug:'fern'},cookie)
+ let target={kind,collection:'offers',id:'pair'}
+ if(isPost){
+  await savePost(liveText,writer)
+  const id=(await ok(get('/api/pane/posts'))).posts[0].id
+  const submitted=await ok(post('/api/pane/posts/submit',{base:await base(),id}))
+  await ok(post('/api/pane/posts/publish',{base:submitted.base,id,review:submitted.posts[0].review},owner))
+  target={kind,id}
+ }
+ const publicView=async()=>(await expect(get(isPost?'/site/news/pair':'/site/offers/pair',''))).text()
+ const live=await publicView()
+ assert.ok(live.includes(liveText))
+ await savePost('Other private post',owner,undefined,'staff')
+ const foreign=(await state()).draft.site.posts.find(row=>row.content.slug==='staff')
+ const edit=(body,cookie)=>isPost?savePost(body,cookie,target.id):saveItem('offers',body,cookie)
+ await edit(chosen,writer)
+ const source=await base(),history='/app/content/history?'+new URLSearchParams(target)+'&revision='+source
+ const stale=restoreFields(await read(history)),path='/app/content/restore'
+ const conflict=async fields=>{
+  const response=await expect(post(path,fields),409)
+  assert.match(response.headers.get('content-type'),/text\/html/)
+  assert.match(response.headers.get('cache-control'),/no-store/)
+  const html=await response.text()
+  assert.match(html,isPost?/Post not restored/:/Collection item not restored/)
+  assert.match(html,/Nothing was saved or published/)
+  assert.doesNotMatch(html,/Other private post|Other collection|<together>|\/app\/publish|\/preview\//)
+  return html
+ }
+ // A save of another item with the same ID groups the chosen text under a newer revision.
+ await saveItem('classes','Other collection',owner)
+ await edit(corrected,owner)
+ const active=await state(),comparison=await conflict(stale)
+ assert.match(comparison,/Current draft.*Arrive at four\..*Version you chose in History.*Two seats &lt;together&gt; &amp; clay\./s)
+ assert.doesNotMatch(comparison,/<form/)
+ const historyLink=html=>html.match(/href="([^"]+)">Review this version in History/)[1].replaceAll('&amp;','&')
+ const link=historyLink(comparison)
+ const reviewed=restoreFields(await read(link))
+ assert.equal(reviewed.get('revision'),source)
+ assert.equal(reviewed.get('base'),active.draft.id)
+ const unavailable=await conflict(new URLSearchParams({...target,base:source,revision:'missing'}))
+ assert.match(unavailable,/version you chose is no longer available/)
+ assert.doesNotMatch(unavailable,/<form|Review this version in History|Two seats/)
+ assert.deepEqual(await state(),active)
+ assert.equal(await publicView(),live)
+
+ await form('/app/content/delete',{...target,base:active.draft.id})
+ const trash='/app/content/trash?kind='+kind+(isPost?'':'&collection=offers')
+ const atDeletion=restoreFields(await read(trash)),earlier=restoreFields(await read(link))
+ await saveItem('classes','Other collection correction',owner)
+ const latest=await state(),visible=isPost?await ok(get('/api/pane/posts')):(await ok(get('/api/pane'))).draft
+ for(const [route,body,headers] of [['/api/pane/content/restore',Object.fromEntries(earlier)],['/api/pane/content/restore',earlier],[path,Object.fromEntries(earlier)],[path,earlier,{Accept:'application/json'}]]){
+  const response=await expect(post(route,body,writer,headers),409)
+  assert.deepEqual(await response.json(),{error:'Another editor saved a newer draft. Compare their changes before saving yours.',latest:visible})
+ }
+ await expect(post(path,earlier,''),303)
+ await expect(post(path,earlier,writer,{Origin:'https://elsewhere.invalid'}),403)
+ await expect(post(path,new URLSearchParams({kind:'post',id:foreign.id,base:source})),403)
+ const deleted=await conflict(atDeletion),selected=await conflict(earlier)
+ assert.match(deleted,/Text saved at deletion.*Arrive at four\./s)
+ assert.match(selected,/Version you chose in History.*Two seats &lt;together&gt; &amp; clay\./s)
+ assert.doesNotMatch(selected,/Arrive at four/)
+ assert.equal(restoreFields(await read(historyLink(selected))).get('revision'),source)
+ if(!isPost)assert.match(selected,/Details: Two seats.*Fee: 0/s)
+ assert.equal(restoreFields(deleted).has('revision'),false)
+ const retry=restoreFields(selected)
+ for(const [name,value] of Object.entries({...target,base:latest.draft.id,revision:source}))assert.equal(retry.get(name),value)
+ const missing=new URLSearchParams(earlier)
+ missing.set('revision',earlier.get('base'))
+ assert.doesNotMatch(await conflict(missing),/<form|Two seats|Arrive at four/)
+ assert.deepEqual(await state(),latest)
+ assert.equal(await publicView(),live)
+
+ // A second save during the review must interrupt the new form too.
+ await saveItem('classes','Other collection final correction',owner)
+ const second=await state(),again=restoreFields(await conflict(retry))
+ assert.equal(again.get('revision'),source)
+ assert.equal(again.get('base'),second.draft.id)
+ assert.deepEqual(await state(),second)
+ await expect(post(path,again),303)
+ const saved=await state()
+ assert.deepEqual(saved.revisions.slice(1),second.revisions)
+ assert.deepEqual(saved.live,second.live)
+ assert.deepEqual(saved.approvals,second.approvals)
+ assert.deepEqual(saved.draft.site.collections.find(row=>row.id==='classes'),second.draft.site.collections.find(row=>row.id==='classes'))
+ assert.deepEqual(saved.draft.site.posts.find(row=>row.id===foreign.id),foreign)
+ if(isPost){
+  const restored=saved.draft.site.posts.find(row=>row.id===target.id)
+  assert.equal(restored.content.body,chosen)
+  assert.equal(restored.author,person.id)
+  assert.equal(restored.state,'draft')
+  assert.equal(restored.review,undefined)
+ }else assert.deepEqual(saved.draft.site.collections.find(row=>row.id==='offers').items,[item(chosen)])
+ assert.deepEqual(saved.restores.map(event=>[event.actor,event.action,JSON.parse(event.details).sourceRevision]),[['Wren','content.restore-version',source]])
+ assert.equal(await publicView(),live)
+ // A tab left on Trash still identifies the deleted text, even after another version came back.
+ const back=await conflict(atDeletion)
+ assert.doesNotMatch(back,/<form/,'Already restored')
+ assert.match(back,/Current draft.*Two seats &lt;together&gt; &amp; clay\..*Text saved at deletion.*Arrive at four\./s)
+ assert.equal(restoreFields(await read(historyLink(back))).get('revision'),active.draft.id)
+ assert.deepEqual(await state(),saved)
+ await form('/app/content/delete',{...target,base:saved.draft.id})
+ assert.doesNotMatch(await conflict(earlier),/<form|Two seats|Arrive at four/,'Another deletion is a different choice')
+ assert.doesNotMatch(await conflict(atDeletion),/<form|Two seats|Arrive at four/)
+
+ // An explicit Trash restore must still use the deletion, not a History restore.
+ const fresh=restoreFields(await read(trash))
+ await saveItem('classes','Later class time',owner)
+ const before=await state(),check=await conflict(fresh),restore=restoreFields(check)
+ assert.match(check,/Text saved at deletion.*Two seats &lt;together&gt; &amp; clay\./s)
+ assert.equal(restore.has('revision'),false)
+ assert.equal(restore.get('base'),before.draft.id)
+ assert.deepEqual(await state(),before)
+ const result=await expect(post(path,restore),303)
+ assert.match(decodeURIComponent(result.headers.get('location')),isPost?/Submit a restored post/:/Collection item restored as a draft/)
+ const after=await state()
+ assert.deepEqual(after.revisions.slice(1),before.revisions)
+ assert.deepEqual(after.draft.site.collections.find(row=>row.id==='classes'),before.draft.site.collections.find(row=>row.id==='classes'))
+ assert.deepEqual(after.approvals,before.approvals)
+ assert.deepEqual(after.live,before.live)
+ assert.equal(JSON.parse(after.restores.find(event=>event.action==='content.restore').details).sourceRevision,saved.draft.id)
+ assert.equal(await publicView(),live)
+ await setRoles([])
+ await expect(post(path,earlier),403)
+})
+
 async function pageTrashFixture(t){
  const app=await runtime()
  t.after(()=>app.mf.dispose())

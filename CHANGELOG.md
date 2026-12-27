@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.41 — 2026-12-27
+
+If a colleague saves the draft while you are restoring a post or a collection item, Pane now opens a page that says “Post not restored” or “Collection item not restored”. Before, the browser showed raw error text. The page keeps the text you chose. If the post or item is already in the draft, you see its current text beside yours, with a link to open it and copy in only the words you need. If it is still in the trash after the same deletion, you can check the text and restore it. Your colleague's changes stay, nothing is saved until you choose again, and your live website changes only when the owner publishes. Restoring deleted pages works as in 0.1.40.
+
+### Before you switch
+
+Rehearse on an isolated copy. Pause intake, uploads, edits, tracking, reviews, replies and agent jobs before each switch. Let approved actions finish at /agents. Keep both stores and the minute cron available until forms, uploads and deliveries drain. Compare receipts, counts, live and draft revisions, grants, pending requests, dates and expiries. Make and prove a fresh backup as described in docs/BACKUP-RESTORE.md. For a hosted site, record the serving Worker version for the way back.
+
+From 0.1.40 there is no migration, backfill, new setting, secret, binding or permission. Switch the Worker and its matching assets together. Use rer install and rer dev locally or rer deploy when hosted. From 0.1.39 or earlier, follow the intervening release notes too. Migration 0074_erased_before.sql stays applied and recorded. If it is not yet recorded, the same command applies it once. After each switch, in either direction, everybody reloads every open editor tab before editing again.
+
+### What to check
+
+Refresh discovery and check the signed-out website, inbox, counts, stops, withdrawals and dates before resuming. To see the new page on the isolated copy, open an older version of a post in History, save a correction to that post in another tab, then choose Restore this version in the first tab. Read both texts and open the current post from there. Do the same with a collection item. Then check that the correction is still in the draft and that the public website is unchanged. The steps are in docs/PUBLISHING.md under Recover a post or collection item after a newer save.
+
+### If somebody saved first
+
+A refused restore still answers with status 409 and saves nothing. Open the current post or item first and copy in only the words you need. Restore this version replaces the whole post or item in the draft, so it can take out your colleague's correction. The page compares the title and body of a post, or the title and the text and number fields of an item. It does not show pictures, and for a post it does not show the excerpt, categories, tags or byline, which a restore also replaces. Check those in the editor. If the post or item was deleted again or its copy is gone, Pane offers no restore button and sends you to its trash. Never resend the old form. Authors still see only their own posts, and permissions are checked again before any text is shown. Agents, native HTTP clients and requests that ask for JSON get the same 409 JSON as before, and should read the current draft before deciding.
+
+### Way back
+
+To undo, repeat the pause, drain and backup, then restore the complete 0.1.40 bundle, Worker and matching assets, at 3f7d191942422dd83d353005fea5a8bd8acc89f0 on the same stores. Both versions have the same migrations, so leave 0074 applied and recorded. Locally, stop, make a full copy, switch checkout and run rer install and rer dev. Hosted, run rer deploy --put-back VERSION_ID with the recorded version, as Go back in OPERATIONS.md says. Reload every open editor tab, then check private and public destinations again. Posts and items already restored or corrected keep their text.
+
+While 0.1.40 serves, a post or collection item restore after a newer save shows raw 409 text that starts with “error”. Nothing was saved. Do not resend the form. Open the current post or item first, then its trash or History, and choose again only if you still need the older text. Do not run imports, replay event mail or jobs, or rewind either store. Keep installation identity, settings, keys, roles, consent, grants, restrictions, approvals, erasure records, files, place and payment records, queues, audit and receipts. Hold writes on discrepancies. The notes of 0.1.40 for the way to 0.1.39 still hold.
+
+Known money faults remain unchanged. None is known. Checks used invented data, Chromium and local Workers only, with a return to 0.1.40 on two local stores. No hosted switch, other browser, real sign-in or live mail delivery was tested.
+
 ## 0.1.40 — 2026-12-27
 
 If a colleague saves the draft while you are restoring a deleted page, Pane now opens a page that says “Page not restored” and lets you choose again. Before, the browser showed raw error text. In Page trash and in History you keep the text you chose and, if it is still free, the address you typed. The menu destinations come from the newer draft, and you can preview that draft privately. Your colleague's changes stay. Nothing is restored until you check the page and confirm again, and your live website changes only when you publish.

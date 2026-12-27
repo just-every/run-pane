@@ -1,4 +1,5 @@
 import {revision} from './content'
+import type {Collection,CollectionItem} from './collection-types'
 import type {LifecycleSite,LifecycleTarget} from './lifecycle'
 
 type ItemTarget=Extract<LifecycleTarget,{kind:'item'}>
@@ -15,6 +16,14 @@ export async function retainedLifecycleItem(db:D1Database,site:LifecycleSite,tar
  if(!item)throw Error('The retained source item is unavailable.')
  return item
 }
+/** History and a refused restore show the labels and text from the same snapshot. */
+export function itemHistoryText(collection:Collection,item:CollectionItem){
+ return collection.fields.flatMap(field=>{
+  const value=item.values[field.id]
+  const text=typeof value==='string'||typeof value==='number'?String(value):value&&typeof value==='object'&&'body' in value&&typeof value.body==='string'?value.body:''
+  return text?[field.label+': '+text]:[]
+ }).join('\n\n')
+}
 /** Read versions through the native revision table, scoped to both identities. */
 export async function collectionItemHistory(db:D1Database,target:ItemTarget,cursor:string[]|undefined,person:(id:string)=>Promise<string>){
  const history=await db.prepare(`SELECT r.id,r.actor,r.created_at,j.value AS item,c.value AS collection,
@@ -29,10 +38,7 @@ export async function collectionItemHistory(db:D1Database,target:ItemTarget,curs
   if(seen.has(version.item))continue
   seen.add(version.item)
   const item=JSON.parse(version.item),collection=JSON.parse(version.collection)
-  const body=collection.fields.flatMap((field:{id:string;label:string})=>{
-   const value=item.values[field.id],text=typeof value==='string'||typeof value==='number'?String(value):value&&typeof value==='object'&&typeof value.body==='string'?value.body:''
-   return text?[field.label+': '+text]:[]
-  }).join('\n\n')
+  const body=itemHistoryText(collection,item)
   rows.push({revision:version.id,title:String(item.title),body,created_at:version.created_at,actor:await person(version.actor),state:version.published||approved.includes(version.item)?'published' as const:'draft' as const})
  }
  const last=history.results[19]
