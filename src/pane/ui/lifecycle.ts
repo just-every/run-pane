@@ -1,4 +1,5 @@
 import type { Dashboard,Site } from '../model'
+import type {PostOrItem,postOrItemRestoreReview} from '../lifecycle-store'
 import {MenuPlacementConflict,pageMenuLocations,trashItems,type TrashEntry} from '../lifecycle'
 import {activePages,cleanSlug,pageId,pagePath} from '../pages'
 import {draftPageLinks,type DraftPageLink} from '../page-link-references'
@@ -130,6 +131,36 @@ export function pageRestoreConflict(data:Dashboard,input:Record<string,unknown>,
  return shell(data,'pages',`<section class="screen-sites page-recovery">
   <div class="screen-head"><div><h1>Page not restored</h1><p role="alert">Another editor saved a newer draft. Nothing was saved or published by this attempt.</p>${preview}</div></div>
   <div class="edit-form">${choice}<p><a class="text-link" href="/app/content/trash?kind=page">Page trash</a> · <a class="text-link" href="/app">Back to Pages</a></p></div></section>`)
+}
+
+export function postOrItemRestoreConflict(data:Dashboard,target:PostOrItem,review:Awaited<ReturnType<typeof postOrItemRestoreReview>>){
+ const post=target.kind==='post',noun=post?'post':'item',trash=post?'Post trash':'Item trash'
+ const title=post?'Post not restored':'Collection item not restored'
+ const back=collection(target.kind,post?undefined:target.collection)
+ const trashUrl=post?'/app/content/trash?kind=post':'/app/content/trash?kind=item&collection='+encodeURIComponent(target.collection)
+ const copy=review?.copy,history=historyUrl(target,copy?.revision,review?.before)
+ const historyLink=`<a class="text-link" href="${escape(history)}">${copy?.revision?'Review this version in History':'View history'}</a>`
+ const card=(heading:string,text:{title:string;body:string},details:string,link:string)=>`<article class="card state-card">
+  <h2>${heading}</h2><p><strong>${escape(text.title)}</strong> · ${details}</p>
+  <p class="plain-text">${escape(text.body)||'This version has no body text.'}</p>${link}</article>`
+ const selected=copy?card(review.fromHistory?'Version you chose in History':'Text saved at deletion',copy,
+  `${review.fromHistory?'Saved':'Deleted'} by ${actorName(data,copy.actor)} · ${timestamp(data,copy.at)}`,review.current?historyLink:''):''
+ let choice=`<p>This copy is no longer available to restore here. Open ${trash} to check the latest deletion.</p>`
+ if(review?.current){
+  const edit=post?'/app/posts?id='+encodeURIComponent(target.id):back.href+'&item='+encodeURIComponent(target.id)
+  const current=card('Current draft',review.current,'Saved '+timestamp(data,review.at),
+   `<a class="text-link" href="${escape(edit)}" target="_blank" rel="noopener">Open current ${noun} (new tab)</a>`)
+  const advice=copy?`To keep the latest edits, open the current ${noun} and copy in just the words you need. Restoring a version replaces the whole ${noun}.`
+   :'The version you chose is no longer available. Check the current text before choosing a version in History.'
+  choice=`<p>This ${noun} is already in the draft. ${advice}</p>
+   ${selected?`<div class="sites-top">${current}${selected}</div>`:current+'<p>'+historyLink+'</p>'}`
+ }else if(review?.base&&copy){
+  choice=`<p>This ${noun} is still in ${trash}. Check the text before restoring it as a draft. Other draft edits stay in place. Only the owner can publish it.</p>
+   ${selected}<div class="actions">${restoreForm(data,review.base,{...target,title:copy.title},{version:review.fromHistory?copy.revision:undefined})}${historyLink}</div>`
+ }
+ return {title,body:shell(data,post?'posts':'collections',`<section class="screen-sites page-recovery">
+  <div class="screen-head"><div><h1>${title}</h1><p role="alert">Another editor saved a newer draft. Nothing was saved or published by this attempt.</p></div></div>
+  <div class="edit-form">${choice}<p><a class="text-link" href="${escape(trashUrl)}">${trash}</a> · <a class="text-link" href="${escape(back.href)}">Back to ${back.label}</a></p></div></section>`)}
 }
 
 /** Rows are already permission-filtered and exclude expired trash. */

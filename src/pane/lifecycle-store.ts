@@ -1,5 +1,5 @@
 import {capabilities} from './roles'
-import {retainedLifecycleItem,collectionItemHistory} from './lifecycle-item-store'
+import {retainedLifecycleItem,collectionItemHistory,itemHistoryText} from './lifecycle-item-store'
 import {collectionId} from './collection-values'
 import {DraftConflict,revision,revisionForDraft} from './content'
 import {latestContent,PostDenied} from './posts'
@@ -15,13 +15,16 @@ export function lifecycleTarget(input:Record<string,unknown>):LifecycleTarget{
  if(!['page','post'].includes(String(input.kind))||typeof input.id!=='string'||!input.id||input.id.length>240)throw Error('Choose a page or post.')
  return {kind:input.kind as 'page'|'post',id:input.id}
 }
+async function requireCollectionAccess(db:D1Database,actor:Actor){
+ if(!(await capabilities(db,actor)).includes('collections:write'))throw new PostDenied('Your role cannot restore collection items.')
+}
 async function authorize(db:D1Database,actor:Actor,site:LifecycleSite,target:LifecycleTarget){
- const caps=await capabilities(db,actor)
  if(target.kind==='item'){
-  if(!caps.includes('collections:write'))throw new PostDenied('Your role cannot restore collection items.')
+  await requireCollectionAccess(db,actor)
   const item=await retainedLifecycleItem(db,site,target)
   return {title:item.title,body:''}
  }
+ const caps=await capabilities(db,actor)
  if(target.kind==='page'){
   if(!caps.includes('pages:write'))throw new PostDenied('Your role cannot restore pages.')
   // A full draft can omit the deleted row. Trash restore checks its retained
@@ -58,6 +61,15 @@ async function person(db:D1Database,id:string){
  return row?.display_name??'Former person'
 }
 
+// Start History just above the chosen version, even after identical saves
+// have grouped it under a newer revision or moved it to another screen.
+async function historyBefore(db:D1Database,revision:string){
+ const next=await db.prepare(`SELECT created_at,id FROM pane_revisions
+  WHERE (created_at,id)>(SELECT created_at,id FROM pane_revisions WHERE id=?)
+  ORDER BY created_at,id LIMIT 1`).bind(revision).first<{created_at:string;id:string}>()
+ return next?next.created_at+'|'+next.id:undefined
+}
+
 /** Reopen only the deletion the editor saw, even if the same page has since
  * been restored and deleted again. History may be many screens back. */
 export async function pageRestoreReview(db:D1Database,actor:Actor,draft:Revision,input:Record<string,unknown>){
@@ -66,12 +78,7 @@ export async function pageRestoreReview(db:D1Database,actor:Actor,draft:Revision
  const current=await authorize(db,actor,draft.site,target)
  const entry=trashItems(draft.site,new Date().toISOString()).find(item=>item.kind==='page'&&item.id===target.id)
  if(!entry&&current&&typeof input.revision==='string'){
-  // Anchor History just above the selected version. The first screen may
-  // have moved or grouped identical pages under a newer revision.
-  const next=await db.prepare(`SELECT created_at,id FROM pane_revisions
-   WHERE (created_at,id)>(SELECT created_at,id FROM pane_revisions WHERE id=?)
-   ORDER BY created_at,id LIMIT 1`).bind(input.revision).first<{created_at:string;id:string}>()
-  return {before:next?next.created_at+'|'+next.id:undefined}
+  return {before:await historyBefore(db,input.revision)}
  }
  if(!entry)return
  const prior=await retainedRevision(db,input.base)
@@ -84,6 +91,51 @@ export async function pageRestoreReview(db:D1Database,actor:Actor,draft:Revision
  if(!selected)return
  return {copy:{...target,...pageSettings(deleted),title:selected.title,body:selected.body,revision:version?.id,
   actor:await person(db,version?.actor??entry.actor),at:version?.created_at??entry.deletedAt}}
+}
+
+export type PostOrItem=Exclude<LifecycleTarget,{kind:'page'}>
+
+/** Authors need no page access. Check the latest grant and ownership before
+ * reading an older snapshot, and return only the requested text to the view. */
+export async function postOrItemRestoreReview(db:D1Database,actor:Actor,draft:Revision,target:PostOrItem,input:Record<string,unknown>){
+ if(target.kind==='item'){
+  await requireCollectionAccess(db,actor)
+  if(!draft.site.collections?.some(row=>row.id===target.collection))return
+ }else await authorize(db,actor,draft.site,target)
+ const author=target.kind==='post'?draft.site.posts?.find(post=>post.id===target.id)?.author:undefined
+ function text(site:LifecycleSite){
+  if(target.kind==='post'){
+   const post=site.posts?.find(post=>post.id===target.id&&post.author===author&&!post.deleted)
+   return post&&{title:post.content.title,body:post.content.body}
+  }
+  const collection=site.collections?.find(row=>row.id===target.collection)
+  const item=collection?.items.find(row=>row.id===target.id)
+  return collection&&item&&{title:item.title,body:itemHistoryText(collection,item)}
+ }
+ const current=text(draft.site),fromHistory=input.revision!==undefined
+ let copy
+ if(!current||!fromHistory){
+  // The old Trash form identifies its text even if a colleague has put it
+  // back. Only the same, still open deletion can offer another restore.
+  const at=new Date().toISOString()
+  const deletion=(site:LifecycleSite)=>trashItems(site,at).findLast(row=>row.kind===target.kind&&row.id===target.id&&
+   (target.kind!=='item'||row.kind==='item'&&row.collection===target.collection))
+  const prior=typeof input.base==='string'?await retainedRevision(db,input.base):undefined
+  const seen=prior&&deletion(prior.site)
+  if(!current){
+   const entry=deletion(draft.site)
+   if(!entry||!seen||seen.deletion!==entry.deletion||seen.sourceRevision!==entry.sourceRevision)return
+  }
+  const source=seen&&await retainedRevision(db,seen.sourceRevision),deleted=source&&text(source.site)
+  if(!current&&!deleted)return
+  if(!fromHistory&&seen&&source&&deleted)copy={...deleted,revision:source.id,actor:await person(db,seen.actor),at:seen.deletedAt}
+ }
+ if(typeof input.revision==='string'&&input.revision){
+  const version=await retainedRevision(db,input.revision),selected=version&&text(version.site)
+  if(version&&selected)copy={...selected,revision:version.id,actor:await person(db,version.actor),at:version.created_at}
+ }
+ if(!current&&!copy)return
+ return {current,at:draft.created_at,base:current?undefined:draft.id,copy,fromHistory,before:copy&&await historyBefore(db,copy.revision)}
 }
 
 export async function contentTrash(db:D1Database,actor:Actor,kind?:string,collection?:string){

@@ -753,7 +753,16 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.40 follow the [switch checklist](../CHANGELOG.md). It has no migration. Pause and drain before each switch, serve
+For 0.1.41 follow the [switch checklist](../CHANGELOG.md). It has no migration. Pause and drain before each switch, serve
+the Worker with its own assets, and reload every open editor tab after it. When a colleague saves first, an editor
+[compares the post or item](PUBLISHING.md#recover-a-post-or-collection-item-after-a-newer-save) in the browser. Open the
+current text first: restoring a whole version can take out the correction. HTTP clients still get 409 JSON: read the
+current draft, then decide. If you go back to 0.1.40, keep the same stores and `0074` and use
+[Go back](../OPERATIONS.md#go-back) for no new migrations. A refused post or item restore there shows raw 409 text, so
+open the current post or item, then its trash or History, and choose again. Never resend the form, run imports or replay
+event mail for the return.
+
+**Earlier 0.1.40 switch.** It has no migration. Pause and drain before each switch, serve
 the Worker with its own assets, and reload every open editor tab after it. When a colleague saves first, an editor
 [reviews the restore again](PUBLISHING.md#restore-one-deleted-draft-page) in the browser. HTTP clients still get 409 JSON:
 read the current draft, then decide. If you go back to 0.1.39, keep the same stores and `0074` and use
