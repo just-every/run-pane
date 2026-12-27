@@ -9,8 +9,8 @@ import {submissionCsv,submissionForms} from './submission-export'
 import {collectionPrivateResponse} from './collection-handlers'
 import {placesPrivateResponse} from './places/http'
 import {stopsResponse} from './stops/http'
-import {contentTrash,contentHistory,deleteContent,restoreContent,pageRestoreReview} from './lifecycle-store'
-import {trashScreen,historyScreen,pageRestoreConflict} from './ui/lifecycle'
+import {contentTrash,contentHistory,deleteContent,restoreContent,lifecycleTarget,pageRestoreReview,postOrItemRestoreReview} from './lifecycle-store'
+import {trashScreen,historyScreen,pageRestoreConflict,postOrItemRestoreConflict} from './ui/lifecycle'
 import {exportCommentWxr,planCommentTransfer,applyCommentTransfer,transferForm,transferReview} from './comment-transfer'
 import {commentAction,commentSettingsMarkup,moderationMarkup,authorCommentMarkup,commentList} from './comments'
 import {guidedTemplateSite,templateSite} from './templates'
@@ -291,19 +291,31 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
   }
   if(lifecycleAction){
    const deleting=path.endsWith('/delete')
-   const pageForm=path==='/app/content/restore'&&formData&&input.kind==='page'&&editor&&!request.headers.get('Accept')?.includes('application/json')
+   const restoreForm=path==='/app/content/restore'&&formData&&!request.headers.get('Accept')?.includes('application/json')
    let retained
    try{
     retained=deleting?await deleteContent(env.DB,actor,input):await restoreContent(env.DB,actor,input)
    }catch(error){
-    if(!pageForm||!(error instanceof DraftConflict))throw error
-    const data=await contentDashboard()
-    const review=data.draft?await pageRestoreReview(env.DB,actor,data.draft,input):undefined
-    const page=await document('Page not restored',pageRestoreConflict(data,input,review))
+    if(!restoreForm||!(error instanceof DraftConflict))throw error
+    const target=lifecycleTarget(input)
+    if(target.kind==='page'&&!editor)throw error
+    let page
+    if(target.kind==='page'){
+     const data=await contentDashboard()
+     const review=data.draft?await pageRestoreReview(env.DB,actor,data.draft,input):undefined
+     page=await document('Page not restored',pageRestoreConflict(data,input,review))
+    }else{
+     const review=error.latest?await postOrItemRestoreReview(env.DB,actor,error.latest,target,input):undefined
+     const {title,body}=postOrItemRestoreConflict(await contentDashboard(),target,review)
+     page=await document(title,body)
+    }
     return new Response(page.body,{status:409,headers:page.headers})
    }
    result=editor?visibleRevision(retained,caps,actor):postView(retained,actor.id,false)
-   notice=deleting?'Moved to trash as a draft. Owner publication is separate.':input.kind==='page'?'Page restored as a draft. Go back to Pages to preview it.':'Restored as a draft. Submit a restored post for owner review before publication.'
+   notice=deleting?'Moved to trash as a draft. Owner publication is separate.'
+    :input.kind==='page'?'Page restored as a draft. Go back to Pages to preview it.'
+    :input.kind==='item'?'Collection item restored as a draft. Only the owner can publish it.'
+    :'Restored as a draft. Submit a restored post for owner review before publication.'
    back='/app/content/trash?kind='+encodeURIComponent(String(input.kind))+(input.kind==='item'?'&collection='+encodeURIComponent(String(input.collection)):'')
   }else if(['/api/pane/posts/schedule','/app/posts/schedule'].includes(path)){
    if(!owner||scopes)return json({error:'Native owner only.'},403)

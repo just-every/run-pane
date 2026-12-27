@@ -83,6 +83,26 @@ If you picked the wrong text, use **History** beside the restored page in
 **Pages and folders**. You can recover another version there while keeping its
 current address and menus.
 
+## Recover a post or collection item after a newer save
+
+**Post not restored** or **Collection item not restored** means your attempt
+saved and published nothing. Leave the old form alone.
+
+- If the post or item is already in the draft, compare **Current draft** with
+  the text you chose. To keep a colleague's correction, open the current post
+  or item in the new tab and copy in just the words you want. Use **Edit post
+  body** and wait for **Draft saved**, or choose **Save item draft**.
+  **Review this version in History** returns to the exact copy you saw.
+  **Restore this version** replaces the whole post or item in the draft.
+- If it is still in the trash, check **Text saved at deletion** or **Version
+  you chose in History**. Choose **Restore draft** or **Restore this version**
+  only after checking the text. Another save will ask you to check again.
+- If the copy is unavailable, open **Posts → Post trash** or choose the
+  collection in **Collections → Item trash** and check the latest deletion.
+
+Reopen the saved draft to check it. Only the owner can publish it. HTTP clients
+still receive a 409 conflict and must read the current draft before deciding.
+
 ## Publish a page at a set time
 
 To publish one changed page without the rest of the draft, open it under **Pages**
