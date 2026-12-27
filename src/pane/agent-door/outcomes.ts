@@ -9,6 +9,7 @@ export const answered=({delivery,why,unrecorded}:Args)=>unrecorded&&(delivery===
 
 const mails=(count:number)=>count===1?'1 mail':count+' mails'
 /** The same for a message to the people of an event. Its counts are those of the message, over every call. */
-export const messaged=({result,accepted=0,refused=0,unknown=0,notTried=0,next}:Args)=>result==='unknown'?String(next)
+export const messaged=({result,accepted=0,refused=0,unknown=0,notTried=0,people=[],next}:Args)=>result==='unknown'?String(next)
  :[`The mail service took ${mails(accepted)}.`,...(refused?[`${mails(refused)} not sent, because it was refused.`]:[]),...(unknown?[`For ${mails(unknown)} nobody knows whether it went out. Pane does not send it again.`]:[]),
-  ...(notTried?[`${mails(notTried)} not tried.`]:[])].join(' ')
+  ...(notTried?[`${mails(notTried)} not tried.`]:[]),...waits(people.filter((person:Args)=>person.earlierAnswer).length)].join(' ')
+const waits=(count:number)=>count?[`${count} of these, because nobody knows whether an earlier answer went out: settle that under Inquiries.`]:[]

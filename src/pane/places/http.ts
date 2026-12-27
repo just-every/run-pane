@@ -10,7 +10,7 @@ import {shell} from '../ui/shell'
 import {document} from '../views'
 import {addPerson,changePlace,PlaceChanged,recordAttendance,saveEvent,setJoiningLink,sites} from './change'
 import {recordPayment} from './money'
-import {ResultUnread,sendMessage} from './message-send'
+import {AnswerUnsettled,ResultUnread,sendMessage} from './message-send'
 import {MailOff,mailTo,placeMail,prepareMessage,readMessages} from './messages'
 import {eventPages} from './queue'
 import {reads,writes} from './routes'
@@ -63,7 +63,8 @@ export async function placesPrivateResponse(request:Request,env:Bindings,session
     if(!session.scopes?.includes(writes['/joining-link']))throw new LinkNotPermitted('This message also sets the joining link, and that needs the permission pane:places.write, which you do not have. Nothing was set and nothing was sent. Leave setJoiningLink out, or ask the owner for the permission.')
     return [inboxCheck(db,session,writes['/joining-link'])]
    }
-   const made=route==='/messages/prepare'?await prepareMessage(env,input,now,create,session.tokenId??session.id??'',input.setJoiningLink===undefined?checks:[...checks,...linkCheck()]):await sendMessage(env,input.id,now,actor.id,session.tokenId??null,checks,linkCheck)
+   // Only the door says which lost answers a person read about before a yes. A key that says so itself is not heard.
+   const made=route==='/messages/prepare'?await prepareMessage(env,input,now,create,session.tokenId??session.id??'',input.setJoiningLink===undefined?checks:[...checks,...linkCheck()]):await sendMessage(env,input.id,now,actor.id,session.tokenId??null,checks,linkCheck,!session.tokenId?null:session.approvedBy&&Array.isArray(input.read)?input.read.map(String):[])
    return made?json(made):json({error:'No event has this id.'},404)
   }
   let event=String(body.event??body.id??''),result:Record<string,unknown>,notice='Saved.'
@@ -95,6 +96,7 @@ export async function placesPrivateResponse(request:Request,env:Bindings,session
   return api?json(result):new Response(null,{status:303,headers:{location:'/app/places?'+new URLSearchParams({...(event?{event}:{}),notice})}})
  }catch(error){
   if(error instanceof PlaceChanged)return json({error:error.message+' Read it again.'},409)
+  if(error instanceof AnswerUnsettled)return json({error:error.message},409)
   if(error instanceof LinkNotPermitted)return json({error:error.message},403)
   // Mails left, so this is an answer and no error: a caller that reads "failed" would send them again.
   if(error instanceof ResultUnread)return json({result:'unknown',next:error.message})

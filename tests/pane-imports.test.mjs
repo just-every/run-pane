@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {parseFragment} from 'parse5'
 import {crawlEdge,sourceOrigin} from './import-crawl-edge.mjs'
-import {runtime,origin,settings,exportData,restore} from './runtime.mjs'
+import {runtime,origin,settings,exportData,migrate,restore} from './runtime.mjs'
 import {gzipSync} from 'node:zlib'
 import {enquiries,exportXml,posts,redirectsCsv,scheduled} from './move-in-company.mjs'
 import {keyAgent} from './agent-door/own-keys.mjs'
@@ -679,6 +679,53 @@ test('past answers from a form service come in once, whatever else is exported l
  assert.deepEqual(Object.keys(await people()).sort(),['Ana','Late','No','Noor'])
  await own('/agents/api/policy',{document},'PUT')
  assert.equal((await data()).draft.id,before,'The website stays as it was');assert.equal(outboundRequests.length,outside)
+})
+
+test('no old export brings back a person whom the owner erased, while everybody else still comes in',async t=>{
+ const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const installation=await mkdtemp(join(tmpdir(),'pane-erased-')),start=()=>runtime({isolatedLive:true,installation})
+ let app=await start(),cookie;t.after(async()=>{await app?.mf.dispose();await rm(installation,{recursive:true,force:true})});await migrate(app.db)
+ const send=(path,body)=>app.request(path,{method:body?'POST':'GET',headers:{Origin:origin,'Content-Type':'application/json',Cookie:cookie??''},...(body?{body:JSON.stringify(body)}:{})}),own=async(path,body)=>ok(await send('/api/pane/'+path,body))
+ cookie=(await send('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'synthetic-pane-1'})).headers.get('set-cookie').split(';')[0]
+ await app.request('/setup',{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'confirm=yes'})
+ // Erasing a person asks for a recent sign-in by a mailed link.
+ let mail;await createOperatorAuth({db:app.db,config:{...settings,origin,local:true},clientIp:()=>'127.0.0.1',mailSender:{send:async message=>{mail=message;return {status:'accepted',provider:'test-network-edge',providerMessageId:null}}}}).requestMagicLink(new Request(origin+'/auth/magic-link',{method:'POST',headers:{Host:new URL(origin).host,Origin:origin}}),{email:settings.OWNER_EMAIL,returnTo:'/app'})
+ cookie=(await send('/auth/confirm',{token:new URL(mail.text.match(/http:\/\/[^\s]+/)[0]).searchParams.get('token')})).headers.get('set-cookie').split(';')[0]
+ await own('publish',{revision:(await own('prepare',{site:{schemaVersion:1,name:'Larkspur',description:'Garden care.',pages:[{slug:'home',title:'Home',body:'Gardens.'},{slug:'contact',title:'Contact',body:'Write to us.'}]}})).id})
+ const answers=(rows,form='Contact')=>JSON.stringify({format:'inquiries-csv-v1',from:'Old forms',timeZone:'UTC',files:[{form,csv:'Date,Name,Email,Message\n'+rows.map(([name,day,email=name.toLowerCase()+'@example.test'])=>`${day} 09:00,${name},${email},${name} on ${day}\n`).join('')}]})
+ const inbox=async()=>(await app.db.prepare('SELECT name,created_at FROM pane_messages ORDER BY name,created_at').all()).results.map(row=>row.name+' '+row.created_at.slice(0,10))
+ const plan=(source,more={})=>own('import/dry-run',{source,...more}),counts=({report:{enquiries:past}})=>[past.new,past.fromEarlierMove,past.erased,past.personErased?.count??0]
+ const erase=email=>own('privacy/erase',{email,confirm:'erase-person-data'}),idOf=async name=>(await app.db.prepare('SELECT id FROM pane_messages WHERE name=?').bind(name).first()).id
+
+ const first=answers([['Ana','2024-01-02'],['Bo','2024-01-03'],['Cy','2024-01-04'],['Dot','2024-01-05']]);await own('import/apply',{source:first,fingerprint:(await plan(first)).fingerprint})
+ assert.deepEqual(await inbox(),['Ana 2024-01-02','Bo 2024-01-03','Cy 2024-01-04','Dot 2024-01-05'])
+ // The full export is reviewed while Ana is still here. It has more answers from Ana, two under other spellings of the address, and Eve was never here at all.
+ const full=answers([['Ana','2024-01-02'],['Bo','2024-01-03'],['Cy','2024-01-04'],['Dot','2024-01-05'],['Ana','2024-02-02',' ANA@Example.TEST '],['Ana','2024-02-07','Ana@example.test'],['Bo','2024-02-03'],['Cy','2024-02-04'],['Dot','2024-02-05'],['Eve','2024-02-06']]),openSince='2024-02-01'
+ const reviewed=await plan(full,{openSince});assert.deepEqual(counts(reviewed),[6,4,0,0])
+ // One person is erased, one only wants no more mail, one inquiry of a third is deleted, and one is erased whom only the old service knows.
+ await erase('ana@example.test');await own('messages/update',{id:await idOf('Cy'),status:'closed',stopMail:'yes'});await own('messages/erase',{id:await idOf('Dot')});await erase('Eve@Example.test')
+ // A new inquiry arrives, then the person says stop. Their old answers must still stay out.
+ const page=await (await app.request('/site/contact')).text(),fields=Object.fromEntries([...page.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(match=>[match[1],match[2]]))
+ const sent=await app.request('/site/contact',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({...fields,name:'Ana again',email:'ana@example.test',message:'A new question.','cf-turnstile-response':'synthetic-pane-3'}).toString()});assert.equal(sent.status,303)
+ await (await app.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'* * * * *'})
+ const returned=await idOf('Ana again')
+ await own('messages/update',{id:returned,status:'new',stopMail:'yes'})
+ await app.mf.dispose();app=await start()
+ const live=async()=>assert.equal(await idOf('Ana again'),returned),history=async()=>(await inbox()).filter(row=>!row.startsWith('Ana again '))
+ await live();assert.deepEqual(await history(),['Bo 2024-01-03','Cy 2024-01-04'])
+ const next=await plan(full,{openSince});assert.deepEqual(counts(next),[3,2,5,3])
+ assert.deepEqual(next.report.enquiries.needsReply.newest.map(row=>row.name),['Dot','Cy','Bo'],'The preview names nobody who was erased');assert.equal(next.report.enquiries.personErased.newest.slice(0,10),'2024-02-07')
+ // What was reviewed before the erasure is applied after it: the erasure holds there too.
+ const applied=await own('import/apply',{source:full,openSince,fingerprint:reviewed.fingerprint}),after=['Bo 2024-01-03','Bo 2024-02-03','Cy 2024-01-04','Cy 2024-02-04','Dot 2024-02-05']
+ await live();assert.deepEqual(await history(),after);assert.deepEqual([applied.report.enquiries.stored,applied.report.enquiries.needsReply.count,...counts(applied)],[3,3,0,2,5,3])
+ // The same answers in a file that reads differently have other numbers. The address is still known.
+ assert.equal((await plan(full.replace('Email,Message','Email,Your message'))).report.enquiries.personErased.count,4)
+ const later=answers([['Ana','2024-03-01'],['Bo','2024-03-02']],'Quote'),added=await plan(later);assert.deepEqual(counts(added),[1,0,1,1]);await own('import/apply',{source:later,fingerprint:added.fingerprint})
+ await live();assert.deepEqual((await history()).filter(row=>row.startsWith('Ana')),[]);assert.equal((await inbox()).filter(row=>row.startsWith('Bo')).length,3)
+ // The messages of a WordPress export follow the same rule.
+ const known=enquiries.find(old=>old.email&&!old.spam).email;await erase(known)
+ const theirs=enquiries.filter(old=>old.email.toLowerCase()===known.toLowerCase()).length,wordpress=exportXml({only:'flamingo_inbound'})
+ assert.deepEqual(counts(await plan(wordpress)),[enquiries.length-theirs,0,theirs,theirs])
 })
 
 test('a large WordPress site in another script moves with its newest posts, and nothing that was unpublished shows',async()=>{

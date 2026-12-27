@@ -7,7 +7,8 @@ import {paymentsOf} from './money'
 import {readEvent,received,refunded,wholeOffers} from './queue'
 import {checkStops,stopWhy} from '../stops/stops'
 import type {Stop} from '../stops/company-stops'
-import {changedFacts,ended,endedDays,factsOf,letter,withoutLink,type Who} from './message-text'
+import {answerFirst,noOpenAnswer,thenGoOn,unsettledAnswers} from '../inquiry-replies'
+import {changedFacts,ended,endedDays,factsOf,letter,sameWords,withoutLink,type Who} from './message-text'
 import {notYetSent,optedOutWhy} from '../company-mail'
 import {canReach,MailOff,newSince,placeMail,readMessage,readMessages,tally,type MailStatus,type Message} from './messages'
 
@@ -15,6 +16,17 @@ const together=5,longest=40000,pause=[1000,2000,4000]
 
 /** Mails went out and what became of them cannot be told now. Never an answer that nothing happened. */
 export class ResultUnread extends Error{}
+/** Everybody left on this message may have got an answer that nobody has settled. Said before anything is set or sent. */
+export class AnswerUnsettled extends Error{}
+/** Who of these people is held back, because nobody knows whether an answer to an inquiry of theirs went out. `read` has the ids of
+ * the answers that a person read about before saying yes to this message. The words of such an answer are held back all the same. */
+export async function heldBack(db:D1Database,message:{subject:string;body:string},people:readonly {id:string;name:string;email:string}[],read:readonly string[]){
+ const answers=await unsettledAnswers(db,people.map(person=>person.email))
+ return people.flatMap(person=>{
+  const own=answers.get(person.email)??[],same=own.find(answer=>sameWords(message,person.name,answer)),answer=same??own.find(({id})=>!read.includes(id))
+  return answer?[{person,answer,same:!!same}]:[]
+ })
+}
 /** What stops this message as a whole, before anybody is asked or written to. `sets` says that the event
  * still has the link this message replaces, so sending sets the new one first. */
 export async function sendable(db:D1Database,id:unknown,now:number):Promise<{refusal:string}|{message:Message;event:PaneEvent;sets:boolean;waiting:{id:string;name:string;email:string}[]}>{
@@ -64,14 +76,20 @@ async function deliver(env:Bindings,sender:NonNullable<ReturnType<typeof operato
 }
 
 /** Sends a prepared message once. Each person is claimed before their mail leaves and is never claimed twice,
- * and the group, the event and the agent's access are checked again with every claim. */
-export async function sendMessage(env:Bindings,id:unknown,now:number,actor:string,agent:string|null,checks:D1PreparedStatement[],linkCheck:()=>D1PreparedStatement[]){
+ * and the group, the event, the agent's access and any answer with an unknown outcome are checked again with every claim.
+ * `read` is as in heldBack, and null when a person sends this by their own hand, as with an answer in the inbox. */
+export async function sendMessage(env:Bindings,id:unknown,now:number,actor:string,agent:string|null,checks:D1PreparedStatement[],linkCheck:()=>D1PreparedStatement[],read:readonly string[]|null){
  const db=env.DB,state=placeMail(env)
  if(state.state==='off')throw new MailOff(state.note)
  const ready=await sendable(db,id,now)
  if('refusal' in ready)throw new PlaceChanged(ready.refusal)
  const {message}=ready,sender=operatorMail(env),book=recording(db),until=Date.now()+longest
  if(!sender)throw new MailOff('Mail is not set up here.')
+ const held=read?await heldBack(db,message,ready.waiting,read):[]
+ if(held.length&&held.length===ready.waiting.length)throw new AnswerUnsettled(answerFirst(held[0].answer)+' '+thenGoOn)
+ // An answer that gets lost from here on is not among these, so the claim itself finds it.
+ const same=new Set(held.filter(item=>item.same).map(item=>item.answer.id)),known=read&&JSON.stringify(read.filter(answer=>!same.has(answer)))
+ const settled=known===null?'1':noOpenAnswer('(SELECT p.email FROM pane_places p WHERE p.id=pane_place_mail.place)','?6')
  // The link first, on the same event that was approved. If it cannot be set, this throws and nobody is written to.
  // The message counts as started in the same step, so a repeat goes on from here and never sets it again.
  let event=ready.event
@@ -92,7 +110,7 @@ export async function sendMessage(env:Bindings,id:unknown,now:number,actor:strin
     db.prepare('UPDATE pane_place_messages SET started_at=COALESCE(started_at,?),actor=?,agent=? WHERE id=?').bind(at,actor,agent,message.id),
     db.prepare(`UPDATE pane_place_mail SET status='skipped',at=?1,why=(SELECT CASE WHEN p.email='' THEN 'This person was erased.' WHEN p.event!=?2 THEN 'Moved to another event since.' WHEN p.state!='${needs[message.who]}' THEN 'Not in this group any more: the state is '||p.state||'.' WHEN p.state='offered' THEN 'The offer has run out.' WHEN p.state IN ('cancelled','released','lapsed') THEN 'On the list again, or the place ended more than ${endedDays} days ago and no money is left to settle.' ELSE 'Has nothing ${message.who==='late'?'overdue':'left'} to pay any more.' END FROM pane_places p WHERE p.id=pane_place_mail.place)
      WHERE ${mine} AND ${current(message.who)}=0 RETURNING place`).bind(at,event.id,message.id,ids,event.version),
-    db.prepare(`UPDATE pane_place_mail SET status='sending',at=?1,why=NULL,earlier_address=0 WHERE ${mine} AND ${current(message.who)}=1 RETURNING id,place`).bind(at,event.id,message.id,ids,event.version),
+    db.prepare(`UPDATE pane_place_mail SET status='sending',at=?1,why=NULL,earlier_address=0 WHERE ${mine} AND ${current(message.who)}=1 AND ${settled} RETURNING id,place`).bind(at,event.id,message.id,ids,event.version,...(known===null?[]:[known])),
     db.prepare('SELECT id,offer_until FROM pane_places WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
     // Nothing is marked for any other group.
     wholeOffers(db,message.id,message.who==='offered'?ids:'[]',at),
@@ -145,10 +163,10 @@ export async function sendMessage(env:Bindings,id:unknown,now:number,actor:strin
  if(!told)throw new ResultUnread((ready.sets?'The joining link is set. ':'')+'Mails of this message went out or were about to, and the result for each person cannot be read right now. Read it with pane.places.messages.')
  const [found,joined]=told,people=found!.messages[0].people!
  // Whoever was left out has the moment of it. Whoever has none is still to be tried, by this call or another.
- const untried=people.filter(person=>person.result==='not tried'),rest=untried.filter(person=>!person.at).length,gone=untried.filter(person=>person.at)
+ const untried=people.filter(person=>person.result==='not tried'),unsettled=untried.filter(person=>person.earlierAnswer).length,rest=untried.filter(person=>!person.at&&!person.earlierAnswer).length,gone=untried.filter(person=>person.at)
  return {id:message.id,event:event.id,subject:found!.messages[0].subject,...(message.facts.sets&&event.joining_link===message.facts.link?{joiningLinkSet:message.facts.link}:{}),total:people.length,...tally(people),
   ...(stopped?{stopped}:{}),changedSincePrepared:{notWrittenTo:gone.map(({id,name,why})=>({id,name,why})),joinedSince:joined},people,
-  next:[...(closed?['Stop and tell the owner how far this message got. After the owner gives access again, the same id goes on with the people not tried.']:outdated?['Prepare the message again for the people not tried, with their ids in people.']:rest?[`${rest} not tried yet. Call pane.places.send_message again with the same id and a new idempotency_key: nobody gets it twice.`]:[]),
+  next:[...(unsettled?[`${unsettled} ${unsettled===1?'person':'people'} got nothing, because nobody knows whether an answer to their inquiry went out: earlierAnswer in people marks them. ${thenGoOn}`]:[]),...(closed?['Stop and tell the owner how far this message got. After the owner gives access again, the same id goes on with the people not tried.']:outdated?['Prepare the message again for the people not tried, with their ids in people.']:rest?[`${rest} not tried yet. Call pane.places.send_message again with the same id and a new idempotency_key: nobody gets it twice.`]:[]),
    ...(people.some(person=>person.result==='unknown')?['Nobody knows whether the unknown ones went out. Pane does not send them again. Ask the person or look at the mail service before you write the same to them once more. A message that says something new can go to them.']:[]),
    ...(people.some(person=>person.result==='refused')?[people.some(person=>person.why===maybeOptedOut||person.why===optedOutWhy)?'Read why for each refused person. Whoever opted out of the company’s mail, or may have, gets no copy from another mail tool either: somebody at the company can phone them. Where the cause is not known, check the address too.':'Check the address of each refused person, or reach them another way.']:[]),
    ...(people.some(person=>person.messageKey)?[notYetSent]:[]),

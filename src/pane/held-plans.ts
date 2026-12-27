@@ -1,3 +1,4 @@
+import {nativeScopes} from './agent-door/grants'
 import {selectedCopy} from './date-targets'
 import type {Site} from './model'
 import {changedParts,holds,liveWhen,planTitle} from './plan-parts'
@@ -7,7 +8,7 @@ import {spokenTime} from './schedule-time'
 /** A date an agent asked for that waits for a person's yes, needed by the end of the request or by the date itself, whichever comes first.
  * lapsed: the same page or entry changed since, so a yes no longer works. unanswered: that time passed without a yes.
  * ended: agents were stopped, or the access behind the request ended. refused: a yes came and could not be carried out for another reason. */
-export type HeldPlan={id:string;target:string|null;due:number;by:number;revision:string;live:string|null;operator:string;state:'asked'|'lapsed'|'unanswered'|'ended'|'refused';/** A later day of a series. */follows?:string}
+export type HeldPlan={id:string;target:string|null;due:number;by:number;revision:string;live:string|null;operator:string;state:'asked'|'lapsed'|'unanswered'|'ended'|'refused';/** A later day of a series. */follows?:string;/** What the request for these pages may publish, in the words of a grant. */scopes?:string[]}
 const kept=14*86_400_000
 const tools=['pane.site.schedule','pane.dates.date','pane.posts.date']
 
@@ -39,7 +40,7 @@ const refusals:Record<string,'lapsed'|'unanswered'|'ended'>={changed:'lapsed',ap
 export async function heldPlans(db:D1Database,now=Date.now()):Promise<HeldPlan[]>{
  // An expired or ended request has lost its arguments, and pane_unanswered_dates keeps what it asked for.
  const {results}=await db.prepare(`SELECT *,${liveWhen("COALESCE(json_extract(held.before,'$[0].revision'),held.revision)")} AS live FROM (
-   SELECT a.rowid AS nr,a.id,json_extract(a.saved,'$.args') AS args,json_extract(a.saved,'$.principal.person.id') AS operator,json_extract(a.saved,'$.expires_at') AS expires,
+   SELECT a.rowid AS nr,a.id,json_extract(a.saved,'$.args') AS args,json_extract(a.saved,'$.principal.person.id') AS operator,json_extract(a.saved,'$.expires_at') AS expires,json_extract(a.saved,'$.principal.scopes') AS scopes,
     a.state!='pending' OR json_extract(a.saved,'$.expires_at')<=?2 AS over,iif(a.state='refused',COALESCE(json_extract(a.result,'$.code'),''),NULL) AS code,
     COALESCE(json_extract(a.saved,'$.args.target'),d.target) AS target,COALESCE(json_extract(a.saved,'$.args.revision'),d.revision) AS revision,COALESCE(json_extract(a.saved,'$.args.at'),d.at) AS at,
     COALESCE(json_extract(a.saved,'$.args.before'),(SELECT json_group_array(json_object('revision',u.revision,'at',u.at)) FROM (SELECT * FROM pane_unanswered_dates WHERE substr(id,1,length(a.id)+1)=a.id||':' ORDER BY id) u)) AS before
@@ -47,13 +48,13 @@ export async function heldPlans(db:D1Database,now=Date.now()):Promise<HeldPlan[]
    WHERE (a.state IN ('pending','expired') AND json_extract(a.saved,'$.withdrawn') IS NULL OR a.state='refused' AND d.id IS NOT NULL AND json_extract(a.result,'$.code') IS NOT 'subject_erased')
     AND json_extract(a.saved,'$.tool') IN (SELECT value FROM json_each(?1)) AND json_extract(a.saved,'$.expires_at')>?3
   ) held WHERE revision IS NOT NULL AND at IS NOT NULL ORDER BY over,nr DESC LIMIT 50`).bind(JSON.stringify(tools),new Date(now).toISOString(),new Date(now-kept).toISOString())
-  .all<{id:string;args:string|null;operator:string;expires:string;over:number;code:string|null;target:string|null;revision:string;at:string;live:string|null;before:string}>()
+  .all<{id:string;args:string|null;scopes:string|null;operator:string;expires:string;over:number;code:string|null;target:string|null;revision:string;at:string;live:string|null;before:string}>()
  const waiting=results.filter(row=>!row.over),can=await settables(db,waiting.map(row=>JSON.parse(row.args!)))
  return results.flatMap(row=>{
-  const {id,operator,expires,over,code,target,revision,at,live,before}=row,days=daysOf({before:JSON.parse(before),revision,at}),first=Date.parse(days[0].at),still=over||can[waiting.indexOf(row)]
+  const {id,operator,scopes,expires,over,code,target,revision,at,live,before}=row,days=daysOf({before:JSON.parse(before),revision,at}),first=Date.parse(days[0].at),still=over||can[waiting.indexOf(row)]
   // One yes sets all days of a series, and it is needed before the first of them.
   return days.map((day,index)=>({id,target,due:Date.parse(day.at),by:Math.min(first,Date.parse(expires)),revision:day.revision,live:target?null:index?days[index-1].revision:live,operator,
-   state:code!==null?refusals[code]??'refused' as const:!still?'lapsed' as const:over||first<=now?'unanswered' as const:'asked' as const,...(index?{follows:id}:{})}))
+   state:code!==null?refusals[code]??'refused' as const:!still?'lapsed' as const:over||first<=now?'unanswered' as const:'asked' as const,...(index?{follows:id}:{}),...(target||!scopes?{}:{scopes:nativeScopes('site',JSON.parse(scopes))})}))
  }).filter(plan=>plan.by>now-kept)
 }
 

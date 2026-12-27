@@ -2,6 +2,7 @@ import { sha256 } from '../modules/import-kit/src/provenance/identity.ts'
 import { XMLParser, XMLValidator } from 'fast-xml-parser'
 import { array, text } from './import-wxr'
 import { phpTexts, phpValue } from './php-values'
+import { stopAddress } from './stops/company-stops'
 
 /** An enquiry the old website received. It is history, unless the import says since when people still wait: those are new. */
 export type PastEnquiry={id:string;name:string;email:string;message:string;received:string;status:'new'|'closed'|'spam';submission:string}
@@ -9,7 +10,7 @@ export type PastEnquirySummary={/** The form service whose CSV files these are. 
 /** `elsewhere`: in the export but not kept by this move. Reopening a report cannot
  * say which of them an earlier move brought and which were erased since. */
 export type PastEnquiryCounts={inExport:number;stored:number;new?:number;fromEarlierMove?:number;erased?:number;elsewhere?:number;/** Here already with other answers, and kept as stored. */changed?:number;/** New, but the same words from the same sender are here under another date. */otherDate?:number;/** New, but the same sender's answer of the same minute is here with other words. */otherWords?:number;
- /** With openSince: those this import brings in as new, and who the newest are. */needsReply?:{count:number;newest?:ListedEnquiry[]};/** Without openSince: the newest that are not here yet. */newest?:ListedEnquiry[]}
+ /** Of the erased: never here themselves, but whoever wrote them was erased as a person. When the newest was received tells whether it could be from after that. */personErased?:{count:number;newest:string};/** With openSince: those this import brings in as new, and who the newest are. */needsReply?:{count:number;newest?:ListedEnquiry[]};/** Without openSince: the newest that are not here yet. */newest?:ListedEnquiry[]}
 /** The id is the one the enquiry has in the inbox, so erasing it there also finds an answer that lists it. */
 export type ListedEnquiry={id:string;received:string;form:string;name:string}
 
@@ -52,29 +53,39 @@ export async function countPastEnquiries(db:D1Database,summary:PastEnquirySummar
  const stored=(await db.prepare(`SELECT COUNT(*) AS n FROM pane_messages m WHERE ${imported}=?`).bind(importId).first<{n:number}>())!.n
  const opened=new Set(summary.openSince?(await db.prepare(`SELECT m.id FROM pane_messages m WHERE ${imported}=? AND m.created_at>=? AND m.status='new'`).bind(importId,summary.openSince).all<{id:string}>()).results.map(row=>row.id):[])
  if(!rows.length)return {inExport:summary.count,stored,elsewhere:summary.count-stored,...(summary.openSince?{needsReply:{count:opened.size}}:{})}
- const fresh=await newEnquiries(db,rows),open=[...rows.filter(row=>row.status==='new'&&opened.has(row.id)),...fresh.filter(row=>row.status==='new')],newest=listed(fresh)
+ const {fresh,ofErased}=await unknownEnquiries(db,rows),open=[...rows.filter(row=>row.status==='new'&&opened.has(row.id)),...fresh.filter(row=>row.status==='new')],newest=listed(fresh)
  const ids=JSON.stringify(rows.map(row=>row.id))
  const [here,erased]=(await db.batch<{n:number}>([
   db.prepare('SELECT COUNT(*) AS n FROM pane_messages WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
   db.prepare('SELECT COUNT(*) AS n FROM pane_erased_messages WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
  ])).map(result=>result.results[0].n)
- return {inExport:summary.count,new:rows.length-here-erased,fromEarlierMove:here-stored,erased,stored,...(summary.openSince?{needsReply:{count:open.length,newest:listed(open)}}:newest.length?{newest}:{}),...(summary.from?await compared(db,rows):{})}
+ return {inExport:summary.count,new:rows.length-here-erased-ofErased.length,fromEarlierMove:here-stored,erased:erased+ofErased.length,...(ofErased.length?{personErased:{count:ofErased.length,newest:ofErased.map(row=>row.received).sort().at(-1)!}}:{}),stored,...(summary.openSince?{needsReply:{count:open.length,newest:listed(open)}}:newest.length?{newest}:{}),...(summary.from?await compared(db,rows,fresh):{})}
 }
-/** The rows that are neither here nor erased here. */
-export async function newEnquiries(db:D1Database,rows:PastEnquiry[]){
- const fresh=new Set((await db.prepare(`SELECT j.value AS id FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM pane_messages m WHERE m.id=j.value)
-  AND NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=j.value)`).bind(JSON.stringify(rows.map(row=>row.id))).all<{id:string}>()).results.map(row=>row.id))
- return rows.filter(row=>fresh.has(row.id))
+/** What erasing a person keeps of the address, as stops/stops.ts writes it. A later stop can put the address back, but keeps erased_before.
+ * A person who only said stop still has it there, and one who had a single message erased has no row by that. The row has no
+ * day of the erasure, so what the person wrote on the old website after it cannot be told from what they wrote before. */
+const personMark=(email:string)=>sha256(stopAddress(email)??email.trim().toLowerCase())
+const erasedPeople='SELECT s.hash FROM pane_stops s WHERE (s.email IS NULL OR s.erased_before=1)'
+/** The rows that are neither here nor erased here by themselves: those that may come in, and those of people who were erased. */
+async function unknownEnquiries(db:D1Database,rows:PastEnquiry[]){
+ const [unknown,people]=await db.batch<{id:string;hash:string}>([db.prepare(`SELECT j.value AS id FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM pane_messages m WHERE m.id=j.value)
+  AND NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=j.value)`).bind(JSON.stringify(rows.map(row=>row.id))),db.prepare(`${erasedPeople} AND s.hash IN (SELECT value FROM json_each(?))`)
+   .bind(JSON.stringify([...new Set(rows.map(row=>personMark(row.email)))]))])
+ const ids=new Set(unknown.results.map(row=>row.id)),marks=new Set(people.results.map(row=>row.hash)),fresh:PastEnquiry[]=[],ofErased:PastEnquiry[]=[]
+ for(const row of rows)if(ids.has(row.id))(marks.size&&marks.has(personMark(row.email))?ofErased:fresh).push(row)
+ return {fresh,ofErased}
 }
+/** The rows that are not here and that no erasure keeps out. */
+export const newEnquiries=async(db:D1Database,rows:PastEnquiry[])=>(await unknownEnquiries(db,rows)).fresh
 /** Who wrote, newest first and without spam. */
 const listed=(rows:PastEnquiry[]):ListedEnquiry[]=>rows.filter(row=>row.status!=='spam').sort((a,b)=>a.received<b.received?1:a.received>b.received?-1:0).slice(0,50)
  .map(({id,received,name,submission})=>({id,received,form:JSON.parse(submission).formName.replace(/ \(from the old website\)$/,''),name:name.slice(0,200)}))
 /** A CSV has no numbers of its own. Another time zone or order of day and month, or
  * a question with a new name, makes old answers look new, and a contact edited since
  * changes what is exported. An answer this file has too is no sign of that. */
-async function compared(db:D1Database,rows:PastEnquiry[]){
+async function compared(db:D1Database,rows:PastEnquiry[],fresh:PastEnquiry[]){
  const here=(await db.prepare("SELECT id,email,message,created_at FROM pane_messages WHERE json_extract(submission,'$.imported') IS NOT NULL").all<{id:string;email:string;message:string;created_at:string}>()).results
- const stored=new Map(here.map(row=>[row.id,row.message])),coming=new Set(rows.map(row=>row.id)),others=here.filter(row=>!coming.has(row.id)),fresh=rows.filter(row=>!stored.has(row.id))
+ const stored=new Map(here.map(row=>[row.id,row.message])),coming=new Set(rows.map(row=>row.id)),others=here.filter(row=>!coming.has(row.id))
  const words=(row:{email:string;message:string})=>row.email.toLowerCase()+'\n'+row.message,moment=(email:string,at:string)=>email.toLowerCase()+'\n'+at.slice(0,16)
  const said=new Set(others.map(words)),wrote=new Set(others.filter(row=>row.email).map(row=>moment(row.email,row.created_at)))
  return {changed:rows.filter(row=>stored.has(row.id)&&stored.get(row.id)!==row.message).length,otherDate:fresh.filter(row=>said.has(words(row))).length,otherWords:fresh.filter(row=>!said.has(words(row))&&wrote.has(moment(row.email,row.received))).length}
@@ -84,7 +95,8 @@ async function compared(db:D1Database,rows:PastEnquiry[]){
  * One that comes in as new differs only in its time to answer, which starts now
  * as when a person reopens it, and so in the reminder to the company after that.
  * The sales tool gets every new row within a minute, so history leaves its queue
- * in the same commit. An enquiry already here, or erased here, is left as it is. */
+ * in the same commit. An enquiry already here, or erased here, is left as it is,
+ * and nothing comes in from a person erased here, also since the plan was read. */
 export async function storePastEnquiries(db:D1Database,actor:string,rows:PastEnquiry[],importId:string,followUp:number){
  for(let at=0;at<rows.length;){
   const chunk:PastEnquiry[]=[]
@@ -93,8 +105,9 @@ export async function storePastEnquiries(db:D1Database,actor:string,rows:PastEnq
    SELECT json_extract(j.value,'$.id'),json_extract(j.value,'$.name'),json_extract(j.value,'$.email'),json_extract(j.value,'$.message'),json_extract(j.value,'$.received'),'not_requested',
     json_extract(j.value,'$.status'),CASE json_extract(j.value,'$.status') WHEN 'new' THEN ? END,json_extract(j.value,'$.submission.formId'),json_set(json_extract(j.value,'$.submission'),'$.imported.import',?)
    FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM pane_erased_messages e WHERE e.id=json_extract(j.value,'$.id'))
+    AND NOT EXISTS(${erasedPeople} AND s.hash=json_extract(j.value,'$.mark'))
     AND EXISTS(SELECT 1 FROM oa_operators o WHERE o.id=? AND o.status='active' AND o.role IN ('owner','admin'))`)
-   .bind(followUp,importId,JSON.stringify(chunk.map(row=>({...row,submission:JSON.parse(row.submission)}))),actor),
+   .bind(followUp,importId,JSON.stringify(chunk.map(row=>({...row,mark:personMark(row.email),submission:JSON.parse(row.submission)}))),actor),
    db.prepare(`DELETE FROM pane_enquiry_deliveries WHERE message_id IN (SELECT m.id FROM pane_messages m WHERE ${imported}=?)`).bind(importId)])
  }
 }

@@ -143,5 +143,6 @@ export async function personStop(db:D1Database,email:string){
  const row=(await rowsOf(db,[await digest(spelled(email))])).values().next().value
  return row&&row.source!=='erased'?{at:row.said_to===noDay?null:row.at,said_to:row.said_to}:null
 }
+/** Should the address come back with a later stop, the store itself keeps in erased_before that the person was erased. */
 export const forgetStop=async(db:Pick<D1Database,'prepare'>,email:string)=>db.prepare(`INSERT INTO pane_stops(seq,id,hash,email,at,said_to,source) SELECT COALESCE(MAX(seq),0)+1,?,?,NULL,'','','erased' FROM pane_stops WHERE 1
  ON CONFLICT(hash) DO UPDATE SET email=NULL,said_to=''`).bind(crypto.randomUUID(),await digest(spelled(email)))

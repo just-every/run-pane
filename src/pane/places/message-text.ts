@@ -78,6 +78,12 @@ export function added(text:string,facts:EventFacts,who:Who){
 // A visitor types this name with any email address. A name that carries an address of a website is not repeated to anybody.
 const greeting=(name:string)=>mailName(name,'there')
 
+/** Whether this person would read the very words of `answer` once more. What Pane adds below them makes them no other words. */
+export function sameWords(message:{subject:string;body:string},name:string,answer:{subject:string;body:string}){
+ const plain=(text:string)=>text.replace(/\r\n?/g,'\n').replaceAll('{name}',greeting(name)).trim()
+ return plain(message.subject)===plain(answer.subject)&&plain(message.body)===plain(answer.body)
+}
+
 /** Exactly the mail one person gets. */
 export function letter(message:{subject:string;body:string;who:Who},facts:EventFacts,event:PaneEvent,place:Place,payments:Payment[],origin:string,now:number){
  const local=(at:number)=>localAt(at,event.zone).replace('T',' ')+' '+event.zone,link=linkFor(facts,message.who),wait=link?linkWait(event,payments):null,page=origin+'/place/'+place.token

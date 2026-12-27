@@ -18,11 +18,11 @@ export const editable=(site:Site,page:Page)=>!page.deleted&&!page.hidden&&!isPro
 const publicPage=(site:Site)=>(slug:string)=>site.pages.some(page=>page.slug===slug&&editable(site,page))
 
 // Forms with any private placement and unused definitions stay entirely owner-managed.
-function publicForm(site:Site,id:string){
+export function publicForm(site:Site,id:string){
  const placements=site.pages.filter(page=>page.formId===id)
  return placements.length>0&&placements.every(page=>editable(site,page))
 }
-const ordinary=(form:SiteForm)=>!ownerOnly(form)
+export const ordinary=(form:SiteForm)=>!ownerOnly(form)
 const ordinaryForm=(site:Site,page:Page)=>!!page.formId&&publicForm(site,page.formId)&&!!site.forms?.some(form=>form.id===page.formId&&ordinary(form))
 // What stays fixed on a public form that holds consent, a file or a redirect.
 const fixedParts=(form:SiteForm)=>({...form,name:'',submit:'',confirmation:'',

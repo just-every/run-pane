@@ -212,9 +212,14 @@ It cannot be undone. Old backup files, the emails about each inquiry in your col
 an earlier form service and your other tools still hold the person. Pane cannot reach any of them.
 
 Pane keeps the numbers of the erased messages and a fingerprint of the address, so that no older backup or file
-brings these messages back and no letter goes to the person. Answers that were never in Pane still come in with a
-later file from your earlier form service, so erase the person there before you export again. The fingerprint does
+brings these messages back and no letter goes to the person. A later file from your earlier form service brings
+[nothing else from that address](MOVE-IN.md#people-who-were-erased) either. Still erase the person there too. The fingerprint does
 not show the address. Whoever already knows the address and can read the store could tell that it was erased here.
+If the person writes on your website again, that is a new inquiry and arrives as usual.
+
+Somebody you erased may write again, and then say stop. Their new message and their address are in Pane again, and
+a flag beside the stop records that they were erased before, without the day or anything they wrote then.
+If the stop already put the address back before migration 0074, Pane cannot recover that history.
 
 ## Erase a message
 

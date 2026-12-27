@@ -227,6 +227,31 @@ page, its answers. Use the same options and column names each time. If the plan 
 here under another date, or its sender and minute with other words, something in the file
 or the options is different: do not apply. An answer that somebody edited in the old service stays as it came first.
 
+### People who were erased
+
+After the owner [erased a person](INBOX-AND-VISITS.md#erase-a-person), no import brings in past answers from that address, not even
+those that were never in Pane, nor with a plan made before the erasure. The plan and the result count them under
+`enquiries.erased`, and `enquiries.personErased` has the `count` of those that were never here and when the `newest` was received.
+Neither says who it was. This applies to the messages in a WordPress export too. It is about erased people only:
+
+- **One erased message** stays away by itself, as long as the file comes with the same options and column names. Other answers of
+  the same person come in.
+- **Somebody who only wants no more mail** was not erased. Their past answers come in, and Pane still sends them no mail.
+- **A new inquiry on this website** arrives as usual, also from somebody who was erased. Older answers still stay away.
+
+What Pane cannot tell:
+
+- **When the person was erased.** So what the same person sent through the old form after the erasure stays away as well. If
+  `newest` is later than the erasure, the owner looks for it in the old service.
+- **Another address of the same person,** or an answer in which Pane found no sender's address. Those come in. Erase each address, and
+  delete the person's answers in the old service before you export.
+- **A person erased before 0.1.34.** Only their erased messages stay away. Erase the address once more, and the others stay away too.
+- **A mark lost before migration 0074.** If a new stop had already put the address back, it looks like any ordinary stop.
+  Pane cannot recover that history. Repeat the person erasure where appropriate. After the migration, a later stop keeps the mark.
+- **Teammates erased under People.** This does not mark the address. Use the person privacy request to erase their inquiries.
+
+Check the inbox for answers restored by earlier imports. The update leaves them there.
+
 ### People who still wait
 
 Ask the owner: since when has nobody answered in the old tool? Send that date as `openSince`, beside `source`, to
@@ -404,7 +429,7 @@ published by guesswork.
 Retained source leaves out Flamingo's messages, address book and sent mail, and the
 camera and thumbnail data of pictures. The report keeps the messages' count, dates, forms and SHA-256, and
 the messages themselves live only in the inbox, where a person can be erased.
-An erased message is never brought back by another import. Comments stay in the
+An erased message is never brought back by another import, and neither is any other message from [an erased person](#people-who-were-erased). Comments stay in the
 retained source with the email address of whoever wrote them, and erasing a person
 does not change it. Delete a person's comments in WordPress before you export, if
 they asked for that. Details of a page or

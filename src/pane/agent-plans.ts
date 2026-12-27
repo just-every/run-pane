@@ -2,12 +2,13 @@ import {revision} from './content'
 import {dropped,heldPlans,outAnyway,type HeldPlan} from './held-plans'
 import type {Revision,Site} from './model'
 import {changedParts,holds,obstacle,planTitle} from './plan-parts'
+import {outOfScope} from './plan-scope'
 import {draftChanges} from './ui/draft-changes'
 
 /** What an agent planned, by its name: asked for and waiting for the owner's yes, still ahead, or dropped without going public. */
-export type AgentPlan={id:string;title:string;target:string|null;due:number;state:'asked'|'pending'|'scheduled'|'dropped';why?:string;/** Why it would not go public if its time were now. */problem?:string;/** Until when a yes still works, while it waits for one. */by?:number;/** A later day of a series, and the schedule or request it stands and falls with. */follows?:string
+export type AgentPlan={id:string;title:string;target:string|null;due:number;state:'asked'|'pending'|'scheduled'|'dropped';why?:string;/** Why it would not go public if its time were now. */problem?:string;/** What the owner can do about it in time, where that leaves the plan as it was agreed. */cure?:string;/** Until when a yes still works, while it waits for one. */by?:number;/** A later day of a series, and the schedule or request it stands and falls with. */follows?:string
  /** What of the website it changes and is not public. */parts:string[];/** It had the yes it needed. */agreed:boolean}
-type Row={id:string;target:string|null;due:number;by?:number;state:string;reason:string|null;revision:string;live:string|null;operator:string;/** Plans of pages in the order they were made. */nr?:number|null;follows?:string|null}
+type Row={id:string;target:string|null;due:number;by?:number;state:string;reason:string|null;revision:string;live:string|null;operator:string;/** Plans of pages in the order they were made. */nr?:number|null;follows?:string|null;/** What the grant behind it may publish. A grant that changes ends its plans, so these are the permissions it was made with. */scopes?:string[]|string}
 const open=['asked','pending','scheduled']
 
 const entry=(site:Site,target:string)=>{
@@ -35,11 +36,11 @@ async function sites(db:D1Database,ids:(string|null)[]){
 const asRow=(plan:HeldPlan):Row=>({...plan,reason:null})
 /** Plans of agents that are ahead, and those dropped in the last two weeks unless the same was planned anew or is public. Of a plan
  * with several pages only the pages are named that are neither.
- * With a person, only the posts and entries that this person's agents planned are named. */
+ * With a person, only the posts and entries that this person's agents planned are named, and only with their plans what their permissions stop. */
 export async function agentPlans(db:D1Database,live?:Site,now=Date.now(),person?:string):Promise<AgentPlan[]>{
  const since=now-14*86_400_000
  // Every plan is a whole website to read, so there is an end to them. Those that fell never take the place of one that is ahead.
- const {results}=await db.prepare(`SELECT * FROM (SELECT p.*,t.operator_id AS operator,ROW_NUMBER() OVER(PARTITION BY p.state IN ('pending','scheduled') ORDER BY p.due) AS place FROM (
+ const {results}=await db.prepare(`SELECT * FROM (SELECT p.*,t.operator_id AS operator,t.scopes,ROW_NUMBER() OVER(PARTITION BY p.state IN ('pending','scheduled') ORDER BY p.due) AS place FROM (
    SELECT id,agent,target,revision,NULL AS live,due,state,reason,NULL AS nr,NULL AS follows FROM pane_publisher_dates d WHERE NOT EXISTS(SELECT 1 FROM pane_publisher_dates n WHERE n.target=d.target AND n.rowid>d.rowid)
    UNION ALL SELECT id,agent,NULL,revision,live,due,state,reason,nr,follows FROM pane_site_dates
   ) p JOIN pane_api_tokens t ON t.id=p.agent
@@ -71,9 +72,10 @@ export async function agentPlans(db:D1Database,live?:Site,now=Date.now(),person?
  return plans.flatMap(plan=>{
   const {row:{id,target,due,by,state,reason,follows},site,before,parts}=plan,isOpen=open.includes(state),left=isOpen?parts:missing(plan)
   if(!left)return []
-  const problem=isOpen&&live&&before?obstacle(site,before,live):undefined
+  const problem=isOpen&&live&&before?obstacle(site,before,live):undefined,granted=plan.row.scopes
+  const scope=isOpen&&live&&before&&!problem&&granted&&(!person||plan.row.operator===person)?outOfScope(site,before,live,typeof granted==='string'?JSON.parse(granted):granted,follows):undefined
   const rest=left.length<parts.length?parts.filter(part=>!left.includes(part)):[]
-  return [{id,title:(target?entry(site,target):planTitle(site,before,left))??'A deleted entry',target,due,parts:left,agreed:!!plan.row.nr&&!['pending','missed'].includes(state),...(follows?{follows}:{}),...(problem?{problem}:{}),...(isOpen?{state:state as AgentPlan['state'],...(by===undefined?{}:{by})}
+  return [{id,title:(target?entry(site,target):planTitle(site,before,left))??'A deleted entry',target,due,parts:left,agreed:!!plan.row.nr&&!['pending','missed'].includes(state),...(follows?{follows}:{}),...(problem?{problem}:{}),...scope,...(isOpen?{state:state as AgentPlan['state'],...(by===undefined?{}:{by})}
    :{state:'dropped' as const,why:rest.length?`It was planned together with ${planTitle(site,before,rest)}, which has changed, gone public or been planned again since. This part did not go public.`:dropped(state,reason,follows)})}]
  }).sort((a,b)=>a.due-b.due)
 }

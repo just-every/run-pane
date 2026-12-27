@@ -182,6 +182,18 @@ Business says that the person opted out, the result says so. When it refuses a m
 says that the person may have opted out, or that the address may be wrong. Do not send them the same from another mail tool. Phone them, for example
 about an offered place, which otherwise runs out.
 
+**People whose answer got lost** may have one already. When an answer to an inquiry from the same email address
+got lost, nobody knows whether it arrived, so for an agent Pane holds back the message to this person, in every group.
+`earlierAnswerUnknown` in the prepared message names them. The others get theirs. The message goes to the held person
+too when a person says yes to a request that shows the lost answer, in a line that starts with “Before this one”. A
+request from before the answer got lost does not show it, so its yes does not count for them. The same words are
+never sent again by an agent, also with a yes. Settle it under **Inquiries**, as
+[When nobody knows whether a mail left](AGENT.md#what-people-do) says: **Closed** settles nothing. Then
+send the same message again: it goes on with the people not tried. This also holds back an urgent message, such as a
+class called off, so phone them or say yes to the request that shows it. A message that you send yourself, signed in
+to Pane, is not held back. The rule runs in one direction. An event message with an unknown outcome
+does not hold back an answer to an inquiry.
+
 **Your Business adds the footer** to each mail that goes through it: the company, its postal address and an
 unsubscribe link. Pane adds none of its own, so write none in the text.
 
@@ -241,7 +253,9 @@ Unknown attendance stays `unknown`, and an unproven payment stays `not confirmed
 Never record a payment because somebody says they paid.
 
 With another mail tool, read `pane.places.recipients` right before you send, because the list changes. `saidStop`
-names who told your company to stop, without an address: write to none of them. Each
+names who told your company to stop, without an address: write to none of them. `earlierAnswerUnknown` names
+who may have an answer to an inquiry already. They are on the list, but Pane cannot hold back another tool: leave
+them out until a person has settled it. Each
 `privatePage` belongs to one person: put it only in the message to them.
 
 Saving an event counts as sending to the public and changing a live service. With a price it is also a

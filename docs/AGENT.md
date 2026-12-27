@@ -241,7 +241,12 @@ Restoring an earlier version cannot bring back a Vane address that is no longer 
   to its date and until when a yes works (`answerBy`), and each date that was dropped in the last two weeks,
   with the reason. A request that nobody answered in time is one of them. A date with a `problem` will
   not go public as the website is now: the owner took away the form the page shows, or changed the currency
-  in which its prices were written. The owner reads the
+  in which its prices were written. It is the same when the website around an agreed page changed, so that
+  only the owner may publish it now: the page or the whole website was closed, its form got a part that the
+  owner manages or stands on a closed page too, or its picture left the public galleries. Then `problem` says
+  what changed and what the owner can do before that day. The date and its words stay as they were agreed, so
+  do not prepare the page again: tell the owner. Pane judges this by the permissions the date was made with,
+  and says it only to agents of the person whose agent planned it. The owner reads the
   same list under **Sites**, with a link to every request. A change that ends a date says so in
   its own answer, in `datesDropped`.
 - **Several dates** can stand beside each other. After a request for a date the next draft starts
@@ -282,6 +287,8 @@ Restoring an earlier version cannot bring back a Vane address that is no longer 
   inquiries. **Closed** settles nothing, because it does not say whether the answer arrived. After that, or once the person has written again, other answers and answers to the
   other inquiries go out as before. The same holds for an answer that surely
   did not leave where Pane could not write that down: `unrecorded` says so.
+  [A message to the people of an event](PLACES.md#write-to-the-people-on-a-list) follows the same rule for
+  whoever has the same address. Everybody else on it still gets theirs.
 - **A page for later** is in the draft like every other change, so it goes out with the
   next publication. The agent takes a page that was never on the website out again with
   `leaveOut` in `pane.site.prepare_pages`, or gives it its own time first.
@@ -746,7 +753,13 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.36 use the [switch checklist](../CHANGELOG.md). It applies `0070_plan_forms.sql`, `0071_unanswered_dates.sql`,
+For 0.1.37 follow the [switch checklist](../CHANGELOG.md). Apply `0074_erased_before.sql` once before serving.
+Check planned dates, uncertain replies and [erased people in old exports](MOVE-IN.md#people-who-were-erased).
+If you go back to 0.1.36, keep 0074 applied and recorded and use the 0.1.37 checkout for both archive export
+and restore. While the old Worker serves, do not import old inquiries or approve such imports. Check planned
+pages yourself and keep event mail away from anyone whose inquiry reply is uncertain.
+
+**Earlier 0.1.36 switch.** It applies `0070_plan_forms.sql`, `0071_unanswered_dates.sql`,
 `0072_series.sql` and `0073_stopped_requests.sql` once, in this order, before its Worker serves. Pause and drain before each
 switch, and wait until no request at `/agents` still reads **Approved. The action is running**. Keep both stores, the
 full ledger, audit, receipts and access controls.

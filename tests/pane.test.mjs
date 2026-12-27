@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { exportBytes, exportData, productModule, restore, runtime, origin, settings, moveInSnapshot } from './runtime.mjs'
+import { exportBytes, exportData, migrate, productModule, restore, runtime, origin, settings, moveInSnapshot } from './runtime.mjs'
 import { createOperatorAuth } from '../src/modules/operator-auth/index.mjs'
 import { validateSmoke } from '@runeditrun/rer/internal/cli/smoke-declaration.mjs'
 import { runSmokeSteps } from '@runeditrun/rer/internal/cli/smoke-steps.mjs'
@@ -4349,6 +4349,72 @@ test('an older backup is refused before anything is written when a later one kno
  // Another installation's archive is refused by the restore itself.
  await app.db.prepare("UPDATE rer_portability_state SET source_identity='another' WHERE id=1").run();await take([said('ada','2026-05-02')]);await goes([none,await keep('foreign.rer')])
  assert.deepEqual(lines,[])
+})
+
+test('an erased person who writes again and says stop is still known as erased, through an update, a restart and a backup',async t=>{
+ const installation=await mkdtemp(join(tmpdir(),'pane-erased-')),open=new Set()
+ t.after(async()=>{await Promise.all([...open].map(app=>app.mf.dispose()));await rm(installation,{recursive:true})})
+ const start=async(options={})=>{const app=await runtime(options);open.add(app);return app},close=async app=>{open.delete(app);await app.mf.dispose()}
+ const email=name=>name+'@example.test',hash=name=>createHash('sha256').update(email(name)).digest('hex')
+ // What a later move from an old website can ask: which of these people were erased here.
+ const erased=async({db},names)=>{
+  const {results}=await db.prepare('SELECT hash FROM pane_stops WHERE (email IS NULL OR erased_before=1) AND hash IN (SELECT value FROM json_each(?))').bind(JSON.stringify(names.map(hash))).all()
+  return names.filter(name=>results.some(row=>row.hash===hash(name)))
+ }
+ const row=async({db},name)=>db.prepare('SELECT * FROM pane_stops WHERE hash=?').bind(hash(name)).first()
+ /** The visitor at the form, and the owner in the inbox and at the privacy request. */
+ const people=async app=>{
+  let mail
+  const native=createOperatorAuth({db:app.db,config:{...settings,origin,local:true},clientIp:()=>'127.0.0.1',mailSender:{send:async value=>{mail=value;return {status:'accepted',provider:'test-network-edge',providerMessageId:null}}}})
+  await native.requestMagicLink(new Request(origin+'/auth/magic-link',{method:'POST',headers:{Origin:origin,Host:new URL(origin).host}}),{email:settings.OWNER_EMAIL})
+  const post=(path,body,cookie='')=>app.request(path,{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body)})
+  const cookie=(await post('/auth/confirm',{token:new URL(mail.text.match(/http:\/\/[^\s]+/)[0]).searchParams.get('token')})).headers.get('set-cookie').split(';')[0]
+  const owner=async(verb,body)=>{const response=await post('/api/pane/'+verb,body,cookie);assert.equal(response.status,200,verb+' '+await response.clone().text());return response.json()}
+  const form=(path,body)=>app.request(path,{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({idempotency:crypto.randomUUID(),...body}),redirect:'manual'})
+  const write=async name=>{const id=crypto.randomUUID();assert.equal((await form('/site/contact',{idempotency:id,name,email:email(name),message:'Can you repair a chair?','cf-turnstile-response':'synthetic-pane-3'})).status,303);return id}
+  const stop=async id=>assert.equal((await form('/app/messages/update',{id,shown:'new',status:'new',stopMail:'yes'})).status,303)
+  return {owner,write,stop,erase:name=>owner('privacy/erase',{email:email(name),confirm:'erase-person-data'}),
+   async returns(name){const id=await write(name);await stop(id);return id}}
+ }
+
+ // The store of 0.1.36, with the people it knows.
+ let app=await start({installation});await migrate(app.db,name=>name<'0074')
+ const signed=await app.request('/auth/bootstrap',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({token:settings.SETUP_TOKEN,displayName:'Synthetic owner'})});assert.equal(signed.status,303)
+ let at=await people(app);await at.owner('publish',{revision:(await at.owner('prepare',{site:fixture})).id})
+ // Ned and Uma were erased, Uma after a stop. Vic was too, and wrote again and said stop before the update. Kim only said stop,
+ // and of Ola one inquiry was erased.
+ await at.write('ned');await at.erase('ned');await at.returns('uma');await at.erase('uma')
+ await at.write('vic');await at.erase('vic');await at.returns('vic');await at.returns('kim')
+ await at.owner('messages/erase',{id:await at.returns('ola'),confirm:'erase'})
+ const before=(await app.db.prepare('SELECT * FROM pane_stops ORDER BY seq').all()).results,all=['ned','uma','vic','kim','ola']
+ await close(app);app=await start({installation});await migrate(app.db,name=>name.startsWith('0074'))
+ assert.deepEqual((await app.db.prepare('SELECT * FROM pane_stops ORDER BY seq').all()).results,before.map(stop=>({...stop,erased_before:0})),'The update changes no stop')
+ // Nothing says any more that Vic was erased, so Pane does not claim it.
+ assert.deepEqual(await erased(app,all),['ned','uma'])
+
+ at=await people(app)
+ // An inquiry alone keeps the mark as it is. The stop brings the address back beside it.
+ const inquiry=await at.write('ned');assert.equal((await row(app,'ned')).email,null);await at.stop(inquiry);await at.returns('uma')
+ for(const name of ['kim','ola'])await at.returns(name)
+ await at.write('pia');await at.erase('pia');await at.returns('pia')
+ const names=[...all,'pia'],known=['ned','uma','pia']
+ assert.deepEqual(await erased(app,names),known)
+ const {id,seq,at:said,...ned}=await row(app,'ned')
+ assert.deepEqual(ned,{hash:hash('ned'),email:email('ned'),said_to:ned.said_to,source:'pane',told:null,erased_before:1},'The new stop, a yes or no, and nothing else')
+ assert.ok(ned.said_to)
+ const found=await at.owner('privacy/find',{email:email('ned')});assert.deepEqual([found.messages.map(message=>message.id),found.stop],[[inquiry],{at:said,said_to:ned.said_to}])
+ const {token}=await at.owner('tokens/create',{name:'Stops',scopes:['stops:read']}),read=async one=>(await one.request('/api/pane/stops',{headers:{Authorization:'Bearer '+token}})).json(),stops=await read(app)
+ assert.deepEqual([stops.stops.map(stop=>stop.email).sort(),stops.address_unknown],[names.map(email).sort(),0]);assert.doesNotMatch(JSON.stringify(stops),/erased/)
+
+ await close(app);app=await start({installation});assert.deepEqual(await erased(app,names),known)
+ // Erased once more, the address goes again. A stop from another tool does not bring it back.
+ at=await people(app);await at.erase('ned');assert.deepEqual((({email,said_to,erased_before})=>[email,said_to,erased_before])(await row(app,'ned')),[null,'',1])
+
+ // A backup carries it, and the restored store goes on keeping it.
+ const copy=await start();assert.equal((await restore(copy.db,await exportData(app.db))).phase,'complete')
+ for(const name of names)assert.deepEqual(await row(copy,name),await row(app,name))
+ at=await people(copy);await at.returns('ned');await at.write('kim');await at.erase('kim');await at.returns('kim')
+ assert.deepEqual([await erased(copy,names),(await row(copy,'kim')).email],[['ned','uma','kim','pia'],email('kim')])
 })
 
 test('an erased teammate leaves no role behind and gets no rights, on either path and through a backup',async t=>{
