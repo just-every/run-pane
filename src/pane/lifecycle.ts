@@ -91,9 +91,10 @@ function pageGroup(items:MenuItem[],frame:MenuFrame,role:'parent'|'target'){
  return matches[0]
 }
 
-/** The review runs this merge on a copy. Only the selected page can add
- * destinations. A missing ancestor comes back as a plain group. */
-function mergePageLinks(navigation:Navigation|undefined,entry:TrashEntry,restored?:{slug:string;path:string}){
+/** The review runs this merge on a copy. 'new' means another page holds the
+ * original address and the editor has yet to choose the new one. */
+function mergePageLinks(site:LifecycleSite,entry:TrashEntry,restored?:{slug:string;path:string}|'new'){
+ const {navigation}=site
  if(!navigation)return []
  // A reused address can be in a different dropdown today. Match groups
  // by their other destinations, never by a link to the replacement.
@@ -101,8 +102,14 @@ function mergePageLinks(navigation:Navigation|undefined,entry:TrashEntry,restore
  const neighbors=(frame:MenuFrame)=>({...frame,anchors:frame.anchors.filter(anchor=>!old.has(anchor)),
   before:frame.before&&!old.has(frame.before)?frame.before:undefined,
   after:frame.after&&!old.has(frame.after)?frame.after:undefined})
- const groups=new Map<string,MenuItem>()
- return entry.placement.map(({menu,parents,frame})=>{
+ // Treat a newer button style as an edit unless the same menu deliberately
+ // had both a button and a plain link with this name and destination.
+ const variant=({menu,parents,frame}:MenuPlacement,button=!!frame.item.cta)=>
+  JSON.stringify([menu,parents.map(parent=>parent.index),frame.item.label,key(frame.item),button])
+ const variants=new Set(entry.placement.map(placement=>variant(placement)))
+ const groups=new Map<string,MenuItem>(),placed=new Set<MenuItem>()
+ return entry.placement.map(placement=>{
+  const {menu,parents,frame}=placement
   let items=navigation[menu],position:string=menu
   const labels=[menu==='main'?'Main menu':'Footer']
   for(const saved of parents){
@@ -117,24 +124,48 @@ function mergePageLinks(navigation:Navigation|undefined,entry:TrashEntry,restore
    labels.push(parent.label)
    parent.children??=[];items=parent.children
   }
-  const where=neighbors(frame),group=pageGroup(items,where,'target'),index=pageIndex(items,where)
-  const place=group?'in the existing dropdown':items[index]?'before “'+items[index].label+'”':items.length?'after “'+items.at(-1)!.label+'”':''
   const item={...frame.item}
-  if(restored){
+  if(restored&&restored!=='new'){
    if(item.page)item.page=restored.slug
    else if(item.url===entry.path)item.url=restored.path
   }
-  // Each placement is intentional, including two different labels or a
-  // separate call to action for the same page in one menu.
-  if(group)Object.assign(group,item,{label:group.label})
-  else items.splice(index,0,item)
-  groups.set(position+'/'+frame.index,group??item)
-  return {labels:[...labels,group?.label??item.label],place}
+  // A later save can bring back a typed link. Match in this dropdown only,
+  // after choosing the destination, and keep the current link and its children.
+  const separate=variants.has(variant(placement,!item.cta))
+  const matches=items.filter(link=>!placed.has(link)&&link.label===item.label&&(!separate||!!link.cta===!!item.cta))
+  const existing=restored!=='new'&&matches.find(link=>key(link)===key(item))
+  const where=neighbors(frame),group=pageGroup(items,where,'target'),index=pageIndex(items,where)
+  const neighbor=items[index]??items.at(-1)
+  let place=group?'in the existing dropdown':''
+  if(!group&&neighbor){
+   const address=neighbor.page?pagePath(site,neighbor.page):neighbor.url
+   const relative=items[index]?'before ':'after '
+   place=neighbor.label===item.label&&address
+    ?'add a separate link '+relative+(neighbor.cta?'the button to ':'the link to ')+address
+    :relative+'“'+neighbor.label+'”'
+  }
+  if(!existing){
+   if(group)Object.assign(group,item,{label:group.label})
+   else items.splice(index,0,item)
+  }
+  const link=existing||group||item
+  groups.set(position+'/'+frame.index,link)
+  placed.add(link)
+  return {labels:[...labels,link.label],place,existing,matches:item.url?matches:[]}
  })
 }
 
-export function pageMenuLocations(site:LifecycleSite,entry:TrashEntry){
- return mergePageLinks(structuredClone(site.navigation),entry)
+export function pageMenuLocations(site:LifecycleSite,entry:TrashEntry,newAddress=false){
+ const locations=mergePageLinks({...site,navigation:structuredClone(site.navigation)},entry,newAddress?'new':undefined)
+ const held=new Set(site.pages.filter(page=>pageId(page)!==entry.id).map(page=>'/site/'+page.slug))
+ const keep=(path:string)=>'already here at '+path+'. This link stays in place.'
+ return locations.map(({labels,place,existing,matches})=>{
+  // A typed link may already point at the address entered during review.
+  const choices=new Map<string,string>()
+  for(const {url} of matches)if(url?.startsWith('/site/')&&!held.has(url))choices.set(url,keep(url))
+  if(choices.size)choices.set('',place)
+  return {labels,place:existing?keep(entry.path):place,choices}
+ })
 }
 /** Merge just the missing target and necessary ancestor shells into today's menus.
  * On the live site an ancestor that links elsewhere is left out: whoever approves this page has not seen that address. */
@@ -246,6 +277,11 @@ export function trashItems(site:LifecycleSite,at:string):TrashEntry[]{
 const whoMayRead=(page:LifecycleSite['pages'][number])=>({access:structuredClone(page.access),folder:page.folder})
 type PageRestoreChoices={restoreSlug?:unknown;restoreMenu?:unknown}
 
+export function pageAtDeletion(source:LifecycleSite,entry:TrashEntry){
+ const page=source.pages.find(page=>pageId(page)===entry.id&&!page.deleted)
+ return page&&pagePath(source,page.slug)===entry.path?page:undefined
+}
+
 export function restoreTrash(latest:LifecycleSite,source:LifecycleSite,target:LifecycleTarget,supplied:LifecycleContext,choices:PageRestoreChoices={}):LifecycleTransition{
  return restoreDeleted(latest,source,target,supplied,choices)
 }
@@ -258,8 +294,8 @@ function restoreDeleted(latest:LifecycleSite,source:LifecycleSite,target:Lifecyc
  const site=structuredClone(latest)
  let requiresCodeApproval=false,path=entry.path
  if(entry.kind==='page'){
-  const original=source.pages.find(page=>pageId(page)===entry.id&&!page.deleted)
-  if(!original||(!version&&pagePath(source,original.slug)!==entry.path))throw Error('The retained deletion source does not contain this page at its original URL.')
+  const original=version?source.pages.find(page=>pageId(page)===entry.id&&!page.deleted):pageAtDeletion(source,entry)
+  if(!original)throw Error('The retained deletion source does not contain this page at its original URL.')
   if(choices.restoreMenu!==undefined&&choices.restoreMenu!=='saved'&&choices.restoreMenu!=='omit')throw Error('Choose whether to restore the saved menu links.')
   const previousSlug=entry.path==='/site'?original.slug:entry.path.slice('/site/'.length)
   const slug=choices.restoreSlug===undefined||choices.restoreSlug===''?previousSlug:cleanSlug(choices.restoreSlug)
@@ -275,7 +311,7 @@ function restoreDeleted(latest:LifecycleSite,source:LifecycleSite,target:Lifecyc
   if(other&&path!==entry.path)throw Error('Another page uses this address. Choose an unused page address.')
   requiresCodeApproval=!!page.customCode
   if(index<0)site.pages.push(page);else site.pages[index]=page
-  if(!page.hidden)mergePageLinks(site.navigation,entry,{slug,path})
+  if(!page.hidden)mergePageLinks(site,entry,{slug,path})
  }else if(entry.kind==='item'){
   const path=restoreItemVersion(site,source,entry)
   if(path!==entry.path)throw Error('The retained item does not have its original URL.')

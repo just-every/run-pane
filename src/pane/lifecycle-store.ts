@@ -3,7 +3,7 @@ import {retainedLifecycleItem,collectionItemHistory} from './lifecycle-item-stor
 import {collectionId} from './collection-values'
 import {DraftConflict,revision,revisionForDraft} from './content'
 import {latestContent,PostDenied} from './posts'
-import {recordDeletions,restoreTrash,restoreHistorical,trashItems} from './lifecycle'
+import {pageAtDeletion,recordDeletions,restoreTrash,restoreHistorical,trashItems} from './lifecycle'
 import type {LifecycleSite,LifecycleTarget,LifecycleTransition} from './lifecycle'
 import type {Page,Revision} from './model'
 
@@ -23,14 +23,25 @@ async function authorize(db:D1Database,actor:Actor,site:LifecycleSite,target:Lif
  }
  if(target.kind==='page'){
   if(!caps.includes('pages:write'))throw new PostDenied('Your role cannot restore pages.')
-  const page=site.pages.find(page=>(page.id??page.slug)===target.id)
-  if(!page)throw Error('This page is not retained.')
-  return page
+  // A full draft can omit the deleted row. Trash restore checks its retained
+  // source directly. History also needs that source for the page's settings.
+  return site.pages.find(page=>(page.id??page.slug)===target.id)
  }
  const post=site.posts?.find(post=>post.id===target.id)
  if(!caps.includes('posts:write')||!post||!manages(actor)&&post.author!==actor.id)throw new PostDenied('This post is outside your content permissions.')
  return post.content
 }
+async function retainedPage(db:D1Database,site:LifecycleSite,id:string,at:string){
+ const entry=trashItems(site,at).find(item=>item.kind==='page'&&item.id===id)
+ if(!entry)throw Error('This page is not retained.')
+ const source=await db.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(entry.sourceRevision).first()
+ const page=source&&pageAtDeletion(revision(source).site,entry)
+ if(!page)throw Error('This page is not retained.')
+ return page
+}
+const pageSettings=(page:Pick<Page,'title'|'folder'|'hidden'>)=>({
+ ...(page.folder?{folder:page.folder}:{}),...(page.hidden?{hidden:true}:{})
+})
 async function current(db:D1Database,base?:unknown){
  const row=await latestContent(db)
  if(!row||base!==undefined&&row.id!==base)throw new DraftConflict(row)
@@ -53,20 +64,23 @@ export async function contentTrash(db:D1Database,actor:Actor,kind?:string,collec
   if(entry.kind==='page'&&!caps.includes('pages:write'))continue
   if(entry.kind==='post'&&(!caps.includes('posts:write')||!manages(actor)&&site.posts?.find(post=>post.id===entry.id)?.author!==actor.id))continue
   const source=await db.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(entry.sourceRevision).first()
+  if(entry.kind==='page'&&!source)continue
   if(!source)throw Error('The retained deletion source is unavailable.')
   const original=revision(source).site as LifecycleSite
-  const page=entry.kind==='page'?original.pages.find(page=>(page.id??page.slug)===entry.id):undefined
+  const page=entry.kind==='page'?pageAtDeletion(original,entry):undefined
+  if(entry.kind==='page'&&!page)continue
   const content=entry.kind==='item'?original.collections?.find(collection=>collection.id===entry.collection)?.items.find(item=>item.id===entry.id)
    :entry.kind==='post'?original.posts?.find(post=>post.id===entry.id)?.content:page
   if(!content)throw Error('The retained deletion source does not contain this item.')
   rows.push({kind:entry.kind,id:entry.id,...(entry.kind==='item'?{collection:entry.collection}:{}),title:content.title,
-   ...(page?{body:page.body}:{}),
+   ...(page?{body:page.body,...pageSettings(page)}:{}),
    deleted_at:entry.deletedAt,actor:await person(db,entry.actor),expires_at:new Date(Date.parse(entry.deletedAt)+30*86400000).toISOString()})
  }
  return {base:row.id,rows}
 }
 export async function contentHistory(db:D1Database,actor:Actor,input:Record<string,unknown>){
- const target=lifecycleTarget(input),row=await current(db),page=await authorize(db,actor,row.site,target)
+ const target=lifecycleTarget(input),row=await current(db)
+ const page=await authorize(db,actor,row.site,target)??await retainedPage(db,row.site,target.id,new Date().toISOString())
  const cursor=typeof input.before==='string'?input.before.split('|'):undefined
  if(cursor&&(cursor.length!==2||!Number.isFinite(Date.parse(cursor[0]))||!cursor[1]))throw Error('Choose a retained history page.')
  if(target.kind==='item')return {base:row.id,target:{...target,title:page.title},...await collectionItemHistory(db,target,cursor,id=>person(db,id))}
@@ -87,7 +101,7 @@ export async function contentHistory(db:D1Database,actor:Actor,input:Record<stri
   rows.push({revision:version.id,title:content.title,body:content.body,created_at:version.created_at,actor:await person(db,version.actor),state:(target.kind==='page'?version.published||approvedPages.includes(version.item):approved.includes(item.review))?'published' as const:'draft' as const})
  }
  const last=history.results[19]
- return {base:row.id,target:{...target,title:page.title},rows,...(history.results.length>20&&last?{next:last.created_at+'|'+last.id}:{})}
+ return {base:row.id,target:{...target,title:page.title,...(target.kind==='page'?pageSettings(page):{})},rows,...(history.results.length>20&&last?{next:last.created_at+'|'+last.id}:{})}
 }
 /** The conditional revision and metadata entries succeed together or leave no trace. */
 async function persist(db:D1Database,actor:Actor,base:Revision,transition:LifecycleTransition){
@@ -109,7 +123,8 @@ export async function deleteContent(db:D1Database,actor:Actor,input:Record<strin
   if(!collection.items.some(item=>item.id===target.id))throw Error('This item is already in the trash.')
   collection.items=collection.items.filter(item=>item.id!==target.id)
  }else if(target.kind==='page'){
-  const page=site.pages.find(page=>(page.id??page.slug)===target.id)!
+  const page=site.pages.find(page=>(page.id??page.slug)===target.id)
+  if(!page)throw Error('This page is not retained.')
   if(page.deleted)throw Error('This page is already in the trash.')
   page.deleted=true
  }else{
@@ -122,7 +137,7 @@ export async function deleteContent(db:D1Database,actor:Actor,input:Record<strin
 }
 export async function restoreContent(db:D1Database,actor:Actor,input:Record<string,unknown>){
  const target=lifecycleTarget(input),base=await current(db,input.base),site=base.site as LifecycleSite
- await authorize(db,actor,site,target)
+ const currentItem=await authorize(db,actor,site,target)
  const at=new Date().toISOString(),historical=typeof input.revision==='string'&&!!input.revision
  const entry=historical?undefined:trashItems(site,at).filter(entry=>entry.kind===target.kind&&entry.id===target.id&&(target.kind!=='item'||entry.kind==='item'&&entry.collection===target.collection)).at(-1)
  if(!historical&&!entry)throw Error('This item is no longer available in the trash.')
@@ -133,9 +148,16 @@ export async function restoreContent(db:D1Database,actor:Actor,input:Record<stri
  // Only the owner authors custom code, so an older version brings back for others none that the page no longer has.
  if(target.kind==='page'&&actor.role!=='owner'){
   const now=site.pages.find(page=>(page.id??page.slug)===target.id),old=original.pages.find(page=>(page.id??page.slug)===target.id)
-  if(now&&old)old.customCode=now.customCode
+  if(old)old.customCode=now?.customCode
  }
  const ctx={actor:actor.id,at},choices={restoreSlug:input.restoreSlug,restoreMenu:input.restoreMenu}
- const transition=historical?restoreHistorical(site,original,{...target,revision:id},ctx,choices):restoreTrash(site,original,target,ctx,choices)
+ // A chosen older body must inherit the folder, access and visibility at
+ // deletion even when the latest draft no longer carries the deleted row.
+ let latest=site
+ if(historical&&target.kind==='page'&&!currentItem){
+  const deleted=await retainedPage(db,site,target.id,at)
+  latest={...site,pages:[...site.pages,{...deleted,deleted:true}]}
+ }
+ const transition=historical?restoreHistorical(latest,original,{...target,revision:id},ctx,choices):restoreTrash(site,original,target,ctx,choices)
  return persist(db,actor,base,transition)
 }

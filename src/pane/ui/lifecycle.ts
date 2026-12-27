@@ -7,7 +7,7 @@ import { escape, hidden, key, when } from './kit'
 import { shell } from './shell'
 
 export type ContentKind = 'page' | 'post' | 'item'
-export type LifecycleTarget = { kind: ContentKind; id: string; title: string; collection?:string }
+export type LifecycleTarget = { kind: ContentKind; id: string; title: string; collection?:string; folder?:string; hidden?:boolean }
 export type TrashRow = LifecycleTarget & { deleted_at: string; actor: string; expires_at: string; body?:string }
 export type HistoryRow = {
  revision: string; title: string; body: string; created_at: string; actor: string; state: 'draft' | 'published'
@@ -19,21 +19,24 @@ const actorName = (data: Dashboard, actor: string) => escape(actor)
 const timestamp = (data: Dashboard, value: string) => when(value, 'full', data.timeZone, data.locale)
 const draftNotice = '<p>Restored content stays a draft until the owner publishes it.</p>'
 
-function menuFields(site:Site,entry:TrashEntry){
+function menuFields(site:Site,entry:TrashEntry,occupied:boolean){
  if(site.navigation&&!entry.placement.length)return '<p>No saved menu links to put back.</p>'
  let positions=''
  if(site.navigation){
   try{
-   positions=pageMenuLocations(site,entry).map(({labels,place})=>
-    `<li>${escape(labels.join(' → '))}${place?', '+escape(place):''}</li>`).join('')
+   positions=pageMenuLocations(site,entry,occupied).map(({labels,place,choices})=>{
+    const line=(position:string)=>labels.join(' → ')+(position?', '+position:'')
+    const updates=choices.size?` data-restore-placement="${escape(JSON.stringify([...choices].map(([path,value])=>[path,line(value)])))}"`:''
+    return `<li${updates}>${escape(line(place))}</li>`
+   }).join('')
   }catch(error){
    if(!(error instanceof MenuPlacementConflict))throw error
    return `<p>${escape(error.message)}</p><label>Menu placement<select name="restoreMenu" required><option value="">Choose a placement</option><option value="omit">Leave out of menus</option></select></label>`
   }
  }
- return `${positions?`<div><p>Where the links will go in the current menus</p><ul>${positions}</ul></div>`:'<p>The menu follows the order in Pages and folders.</p>'}
+ return `${positions?`<div><p>Where saved links will go if you restore them</p><ul>${positions}</ul></div>`:'<p>The menu follows the order in Pages and folders.</p>'}
   <label>Menu placement<select name="restoreMenu"><option value="saved">${site.navigation?'Restore saved links':'Use page order'}</option><option value="omit">Leave out of menus</option></select></label>
-  <p class="help">Other menu items keep their order. A page left out of menus still opens by address.</p>`
+  <p class="help">Only missing links are added. Existing links keep their order and addresses. A page left out of menus still opens by address, including through typed links.</p>`
 }
 
 function addressBook(site:Site){
@@ -49,9 +52,9 @@ function restoreForm(data:Dashboard,base:string,target:LifecycleTarget,version?:
  if(target.kind!=='page')return simple
  if(!data.draft||data.draft.id!==base)return '<p>Reload to review the latest draft before restoring this page.</p>'
  const site=data.draft.site,page=site.pages.find(candidate=>pageId(candidate)===target.id)
- if(!page)return '<p>This page is no longer available.</p>'
  const entry=site.trash?.findLast(item=>item.kind==='page'&&item.id===target.id)
- if(!page.deleted){
+ if(page&&!page.deleted){
+  if(!version)return '<p>This page is no longer available in Page trash.</p>'
   if(!entry?.restoredAt)return simple
   return `<form method="post" action="/app/content/restore" class="edit-form">${fields}${hidden('restoreMenu','current')}
    <p>Keep the restored page at ${escape(pagePath(site,page.slug))} with its current folder and menus.</p>${submit}</form>`
@@ -60,14 +63,14 @@ function restoreForm(data:Dashboard,base:string,target:LifecycleTarget,version?:
   return '<p>This page is no longer available in Page trash.</p>'
  const taken=activePages(site).find(candidate=>pagePath(site,candidate.slug)===entry.path||'/site/'+candidate.slug===entry.path)
  const held=site.pages.some(candidate=>candidate!==page&&candidate.deleted&&'/site/'+candidate.slug===entry.path)
- const occupied=taken||held
+ const occupied=!!taken||held,settings=page??target
  return `${version?addressBook(site):''}<form method="post" action="/app/content/restore" class="edit-form page-recovery">${fields}
-  <p>Original address <strong>${escape(entry.path)}</strong>${page.folder?' · Folder '+escape(page.folder):''}</p>
+  <p>Original address <strong>${escape(entry.path)}</strong>${settings.folder?' · Folder '+escape(settings.folder):''}</p>
   ${taken?`<p>“${escape(taken.title)}” ${pagePath(site,taken.slug)===entry.path?'now uses this address':'holds this name as the home page'} and will keep it. Choose a different address for the restored page.</p>`:held?'<p>Another deleted page holds this address. Choose an unused address.</p>':''}
   <label>Page address after /site/<input name="restoreSlug" maxlength="240" autocapitalize="none" spellcheck="false" autocomplete="off"${occupied?' required':''} value="${occupied||entry.path==='/site'?'':escape(entry.path.slice(6))}"></label>
   <p class="help">Use lowercase letters, numbers, hyphens and slashes, for example workshops/spring.${occupied?'':' Leave blank to use the original address.'}</p>
   <p role="status" data-restore-status></p>
-  ${page.hidden?'<p>This page will stay hidden from menus.</p>':menuFields(site,entry)}
+  ${settings.hidden?'<p>This page will stay hidden from menus.</p>':menuFields(site,entry,occupied)}
   ${recoveryLinks(links??draftPageLinks(site),target.id,entry.path)}
   <div class="actions">${submit}<button type="reset" class="secondary">Reset choices</button></div></form>`
 }

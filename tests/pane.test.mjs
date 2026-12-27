@@ -977,6 +977,169 @@ test('published navigation keeps ordered dropdowns, links, CTA, footer and share
  } finally {await app.mf.dispose()}
 })
 
+async function pageTrashFixture(t){
+ const app=await runtime()
+ t.after(()=>app.mf.dispose())
+ let cookie=''
+ const get=path=>app.request(path,{headers:{Cookie:cookie}})
+ const post=(path,body)=>app.request(path,{method:'POST',headers:{Cookie:cookie,Origin:origin,
+  'Content-Type':body instanceof URLSearchParams?'application/x-www-form-urlencoded':'application/json'},
+  body:body instanceof URLSearchParams?body:JSON.stringify(body)})
+ const ok=async pending=>{
+  const response=await pending
+  assert.equal(response.status,200,await response.clone().text())
+  return response.json()
+ }
+ cookie=(await post('/auth/bootstrap',{token:settings.SETUP_TOKEN,displayName:'Clock hall desk'})).headers.get('set-cookie').split(';')[0]
+ assert.equal((await post('/setup',new URLSearchParams({confirm:'yes'}))).status,303)
+ const initial=await ok(post('/api/pane/prepare',{site:{name:'Clock hall',description:'An imaginary museum',home:'home',pages:[
+  {slug:'home',title:'Start',body:'Try the sundial.',links:[{label:'Follow the page',url:'page:hours'},{label:'Today',url:'/site/hours'}]},
+  {slug:'hours',title:'Hours',body:'Open at noon.',folder:'Visits'},
+  {slug:'tours',title:'Tours',body:'Meet by the door.'},
+ ]}}))
+ // Seed a visitor snapshot in this isolated store. The entire journey is draft-only.
+ await app.db.prepare('INSERT INTO pane_state(id,live) VALUES(1,?)').bind(initial.id).run()
+ const live=await (await app.request('/site/hours')).text()
+ assert.match(live,/Open at noon/)
+ const state=()=>ok(get('/api/pane')),trash=()=>get('/app/content/trash?kind=page').then(response=>response.text())
+ const target={kind:'page',id:'hours'}
+ async function reopened(base){
+  const saved=await state()
+  assert.deepEqual((await ok(get('/api/pane/content/trash?kind=page'))).rows,[])
+  assert.equal((await post('/api/pane/content/restore',{...target,base})).status,409)
+  assert.equal((await post('/api/pane/content/restore',{...target,base:saved.draft.id})).status,400)
+  assert.deepEqual((await state()).draft,saved.draft)
+  const restores=(await ok(get('/api/pane/activity'))).filter(row=>row.action.startsWith('content.restore'))
+  assert.deepEqual(restores.map(row=>row.subject),['page:hours'])
+  assert.deepEqual(saved.live,initial)
+  assert.deepEqual(saved.approvals,[])
+  assert.equal(await (await app.request('/site/hours')).text(),live)
+  return saved.draft
+ }
+ return {get,post,ok,trash,initial,target,reopened}
+}
+
+test('page trash keeps the typed footer link already saved by a later organizer edit',async t=>{
+ const {get,post,ok,trash,initial,target,reopened}=await pageTrashFixture(t)
+ const structure={home:'home',folders:['Visits'],pages:initial.site.pages.map(page=>({...page,id:page.slug}))}
+ const save=base=>ok(post('/app/autosave',new URLSearchParams({base,structure:JSON.stringify(structure),'navigation.footer':'Opening times | /site/hours'})))
+ const typed=await save(initial.id)
+ structure.pages[1].deleted=true
+ const deleted=await save(typed.id)
+ assert.deepEqual(deleted.site.navigation.footer,[])
+ // The same tab still sends the footer textarea on the next autosave.
+ structure.pages.push({id:'evening',title:'Evening tour',slug:'evening'})
+ const later=await save(deleted.id),review=await trash()
+ assert.deepEqual(later.site.navigation.footer,[{label:'Opening times',url:'/site/hours'}])
+ const restore=await post('/app/content/restore',new URLSearchParams({...target,base:later.id,restoreSlug:'hours',restoreMenu:'saved'}))
+ assert.equal(restore.status,303,await restore.text())
+ const draft=await reopened(later.id)
+ assert.deepEqual(draft.site.navigation.footer,later.site.navigation.footer)
+ assert.deepEqual(draft.site.pages.at(-1),later.site.pages.at(-1))
+ assert.doesNotMatch(review,/before “Opening times”/)
+ assert.match(review,/>Footer → Opening times, already here at \/site\/hours/)
+ const preview=await (await get('/preview/'+draft.id+'/home')).text()
+ assert.equal(preview.match(/>Opening times<\/a>/g)?.length,1)
+})
+
+test('page trash restores at the original address when the full draft leaves out the deleted row',async t=>{
+ const {post,ok,initial,target,reopened}=await pageTrashFixture(t)
+ const deleted=await ok(post('/api/pane/content/delete',{...target,base:initial.id}))
+ const site={...initial.site,pages:initial.site.pages.filter(page=>page.slug!=='hours')}
+ const later=await ok(post('/api/pane/prepare',{base:deleted.id,site}))
+ const restored=await ok(post('/api/pane/content/restore',{...target,base:later.id}))
+ assert.deepEqual(restored.site.pages,[...site.pages,initial.site.pages[1]])
+ assert.deepEqual(await reopened(later.id),restored)
+})
+
+test('page trash restores from the retained deletion after a full draft omits the row and reuses the address',async t=>{
+ const {get,post,ok,trash,initial,target,reopened}=await pageTrashFixture(t)
+ const link={label:'Opening times',url:'/site/hours'}
+ const source=await ok(post('/api/pane/prepare',{base:initial.id,site:{...initial.site,navigation:{main:[{label:'Visit',page:'hours'}],footer:[link]}}}))
+ const deleted=await ok(post('/api/pane/content/delete',{...target,base:source.id}))
+ const site=deleted.site
+ site.pages=site.pages.filter(page=>!page.deleted)
+ site.pages[1].body='Meet by the fountain.'
+ const omitted=await ok(post('/api/pane/prepare',{base:deleted.id,site}))
+ assert.equal(omitted.site.pages.length,2)
+ const free=await trash()
+ assert.match(free,/name="restoreSlug"[^>]* value="hours"/)
+ assert.match(free,/Restore draft/)
+ assert.match(free,/Folder Visits/)
+ site.pages.push({id:'new',slug:'hours',title:'Winter hours',body:'Open at six.'})
+ site.pages.push({slug:'guides/day',title:'Day guide',body:'Noon\n\nEvening',sections:[{id:'choices',blocks:[
+  {id:'picked',kind:'button',text:'Noon',link:{href:'page:hours'}},
+  {id:'typed',kind:'button',text:'Evening',link:{href:'/site/hours'}},
+ ]}]})
+ site.navigation.footer=[link,{label:'Opening times',url:'/site/tours'},{label:'Evening',url:'/site/hours',cta:true}]
+ const latest=await ok(post('/api/pane/prepare',{base:omitted.id,site}))
+ const review=await trash()
+ assert.match(review,/Winter hours.*will keep it/)
+ assert.match(review,/name="restoreSlug"[^>]* required value=""/)
+ assert.match(review,/>Footer → Opening times, add a separate link before the link to \/site\/hours/)
+ assert.equal((await post('/api/pane/content/restore',{...target,base:omitted.id})).status,409)
+ assert.equal((await post('/api/pane/content/restore',{...target,base:latest.id})).status,400)
+ assert.equal((await post('/api/pane/content/restore',{...target,base:latest.id,restoreSlug:'visit/noon'})).status,400)
+ const restore=await post('/app/content/restore',new URLSearchParams({...target,base:latest.id,restoreSlug:'museum/noon',restoreMenu:'saved'}))
+ assert.equal(restore.status,303,await restore.text())
+ const draft=await reopened(latest.id)
+ assert.deepEqual(draft.site.pages.slice(0,-1),latest.site.pages)
+ assert.deepEqual(draft.site.pages.at(-1),{...initial.site.pages[1],id:'hours',slug:'museum/noon'})
+ assert.deepEqual(draft.site.navigation.footer,[{...link,url:'/site/museum/noon'},...latest.site.navigation.footer])
+ assert.deepEqual(draft.site.navigation.main,[{label:'Visit',page:'museum/noon'}])
+ const preview='/preview/'+draft.id+'/',home=await (await get(preview+'home')).text()
+ assert.ok(home.includes('href="'+preview+'museum/noon">Follow the page</a>'))
+ assert.ok(home.includes('href="'+preview+'hours">Today</a>'))
+ const nested=await (await get(preview+'guides/day')).text()
+ assert.ok(nested.includes('href="../museum/noon">Noon</a>'))
+ assert.ok(nested.includes('href="'+preview+'hours">Evening</a>'))
+ assert.match(await (await get(preview+'museum/noon')).text(),/Open at noon/)
+ assert.match(await (await get(preview+'hours')).text(),/Open at six/)
+})
+
+test('page history uses the retained folder, gate and visibility for a deleted page missing from the draft',async t=>{
+ const {get,post,ok,trash,initial,target,reopened}=await pageTrashFixture(t)
+ const site=structuredClone(initial.site)
+ Object.assign(site.pages[1],{folder:'Members',access:{mode:'members'},hidden:true,body:'Meet at one.'})
+ const guarded=await ok(post('/api/pane/prepare',{site,base:initial.id}))
+ const deleted=await ok(post('/api/pane/content/delete',{...target,base:guarded.id}))
+ site.pages.splice(1,1)
+ const latest=await ok(post('/api/pane/prepare',{site,base:deleted.id}))
+ const version=await (await get('/app/content/history?kind=page&id=hours&revision='+initial.id)).text()
+ for(const html of [await trash(),version]){
+  assert.match(html,/Folder Members/)
+  assert.match(html,/This page will stay hidden from menus/)
+  assert.doesNotMatch(html,/name="restoreMenu"/)
+ }
+ assert.match(version,/Restore this version/)
+ const choices={...target,base:latest.id,revision:initial.id}
+ assert.equal((await post('/api/pane/content/restore',{...choices,id:'unknown'})).status,400)
+ assert.equal((await post('/api/pane/content/restore',{...choices,revision:deleted.id})).status,400)
+ const restore=await post('/app/content/restore',new URLSearchParams(choices))
+ assert.equal(restore.status,303,await restore.text())
+ const draft=await reopened(latest.id)
+ assert.deepEqual(draft.site.pages.at(-1),{...guarded.site.pages[1],body:initial.site.pages[1].body})
+})
+
+test('page trash reuses links only in their own dropdown and refuses a split placement',async()=>{
+ const {recordDeletions,restoreTrash,MenuPlacementConflict}=await productModule('src/pane/lifecycle.ts')
+ const pages=['home','hours','tours'].map(slug=>({slug,title:slug,body:slug}))
+ const link={label:'Opening times',url:'/site/hours'},home={label:'Home',page:'home'},tours={label:'Tours',page:'tours'}
+ const menu={label:'Visit',children:[home,link,tours]}
+ const source={pages,navigation:{main:[menu],footer:[link,{...link,cta:true},{...link,label:'Times'}]}}
+ const ctx={actor:'desk',at:'2026-05-04T10:00:00.000Z'},target={kind:'page',id:'hours'}
+ const {site}=recordDeletions(source,{...source,pages:[pages[0],pages[2]]},{...ctx,sourceRevision:'start'})
+ const current={...link,cta:true,children:[{label:'Evening tour',page:'tours'}]}
+ site.navigation.main=[{label:'Plan',children:[tours,home,current]}]
+ site.navigation.footer=[link]
+ const saved=restoreTrash(site,source,target,ctx).site
+ assert.deepEqual(saved.navigation.main,site.navigation.main)
+ assert.deepEqual(saved.navigation.footer,source.navigation.footer)
+ site.navigation.main=[{label:'Explore',children:[home]},{label:'Tours',children:[tours]}]
+ assert.throws(()=>restoreTrash(site,source,target,ctx),MenuPlacementConflict)
+ assert.deepEqual(restoreTrash(site,source,target,ctx,{restoreMenu:'omit'}).site.navigation,site.navigation)
+})
+
 test('page trash restores one draft beside a replacement without moving its address links or the new menu',async()=>{
  const {recordDeletions,restoreTrash,trashItems}=await productModule('src/pane/lifecycle.ts')
  const {trashScreen}=await productModule('src/pane/ui/lifecycle.ts')

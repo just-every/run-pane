@@ -876,7 +876,7 @@
       "executable": false
     },
     "public/pane-organization.js": {
-      "sha256": "891fe61812c75c44b670261730ab2ddd36c1a28e426a0b84c89d848f7e10f6bf",
+      "sha256": "edd33f71e14d284c48511d8408b3b067f6aad0d6f0a3287c76c983aa407276a4",
       "executable": false
     },
     "public/pane-page-links.mjs": {
@@ -4736,7 +4736,7 @@
       "executable": false
     },
     "src/pane/lifecycle-store.ts": {
-      "sha256": "c4d823df85b57463123e831c74bbab386e81857dda08b5335b6b8dbfae93488f",
+      "sha256": "cd2f7be7f556e5dea9ca4d2ff0ff2c48fa2286163d1bb173204663b1c6d6e9e8",
       "executable": false
     },
     "src/pane/lifecycle-types.ts": {
@@ -4744,7 +4744,7 @@
       "executable": false
     },
     "src/pane/lifecycle.ts": {
-      "sha256": "f441e88809a9b00521ea78242ce2a78318ac81822c403f36f859c89e5bdaf811",
+      "sha256": "90760d97c28554c9418a809c411153270f115e2a7d70d71e886e53cce8a55113",
       "executable": false
     },
     "src/pane/local-window.ts": {
@@ -5220,7 +5220,7 @@
       "executable": false
     },
     "src/pane/ui/lifecycle.ts": {
-      "sha256": "bbb2dbf3becdf133d80edd37ea4cc216805532f8a457740208ce26369714e317",
+      "sha256": "ce71da2f8e555a1858249d2935ac6a38355d80b9b1e854cb079fa0a2beb7851a",
       "executable": false
     },
     "src/pane/ui/locale-settings.ts": {
@@ -5640,7 +5640,7 @@
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "3e8a16424b021d5c94403152626975d5183b9577d30fa10e11001400143f801e",
+      "sha256": "79bcb1125f5e496dbe55ff4e81283e61534d5ee310130859b27affd49e17759c",
       "executable": false
     },
     "tests/post-client.mjs": {
