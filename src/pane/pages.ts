@@ -63,8 +63,9 @@ export function structureFromForm(base: Site, raw: unknown): Site {
  const remap = new Map(base.pages.map(old => [old.slug, pages.find(page => pageId(page) === pageId(old))]))
  const menu = (items: MenuItem[]): MenuItem[] => items.flatMap(item => {
   const page = item.page ? remap.get(item.page) : undefined
-  if (item.page && (!page || page.deleted)) return []
   const children = item.children ? menu(item.children) : undefined
+  // Deleting a dropdown's own page leaves the other destinations in place.
+  if (item.page && (!page || page.deleted)) return children?.length ? [{label:item.label,children}] : []
   if (!item.page && !item.url && !children?.length) return []
   return [{...item, ...(page ? {page: page.slug} : {}), ...(children ? {children} : {})}]
  })

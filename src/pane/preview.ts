@@ -15,7 +15,7 @@ import {activePages,homeSlug,pagePath} from './pages'
 import {postMetadata} from './blog-public'
 import {blogPostPath} from './post-links'
 import {postPreview} from './posts'
-import {publicPage} from './public-view'
+import {previewPageUrl,publicPage} from './public-view'
 import {editable,PublishingError} from './publisher-content'
 import {publisherState,snapshot,type Publisher} from './publishing'
 import {pageLocale} from './reply-sentence'
@@ -30,11 +30,18 @@ const mac=(env:Bindings,data:string)=>createHmac('sha256',env.SESSION_SECRET).up
 // has a working form and counts visits.
 function draftLinks(site:Site,url:URL,whole=false){
  const base=url.pathname.split('/').slice(0,3).join('/')+'/',pages=new Map(activePages(site).map(page=>[pagePath(site,page.slug),page.slug]))
+ const pageUrl=previewPageUrl(url.pathname)
  return new HTMLRewriter().on('a[href]',{element(link){
   const href=link.getAttribute('href')
   if(!href||!URL.canParse(href,url.href))return
   const target=new URL(href,url),slug=target.origin===url.origin?pages.get(target.pathname):undefined
-  if(slug!==undefined)link.setAttribute('href',base+encodeURIComponent(slug)+target.search+target.hash)
+  if(slug!==undefined){
+   // Canvas page references have already resolved by identity. Show the same
+   // relative URL as the menu, even when a typed address now leads elsewhere.
+   const reference=link.getAttribute('data-body-href')?.startsWith('page:')
+   const path=reference?pageUrl(slug):base+slug.split('/').map(encodeURIComponent).join('/')
+   link.setAttribute('href',path+target.search+target.hash)
+  }
   // Whoever decides about the draft stays in it for every other address too, or the live website would answer for it.
   else if(whole&&target.origin===url.origin&&target.pathname.startsWith('/site/')&&target.pathname!=='/site/search')link.setAttribute('href',base+target.pathname.slice(6)+target.search+target.hash)
  }})

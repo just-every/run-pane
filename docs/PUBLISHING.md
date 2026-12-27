@@ -41,6 +41,33 @@ compare again. None of these draft actions publishes the site.
 After publishing, choose **Open live site** to check the result. The public
 website at `/site` now serves that revision.
 
+## Restore one deleted draft page
+
+1. Within 30 days, open **Pages → Pages and folders → Page trash**. You can
+   also use **Show deleted pages → Review and restore**. Check the title,
+   original address, folder and deletion time. **Read the text saved at
+   deletion** shows what **Restore draft** will bring back. For different
+   wording, choose **View history**, then **Read version** beside the copy
+   you want. Check the text above the list before using **Restore this version**.
+2. Keep the original address if it is free. If a colleague has reused it,
+   enter an unused address such as `workshops/folding` after `/site/`.
+   The folder stays the same. Review where the saved links will fit in
+   today's menus, or choose **Leave out of menus**. That choice marks the
+   page **Hidden from menus** and keeps it available by address.
+   **Reset choices** clears your changes before you restore.
+3. Check **Links in draft pages**. A link made with the page picker follows
+   the restored page to `/site/workshops/folding`. A typed address such as
+   `/site/classes` still opens whatever page now uses that address. Only
+   change a link if you want a different destination.
+4. Restore once, then go **Back to Pages** and open a fresh **Preview draft**.
+   Try the menu and each link from its source page. To change a destination,
+   open that page's **Search box and links** or its **Visual canvas**.
+
+The restore saves one page in the draft. If a colleague saves first, reopen
+Page trash and review the new draft before trying again. If you picked the
+wrong text, use **History** beside the restored page in **Pages and folders**.
+You can recover another version there while keeping its current address and menus.
+
 ## Publish a page at a set time
 
 To publish one changed page without the rest of the draft, open it under **Pages**

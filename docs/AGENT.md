@@ -753,7 +753,12 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.37 follow the [switch checklist](../CHANGELOG.md). Apply `0074_erased_before.sql` once before serving.
+For 0.1.38 follow the [switch checklist](../CHANGELOG.md). It has no migration. Pause and drain before each switch, and
+reload every open editor tab after it. To bring back a deleted draft page, see
+[Restore one deleted draft page](PUBLISHING.md#restore-one-deleted-draft-page). If you go back to 0.1.37, use
+[Go back](../OPERATIONS.md#go-back) for no new migrations. While it serves, a page whose address is in use cannot be restored.
+
+**Earlier 0.1.37 switch.** Apply `0074_erased_before.sql` once before serving.
 Check planned dates, uncertain replies and [erased people in old exports](MOVE-IN.md#people-who-were-erased).
 If you go back to 0.1.36, keep 0074 applied and recorded and use the 0.1.37 checkout for both archive export
 and restore. While the old Worker serves, do not import old inquiries or approve such imports. Check planned

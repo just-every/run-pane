@@ -265,6 +265,8 @@
 .rer-themed .pane .page-organization label:has(> input), .rer-themed .pane .page-organization label:has(> select) { grid-template-columns: minmax(0, 1fr); }
 .pane .page-organization input, .pane .page-organization select { min-width: 0; max-width: 100%; }
 .pane .page-organization [data-organization-status]:empty { display: none; }
+.pane .page-links, .pane .page-links :is(select,label) { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.pane .page-link-warning { overflow-wrap: anywhere; }
 @media (min-width: 600px) {
  .pane .page-organization-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
  .pane .page-organization-fields > label:last-child { grid-column: 1 / -1; }

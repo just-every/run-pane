@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.38 — 2026-12-27
+
+You can now restore a deleted draft page even after a colleague has reused its address. Page trash shows the text saved at deletion, lets you choose a free address, and says where each saved menu link will go before you restore. Later menu edits stay, and a link that is already there is not added again. Links made with the page picker follow the restored page. Typed addresses keep opening whatever page now has them. Trash and History also restore a page whose entry a full website save left out. Links on nested pages of a draft preview now show their draft address. Your live website changes only when you publish.
+
+### Before you switch
+
+Rehearse on an isolated copy. Pause intake, uploads, edits, tracking, reviews, replies and agent jobs before each switch. Let approved actions finish at /agents. Keep both stores and the minute cron available until forms, uploads and deliveries drain. Compare receipts, counts, live and draft revisions, grants, pending requests, dates and expiries. Make and prove a fresh backup as described in docs/BACKUP-RESTORE.md. For a hosted site, record the serving Worker version for the way back.
+
+From 0.1.37 there is no migration, backfill, new setting, secret, binding or permission. Switch the Worker, assets, helper, guide and native inventory together. Use rer install and rer dev locally or rer deploy when hosted. From 0.1.36 or earlier, follow the intervening release notes too. The same command applies 0074_erased_before.sql once if it is not yet recorded. After each switch, in either direction, everybody reloads every open editor tab before editing again. A tab left open keeps the older screen and can save older menu text.
+
+### What to check
+
+Refresh discovery and check the signed-out website, inbox, counts, stops, withdrawals and dates before resuming. Then open Pages, Pages and folders, Page trash. Each page you can still restore shows its original address, folder, deletion time and saved text. Restore one page at a time and check its menus and links in a fresh draft preview. The steps are in docs/PUBLISHING.md under Restore one deleted draft page.
+
+If another page holds the original address, enter an unused one. The restored page then sits beside the replacement, which keeps its address, text and links. A saved link and a current link can have the same label and open different pages. The review names the other link's address only in some positions, so look for two equal labels in the draft preview. Keep both, or change one in Navigation and brand links. If the old dropdown has split, choose Leave out of menus, or change the menu first and reopen Page trash. A page left out of menus still opens by address. If somebody saved after you opened Page trash, the restore is refused and nothing changes. Reopen it and review again.
+
+Deleting a page that heads a dropdown now keeps the other links in that dropdown. Before, they left the menu with it. History lists only versions in which the page was not deleted. For native HTTP clients, POST /api/pane/content/restore takes restoreSlug and restoreMenu (saved or omit) for a deleted page. Without them it uses the original address and puts back the missing menu links, and it still refuses an address in use. GET /api/pane/content/trash also returns the body, folder and hidden setting of each deleted page to those who may already restore it. A page whose retained source is gone is left out of the list.
+
+### Way back
+
+To undo, repeat the pause, drain and backup, then restore the complete 0.1.37 bundle at 91af339b26a9c666dead406c131af4305fbebd05 on the same stores. Both versions have the same migrations, so leave 0074 applied and recorded. Locally, stop, make a full copy, switch checkout and run rer install and rer dev. Hosted, run rer deploy --put-back VERSION_ID with the recorded version, as Go back in OPERATIONS.md says. Pages already restored keep their address, text and menu links.
+
+While 0.1.37 serves, it refuses to restore a page whose address another page uses, cannot leave a restored page out of menus, and does not say where links will go. Restore such pages before you go back, or wait for the return to 0.1.38. Deleting a page that heads a dropdown removes that dropdown's other links again. On return check the draft, live revision, Page trash and menus again. Do not replay jobs or rewind either store. Keep installation identity, settings, keys, roles, consent, grants, restrictions, approvals, erasure records, files, place and payment records, queues, audit and receipts. Hold writes on discrepancies. The notes of 0.1.37 for the way to 0.1.36 still hold.
+
+Page trash still keeps a page for 30 days. A typed link to a section on another page is not checked. Known money faults remain unchanged. None is known. Checks used invented data and local Workers only. No hosted switch, real sign-in or live mail delivery was tested.
+
 ## 0.1.37 — 2026-12-27
 
 Pane now keeps old inquiries out of the inbox after you erase a person, even if they write again and then ask you to stop sending mail. Their new inquiry still arrives. If nobody knows whether an inquiry reply went out, an agent writing to people on an event now skips that address and tells you who is waiting. Sites and your agent also warn you before a planned page is due if a change to the website means only the owner can publish it.
