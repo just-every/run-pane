@@ -66,12 +66,18 @@ website at `/site` now serves that revision.
    name, open both and check where each one goes. To change a destination,
    open that page's **Search box and links** or its **Visual canvas**.
 
-The restore saves one page in the draft. If a colleague saves first, Pane
-refuses the restore and changes nothing. The browser then shows raw text that
-starts with `{"error":` (status 409) instead of a normal page. Do not reload
-that page or go back to the old form. Open **Pages → Pages and folders → Page
-trash** again, or **View history** and the version you chose. Enter the address
-again and recheck every menu destination, because the menus may have changed.
+If a colleague saves first, **Page not restored** means your attempt saved
+nothing and published nothing. Their changes are safe. **Preview current
+draft** opens the newer draft in a separate tab. Return to the review to
+check the text you chose, the address and each menu destination. Pane keeps
+a free address in the field. If another page now holds it, enter a different
+one. Choose the menu placement again when offered. Only **Restore draft**
+or **Restore this version** saves the page. You can leave without saving.
+
+If the page is already back, open the current page and check it before
+choosing a version in **History**. If the copy is unavailable, check **Page
+trash** for the latest deletion. Do not resend the old form. HTTP clients
+still receive a 409 conflict and must read the current draft before deciding.
 
 If you picked the wrong text, use **History** beside the restored page in
 **Pages and folders**. You can recover another version there while keeping its

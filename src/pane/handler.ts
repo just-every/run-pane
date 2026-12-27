@@ -9,8 +9,8 @@ import {submissionCsv,submissionForms} from './submission-export'
 import {collectionPrivateResponse} from './collection-handlers'
 import {placesPrivateResponse} from './places/http'
 import {stopsResponse} from './stops/http'
-import {contentTrash,contentHistory,deleteContent,restoreContent} from './lifecycle-store'
-import {trashScreen,historyScreen} from './ui/lifecycle'
+import {contentTrash,contentHistory,deleteContent,restoreContent,pageRestoreReview} from './lifecycle-store'
+import {trashScreen,historyScreen,pageRestoreConflict} from './ui/lifecycle'
 import {exportCommentWxr,planCommentTransfer,applyCommentTransfer,transferForm,transferReview} from './comment-transfer'
 import {commentAction,commentSettingsMarkup,moderationMarkup,authorCommentMarkup,commentList} from './comments'
 import {guidedTemplateSite,templateSite} from './templates'
@@ -136,12 +136,16 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
   if(request.method==='GET'&&path==='/api/pane/outcomes')return json(await outcomes(env.DB,url.searchParams))
   if(request.method==='GET'&&['/app/submissions/export','/api/pane/submissions/export'].includes(path))return await submissionCsv(env.DB,url.searchParams)
   const collectionReply=await collectionPrivateResponse(request,env,actor,!!scopes);if(collectionReply)return collectionReply
+  const contentDashboard=async()=>{
+   const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id),caps,actor)
+   if(!owner&&actor.role!=='admin'){data.team=[{name:actor.displayName,role:caps.includes('pages:write')?'editor':'author'}];data.people={}}
+   return data
+  }
   if(request.method==='GET'&&['/app/content/trash','/api/pane/content/trash','/app/content/history','/api/pane/content/history'].includes(path)){
    const query=Object.fromEntries(url.searchParams),kind=query.kind??(caps.includes('pages:write')?'page':'post')
    const result=path.endsWith('/trash')?await contentTrash(env.DB,actor,kind,query.collection):await contentHistory(env.DB,actor,query)
    if(api)return json(result)
-   const data=permittedDashboard(await dashboardData(env.DB,actor.displayName,actor.role,actor.id),caps,actor)
-   if(!owner&&actor.role!=='admin'){data.team=[{name:actor.displayName,role:caps.includes('pages:write')?'editor':'author'}];data.people={}}
+   const data=await contentDashboard()
    data.notice=query.notice
    if('target' in result){
     return document('Content history',historyScreen(data,result.base,result.target,result.rows,query.revision,query.before,result.next))
@@ -286,7 +290,18 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    return new Response(null,{status:303,headers:{location:'/app/posts?id='+encodeURIComponent(id)}})
   }
   if(lifecycleAction){
-   const deleting=path.endsWith('/delete'),retained=deleting?await deleteContent(env.DB,actor,input):await restoreContent(env.DB,actor,input)
+   const deleting=path.endsWith('/delete')
+   const pageForm=path==='/app/content/restore'&&formData&&input.kind==='page'&&editor&&!request.headers.get('Accept')?.includes('application/json')
+   let retained
+   try{
+    retained=deleting?await deleteContent(env.DB,actor,input):await restoreContent(env.DB,actor,input)
+   }catch(error){
+    if(!pageForm||!(error instanceof DraftConflict))throw error
+    const data=await contentDashboard()
+    const review=data.draft?await pageRestoreReview(env.DB,actor,data.draft,input):undefined
+    const page=await document('Page not restored',pageRestoreConflict(data,input,review))
+    return new Response(page.body,{status:409,headers:page.headers})
+   }
    result=editor?visibleRevision(retained,caps,actor):postView(retained,actor.id,false)
    notice=deleting?'Moved to trash as a draft. Owner publication is separate.':input.kind==='page'?'Page restored as a draft. Go back to Pages to preview it.':'Restored as a draft. Submit a restored post for owner review before publication.'
    back='/app/content/trash?kind='+encodeURIComponent(String(input.kind))+(input.kind==='item'?'&collection='+encodeURIComponent(String(input.collection)):'')
