@@ -17,6 +17,7 @@ function context(value:LifecycleContext):LifecycleContext{
  return {actor:value.actor,at:value.at}
 }
 const key=(item:MenuItem)=>item.page?'page:'+item.page:item.url?'url:'+item.url:'group:'+item.label
+const menuAddress=(site:LifecycleSite,item:MenuItem)=>item.page?pagePath(site,item.page):item.url
 const shell=({children,...item}:MenuItem)=>item
 function frame(items:MenuItem[],index:number):MenuFrame{
  return {item:shell(items[index]),anchors:(items[index].children??[]).map(key),index,...(index?{before:key(items[index-1])}:{}),...(index+1<items.length?{after:key(items[index+1])}:{})}
@@ -91,9 +92,9 @@ function pageGroup(items:MenuItem[],frame:MenuFrame,role:'parent'|'target'){
  return matches[0]
 }
 
-/** The review runs this merge on a copy. 'new' means another page holds the
- * original address and the editor has yet to choose the new one. */
-function mergePageLinks(site:LifecycleSite,entry:TrashEntry,restored?:{slug:string;path:string}|'new'){
+/** The review runs this merge on a copy. 'new' means the editor
+ * hasn't chosen an address with an existing link to reuse. */
+function mergePageLinks(site:LifecycleSite,entry:TrashEntry,restored:{slug:string;path:string}|'new',dropdowns?:Set<string>){
  const {navigation}=site
  if(!navigation)return []
  // A reused address can be in a different dropdown today. Match groups
@@ -108,6 +109,7 @@ function mergePageLinks(site:LifecycleSite,entry:TrashEntry,restored?:{slug:stri
   JSON.stringify([menu,parents.map(parent=>parent.index),frame.item.label,key(frame.item),button])
  const variants=new Set(entry.placement.map(placement=>variant(placement)))
  const groups=new Map<string,MenuItem>(),placed=new Set<MenuItem>()
+ const added=new Set<MenuItem>() // Exclude trial insertions from the list of today's links.
  return entry.placement.map(placement=>{
   const {menu,parents,frame}=placement
   let items=navigation[menu],position:string=menu
@@ -125,7 +127,7 @@ function mergePageLinks(site:LifecycleSite,entry:TrashEntry,restored?:{slug:stri
    parent.children??=[];items=parent.children
   }
   const item={...frame.item}
-  if(restored&&restored!=='new'){
+  if(restored!=='new'){
    if(item.page)item.page=restored.slug
    else if(item.url===entry.path)item.url=restored.path
   }
@@ -133,14 +135,17 @@ function mergePageLinks(site:LifecycleSite,entry:TrashEntry,restored?:{slug:stri
   // after choosing the destination, and keep the current link and its children.
   const separate=variants.has(variant(placement,!item.cta))
   const matches=items.filter(link=>!placed.has(link)&&link.label===item.label&&(!separate||!!link.cta===!!item.cta))
+  // A reused dropdown can have different children. Remember alternatives
+  // before a split in the current group can interrupt the review.
+  if(dropdowns&&item.url&&frame.anchors.length)for(const match of matches)if(match.url)dropdowns.add(match.url)
   const existing=restored!=='new'&&matches.find(link=>key(link)===key(item))
   const where=neighbors(frame),group=pageGroup(items,where,'target'),index=pageIndex(items,where)
   const neighbor=items[index]??items.at(-1)
   let place=group?'in the existing dropdown':''
   if(!group&&neighbor){
-   const address=neighbor.page?pagePath(site,neighbor.page):neighbor.url
+   const address=menuAddress(site,neighbor)
    const relative=items[index]?'before ':'after '
-   place=neighbor.label===item.label&&address
+   place=neighbor.label===item.label&&address&&!added.has(neighbor)
     ?'add a separate link '+relative+(neighbor.cta?'the button to ':'the link to ')+address
     :relative+'“'+neighbor.label+'”'
   }
@@ -151,21 +156,81 @@ function mergePageLinks(site:LifecycleSite,entry:TrashEntry,restored?:{slug:stri
   const link=existing||group||item
   groups.set(position+'/'+frame.index,link)
   placed.add(link)
-  return {labels:[...labels,link.label],place,existing,matches:item.url?matches:[]}
+  if(!existing)added.add(link)
+  return {parents:labels,label:link.label,place,button:!!item.cta,items,added,matches:item.url?matches:[]}
  })
 }
 
-export function pageMenuLocations(site:LifecycleSite,entry:TrashEntry,newAddress=false){
- const locations=mergePageLinks({...site,navigation:structuredClone(site.navigation)},entry,newAddress?'new':undefined)
+export function pageMenuLocations(site:LifecycleSite,entry:TrashEntry){
  const held=new Set(site.pages.filter(page=>pageId(page)!==entry.id).map(page=>'/site/'+page.slug))
- const keep=(path:string)=>'already here at '+path+'. This link stays in place.'
- return locations.map(({labels,place,existing,matches})=>{
-  // A typed link may already point at the address entered during review.
-  const choices=new Map<string,string>()
-  for(const {url} of matches)if(url?.startsWith('/site/')&&!held.has(url))choices.set(url,keep(url))
-  if(choices.size)choices.set('',place)
-  return {labels,place:existing?keep(entry.path):place,choices}
+ const available=(url?:string):url is string=>!!url?.startsWith('/site/')&&!/[?#]/.test(url)&&!held.has(url)
+ const reuse=new Map<string,number[]>() // Saved placements that can reuse each typed address.
+ const dropdowns=new Set<string>()
+ let split:MenuPlacementConflict|undefined
+ function review(path?:string){
+  const copy={...site,navigation:structuredClone(site.navigation)}
+  let locations
+  try{
+   locations=path?mergePageLinks(copy,entry,{slug:path.slice(6),path}):mergePageLinks(copy,entry,'new',dropdowns)
+  }catch(error){
+   if(!(error instanceof MenuPlacementConflict))throw error
+   split=error
+   return
+  }
+  const claimed=new Set<MenuItem>()
+  return locations.map(({parents,label,place,button,items,added,matches},i)=>{
+   // Like the merge, use each typed link only once for a given address.
+   const choices=new Map<string,MenuItem>()
+   for(const item of matches){
+    const url=item.url
+    if(!available(url)||added.has(item)||choices.has(url)||claimed.has(item))continue
+    if(!path){
+     const indices=reuse.get(url)??[]
+     indices.push(i)
+     reuse.set(url,indices)
+    }
+    choices.set(url,item)
+    claimed.add(item)
+   }
+   const siblings=items.flatMap(item=>{
+    if(added.has(item)||item.label!==label)return []
+    const address=menuAddress(site,item)
+    if(!address)return [] // A dropdown heading alone has no destination.
+    return [{address,button:!!item.cta,reusable:choices.get(address)===item}]
+   })
+   return {parents,label,place,button,siblings}
+  })
+ }
+ const rows=review()
+ const placements=entry.placement.map((_,i)=>rows?[{...rows[i],addresses:[] as string[]}]:[])
+ // Repeat the merge only where the chosen address can affect placement.
+ const scenarios=new Map<string,string[]>()
+ for(const url of dropdowns)if(available(url))scenarios.set(url,[url])
+ // An earlier insertion can become a later placement's saved neighbor.
+ entry.placement.forEach(({menu,frame},i)=>{
+  if(entry.placement[i-1]?.menu!==menu)return
+  for(const anchor of [frame.before,frame.after]){
+   const url=anchor?.startsWith('page:')?'/site/'+anchor.slice(5):anchor?.startsWith('url:')?anchor.slice(4):undefined
+   if(available(url)&&url!==entry.path)scenarios.set(url,[url])
+  }
  })
+ // Reusing ordinary links at the same positions has the same effect on later neighbors.
+ for(const [url,indices] of reuse){
+  if(scenarios.has(url)||indices.every(i=>entry.placement[i].menu!==entry.placement[i+1]?.menu))continue
+  const group=indices.join(',')
+  if(!scenarios.has(group))scenarios.set(group,[])
+  scenarios.get(group)!.push(url)
+ }
+ const exceptions:string[]=[]
+ for(const addresses of scenarios.values()){
+  const alternative=review(addresses[0])
+  if(!!rows!==!!alternative)exceptions.push(...addresses)
+  alternative?.forEach((row,i)=>{
+   if(!rows||JSON.stringify(row)!==JSON.stringify(rows[i]))placements[i].push({...row,addresses})
+  })
+ }
+ if(!rows&&!exceptions.length)throw split
+ return {placements,conflict:split&&{message:split.message,byDefault:!rows,exceptions}}
 }
 /** Merge just the missing target and necessary ancestor shells into today's menus.
  * On the live site an ancestor that links elsewhere is left out: whoever approves this page has not seen that address. */

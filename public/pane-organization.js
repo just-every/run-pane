@@ -238,11 +238,36 @@ for (const addressBook of document.querySelectorAll('[data-restore-addresses]'))
  const addresses = new Map(JSON.parse(addressBook.textContent))
  for (const form of document.querySelectorAll('form.page-recovery')) {
   const field = form.elements.restoreSlug, status = form.querySelector('[data-restore-status]')
-  // The server has already matched links within each saved dropdown.
-  const placements = [...form.querySelectorAll('[data-restore-placement]')].map(row => [row, new Map(JSON.parse(row.dataset.restorePlacement))])
-  function review(slug) {
-   for (const [row, choices] of placements) row.textContent = choices.get('/site/' + slug) ?? choices.get('')
+  const menu = form.querySelector('[data-restore-menu]')
+  const split = form.querySelector('[data-restore-split]')
+  const variants = [...form.querySelectorAll('[data-restore-variants]')].map(row => [...row.children])
+  const placements = [...form.querySelectorAll('[data-restore-placement]')].map(row => ({
+   row, added: row.querySelector('[data-restore-new]'), matches: [...row.querySelectorAll('[data-restore-match]')]
+  }))
+  function review(slug = field.value, placement = form.elements.restoreMenu?.value) {
+   if (!menu) return
+   menu.hidden = placement === 'omit'
+   const path = field.validity.customError ? '' : slug ? '/site/' + slug : menu.dataset.restoreMenu
+   if (split) {
+    const blocked = (split.dataset.default === 'true') !== split.dataset.restoreSplit.split(' ').includes(path)
+    split.hidden = !blocked
+    menu.querySelector('ul').hidden = blocked
+    form.elements.restoreMenu.setCustomValidity(blocked && !menu.hidden ? split.textContent : '')
+   }
+   for (const rows of variants) {
+    const selected = rows.find(row => row.dataset.restoreAt.split(' ').includes(path)) ?? rows[0]
+    for (const row of rows) row.hidden = row !== selected
+   }
+   for (const {row, added, matches} of placements) {
+    // Reuse only the link the server matched in this dropdown.
+    const kept = matches.find(link => link.dataset.restoreMatch === path)
+    for (const link of matches) link.hidden = link === kept
+    row.querySelector('span').textContent = kept?.dataset.restoreKeep ?? row.dataset.restorePlacement
+    added.hidden = !!kept
+    added.querySelector('bdi').textContent = path || 'the address you choose'
+   }
   }
+  if (menu) form.elements.restoreMenu.addEventListener('change', () => review())
   field.addEventListener('input', () => {
    const slug = field.value, other = addresses.get(slug)
    let problem = ''
@@ -250,13 +275,14 @@ for (const addressBook of document.querySelectorAll('[data-restore-addresses]'))
    else if (slug && (!/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/.test(slug) || ['search','visit'].includes(slug.split('/')[0])))
     problem = 'Use a lowercase page address without a leading slash. Search and visit are reserved.'
    field.setCustomValidity(problem)
-   review(slug || field.defaultValue)
+   review()
    status.textContent = problem || (slug ? 'The page will use /site/' + slug : '')
   })
   form.addEventListener('reset', () => {
    field.setCustomValidity('')
-   review(field.defaultValue)
+   review(field.defaultValue, 'saved')
    status.textContent = ''
   })
+  review()
  }
 }

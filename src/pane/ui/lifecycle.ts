@@ -19,22 +19,41 @@ const actorName = (data: Dashboard, actor: string) => escape(actor)
 const timestamp = (data: Dashboard, value: string) => when(value, 'full', data.timeZone, data.locale)
 const draftNotice = '<p>Restored content stays a draft until the owner publishes it.</p>'
 
+function menuPosition(choices:ReturnType<typeof pageMenuLocations>['placements'][number],destination:string){
+ const selected=choices.find(row=>row.addresses.includes(destination))??choices[0]
+ const rows=choices.map(row=>{
+  const {addresses,parents,label,place,button,siblings}=row
+  const variant=choices.length>1?` data-restore-at="${escape(addresses.join(' '))}"${row===selected?'':' hidden'}`:''
+  const line=(position:string)=>[...parents,label].join(' → ')+(position?', '+position:'')
+  if(!siblings.length)return `<span${variant}>${escape(line(place))}</span>`
+  const keep=({address,button}:typeof siblings[number])=>line('already here at '+address+'. This '+(button?'button':'link')+' stays in place.')
+  const current=siblings.find(item=>item.reusable&&item.address===destination)
+  const others=siblings.map(item=>{
+   const match=item.reusable?` data-restore-match="${escape(item.address)}" data-restore-keep="${escape(keep(item))}"`:''
+   return `<p${match}${item===current?' hidden':''}>The existing “${escape(label)}” ${item.button?'button':'link'} stays at <bdi>${escape(item.address)}</bdi>.</p>`
+  }).join('')
+  return `<div${variant} data-restore-placement="${escape(line(place))}"><span>${escape(current?keep(current):line(place))}</span>
+   <p data-restore-new${current?' hidden':''}>The restored ${button?'button':'link'} opens <bdi>${escape(destination)||'the address you choose'}</bdi>.</p>${others}</div>`
+ })
+ return `<li${choices.length>1?' data-restore-variants':''}>${rows.join('')}</li>`
+}
+
 function menuFields(site:Site,entry:TrashEntry,occupied:boolean){
  if(site.navigation&&!entry.placement.length)return '<p>No saved menu links to put back.</p>'
+ const destination=occupied?'':entry.path
  let positions=''
  if(site.navigation){
   try{
-   positions=pageMenuLocations(site,entry,occupied).map(({labels,place,choices})=>{
-    const line=(position:string)=>labels.join(' → ')+(position?', '+position:'')
-    const updates=choices.size?` data-restore-placement="${escape(JSON.stringify([...choices].map(([path,value])=>[path,line(value)])))}"`:''
-    return `<li${updates}>${escape(line(place))}</li>`
-   }).join('')
+   const {placements,conflict}=pageMenuLocations(site,entry)
+   const blocked=conflict&&conflict.byDefault!==conflict.exceptions.includes(destination)
+   const warning=conflict?`<p data-restore-split="${escape(conflict.exceptions.join(' '))}" data-default="${conflict.byDefault}"${blocked?'':' hidden'}>${escape(conflict.message)}</p>`:''
+   positions=warning+`<ul${blocked?' hidden':''}>${placements.map(choices=>menuPosition(choices,destination)).join('')}</ul>`
   }catch(error){
    if(!(error instanceof MenuPlacementConflict))throw error
    return `<p>${escape(error.message)}</p><label>Menu placement<select name="restoreMenu" required><option value="">Choose a placement</option><option value="omit">Leave out of menus</option></select></label>`
   }
  }
- return `${positions?`<div><p>Where saved links will go if you restore them</p><ul>${positions}</ul></div>`:'<p>The menu follows the order in Pages and folders.</p>'}
+ return `${positions?`<div data-restore-menu="${escape(destination)}"><p><strong>Where saved links will go if you restore them</strong></p>${positions}</div>`:'<p>The menu follows the order in Pages and folders.</p>'}
   <label>Menu placement<select name="restoreMenu"><option value="saved">${site.navigation?'Restore saved links':'Use page order'}</option><option value="omit">Leave out of menus</option></select></label>
   <p class="help">Only missing links are added. Existing links keep their order and addresses. A page left out of menus still opens by address, including through typed links.</p>`
 }

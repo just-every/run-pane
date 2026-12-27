@@ -39,6 +39,8 @@
 .pane .revision-head strong { font-size: 15px; }
 .pane .revision-time { margin-left: auto; color: var(--pn-muted); font-size: 13px; }
 .rer-themed .pane .revision-card p { font-size: 13px; }
+.pane .page-recovery { overflow-wrap: anywhere; }
+.pane [data-restore-menu] li + li { margin-top: 8px; }
 .pane .decisions { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .pane .decisions li { padding: 3px 10px; border-radius: 999px; background: var(--pn-tint); color: var(--pn-ink); font-size: 13px; font-weight: 600; }
 /* Reports share the grid with later tools; keep them in flow so no control is covered. */

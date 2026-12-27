@@ -51,9 +51,11 @@ website at `/site` now serves that revision.
    you want. Check the text above the list before using **Restore this version**.
 2. Keep the original address if it is free. If a colleague has reused it,
    enter an unused address such as `workshops/folding` after `/site/`.
-   The folder stays the same. Review where the saved links will fit in
-   today's menus, or choose **Leave out of menus**. That choice marks the
-   page **Hidden from menus** and keeps it available by address.
+   The folder stays the same. Check each menu or dropdown in the review.
+   If another link there has the same label, compare its address with the
+   one you entered. “Already here” means Pane will keep that link or button
+   in place without adding another copy. You can choose **Leave out of menus**
+   to mark the page **Hidden from menus** and keep it available by address.
    **Reset choices** clears your changes before you restore.
 3. Check **Links in draft pages**. A link made with the page picker follows
    the restored page to `/site/workshops/folding`. A typed address such as
