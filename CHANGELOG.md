@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.39 — 2026-12-27
+
+When you restore a deleted draft page, Pane now shows where its menu links will go before you save. In each menu or dropdown the review names the address the restored link or button will open. It also lists the links and buttons already there with the same name, with their addresses. The review follows the address you type, and says “already here” only when Pane will keep a link that already goes there. This works in Page trash and in History. What a restore saves has not changed. Later menu edits and typed links stay, and your live website changes only when you publish.
+
+### Before you switch
+
+Rehearse on an isolated copy. Pause intake, uploads, edits, tracking, reviews, replies and agent jobs before each switch. Let approved actions finish at /agents. Keep both stores and the minute cron available until forms, uploads and deliveries drain. Compare receipts, counts, live and draft revisions, grants, pending requests, dates and expiries. Make and prove a fresh backup as described in docs/BACKUP-RESTORE.md. For a hosted site, record the serving Worker version for the way back.
+
+From 0.1.38 there is no migration, backfill, new setting, secret, binding or permission. Switch the Worker and its assets together, because the review needs the script of its own version. Use rer install and rer dev locally or rer deploy when hosted. From 0.1.37 or earlier, follow the intervening release notes too. Migration 0074_erased_before.sql stays applied and recorded. If it is not yet recorded, the same command applies it once. After each switch, in either direction, everybody reloads every open editor tab before editing again.
+
+### What to check
+
+Refresh discovery and check the signed-out website, inbox, counts, stops, withdrawals and dates before resuming. Then open Pages, Pages and folders, Page trash. For a page whose address is in use, enter a free one and read each menu line. Two links with the same name can open different pages. Compare their addresses, then keep both, choose Leave out of menus, or change one later in Navigation and brand links. After the restore, open a fresh draft preview and open both links to see where each goes. The steps are in docs/PUBLISHING.md under Restore one deleted draft page.
+
+### If somebody saved first
+
+If somebody saved the draft after you opened the review, Pane refuses the restore with status 409 and nothing changes. The browser then shows raw JSON text that starts with “error” instead of a normal page. This was already so in 0.1.38. Do not resend the form or use the Back button to try again. Open Page trash again, or History and the version you chose, enter the address again and recheck every destination. Agents and native HTTP clients get the same 409, and should read the current draft before deciding.
+
+### Way back
+
+To undo, repeat the pause, drain and backup, then restore the complete 0.1.38 bundle, Worker and matching assets, at c490ac09737218f7b6a0eae9102eb80dfd0302d5 on the same stores. Both versions have the same migrations, so leave 0074 applied and recorded. Locally, stop, make a full copy, switch checkout and run rer install and rer dev. Hosted, run rer deploy --put-back VERSION_ID with the recorded version, as Go back in OPERATIONS.md says. Reload every open editor tab. Pages already restored keep their address, text and menu links.
+
+While 0.1.38 serves, its review can say only “before” another link and miss a second one with the same name. Before you restore a page there, check the menus by hand, and open both links in the draft preview afterwards. Do not run imports, replay event mail or jobs, or rewind either store. Keep installation identity, settings, keys, roles, consent, grants, restrictions, approvals, erasure records, files, place and payment records, queues, audit and receipts. Hold writes on discrepancies. The notes of 0.1.38 for the way to 0.1.37 still hold.
+
+Known money faults remain unchanged. None is known. Checks used invented data and local Workers only, with two recoveries and a return to 0.1.38 on the same store. No hosted switch, real sign-in or live mail delivery was tested.
+
 ## 0.1.38 — 2026-12-27
 
 You can now restore a deleted draft page even after a colleague has reused its address. Page trash shows the text saved at deletion, lets you choose a free address, and says where each saved menu link will go before you restore. Later menu edits stay, and a link that is already there is not added again. Links made with the page picker follow the restored page. Typed addresses keep opening whatever page now has them. Trash and History also restore a page whose entry a full website save left out. Links on nested pages of a draft preview now show their draft address. Your live website changes only when you publish.

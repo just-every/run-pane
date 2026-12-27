@@ -1042,6 +1042,90 @@ test('page trash keeps the typed footer link already saved by a later organizer 
  assert.equal(preview.match(/>Opening times<\/a>/g)?.length,1)
 })
 
+test('page trash and history show the other destinations in the renamed dropdown before restoring',async t=>{
+ const {get,post,ok,trash,initial,target,reopened}=await pageTrashFixture(t)
+ const label='Opening times',tours={label:'Tours',page:'tours'}
+ const navigation={main:[{label:'Visit',children:[{label,page:'hours'},tours]}],footer:[{label:'Guide',url:'/site/hours'}]}
+ const before=structuredClone(initial.site)
+ before.pages[1].body='Open at one.'
+ const source=await ok(post('/api/pane/prepare',{base:initial.id,site:{...before,navigation}}))
+ const deleted=await ok(post('/api/pane/content/delete',{...target,base:source.id}))
+ const site=deleted.site
+ Object.assign(site.pages[1],{id:'hours',slug:'hours-old'})
+ site.pages.push({id:'winter',slug:'hours',title:'Winter hours',body:'Open at six.'})
+ site.pages[2].body='Meet by the fountain.'
+ site.navigation.main=[
+  {label:'Elsewhere',children:[{label,url:'/site/tours?from=elsewhere'}]},
+  {label:'Plan a visit',children:[{label,page:'home'},tours,{label:'Map',page:'tours'},{label,url:'/site/hours',cta:true}]}
+ ]
+ // A later footer button already points to the address the editor will choose.
+ site.navigation.footer=[{label,url:'/site/tours?from=footer'},{label:'Guide',url:'/site/visit-guide/noon',cta:true,children:[tours]}]
+ const later=await ok(post('/api/pane/prepare',{base:deleted.id,site}))
+ const history=await (await get('/app/content/history?kind=page&id=hours&revision='+initial.id)).text()
+ assert.match(history,/Open at noon\./)
+ for(const html of [await trash(),history]){
+  const review=html.match(/Where saved links will go if you restore them(.*?)Menu placement/s)?.[1].replace(/<[^>]+>/g,'')
+  assert.ok(review,'The menu review is present for both versions')
+  assert.match(review,/Main menu → Plan a visit → Opening times, before “Tours”/)
+  assert.match(review,/The restored link opens the address you choose/)
+  assert.match(review,/The existing “Opening times” link stays at \/site\./)
+  assert.match(review,/The existing “Opening times” button stays at \/site\/hours\./)
+  assert.doesNotMatch(review,/elsewhere|from=footer|already here/i)
+  assert.match(review,/Footer → Guide, before “Opening times”/)
+  assert.match(review,/The existing “Guide” button stays at \/site\/visit-guide\/noon\./)
+ }
+ const choices={...target,revision:initial.id,restoreSlug:'visit-guide/noon',restoreMenu:'saved'}
+ assert.equal((await post('/api/pane/content/restore',{...choices,base:deleted.id})).status,409)
+ const restore=await post('/app/content/restore',new URLSearchParams({...choices,base:later.id}))
+ assert.equal(restore.status,303,await restore.text())
+ const draft=await reopened(later.id)
+ const expected=structuredClone(later.site.navigation)
+ expected.main[1].children.splice(1,0,{label,page:choices.restoreSlug})
+ assert.deepEqual(draft.site.navigation,expected)
+ assert.deepEqual(draft.site.pages.slice(2),later.site.pages.slice(2))
+ const preview='/preview/'+draft.id+'/',home=await (await get(preview+'home')).text()
+ const menu=home.match(/<nav class="public-menu-desktop".*?<\/nav>/s)[0]
+ assert.ok(menu.includes('href="./visit-guide/noon">Opening times</a>'))
+ assert.ok(menu.includes('href="'+preview+'hours" class="public-menu-cta">Opening times</a>'))
+ assert.equal(home.match(/>Guide<\/a>/g)?.length,1)
+ assert.ok(home.includes('href="'+preview+'visit-guide/noon" class="public-menu-cta">Guide</a>'))
+ assert.match(await (await get(preview+'visit-guide/noon')).text(),/Open at noon/)
+ assert.match(await (await get(preview+'hours')).text(),/Open at six/)
+})
+
+test('page trash follows a reused dropdown and offers each matching button only once',async t=>{
+ const {get,post,ok,trash,initial,target,reopened}=await pageTrashFixture(t)
+ const link={label:'Visit',url:'/site/hours'},tours={label:'Tours',page:'tours'}
+ const guide={...link,label:'Guide'},steps={label:'Steps',page:'hours'},home={label:'Start',page:'home'}
+ const places={label:'Places',children:[tours,home,steps]}
+ const navigation={main:[{...guide,children:[places]}],footer:[link,tours,link]}
+ const source=await ok(post('/api/pane/prepare',{base:initial.id,site:{...initial.site,navigation}}))
+ const deleted=await ok(post('/api/pane/content/delete',{...target,base:source.id}))
+ // The address determines which dropdown receives Steps. Only one has split.
+ const plan={label:'Plan',children:[{label:'Places',children:[home,tours]}]}
+ const details={label:'Details',children:[home]},menu={...guide,cta:true,children:[details]}
+ const split={label:'Guide',url:'/site/other',children:[{label:'North',children:[tours]},{label:'South',children:[home]}]}
+ const button={...link,cta:true,children:[home]}
+ deleted.site.navigation.main=[plan,menu,split]
+ deleted.site.navigation.footer=[button,tours]
+ const later=await ok(post('/api/pane/prepare',{site:deleted.site,base:deleted.id}))
+ const review=await trash()
+ assert.match(review,/>Main menu → Guide, already here at \/site\/hours\. This button stays in place\./)
+ assert.match(review,/data-restore-at="\/site\/hours">Main menu → Guide → Details → Steps, after “Start”/)
+ assert.match(review,/data-restore-at="" hidden>Main menu → Plan → Places → Steps, before “Tours”/)
+ assert.match(review,/data-restore-split="\/site\/other"[^>]* hidden>The original dropdown may have split/)
+ assert.equal(review.match(/>Footer → Visit, already here at \/site\/hours/g)?.length,1)
+ assert.match(review,/>Footer → Visit, after “Tours”/)
+ assert.equal((await post('/api/pane/content/restore',{...target,base:later.id,restoreSlug:'other',restoreMenu:'saved'})).status,400)
+ const restore=await post('/app/content/restore',new URLSearchParams({...target,base:later.id,restoreSlug:'hours',restoreMenu:'saved'}))
+ assert.equal(restore.status,303,await restore.text())
+ const draft=await reopened(later.id)
+ assert.deepEqual(draft.site.navigation.main,[plan,{...menu,children:[{...details,children:[home,steps]}]},split])
+ assert.deepEqual(draft.site.navigation.footer,[button,tours,link])
+ const preview=await (await get('/preview/'+draft.id+'/home')).text()
+ assert.equal(preview.match(/>Visit<\/a>/g)?.length,2)
+})
+
 test('page trash restores at the original address when the full draft leaves out the deleted row',async t=>{
  const {post,ok,initial,target,reopened}=await pageTrashFixture(t)
  const deleted=await ok(post('/api/pane/content/delete',{...target,base:initial.id}))

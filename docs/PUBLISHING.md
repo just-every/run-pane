@@ -51,22 +51,31 @@ website at `/site` now serves that revision.
    you want. Check the text above the list before using **Restore this version**.
 2. Keep the original address if it is free. If a colleague has reused it,
    enter an unused address such as `workshops/folding` after `/site/`.
-   The folder stays the same. Review where the saved links will fit in
-   today's menus, or choose **Leave out of menus**. That choice marks the
-   page **Hidden from menus** and keeps it available by address.
+   The folder stays the same. Check each menu or dropdown in the review.
+   If another link there has the same label, compare its address with the
+   one you entered. “Already here” means Pane will keep that link or button
+   in place without adding another copy. You can choose **Leave out of menus**
+   to mark the page **Hidden from menus** and keep it available by address.
    **Reset choices** clears your changes before you restore.
 3. Check **Links in draft pages**. A link made with the page picker follows
    the restored page to `/site/workshops/folding`. A typed address such as
    `/site/classes` still opens whatever page now uses that address. Only
    change a link if you want a different destination.
 4. Restore once, then go **Back to Pages** and open a fresh **Preview draft**.
-   Try the menu and each link from its source page. To change a destination,
+   Try the menu and each link from its source page. If two links have the same
+   name, open both and check where each one goes. To change a destination,
    open that page's **Search box and links** or its **Visual canvas**.
 
-The restore saves one page in the draft. If a colleague saves first, reopen
-Page trash and review the new draft before trying again. If you picked the
-wrong text, use **History** beside the restored page in **Pages and folders**.
-You can recover another version there while keeping its current address and menus.
+The restore saves one page in the draft. If a colleague saves first, Pane
+refuses the restore and changes nothing. The browser then shows raw text that
+starts with `{"error":` (status 409) instead of a normal page. Do not reload
+that page or go back to the old form. Open **Pages → Pages and folders → Page
+trash** again, or **View history** and the version you chose. Enter the address
+again and recheck every menu destination, because the menus may have changed.
+
+If you picked the wrong text, use **History** beside the restored page in
+**Pages and folders**. You can recover another version there while keeping its
+current address and menus.
 
 ## Publish a page at a set time
 
