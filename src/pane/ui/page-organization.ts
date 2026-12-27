@@ -1,4 +1,5 @@
 import { starterLayouts } from '../pages'
+import { trashItems } from '../lifecycle'
 import type { Site } from '../model'
 import { escape } from './kit'
 
@@ -12,16 +13,17 @@ export function pageOrganization(site: Site): string {
   ...(page.deleted ? { deleted: true } : {}),
  }))
  const reference = (slug: string | undefined) => pages.find(page => !page.deleted && page.slug === slug)?.id ?? ''
+ const deletedPaths = trashItems(site,new Date().toISOString()).filter(entry => entry.kind === 'page').map(entry => [entry.id,entry.path])
  const structure = {
   pages,
   home: reference(site.home) || pages.find(page => !page.deleted && page.slug === 'home')?.id || pages.find(page => !page.deleted)?.id || '',
   notFound: reference(site.notFound),
   folders: [...new Set([...(site.folders ?? []), ...pages.flatMap(page => page.folder ? [page.folder] : [])])],
  }
- return `<details class="page-organization" data-page-organization id="${prefix}">
+ return `<details class="page-organization" data-page-organization data-deleted-paths="${escape(JSON.stringify(deletedPaths))}" id="${prefix}">
  <summary>Pages and folders</summary>
  <div class="page-organization-content">
- <p class="help">Organize your draft pages here. Hidden pages stay available by address but leave menus. Deleted pages stay in this draft so you can restore them.</p>
+ <p class="help">Organize your draft pages here. Hidden pages stay available by address but leave menus. In Page trash you have 30 days to read and restore a deleted page, choose its address and review its menu links.</p>
  <p class="help">After renaming or deleting a published page, reload once the draft is saved to review redirect offers.</p>
  <p><a href="/app">Open saved pages</a> · <a href="/app/content/trash?kind=page">Page trash</a> · <a href="/app/search#translation-settings">Spanish translations</a></p>
  <textarea name="structure" data-page-structure hidden>${escape(JSON.stringify(structure))}</textarea>

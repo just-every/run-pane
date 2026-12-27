@@ -1,4 +1,4 @@
-import {pageId,pagePath} from './pages'
+import {cleanSlug,pageId,pagePath} from './pages'
 import {lifecycleItemPath,restoreItemVersion} from './lifecycle-items'
 import {blogPostPath} from './post-links'
 import type {MenuItem,Navigation} from './navigation'
@@ -54,6 +54,87 @@ function findParent(items:MenuItem[],where:MenuFrame):MenuItem|undefined{
  if(!matches.length&&where.anchors.length)matches=items.filter(item=>item.children?.some(child=>where.anchors.includes(key(child))))
  if(matches.length>1)throw Error('The original menu location is ambiguous; review the menu before restoring.')
  return matches[0]
+}
+
+export class MenuPlacementConflict extends Error {}
+
+function pageIndex(items:MenuItem[],where:MenuFrame){
+ // A destination can appear more than once. Prefer the neighbor at its
+ // recorded position before looking for it elsewhere in a reordered menu.
+ function neighbor(destination:string|undefined,index:number){
+  if(!destination)return -1
+  if(items[index]&&key(items[index])===destination)return index
+  return items.findIndex(candidate=>key(candidate)===destination)
+ }
+ const next=neighbor(where.after,where.index),previous=neighbor(where.before,where.index-1)
+ return next>=0?next:previous>=0?previous+1:Math.min(where.index,items.length)
+}
+
+// A dropdown can keep its children and get a new name while its page is
+// missing. A name alone must never turn a colleague's group into a link.
+function pageGroup(items:MenuItem[],frame:MenuFrame,role:'parent'|'target'){
+ let matches=items.filter(item=>(role==='parent'||!item.page&&!item.url)
+  &&item.children?.some(child=>frame.anchors.includes(key(child))))
+ if(role==='parent'){
+  const same=items.filter(item=>key(item)===key(frame.item))
+  if(!matches.length||same.length&&(frame.item.page||frame.item.url))matches=same
+ }
+ if(matches.length>1){
+  // Two menus may share a destination. Look for the group that kept
+  // the complete set of neighbors, then use its name to break a tie.
+  const intact=matches.filter(item=>frame.anchors.every(anchor=>item.children?.some(child=>key(child)===anchor)))
+  if(intact.length===1)return intact[0]
+  const named=intact.filter(item=>item.label===frame.item.label)
+  if(named.length===1)return named[0]
+  throw new MenuPlacementConflict('The original dropdown may have split. Leave the page out of menus or review the menu first.')
+ }
+ return matches[0]
+}
+
+/** The review runs this merge on a copy. Only the selected page can add
+ * destinations. A missing ancestor comes back as a plain group. */
+function mergePageLinks(navigation:Navigation|undefined,entry:TrashEntry,restored?:{slug:string;path:string}){
+ if(!navigation)return []
+ // A reused address can be in a different dropdown today. Match groups
+ // by their other destinations, never by a link to the replacement.
+ const old=new Set(entry.placement.map(({frame})=>key(frame.item)))
+ const neighbors=(frame:MenuFrame)=>({...frame,anchors:frame.anchors.filter(anchor=>!old.has(anchor)),
+  before:frame.before&&!old.has(frame.before)?frame.before:undefined,
+  after:frame.after&&!old.has(frame.after)?frame.after:undefined})
+ const groups=new Map<string,MenuItem>()
+ return entry.placement.map(({menu,parents,frame})=>{
+  let items=navigation[menu],position:string=menu
+  const labels=[menu==='main'?'Main menu':'Footer']
+  for(const saved of parents){
+   position+='/'+saved.index
+   const ancestor=neighbors(saved)
+   let parent=groups.get(position)??pageGroup(items,ancestor,'parent')
+   if(!parent){
+    parent={label:ancestor.item.label,children:[]}
+    items.splice(pageIndex(items,ancestor),0,parent)
+   }
+   groups.set(position,parent)
+   labels.push(parent.label)
+   parent.children??=[];items=parent.children
+  }
+  const where=neighbors(frame),group=pageGroup(items,where,'target'),index=pageIndex(items,where)
+  const place=group?'in the existing dropdown':items[index]?'before “'+items[index].label+'”':items.length?'after “'+items.at(-1)!.label+'”':''
+  const item={...frame.item}
+  if(restored){
+   if(item.page)item.page=restored.slug
+   else if(item.url===entry.path)item.url=restored.path
+  }
+  // Each placement is intentional, including two different labels or a
+  // separate call to action for the same page in one menu.
+  if(group)Object.assign(group,item,{label:group.label})
+  else items.splice(index,0,item)
+  groups.set(position+'/'+frame.index,group??item)
+  return {labels:[...labels,group?.label??item.label],place}
+ })
+}
+
+export function pageMenuLocations(site:LifecycleSite,entry:TrashEntry){
+ return mergePageLinks(structuredClone(site.navigation),entry)
 }
 /** Merge just the missing target and necessary ancestor shells into today's menus.
  * On the live site an ancestor that links elsewhere is left out: whoever approves this page has not seen that address. */
@@ -150,7 +231,11 @@ export function recordDeletions(before:LifecycleSite,after:LifecycleSite,supplie
 /** Expiration hides availability; it never mutates the retained revision history. */
 export function trashItems(site:LifecycleSite,at:string):TrashEntry[]{
  const now=clock(at)
+ // Older history restores could leave a deletion open. Only the latest
+ // deletion of a page can describe the copy that is in the trash today.
+ const latest=new Map((site.trash??[]).filter(entry=>entry.kind==='page').map(entry=>[entry.id,entry]))
  return structuredClone((site.trash??[]).filter(entry=>{
+  if(entry.kind==='page'&&latest.get(entry.id)!==entry)return false
   const age=now-clock(entry.deletedAt)
   const deleted=entry.kind==='page'?!site.pages.some(page=>pageId(page)===entry.id&&!page.deleted):entry.kind==='post'?!(site.posts??[]).some(post=>post.id===entry.id&&!post.deleted):!site.collections?.find(collection=>collection.id===entry.collection)?.items.some(item=>item.id===entry.id)
   return !entry.restoredAt&&deleted&&age>=0&&age<=retention
@@ -159,17 +244,38 @@ export function trashItems(site:LifecycleSite,at:string):TrashEntry[]{
 
 /** An older version brings its content back, never its older password or folder. */
 const whoMayRead=(page:LifecycleSite['pages'][number])=>({access:structuredClone(page.access),folder:page.folder})
-export function restoreTrash(latest:LifecycleSite,source:LifecycleSite,target:LifecycleTarget,supplied:LifecycleContext):LifecycleTransition{
+type PageRestoreChoices={restoreSlug?:unknown;restoreMenu?:unknown}
+
+export function restoreTrash(latest:LifecycleSite,source:LifecycleSite,target:LifecycleTarget,supplied:LifecycleContext,choices:PageRestoreChoices={}):LifecycleTransition{
+ return restoreDeleted(latest,source,target,supplied,choices)
+}
+
+/** A version chosen in History supplies the body. The deletion still owns the
+ * address, menu links and retention window, just as it does in Page trash. */
+function restoreDeleted(latest:LifecycleSite,source:LifecycleSite,target:LifecycleTarget,supplied:LifecycleContext,choices:PageRestoreChoices,version?:string):LifecycleTransition{
  const ctx=context(supplied),entry=trashItems(latest,ctx.at).filter(entry=>entry.kind===target.kind&&entry.id===target.id&&(target.kind!=='item'||entry.kind==='item'&&entry.collection===target.collection)).at(-1)
  if(!entry)throw Error('This item is no longer available in the trash.')
  const site=structuredClone(latest)
- let requiresCodeApproval=false
+ let requiresCodeApproval=false,path=entry.path
  if(entry.kind==='page'){
   const original=source.pages.find(page=>pageId(page)===entry.id&&!page.deleted)
-  if(!original||pagePath(source,original.slug)!==entry.path)throw Error('The retained deletion source does not contain this page at its original URL.')
+  if(!original||(!version&&pagePath(source,original.slug)!==entry.path))throw Error('The retained deletion source does not contain this page at its original URL.')
+  if(choices.restoreMenu!==undefined&&choices.restoreMenu!=='saved'&&choices.restoreMenu!=='omit')throw Error('Choose whether to restore the saved menu links.')
+  const previousSlug=entry.path==='/site'?original.slug:entry.path.slice('/site/'.length)
+  const slug=choices.restoreSlug===undefined||choices.restoreSlug===''?previousSlug:cleanSlug(choices.restoreSlug)
   const index=site.pages.findIndex(candidate=>pageId(candidate)===entry.id),page={...structuredClone(original),...(index<0?{}:whoMayRead(site.pages[index])),deleted:false}
+  // A page saved before explicit IDs used its slug as its identity. Retain
+  // that identity when giving the recovered page a different address.
+  if(slug!==original.slug){page.id=entry.id;page.slug=slug}
+  if(version&&index>=0)page.hidden=site.pages[index].hidden
+  if(choices.restoreMenu==='omit')page.hidden=true
+  if(slug!==previousSlug||entry.path==='/site'&&choices.restoreSlug)path='/site/'+slug
+  const other=site.pages.find(candidate=>pageId(candidate)!==entry.id&&candidate.slug===slug)
+  if(other?.deleted)throw Error('Another page in the trash holds this address. Choose an unused page address.')
+  if(other&&path!==entry.path)throw Error('Another page uses this address. Choose an unused page address.')
   requiresCodeApproval=!!page.customCode
   if(index<0)site.pages.push(page);else site.pages[index]=page
+  if(!page.hidden)mergePageLinks(site.navigation,entry,{slug,path})
  }else if(entry.kind==='item'){
   const path=restoreItemVersion(site,source,entry)
   if(path!==entry.path)throw Error('The retained item does not have its original URL.')
@@ -184,22 +290,27 @@ export function restoreTrash(latest:LifecycleSite,source:LifecycleSite,target:Li
   site.posts??=[];if(index<0)site.posts.push(post);else site.posts[index]=post
   site.postDeletions=site.postDeletions?.filter(id=>id!==entry.id)
  }
- assertRoute(site,target,entry.path)
- restoreLinks(site,entry.placement);removeDeletionRedirect(site,entry.path,entry.deletionTarget)
- const saved=site.trash!.find(candidate=>candidate.deletion===entry.deletion)!
+ assertRoute(site,target,path)
+ if(entry.kind!=='page')restoreLinks(site,entry.placement)
+ if(path===entry.path)removeDeletionRedirect(site,entry.path,entry.deletionTarget)
+ const saved=site.trash!.findLast(candidate=>candidate.deletion===entry.deletion)!
  saved.restoredAt=ctx.at;saved.restoredBy=ctx.actor
- return {site,events:[{...target,...ctx,action:'content.restore',sourceDeletion:entry.deletion,sourceRevision:entry.sourceRevision,...(requiresCodeApproval?{requiresCodeApproval:true}:{})}]}
+ return {site,events:[{...target,...ctx,action:version?'content.restore-version':'content.restore',sourceDeletion:entry.deletion,sourceRevision:version??entry.sourceRevision,...(requiresCodeApproval?{requiresCodeApproval:true}:{})}]}
 }
 
 /** A selected immutable source contributes only this target to the latest draft. */
-export function restoreHistorical(latest:LifecycleSite,source:LifecycleSite,target:LifecycleTarget&{revision:string},supplied:LifecycleContext):LifecycleTransition{
+export function restoreHistorical(latest:LifecycleSite,source:LifecycleSite,target:LifecycleTarget&{revision:string},supplied:LifecycleContext,choices:PageRestoreChoices={}):LifecycleTransition{
  const ctx=context(supplied),site=structuredClone(latest)
  if(typeof target.revision!=='string'||!target.revision)throw Error('Choose a retained source revision.')
  let requiresCodeApproval=false
  if(target.kind==='page'){
   const historical=source.pages.find(page=>pageId(page)===target.id&&!page.deleted),index=site.pages.findIndex(page=>pageId(page)===target.id)
   if(!historical||index<0)throw Error('Choose an active page and one of its retained versions.')
+  if(site.pages[index].deleted)return restoreDeleted(latest,source,{kind:'page',id:target.id},ctx,choices,target.revision)
   const previous=site.pages[index],page={...structuredClone(historical),...whoMayRead(previous),deleted:false}
+  if(choices.restoreMenu==='current'){
+   page.id=target.id;page.slug=previous.slug;page.hidden=previous.hidden
+  }
   site.pages[index]=page;assertRoute(site,target,pagePath(site,page.slug))
   const retarget=(items:MenuItem[]):MenuItem[]=>items.map(item=>({...item,...(item.page===previous.slug?{page:page.slug}:{}),...(item.children?{children:retarget(item.children)}:{})}))
   if(site.navigation)for(const menu of ['main','footer'] as const)site.navigation[menu]=retarget(site.navigation[menu])

@@ -977,6 +977,118 @@ test('published navigation keeps ordered dropdowns, links, CTA, footer and share
  } finally {await app.mf.dispose()}
 })
 
+test('page trash restores one draft beside a replacement without moving its address links or the new menu',async()=>{
+ const {recordDeletions,restoreTrash,trashItems}=await productModule('src/pane/lifecycle.ts')
+ const {trashScreen}=await productModule('src/pane/ui/lifecycle.ts')
+ const {pageExtras,pageExtraFields}=await productModule('src/pane/page-extras.ts')
+ const {pageLinkOptions}=await productModule('src/pane/ui/page-links.ts')
+ const {bodySettings}=await productModule('src/pane/ui/canvas-body.ts')
+ const {bodyLinkResolver}=await productModule('src/pane/post-links.ts')
+ const pages=structuredClone(fixture.pages.slice(0,4))
+ // This page predates explicit identities. Its picker reference and a typed
+ // address happen to agree until another page takes the address.
+ Object.assign(pages[1],{title:'Paper studio',body:'Meet at the south table.',folder:'Classes'})
+ pages[0].links=[{label:'Folding',url:'page:about'},{label:'Today',url:'/site/about'}]
+ pages[2].sections=[{id:'lesson',blocks:[
+  {id:'join',kind:'button',text:'See instructions',link:{href:'page:about',newTab:false}},
+  {id:'intro',kind:'text',text:'South table',content:[{tag:'a',href:'page:about',newTab:false,children:[{tag:'text',text:'South table'}]}]},
+ ]}]
+ pages[2].body='See instructions\n\nSouth table'
+ const source={name:'Paper hall',description:'Open workshops',pages,folders:['Classes'],home:'home',
+  navigation:{main:[{label:'Make',children:[{label:'Tables',page:'services'},{label:'Fold',page:'about',cta:true},{label:'Times',page:'hours'}]}],
+   footer:[{label:'Guide',url:'/site/about'},{label:'Join',url:'/site/about',cta:true}]}}
+ const ctx={actor:'desk',at:'2026-03-04T10:00:00.000Z'},target={kind:'page',id:'about'}
+ const removed=structuredClone(source)
+ removed.pages[1].deleted=true
+ const {site:deleted}=recordDeletions(source,removed,{...ctx,sourceRevision:'before'})
+ assert.match(pageExtraFields(deleted.pages[0],deleted),/2 unavailable page links/)
+ assert.doesNotMatch(bodySettings(deleted,pageLinkOptions(deleted)),/Page: Paper studio/)
+ assert.doesNotMatch(pageExtras(deleted.pages[0],false,deleted,true),/href=/)
+ const ordinary=restoreTrash(deleted,source,target,ctx).site
+ assert.deepEqual(ordinary.navigation,source.navigation)
+ assert.equal(ordinary.pages[1].slug,'about')
+ assert.equal(ordinary.pages[1].body,'Meet at the south table.')
+
+ // Free this address, then another editor changes a different page and
+ // reorders and renames the dropdown, using the old address elsewhere.
+ const latest=structuredClone(deleted)
+ Object.assign(latest.pages[1],{id:'about',slug:'about-old'})
+ latest.pages.push({id:'new',title:'Bookbinding',slug:'about',body:'Bring thread.'})
+ latest.pages[3].body='Doors now open at ten.'
+ latest.navigation.main=[{label:'New',children:[{label:'Binding',page:'about'}]},
+  {label:'Classes',children:[{label:'Early start',page:'hours'},{label:'Tables',page:'services'}]}]
+ const before=structuredClone(latest)
+ const html=trashScreen({name:'Desk',role:'editor',team:[],draft:{id:'current',site:latest},live:null},'current',
+  [{...target,title:pages[1].title,body:pages[1].body,actor:ctx.actor,deleted_at:ctx.at,expires_at:'2026-04-03T10:00:00.000Z'}])
+ assert.match(html,/Bookbinding.*will keep it/)
+ assert.match(html,/Classes → Fold, before “Early start”/)
+ assert.match(html,/Links in draft pages \(4\)/)
+ assert.match(html,/See instructions.*in the trash/)
+ assert.match(html,/South table.*in the trash/)
+ assert.match(html,/Today.*stays at \/site\/about, now “Bookbinding”/)
+ assert.match(pageExtraFields(latest.pages[0],latest),/1 unavailable page link/)
+ assert.throws(()=>restoreTrash(latest,source,target,ctx),/Another page uses the original URL/)
+ assert.throws(()=>restoreTrash(latest,source,target,ctx,{restoreSlug:'hours'}),/Another page uses/)
+ const {site,events}=restoreTrash(latest,source,target,ctx,{restoreSlug:'make/folding',restoreMenu:'saved'})
+ assert.deepEqual(latest,before)
+ assert.deepEqual(site.pages.filter(page=>page.id!=='about'),before.pages.filter(page=>page.id!=='about'))
+ assert.equal(site.pages[1].folder,'Classes')
+ assert.equal(site.pages[1].body,'Meet at the south table.')
+ assert.deepEqual(site.navigation.main[0],before.navigation.main[0])
+ assert.deepEqual(site.navigation.main[1],{label:'Classes',children:[{label:'Fold',page:'make/folding',cta:true},...before.navigation.main[1].children]})
+ assert.deepEqual(site.navigation.footer,[{label:'Guide',url:'/site/make/folding'},{label:'Join',url:'/site/make/folding',cta:true}])
+ assert.match(pageExtras(site.pages[0],false,site,true),/href="\/app\?page=make%2Ffolding">Folding<.*href="\/app\?page=about">Today</)
+ assert.equal(bodyLinkResolver(site,'frame','services')(site.pages[2].sections[0].blocks[0].link.href),'/app?page=make%2Ffolding')
+ const renamed=structuredClone(site)
+ renamed.pages.at(-1).title='Paper studio'
+ for(const picker of [pageExtraFields(renamed.pages[0],renamed),bodySettings(renamed,pageLinkOptions(renamed))]){
+  assert.match(picker,/Paper studio · \/site\/make\/folding/)
+  assert.match(picker,/Paper studio · \/site\/about/)
+ }
+ assert.equal(trashItems(site,ctx.at).length,0)
+ assert.equal(events.length,1)
+ assert.throws(()=>restoreTrash(site,source,target,ctx),/no longer available/)
+})
+
+test('page history recovers a chosen body and keeps the current dropdown children through a second deletion',async()=>{
+ const {structureFromForm}=await productModule('src/pane/pages.ts')
+ const {recordDeletions,restoreHistorical,restoreTrash,trashItems}=await productModule('src/pane/lifecycle.ts')
+ const pages=fixture.pages.slice(0,4).map(page=>({...page,id:page.slug}))
+ const original={name:'Print room',description:'Workshop',home:'home',folders:[],pages,
+  navigation:{main:[{label:'Print',page:'about',children:[{label:'Visits',page:'hours'},{label:'Stamps',page:'services'}]}],footer:[]}}
+ const earlier=structuredClone(original)
+ earlier.pages[1].body='Stamp the blue card.'
+ earlier.pages[1].hidden=true
+ const ctx={actor:'desk',at:'2026-03-05T12:00:00.000Z'},target={kind:'page',id:'about'}
+ const drop=(site,at,sourceRevision)=>{
+  const structure={home:'home',folders:[],pages:site.pages.map(page=>({...page,deleted:page.id==='about'}))}
+  return recordDeletions(site,structureFromForm(site,JSON.stringify(structure)),{...ctx,at,sourceRevision}).site
+ }
+ const latest=drop(original,ctx.at,'last')
+ assert.deepEqual(latest.navigation.main[0].children,original.navigation.main[0].children)
+ latest.navigation.main[0].children.reverse()
+ latest.navigation.main[0].label='Printing today'
+ const {site,events}=restoreHistorical(latest,earlier,{...target,revision:'blue'},ctx,{restoreSlug:'cards'})
+ assert.deepEqual(site.navigation.main,[{...latest.navigation.main[0],page:'cards'}])
+ assert.equal(site.pages[1].body,'Stamp the blue card.')
+ assert.ok(!site.pages[1].hidden)
+ assert.equal(events[0].action,'content.restore-version')
+ assert.equal(events[0].sourceRevision,'blue')
+ assert.equal(events[0].sourceDeletion,latest.trash[0].deletion)
+ const at='2026-03-06T12:00:00.000Z',second=drop(site,at,'cards-draft')
+ assert.deepEqual(trashItems(second,at).map(row=>row.path),['/site/cards'])
+ assert.equal(trashItems(second,'2026-04-05T12:00:00.000Z').length,1)
+ assert.equal(trashItems(second,'2026-04-06T12:00:00.000Z').length,0)
+ const omitted=restoreTrash(second,site,target,{...ctx,at},{restoreMenu:'omit'}).site
+ assert.deepEqual(omitted.navigation,second.navigation)
+ assert.equal(omitted.pages[1].hidden,true)
+ const changed=restoreHistorical(omitted,original,{...target,revision:'last'},{...ctx,at},{restoreMenu:'current'}).site
+ assert.equal(changed.pages[1].slug,'cards')
+ assert.equal(changed.pages[1].hidden,true)
+ assert.equal(changed.pages[1].body,original.pages[1].body)
+ assert.deepEqual(changed.navigation,omitted.navigation)
+})
+
 test('page organization keeps stable identities, complete revisions, safe edits and chosen public home and not-found content', async () => {
  const app = await runtime()
  let cookie

@@ -27,8 +27,10 @@ for (const organizer of document.querySelectorAll('[data-page-organization]')) {
   folderList.innerHTML = state.folders.length ? state.folders.map(folder => `<li>${text(folder)}</li>`).join('') : '<li>No folders yet.</li>'
  }
 
- // The address somebody asked for on a page, and the one a page in the trash gave up, while this screen is open.
- const wanted = new Map(), freed = new Map()
+ // A saved deletion always goes through the same review as Page trash.
+ let savedDeleted = new Set(state.pages.filter(page => page.deleted).map(page => page.id))
+ const deletedPaths = new Map(JSON.parse(organizer.dataset.deletedPaths))
+ const wanted = new Map()
  const named = page => `“${page.title || page.slug}”`
  function unused(address, ending = '') {
   const fit = end => end ? address.slice(0, 240 - end.length).replace(/[-/]+$/g, '') + end : address
@@ -46,7 +48,7 @@ for (const organizer of document.querySelectorAll('[data-page-organization]')) {
    if (!note) continue
    const address = trashed ? field.value : wanted.get(id), held = !other && address && holder(address, id)
    note.hidden = !held
-   note.innerHTML = held ? `<p class="help">The page ${text(named(held))} in the trash holds the address ${text(address)}. If you free it, that page stays in the trash and can come back only while no other page uses its old address.</p><button type="button" class="secondary small" data-page-action="free" data-address="${text(address)}">Free this address</button>` : ''
+   note.innerHTML = held ? `<p class="help">The page ${text(named(held))} in the trash holds the address ${text(address)}. If you free it, that page stays in the trash. You can restore it at a different address.</p><button type="button" class="secondary small" data-page-action="free" data-address="${text(address)}">Free this address</button>` : ''
   }
  }
 
@@ -68,15 +70,20 @@ for (const organizer of document.querySelectorAll('[data-page-organization]')) {
   list.innerHTML = visible.map(page => {
    const index = active.findIndex(item => item.id === page.id)
    const savedSlug = savedSlugs.get(page.id)
+   const deletedPath = deletedPaths.get(page.id)
+   const recovery = !savedDeleted.has(page.id)
+    ? '<button type="button" class="secondary small" data-page-action="restore">Undo deletion</button>'
+    : deletedPath ? `<a class="text-link" href="/app/content/trash?kind=page#restore-page-${encodeURIComponent(page.id)}">Review and restore</a>`
+    : '<p class="help">This page is no longer available in Page trash.</p>'
    const pageLabel = page.title || page.slug || 'Untitled page'
    return `<li class="page-organization-row${page.deleted ? ' is-deleted' : ''}" data-page-id="${text(page.id)}">
    <div class="page-organization-row-head"><strong>${text(pageLabel)}</strong><a href="/app/content/history?kind=page&id=${encodeURIComponent(page.id)}">History</a>${page.deleted ? '<span class="page-organization-deleted">Deleted</span>' : ''}${savedSlug !== undefined && !page.deleted ? `<a href="/app?page=${encodeURIComponent(savedSlug)}">Open saved page</a>` : ''}</div>
-   <div class="page-organization-fields">
-   <label>Title<input data-page-field="title" value="${text(page.title)}" maxlength="120"${page.deleted ? ' disabled' : ' required'}></label>
-   <label>Address<input data-page-field="slug" value="${text(page.slug)}" pattern="[a-z0-9]+(-[a-z0-9]+)*(\\x2f[a-z0-9]+(-[a-z0-9]+)*)*" maxlength="240" autocomplete="off" autocapitalize="none" spellcheck="false"${page.deleted ? ' disabled' : ' required'}></label>
-   <label>Folder<input data-page-field="folder" value="${text(page.folder)}" list="${text(folderOptions.id)}" maxlength="120" autocomplete="off"${page.deleted ? ' disabled' : ''}></label>
-   </div>${page.deleted ? '' : '<div data-address-held role="status" hidden></div>'}
-   <div class="page-organization-row-actions">${page.deleted ? `<button type="button" class="secondary small" data-page-action="restore" aria-label="Restore page: ${text(pageLabel)}">Restore page</button>` : `<label class="page-organization-check"><input type="checkbox" data-page-field="hidden"${page.hidden ? ' checked' : ''}>Hidden from menus</label>
+   ${page.deleted ? `<p class="help">${deletedPath ? 'Address at deletion ' + text(deletedPath) : 'Page removed from the draft.'}${page.folder ? ' · Folder ' + text(page.folder) : ''}</p>` : `<div class="page-organization-fields">
+   <label>Title<input data-page-field="title" value="${text(page.title)}" maxlength="120" required></label>
+   <label>Address<input data-page-field="slug" value="${text(page.slug)}" pattern="[a-z0-9]+(-[a-z0-9]+)*(\\x2f[a-z0-9]+(-[a-z0-9]+)*)*" maxlength="240" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+   <label>Folder<input data-page-field="folder" value="${text(page.folder)}" list="${text(folderOptions.id)}" maxlength="120" autocomplete="off"></label>
+   </div><div data-address-held role="status" hidden></div>`}
+   <div class="page-organization-row-actions">${page.deleted ? recovery : `<label class="page-organization-check"><input type="checkbox" data-page-field="hidden"${page.hidden ? ' checked' : ''}>Hidden from menus</label>
    <button type="button" class="secondary small" data-page-action="up" aria-label="Move up: ${text(pageLabel)}"${index === 0 ? ' disabled' : ''}>Move up</button>
    <button type="button" class="secondary small" data-page-action="down" aria-label="Move down: ${text(pageLabel)}"${index === active.length - 1 ? ' disabled' : ''}>Move down</button>
    <button type="button" class="secondary small" data-page-action="duplicate" aria-label="Duplicate page: ${text(pageLabel)}">Duplicate page</button>
@@ -163,7 +170,6 @@ for (const organizer of document.querySelectorAll('[data-page-organization]')) {
    // The page in the trash only gives up its address. Its text, its history and its place in the trash stay.
    const address = button.dataset.address, held = holder(address, page.id)
    if (!held) return
-   freed.set(held.id, address)
    held.slug = unused(address, '-old')
    page.slug = address
    wanted.delete(page.id)
@@ -177,7 +183,6 @@ for (const organizer of document.querySelectorAll('[data-page-organization]')) {
    if (state.notFound === page.id) state.notFound = ''
   } else if (action === 'restore') {
    delete page.deleted
-   if (freed.has(page.id) && !state.pages.some(other => other !== page && other.slug === freed.get(page.id))) page.slug = freed.get(page.id)
    if (!state.home) state.home = page.id
   } else {
    const active = activePages()
@@ -190,7 +195,7 @@ for (const organizer of document.querySelectorAll('[data-page-organization]')) {
   const row = [...list.querySelectorAll('[data-page-id]')].find(item => item.dataset.pageId === page.id)
   const focus = row?.querySelector(`[data-page-action="${action === 'delete' ? 'restore' : action === 'restore' ? 'delete' : action}"]:not(:disabled)`)
   ;(focus ?? row?.querySelector('input:not(:disabled)') ?? showDeleted).focus()
-  announce(action === 'delete' ? `Deleted ${page.title}. Show deleted pages to restore it.` : action === 'restore' ? `Restored ${page.title}.` : `Moved ${page.title} ${action}.`)
+  announce(action === 'delete' ? `Deleted ${page.title}. After the draft saves, open Page trash to review and restore it.` : action === 'restore' ? `Undid deletion of ${page.title}.` : `Moved ${page.title} ${action}.`)
  })
 
  organizer.addEventListener('keydown', event => {
@@ -212,7 +217,39 @@ for (const organizer of document.querySelectorAll('[data-page-organization]')) {
   structure.value = JSON.stringify(state)
   render()
  }, true)
+ form.addEventListener('panedraftsaved', event => {
+  const deleted = new Set(event.detail.site.pages.filter(page => page.deleted).map(page => page.id ?? page.slug))
+  for (const entry of event.detail.site.trash ?? []) {
+   if (entry.kind === 'page' && !entry.restoredAt && !savedDeleted.has(entry.id)) deletedPaths.set(entry.id,entry.path)
+  }
+  for (const id of deletedPaths.keys()) if (!deleted.has(id)) deletedPaths.delete(id)
+  const changed = deleted.size !== savedDeleted.size || [...deleted].some(id => !savedDeleted.has(id))
+  savedDeleted = deleted
+  if (changed && showDeleted.checked) render()
+ })
  structure.addEventListener('draftrestore', restore)
  organizer.closest('form')?.addEventListener('draftrestore', event => { if (event.target !== structure) restore() })
  render()
+}
+
+// Keep a second address or placement attempt on the review screen. The
+// restore itself checks the saved revision again before writing anything.
+for (const addressBook of document.querySelectorAll('[data-restore-addresses]')) {
+ const addresses = new Map(JSON.parse(addressBook.textContent))
+ for (const form of document.querySelectorAll('form.page-recovery')) {
+  const field = form.elements.restoreSlug, status = form.querySelector('[data-restore-status]')
+  field.addEventListener('input', () => {
+   const slug = field.value, other = addresses.get(slug)
+   let problem = ''
+   if (other && other !== form.elements.id.value) problem = 'Another page holds this address. Choose an unused address.'
+   else if (slug && (!/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/.test(slug) || ['search','visit'].includes(slug.split('/')[0])))
+    problem = 'Use a lowercase page address without a leading slash. Search and visit are reserved.'
+   field.setCustomValidity(problem)
+   status.textContent = problem || (slug ? 'The page will use /site/' + slug : '')
+  })
+  form.addEventListener('reset', () => {
+   field.setCustomValidity('')
+   status.textContent = ''
+  })
+ }
 }

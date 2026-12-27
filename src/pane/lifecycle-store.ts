@@ -54,9 +54,14 @@ export async function contentTrash(db:D1Database,actor:Actor,kind?:string,collec
   if(entry.kind==='post'&&(!caps.includes('posts:write')||!manages(actor)&&site.posts?.find(post=>post.id===entry.id)?.author!==actor.id))continue
   const source=await db.prepare('SELECT * FROM pane_revisions WHERE id=?').bind(entry.sourceRevision).first()
   if(!source)throw Error('The retained deletion source is unavailable.')
-  const original=revision(source).site as LifecycleSite,page=entry.kind==='page'?original.pages.find(page=>(page.id??page.slug)===entry.id):entry.kind==='post'?original.posts?.find(post=>post.id===entry.id)?.content:original.collections?.find(collection=>collection.id===entry.collection)?.items.find(item=>item.id===entry.id)
-  if(!page)throw Error('The retained deletion source does not contain this item.')
-  rows.push({kind:entry.kind,id:entry.id,...(entry.kind==='item'?{collection:entry.collection}:{}),title:page.title,deleted_at:entry.deletedAt,actor:await person(db,entry.actor),expires_at:new Date(Date.parse(entry.deletedAt)+30*86400000).toISOString()})
+  const original=revision(source).site as LifecycleSite
+  const page=entry.kind==='page'?original.pages.find(page=>(page.id??page.slug)===entry.id):undefined
+  const content=entry.kind==='item'?original.collections?.find(collection=>collection.id===entry.collection)?.items.find(item=>item.id===entry.id)
+   :entry.kind==='post'?original.posts?.find(post=>post.id===entry.id)?.content:page
+  if(!content)throw Error('The retained deletion source does not contain this item.')
+  rows.push({kind:entry.kind,id:entry.id,...(entry.kind==='item'?{collection:entry.collection}:{}),title:content.title,
+   ...(page?{body:page.body}:{}),
+   deleted_at:entry.deletedAt,actor:await person(db,entry.actor),expires_at:new Date(Date.parse(entry.deletedAt)+30*86400000).toISOString()})
  }
  return {base:row.id,rows}
 }
@@ -69,7 +74,8 @@ export async function contentHistory(db:D1Database,actor:Actor,input:Record<stri
  const history=await db.prepare(`SELECT r.id,r.actor,r.created_at,j.value AS item,
   EXISTS(SELECT 1 FROM pane_approvals a WHERE a.revision=r.id) AS published
   FROM pane_revisions r JOIN json_each(r.site,'$.${field}') j
-  WHERE ${identity}=? AND (? IS NULL OR r.created_at<? OR (r.created_at=? AND r.id<?))
+  WHERE ${identity}=? ${target.kind==='page'?"AND COALESCE(json_extract(j.value,'$.deleted'),0)=0":''}
+   AND (? IS NULL OR r.created_at<? OR (r.created_at=? AND r.id<?))
   ORDER BY r.created_at DESC,r.id DESC LIMIT 21`).bind(target.id,cursor?.[0]??null,cursor?.[0]??null,cursor?.[0]??null,cursor?.[1]??null).all<{id:string;actor:string;created_at:string;item:string;published:number}>()
  const approvedPages=target.kind==='page'?(await db.prepare(`SELECT DISTINCT j.value AS item FROM pane_revisions r JOIN pane_approvals a ON a.revision=r.id JOIN json_each(r.site,'$.pages') j WHERE COALESCE(json_extract(j.value,'$.id'),json_extract(j.value,'$.slug'))=?`).bind(target.id).all<{item:string}>()).results.map(row=>row.item):[]
  const approved=target.kind==='post'?(await db.prepare(`SELECT DISTINCT json_extract(j.value,'$.sourceReview') AS review FROM pane_revisions r JOIN pane_approvals a ON a.revision=r.id JOIN json_each(r.site,'$.blogPosts') j WHERE json_extract(j.value,'$.id')=?`).bind(target.id).all<{review:string}>()).results.map(row=>row.review):[]
@@ -129,6 +135,7 @@ export async function restoreContent(db:D1Database,actor:Actor,input:Record<stri
   const now=site.pages.find(page=>(page.id??page.slug)===target.id),old=original.pages.find(page=>(page.id??page.slug)===target.id)
   if(now&&old)old.customCode=now.customCode
  }
- const ctx={actor:actor.id,at},transition=historical?restoreHistorical(site,original,{...target,revision:id},ctx):restoreTrash(site,original,target,ctx)
+ const ctx={actor:actor.id,at},choices={restoreSlug:input.restoreSlug,restoreMenu:input.restoreMenu}
+ const transition=historical?restoreHistorical(site,original,{...target,revision:id},ctx,choices):restoreTrash(site,original,target,ctx,choices)
  return persist(db,actor,base,transition)
 }

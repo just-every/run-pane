@@ -288,7 +288,7 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
   if(lifecycleAction){
    const deleting=path.endsWith('/delete'),retained=deleting?await deleteContent(env.DB,actor,input):await restoreContent(env.DB,actor,input)
    result=editor?visibleRevision(retained,caps,actor):postView(retained,actor.id,false)
-   notice=deleting?'Moved to trash as a draft. Owner publication is separate.':'Restored as a draft. Submit a restored post for owner review before publication.'
+   notice=deleting?'Moved to trash as a draft. Owner publication is separate.':input.kind==='page'?'Page restored as a draft. Go back to Pages to preview it.':'Restored as a draft. Submit a restored post for owner review before publication.'
    back='/app/content/trash?kind='+encodeURIComponent(String(input.kind))+(input.kind==='item'?'&collection='+encodeURIComponent(String(input.collection)):'')
   }else if(['/api/pane/posts/schedule','/app/posts/schedule'].includes(path)){
    if(!owner||scopes)return json({error:'Native owner only.'},403)
