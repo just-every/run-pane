@@ -1596,7 +1596,7 @@
       "executable": false
     },
     "scripts/pages-journey.mjs": {
-      "sha256": "0a54016e3d671dc4ece55d9a5e0b651f38cb20c4506ac0a78c8dba6b82a6767b",
+      "sha256": "8cbd5872c7fba19acba12ef8b9b9aa3edf82e9a242698a796522894a748b4c5a",
       "executable": false
     },
     "scripts/pane-policy.mjs": {

@@ -12,7 +12,8 @@ await mkdir(folder,{recursive:true})
 for (const tab of [page,other]) tab.setDefaultTimeout(20000)
 const data = async () => (await context.request.get(origin+'/api/pane')).json()
 const structure = tab => tab.locator('[name=structure]')
-const count = async tab => JSON.parse(await structure(tab).inputValue()).pages.length
+// An added page that is undone stays in the saved draft as deleted, so count the pages in use.
+const count = async tab => JSON.parse(await structure(tab).inputValue()).pages.filter(item=>!item.deleted).length
 const row = (tab, id) => tab.locator(`[data-page-id="${id}"]`)
 const saved = tab => tab.waitForFunction(()=>document.querySelector('[data-save-status]')?.textContent==='Draft saved. Not published.',undefined,{timeout:20000})
 async function capture(name,width) {await page.screenshot({path:resolve(folder,`${name}-${width}.png`),fullPage: !['forty-page-organization','site-revisions','page-search-settings'].includes(name)});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,`${name} overflow at ${width}`)}
