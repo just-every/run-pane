@@ -50,7 +50,7 @@ import { exportSite } from './site-export'
 import { activity, erasePerson } from './audit'
 import { agentErasure } from './agent-door/erasure'
 import { markReviewed } from './schedules'
-import { activePages } from './pages'
+import { activePages, pageId } from './pages'
 import { wireDatabase } from '@runeditrun/rer/internal/modules/d1-transport/index.mjs'
 import { erasureStatements, invalidateTransfersStatements } from '@runeditrun/rer/internal/modules/portability/journal.mjs'
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
@@ -473,7 +473,8 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    }
    if(action==='autosave')return json(visibleRevision(result as import('./model').Revision,caps,actor,scopes))
    notice='Draft prepared. Preview it before publishing.'
-   if(typeof input.slug==='string')back='/app?page='+encodeURIComponent(input.slug)
+   // The page may have a new address in this draft.
+   if(typeof input.slug==='string')back='/app?page='+encodeURIComponent((result as import('./model').Revision).site.pages.find(page=>pageId(page)===input.pageId)?.slug??input.slug)
   } else if(action==='page-request-review') {
    result=await requestPageReview(env.DB,actor.id,String(input.base??''),String(input.page??''));notice='Page sent for review.';back='/app?page='+encodeURIComponent(String(input.slug??''))
   } else if(action==='page-schedule'||action==='page-schedule-approve') {

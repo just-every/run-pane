@@ -2,11 +2,11 @@
 import { spawnSync } from 'node:child_process'
 const shard=process.env.PANE_BROWSER_SHARD??'all'
 const journeys={
- core:['imports','outage','custody','access','privacy','acknowledgment','traffic','analytics','forms'],
+ core:['imports','outage','custody','access','privacy','acknowledgment'],
  canvas:['components-code','section-background','device','accessibility'],
  publishing:['navigation','pages','redirects','scheduling','post-schedules','promotions','gates',
              'ai','posts','lifecycle','collections','collection-template','comments'],
- templates:['templates'],
+ templates:['templates','traffic','analytics','forms'],
 }
 if(shard!=='all'&&!Object.hasOwn(journeys,shard))throw Error('Choose a known browser shard.')
 if(shard==='all'||shard==='core'){

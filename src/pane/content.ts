@@ -208,7 +208,11 @@ export async function siteFromForm(db: D1Database, input: Record<string, unknown
   const visibility = input[`page.${slug}.hidden`]
   const hidden = visibility !== undefined && visibility !== (original?.hidden ? 'yes':'no') ? visibility === 'yes' : page.hidden
   const canvas=input.pageId===pageId(page)&&typeof input.sections==='string'?normalizeSections(JSON.parse(input.sections)):undefined
-  if(canvas&&page.sections?.some(section=>section.component))throw Error('Detach reusable components before editing their local layout.')
+  const linked=page.sections?.some(section=>section.component)
+  if(canvas&&linked)throw Error('Detach reusable components before editing their local layout.')
+  // The words of a page with a linked section come from its sections. Say so, never drop what was typed.
+  const words=(text:string)=>text.replace(/\r\n/g,'\n').normalize('NFC').trim()
+  if(linked&&words(field(`page.${slug}.body`,page.body)!)!==words(page.body))throw Error('This page has a linked section, so its text is not edited here. Undo your change to Text, or detach the section first.')
   return {...page,customCode:input.slug===slug?codeFromForm(input,page.customCode,'code.page.'):page.customCode,title,hidden,formId:input[`page.${slug}.formId`]!==undefined?(String(input[`page.${slug}.formId`])||undefined):page.formId,business:businessFromForm(input,{...page,slug}),body:canvas?sectionText(canvas):field(`page.${slug}.body`,page.body),...(canvas?{sections:canvas,layout:undefined}:{}),
    replySentence: field(`page.${slug}.replySentence`,page.replySentence),
    acknowledgment: input[`page.${slug}.acknowledgment.enabled`] !== undefined ? (input[`page.${slug}.acknowledgment.enabled`] === 'on' ? {subject: field(`page.${slug}.acknowledgment.subject`),text: field(`page.${slug}.acknowledgment.text`),responseTime: field(`page.${slug}.acknowledgment.responseTime`)} : undefined) : page.acknowledgment,

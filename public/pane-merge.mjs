@@ -31,8 +31,10 @@ function combine(versions, note, path) {
  const part = (key, read) => combine(Object.fromEntries(Object.entries(versions).map(([name, value]) => [name, value && read(value)])), note, [...path, key])
  if (mine && saved && all(values, parted)) {
   const result = {}
+  // A page this tab had taken off the list is kept as deleted. Listing it again, with Redo, brings it back.
+  const listedAgain = path[0] === 'pages' && path.length === 2 && !known && !attempted
   for (const key of Object.keys({...saved, ...mine})) {
-   const value = part(key, version => version[key])
+   const value = listedAgain && key === 'deleted' ? mine.deleted : part(key, version => version[key])
    if (value !== undefined) result[key] = value
   }
   return result
@@ -68,13 +70,27 @@ const pageParts = {title: 'Title', slug: 'Address', folder: 'Folder', hidden: 'H
 const structureParts = {home: 'Home page', notFound: 'Not-found page'}
 const short = value => value.length > 200 ? value.slice(0, 200) + '…' : value
 const read = value => value ? JSON.parse(value) : undefined
+// Menu lines name a page by its address, so they follow the page when the draft moves it.
+const menus = ['navigation.main', 'navigation.footer']
+const pageAddresses = structure => new Map(read(structure)?.pages.filter(page => !page.deleted).map(page => [page.id, page.slug]))
+function follow(text, from, to) {
+ const moved = new Map([...from].filter(([id]) => to.has(id)).map(([id, slug]) => [slug, to.get(id)]))
+ return text.replace(/^([^|\n]*\|\s*page:\s*)([^|\n]*?)(?=\s*(?:\||$))/gm, (line, start, slug) => start + (moved.get(slug) ?? slug))
+}
+// These settings change other fields of the page form as well: a new address rewrites menu lines,
+// an accepted redirect leaves the suggestions, a linked section becomes part of the page text.
+const reaching = /^(structure$|navigation[.]|redirect|placement[.]|component[.])/
 export const editable = root => [...root.querySelectorAll('input[name]:not([type=hidden]), textarea[name], select[name]')]
 
 /** This form beside the same form opened on a newer draft. */
 export function draftFields(form, fields) {
  const address = form.elements.namedItem('slug')?.value, pageId = form.elements.namedItem('pageId')?.value
- let known, lost, newer, draft
+ let known, lost, newer, draft, addresses, newerAddresses
  const untouched = (name, mine) => same(mine[name], known[name]) && same(mine[name], (lost ?? known)[name])
+ const alike = (field, one, other) => field.hidden ? same(read(one), read(other)) : same(one, other)
+ const group = name => name.startsWith('page.') ? name : name.split('.')[0]
+ /** Values of this tab, with menu lines under the addresses of the newer draft. */
+ const current = values => values && newerAddresses && addresses ? {...values, ...Object.fromEntries(menus.filter(name => name in values).map(name => [name, follow(values[name], addresses, newerAddresses)]))} : values
 
  /** Name a change as the editor sees it. An empty name belongs to a change already listed. */
  function label(field, path, mine) {
@@ -101,13 +117,16 @@ export function draftFields(form, fields) {
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
   return typeof value === 'string' ? value || 'Empty' : value?.text ?? ''
  }
- function combine(mine, note) {
+ function combine(values, note) {
+  const mine = current(values), before = current(known), sent = current(lost ?? known)
   return Object.fromEntries(fields.map(field => {
    const name = field.name, other = newer.get(name), tell = note && ((path, saved, both) => note(field, path, saved, both))
-   if (untouched(name, mine)) return [name, other ? other.value : mine[name]]
+   // What reads the same as the newer draft keeps its wording here, so typing is never disturbed.
+   if (other && alike(field, mine[name], other.value)) return [name, mine[name]]
+   if (same(mine[name], before[name]) && same(mine[name], sent[name])) return [name, other ? other.value : mine[name]]
    // The newer form has no such field, for example because another page is the home page now.
    if (!other) { tell?.([], undefined, true); return [name, mine[name]] }
-   const versions = {known: known[name], attempted: (lost ?? known)[name], mine: mine[name], saved: other.value}
+   const versions = {known: before[name], attempted: sent[name], mine: mine[name], saved: other.value}
    if (!field.hidden) return [name, merge(versions, tell)]
    const parsed = Object.fromEntries(Object.entries(versions).map(([version, value]) => [version, read(value)])), merged = merge(parsed, tell)
    return [name, same(merged, parsed.saved) ? other.value : JSON.stringify(merged)]
@@ -117,13 +136,15 @@ export function draftFields(form, fields) {
   combine,
   get known() { return known },
   get lost() { return lost },
-  /** The draft holds these values. */
-  confirm(values) { known = values; lost = undefined },
+  /** The page addresses that menu lines in this form use. */
+  get addresses() { return addresses },
+  /** The draft holds these values. A form that was just opened also says which addresses its menus use. */
+  confirm(values, named = addresses ?? pageAddresses(values.structure)) { known = values; lost = undefined; addresses = named },
   /** The draft may hold these values. */
   doubt(values) { lost = values },
   /** Read the same editor from the newer draft. */
   async open(url, revision) {
-   const response = await fetch(url, {cache: 'no-store'})
+   const response = await fetch(url, {cache: 'no-store', signal: AbortSignal.timeout(20000)})
    const other = response.ok ? new DOMParser().parseFromString(await response.text(), 'text/html').querySelector('form[data-autosave]') : null
    if (other?.elements.namedItem('base')?.value !== revision.id) throw Error()
    draft = revision
@@ -131,6 +152,14 @@ export function draftFields(form, fields) {
    const moved = other.elements.namedItem('slug')?.value
    const named = name => ['page.', 'placement.'].reduce((name, kind) => name.startsWith(kind + moved + '.') ? kind + address + name.slice(kind.length + moved.length) : name, name)
    newer = new Map(editable(other).map(field => [named(field.name), field]))
+   newerAddresses = newer.has('structure') ? pageAddresses(newer.get('structure').value) : undefined
+  },
+  /** Whether saving these values may have changed other fields too. */
+  reaches: values => fields.some(field => reaching.test(field.name) && !untouched(field.name, values)),
+  /** Leaving a field out of a save keeps its stored value. Send it again once it is edited here. */
+  include(mine) {
+   const edited = new Set(fields.filter(field => !untouched(field.name, mine)).map(field => group(field.name)))
+   for (const field of fields) if (edited.has(group(field.name))) field.disabled = false
   },
   /** List what a merge adds, and the saved values it replaces: those both sides changed, and the text of a page deleted here. */
   changes(mine) {
@@ -147,13 +176,15 @@ export function draftFields(form, fields) {
   },
   /** From here on, this form posts what a fresh tab would, plus the changes made here. */
   take(mine) {
-   const group = name => name.startsWith('page.') ? name : name.split('.')[0]
+   const merged = combine(mine)
    const kept = new Set(fields.filter(field => !newer.has(field.name) && !untouched(field.name, mine)).map(field => group(field.name)))
    for (const old of form.querySelectorAll('[data-newer-field]')) old.remove()
    for (const field of fields) {
     const other = newer.get(field.name)
     // Leaving a field out keeps its saved value.
     field.disabled = !other && !kept.has(group(field.name))
+    // The text of a page with a linked section is only shown here. Words typed before that stay editable.
+    if (other && !field.hidden && 'readOnly' in field) field.readOnly = other.readOnly && same(merged[field.name], other.value)
     if (field.tagName === 'SELECT' && other) for (const option of other.options) if (![...field.options].some(own => own.value === option.value)) field.append(option.cloneNode(true))
    }
    const own = new Set(fields.map(field => field.name))
@@ -162,8 +193,12 @@ export function draftFields(form, fields) {
     field.type = 'hidden'; field.name = name; field.value = other.value; field.dataset.newerField = ''
     form.append(field)
    }
-   known = Object.fromEntries(fields.map(({name}) => [name, newer.get(name)?.value ?? known[name]]))
-   lost = undefined
+   const before = current(known)
+   known = Object.fromEntries(fields.map(field => {
+    const other = newer.get(field.name)
+    return [field.name, !other || alike(field, before[field.name], other.value) ? before[field.name] : other.value]
+   }))
+   lost = undefined; addresses = newerAddresses ?? addresses
   },
  }
 }

@@ -11,7 +11,31 @@ for (const form of document.querySelectorAll('form[data-autosave]')) {
  const slug = form.elements.slug?.value, id = form.elements.pageId?.value ?? slug
  const title = form.elements['page.' + slug + '.title'], text = form.elements['page.' + slug + '.body']
  const latestPage = latest => latest.site.pages.find(item => (item.id ?? item.slug) === id && !item.deleted)
+ // Links, previews and the other forms on this screen name pages by address.
+ const structure = form.elements.structure
+ const addresses = new Map(structure ? JSON.parse(structure.defaultValue).pages.map(page => [page.id, page.slug]) : [[id, slug]])
+ function follow({pages}) {
+  const moved = new Map()
+  for (const page of pages) {
+   const key = page.id ?? page.slug, old = addresses.get(key)
+   if (!page.deleted && old !== undefined && old !== page.slug) moved.set(old, page.slug)
+   addresses.set(key, page.slug)
+  }
+  if (!moved.size) return
+  const at = href => {
+   const url = new URL(href), page = url.searchParams.get('page'), [, preview, address] = url.pathname.match(/^(\/preview\/[^/]+\/)(.+)$/) ?? []
+   if (moved.has(page)) url.searchParams.set('page', moved.get(page))
+   if (preview) url.pathname = preview + (moved.get(decodeURIComponent(address)) ?? decodeURIComponent(address)).split('/').map(encodeURIComponent).join('/')
+   return url.href
+  }
+  for (const link of document.querySelectorAll('a[href*="page="],a[href*="/preview/"]')) if (link.origin === location.origin && /^\/(app|preview)\b/.test(link.pathname)) link.href = at(link.href)
+  for (const field of document.querySelectorAll('input[name=slug]')) if (field.form !== form && moved.has(field.value)) field.value = moved.get(field.value)
+  for (const panel of document.querySelectorAll('[data-ai-assist]')) panel.dataset.slug = moved.get(panel.dataset.slug) ?? panel.dataset.slug
+  // Reload and Back return to the page itself, not to whatever has its old address.
+  if (at(location.href) !== location.href) history.replaceState(history.state, '', at(location.href))
+ }
  function adopt(revision) {
+  follow(revision.site)
   if (bar && bar.dataset.live !== revision.id) {
    const action = bar.querySelector('[data-publication-action]')
    if (action) action.hidden = false

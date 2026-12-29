@@ -24,7 +24,7 @@ export function autosave(form, editor) {
  // sent, so those first words count as an edit.
  const original = form.cloneNode(true)
  original.reset()
- let history = [values(editable(original))], index = 0, saved = signature(history[0]), timer, pending, latest, mergeable, attempted, noted, blocked = false
+ let history = [values(editable(original))], index = 0, saved = signature(history[0]), timer, pending, latest, mergeable, attempted, noted, unsettled, blocked = false
  const edits = draftFields(form, fields)
  edits.confirm(history[0])
  let returning = performance.getEntriesByType('navigation')[0]?.type === 'back_forward'
@@ -38,9 +38,9 @@ export function autosave(form, editor) {
  // Leave a note for Back: which draft holds these words, or that none does, and
  // the values last seen saved, which tell an edit from an older saved value.
  function remember(draft) {
-  const {known, lost} = edits
+  const {known, lost, addresses} = edits
   if (noted?.draft === draft && noted.known === known && noted.lost === lost) return
-  noted = {draft, known, lost}
+  noted = {draft, known, lost, addresses}
   window.history.replaceState({...window.history.state, paneDraft: noted}, '')
  }
  function reportChanges(unchanged) {
@@ -56,11 +56,16 @@ export function autosave(form, editor) {
   reportChanges(unchanged)
   if (!pending && !unchanged) timer = setTimeout(save, 600)
  }
- function restore(value) {
-  for (const field of fields) if (field.tagName !== 'SELECT') field.value = value[field.name] ?? ''
+ function show(value, rebuild) {
+  // Writing the same words again would still move the caret.
+  const set = field => { const next = value[field.name] ?? ''; if (field.value !== next) field.value = next }
+  for (const field of fields) if (field.tagName !== 'SELECT') set(field)
   // Restore revision data before rebuilding choices that depend on that data.
-  form.dispatchEvent(new Event('draftrestore'))
-  for (const field of fields) if (field.tagName === 'SELECT') field.value = value[field.name] ?? ''
+  if (rebuild) form.dispatchEvent(rebuild)
+  for (const field of fields) if (field.tagName === 'SELECT') set(field)
+ }
+ function restore(value) {
+  show(value, new Event('draftrestore'))
   changed(false)
  }
  function adopt(revision) {
@@ -99,6 +104,18 @@ export function autosave(form, editor) {
   if (address) await edits.open(address, revision)
   return Boolean(address)
  }
+ // The saved draft can hold more than this tab posted: menu lines follow a page to its new address,
+ // a suggestion that was accepted is gone. Hold what a fresh tab would, plus any edit made since,
+ // so the next save never posts the old form back. Undo and Redo move along.
+ async function settle(revision) {
+  unsettled = revision
+  try { if (!await open(revision)) { unsettled = undefined; return } } catch { return }
+  history = history.map(values => edits.combine(values))
+  edits.take(state())
+  const next = history[index], rebuilt = fields.some(field => field.hidden && field.value !== next[field.name])
+  show(next, rebuilt && new CustomEvent('draftrestore', {detail: 'saved'}))
+  saved = signature(edits.known); unsettled = undefined
+ }
  function compare(revision, open = false) {
   // An interrupted write may itself be the latest revision. Never guess who saved it.
   blocked = true; latest = revision; mergeable = open
@@ -127,13 +144,14 @@ export function autosave(form, editor) {
    ready()
    return
   }
-  edits.confirm(Object.fromEntries(Object.entries(sent).map(([name, value]) => [name, words[name] === value ? value : note?.known?.[name] ?? value])))
+  edits.confirm(Object.fromEntries(Object.entries(sent).map(([name, value]) => [name, words[name] === value ? value : note?.known?.[name] ?? value])), note?.addresses)
   if (note?.lost) edits.doubt(note.lost)
   compare()
   restore(words)
   report('Your earlier edits are back in this tab.', 'Autosave is paused. Check the latest draft before saving them.')
  }
- check.addEventListener('click', async () => {
+ check.addEventListener('click', checkLatest)
+ async function checkLatest() {
   check.disabled = true
   report('Checking the latest draft…')
   try {
@@ -150,9 +168,13 @@ export function autosave(form, editor) {
    check.disabled = false
    if (document.activeElement === document.body) (latest ? comparison : check.hidden ? copy : check).focus()
   }
- })
+ }
  async function write() {
+  // The read after the last save failed, or someone saved in between. Try again, or compare before posting.
+  if (unsettled) await settle(unsettled)
+  if (unsettled) { compare(); await checkLatest(); return false }
   attempted = state()
+  edits.include(attempted)
   const sent = signature(attempted), body = new FormData(form)
   // Once sent, this write may commit even if we lose the response. Undoing to
   // the old value is no longer evidence that the draft is saved.
@@ -175,10 +197,12 @@ export function autosave(form, editor) {
    }
    const revision = response.ok && editor.revision(result)
    if (!revision) throw Error()
+   const reaches = edits.reaches(attempted)
    adopt(revision); saved = sent
    edits.confirm(attempted)
    editor.saved?.(revision, attempted)
-   const unchanged = signature(state()) === sent
+   if (reaches) await settle(revision)
+   const unchanged = signature(state()) === saved
    reportChanges(unchanged)
    if (!unchanged) timer = setTimeout(save, 600)
    return true
@@ -210,7 +234,7 @@ export function autosave(form, editor) {
    // Undo and Redo keep what the newer draft changed as well.
    history = history.map(values => edits.combine(values))
    edits.take(state())
-   adopt(latest); saved = signature(edits.known)
+   adopt(latest); saved = signature(edits.known); unsettled = undefined
    editor.saved?.(latest, edits.known)
   }
   blocked = false; conflict.hidden = true
@@ -220,7 +244,10 @@ export function autosave(form, editor) {
  load.addEventListener('click', () => {
   if (!blocked || !latest) return
   // Explicitly discard only after the visitor has compared the retained edits.
-  blocked = false; saved = signature(state()); location.reload()
+  blocked = false; saved = signature(state())
+  // The page may have a new address in that draft.
+  const address = String(editor.address(latest) ?? location.href)
+  if (address === location.href) location.reload(); else location.replace(address)
  })
  form.addEventListener('submit', async event => {
   clearTimeout(timer)

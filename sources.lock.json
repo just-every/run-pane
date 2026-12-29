@@ -776,7 +776,7 @@
       "executable": false
     },
     "public/pane-autosave.js": {
-      "sha256": "db5e9fbe707a5bcfdc1d20ae517d55700a64c9cb2fe279e93c28ff1f9d3aa274",
+      "sha256": "fcd90b536fac18d5c0f9b3e351d1d66f106d215e70a1d17b96aab14dc80d7df4",
       "executable": false
     },
     "public/pane-base.css": {
@@ -828,7 +828,7 @@
       "executable": false
     },
     "public/pane-draft.mjs": {
-      "sha256": "b8c682ff80df5f446974f979432040c33b9cce752a9a030ca5ed10969dd20438",
+      "sha256": "f2b9ff090d237feda90cdc64be3f76d2419412e1a69589defbfaa0af2eb71c8b",
       "executable": false
     },
     "public/pane-editor.css": {
@@ -880,11 +880,11 @@
       "executable": false
     },
     "public/pane-merge.mjs": {
-      "sha256": "c1c9d1e460f0c47ce7860d9dab4dc2e958ceab9e1c3dba5453fe60f9a5ddd4cb",
+      "sha256": "2620d02452647c473f01c8aa8dd28ff3d2dab376119bdfd5a8a706fd25dfbac8",
       "executable": false
     },
     "public/pane-organization.js": {
-      "sha256": "8b1a639e7450417b0f49da76df81748704f36a25d28732a3927752031103cf68",
+      "sha256": "69b60003fdcfdfc4593b57088bafe72f6b9582ced5bea43dd9b46324ef5e011b",
       "executable": false
     },
     "public/pane-page-links.mjs": {
@@ -1312,7 +1312,7 @@
       "executable": false
     },
     "scripts/browser-proof.mjs": {
-      "sha256": "45555a0059733b89f9ab48bd854718bd65d48496a2a350ee20a037d1000d39a5",
+      "sha256": "6600dbf44176c9f6bd59c2aa980b8471dc153af1b978f8fcd492a04fd43e01eb",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -1456,7 +1456,7 @@
       "executable": false
     },
     "scripts/editing-journey.mjs": {
-      "sha256": "ef7479f46dd028b09f22d1acb6f95e37fdb0474349764940ed80810264b07d7f",
+      "sha256": "70af680eaa1fb1ee2db97b13762761c68355e6edf85a8ad0ce8c3fc463360349",
       "executable": false
     },
     "scripts/edition-authoring/adopt.mjs": {
@@ -4504,7 +4504,7 @@
       "executable": false
     },
     "src/pane/content.ts": {
-      "sha256": "bdf00cdca9b0c43ad20aed6fe0c726b42cb889949e30acfa4bb1b5206696055a",
+      "sha256": "710ecc1fee1fc71beaadc961f59005b4e862597174740b3f0dd69bad2f8bfe40",
       "executable": false
     },
     "src/pane/custom-code.ts": {
@@ -4596,7 +4596,7 @@
       "executable": false
     },
     "src/pane/handler.ts": {
-      "sha256": "b328fb22f95318b98a3148c11f836bce081d343fd442986606eeb41dd01f6895",
+      "sha256": "8c955c2c011e64a942afc67c589a9d2daa433d44b26f86a65114c4725118aab5",
       "executable": false
     },
     "src/pane/held-plans.ts": {
@@ -4792,7 +4792,7 @@
       "executable": false
     },
     "src/pane/navigation.ts": {
-      "sha256": "b7180f16195bf44275eaef7f287048749bbbe7d2953d9f980bafbee3e6748f40",
+      "sha256": "59db990bf95d1ad0208c43b393f6b92df83e8492cd0e24303d45c686e9568980",
       "executable": false
     },
     "src/pane/old-addresses.ts": {

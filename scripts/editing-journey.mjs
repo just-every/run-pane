@@ -495,6 +495,39 @@ async function mergeKeepsNewer(width) {
   await other.goto(services);await title.fill(before.services.title);await saved(other)
  } finally {await tab.close()}
 }
+// One tab moves pages and keeps writing. The menu follows each page, and no later save puts an old address or menu back.
+async function addressKeepsSaving(width) {
+ const tab=await a.newPage(),site=async()=>(await (await page.request.get(origin+'/api/pane')).json()).draft.site
+ const address=id=>tab.locator(`[data-page-id="${id}"] [data-page-field=slug]`)
+ const menu=tab.locator('#navigation-main'),undo=tab.getByRole('button',{name:'Undo',exact:true})
+ const before=await site(),ids=Object.fromEntries(before.pages.map(item=>[item.slug,item.id??item.slug]))
+ const draft=async()=>{const {pages,navigation}=await site();return [pages.find(item=>(item.id??item.slug)===ids.about).body,navigation.main]}
+ const write=async words=>{await text(tab).fill(words);await saved(tab);return draft()}
+ tab.setDefaultTimeout(20000);await tab.setViewportSize({width,height:1000})
+ try {
+  await tab.goto(about)
+  await tab.locator('.navigation-settings > summary').click();await tab.locator('.page-organization > summary').click()
+  await menu.fill('More | page:hours\n> About us | page:about\nServices | page:services');await saved(tab)
+  await address(ids.hours).fill('opening');await saved(tab)
+  assert.deepEqual(await write(`Moved once ${width}.`),[`Moved once ${width}.`,[{label:'More',page:'opening',children:[{label:'About us',page:'about'}]},{label:'Services',page:'services'}]],'The save after a new address keeps the words and the menu')
+  assert.ok((await menu.inputValue()).startsWith('More | page:opening'),'The menu field shows the new address')
+  await capture(tab,`address-then-words-${width}`)
+  // Two pages trade addresses, and the menu still leads to the same pages.
+  await address(ids.hours).fill('services');await address(ids.services).fill('opening');await saved(tab)
+  const traded=[{label:'More',page:'services',children:[{label:'About us',page:'about'}]},{label:'Services',page:'opening'}]
+  assert.deepEqual(await write(`Traded ${width}.`),[`Traded ${width}.`,traded])
+  // The page a dropdown hangs on goes. Its other links stay, on every later save.
+  await tab.locator(`[data-page-id="${ids.hours}"] [data-page-action=delete]`).click();await saved(tab)
+  assert.deepEqual((await write(`Deleted ${width}.`))[1],[{label:'More',children:[{label:'About us',page:'about'}]},{label:'Services',page:'opening'}])
+  // The deleted page returns first. A restore needs its old address to be free.
+  await undo.click();await undo.click();await saved(tab)
+  assert.deepEqual(await draft(),[`Traded ${width}.`,traded])
+  while(await undo.isEnabled())await undo.click()
+  await saved(tab)
+  const after=await site(),places=site=>site.pages.map(item=>[item.slug,item.title,item.body,!!item.deleted])
+  assert.deepEqual([places(after),after.navigation],[places(before),before.navigation],'Undo returns to the first addresses, words and menu')
+ } finally {await tab.close()}
+}
 async function canvasSelection(width) {
  await page.setViewportSize({width,height:1000})
  await page.goto(origin+'/app/canvas?page=services')
@@ -582,6 +615,7 @@ try {
    await lateScript(width)
    await backToNewerDraft(width)
    await mergeKeepsNewer(width)
+   await addressKeepsSaving(width)
    await page.goto(services)
    await navigationDuringSave(width)
    assert.equal(await liveServices(),initialLive,'Leaving the editor never publishes')

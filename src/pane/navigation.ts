@@ -41,7 +41,10 @@ export function normalizeNavigation(value: unknown, pages: readonly NavigationPa
    let page: string | undefined, url: string | undefined
    if (item.page !== undefined) {
     if (typeof item.page !== 'string' || !pageMap.has(item.page)) throw Error(`Choose an existing page for ${label}.`)
-    if (pageMap.get(item.page)!.deleted || (filterHidden && pageMap.get(item.page)!.hidden)) return []
+    const target = pageMap.get(item.page)!
+    if (filterHidden && target.hidden) return []
+    // Deleting a dropdown's own page leaves its other links in place, on every later save too.
+    if (target.deleted) return item.children === undefined ? [] : menu([{ label, children: item.children }], depth)
     page = item.page
    }
    if (item.url !== undefined) url = externalUrl(item.url)

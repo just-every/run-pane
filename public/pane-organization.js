@@ -53,7 +53,7 @@ for (const organizer of document.querySelectorAll('[data-page-organization]')) {
  }
 
  function commit() {
-  const selected = state.pages.find(page => savedSlugs.get(page.id) === form.elements.slug?.value)
+  const selected = state.pages.find(page => page.id === form.elements.pageId?.value)
   if (selected) {
    const title = form.elements.namedItem(`page.${form.elements.slug.value}.title`)
    const hidden = form.elements.namedItem(`page.${form.elements.slug.value}.hidden`)
@@ -204,12 +204,20 @@ for (const organizer of document.querySelectorAll('[data-page-organization]')) {
   else if (event.target.matches('[data-new-folder]')) { event.preventDefault(); addFolder() }
  })
 
- function restore() {
-  try { state = JSON.parse(structure.value); render(); announce('Page organization restored.') }
+ function restore({detail} = {}) {
+  // A save can rebuild this list while someone is working in it.
+  const at = document.activeElement, row = list.contains(at) && at.closest('[data-page-id]')
+  const control = at?.dataset.pageField ? `[data-page-field="${at.dataset.pageField}"]` : `[data-page-action="${at?.dataset.pageAction}"]`
+  try {
+   state = JSON.parse(structure.value); render()
+   const again = row && list.querySelector(`[data-page-id="${CSS.escape(row.dataset.pageId)}"] ${control}`)
+   if (again) { again.focus(); if (at.type === 'text') again.setSelectionRange(at.selectionStart, at.selectionEnd) }
+   if (detail !== 'saved') announce('Page organization restored.')
+  }
   catch { announce('Page organization could not be restored. Reload the saved draft to continue.') }
  }
  form.addEventListener('input', event => {
-  const selected = state.pages.find(page => savedSlugs.get(page.id) === form.elements.slug?.value)
+  const selected = state.pages.find(page => page.id === form.elements.pageId?.value)
   if (!selected) return
   if (event.target.name === `page.${form.elements.slug.value}.title`) selected.title = event.target.value
   else if (event.target.name === `page.${form.elements.slug.value}.hidden`) selected.hidden = event.target.value === 'yes'
@@ -218,6 +226,7 @@ for (const organizer of document.querySelectorAll('[data-page-organization]')) {
   render()
  }, true)
  form.addEventListener('panedraftsaved', event => {
+  for (const page of event.detail.site.pages) savedSlugs.set(page.id ?? page.slug, page.slug)
   const deleted = new Set(event.detail.site.pages.filter(page => page.deleted).map(page => page.id ?? page.slug))
   for (const entry of event.detail.site.trash ?? []) {
    if (entry.kind === 'page' && !entry.restoredAt && !savedDeleted.has(entry.id)) deletedPaths.set(entry.id,entry.path)
@@ -228,7 +237,7 @@ for (const organizer of document.querySelectorAll('[data-page-organization]')) {
   if (changed && showDeleted.checked) render()
  })
  structure.addEventListener('draftrestore', restore)
- organizer.closest('form')?.addEventListener('draftrestore', event => { if (event.target !== structure) restore() })
+ organizer.closest('form')?.addEventListener('draftrestore', event => { if (event.target !== structure) restore(event) })
  render()
 }
 
