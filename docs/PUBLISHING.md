@@ -33,7 +33,8 @@ session. A preview does not accept contact messages or count visits.
 
 If another editor saves first, your fields stay available and Pane shows the
 newer page below them. Compare both versions and edit your fields before choosing
-**Save merged draft**. **Download my copy** keeps your current fields in a JSON
+**Save merged draft**. It keeps the newer draft and adds only what you changed in
+this tab. **Download my copy** keeps your current fields in a JSON
 file; **Use latest draft** explicitly discards your unsaved fields and reloads
 the newer draft. If someone saves again during comparison, Pane asks you to
 compare again. None of these draft actions publishes the site.
@@ -52,13 +53,26 @@ The page bar and the line beside the fields give the same result.
   the draft. Pane stops saving by itself and keeps your words. Leave the tab
   open and choose **Download my copy**. Then choose **Check latest draft**, which
   only reads. Compare the saved version with your fields. **Save merged draft**
-  writes your fields over it. **Use latest draft** discards what is in the tab.
+  adds only your changes to it. **Use latest draft** discards what is in the tab.
 - **Conflict.** A newer draft was saved first and yours has not replaced it.
   Compare both, edit your fields, then make the same choice.
 
-The editors for the text of a post or collection item do not make this check yet.
-If a reply is lost there, copy your words and open the item again in a new tab
-before you save. Its notice about another editor can mean your own earlier save.
+Before a merge, Pane lists what this tab will add. If you and someone else changed
+the same thing, it also shows the saved value that yours would replace. A menu, the
+redirect list, the goals, the links of a page, and each block or image count as one
+thing. Read the saved value and add the parts you want to keep to your own field
+first. **Undo** after a merge goes back to the other person's words, not past them.
+
+If someone deleted the page you are editing, restore it in **Page trash** in another
+tab, then choose **Check latest draft**. If you delete a page and the
+draft is newer than your tab, Pane shows the saved text of that page before you
+choose. It stays in **Page trash**.
+
+The editors for posts and collection items work the same way.
+
+After you change a page's address, wait for **Draft saved. Not published.** and
+reload before you type more. Until then the tab still holds the old menu, and Pane
+refuses the next save with **Choose an existing page**.
 
 ## Restore one deleted draft page
 

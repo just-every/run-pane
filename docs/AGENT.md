@@ -769,7 +769,18 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.43 use the [switch checklist](../CHANGELOG.md). It has no migration. Every editor copies
+For 0.1.44 use the [switch checklist](../CHANGELOG.md). It has no migration. Every editor copies
+unsaved words somewhere private first. Pause work and drain edits before switching in either
+direction, serve the Worker with its own assets on the same current stores, keep `0074`, and
+reload every editor tab. An old tab still merges the old way until it is reloaded.
+
+For a return use the whole signed 0.1.43 release after the same pause, drain and backup.
+Never restore, import or replay work. **That version brings the overwrite back.** There, never
+choose **Save merged draft**. It puts this tab's older titles, addresses, menus and settings
+over what someone else saved. Choose **Download my copy**, then **Use latest draft**. Put back
+only the words you meant to change, and reopen both tabs.
+
+**Earlier 0.1.43 switch.** Use the [switch checklist](../CHANGELOG.md). It has no migration. Every editor copies
 unsaved words somewhere private first. Pause work and drain edits before switching in either
 direction, serve the Worker with its own assets on the same current stores, keep `0074`, and
 reload every editor tab. If the editor says **Save not confirmed**, read the
