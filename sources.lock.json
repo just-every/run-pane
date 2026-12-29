@@ -1304,7 +1304,7 @@
       "executable": false
     },
     "scripts/browser-proof.mjs": {
-      "sha256": "f2b07bc7521235fc443a40e973ac420a78bb15b331396031200aa5e86fae03f7",
+      "sha256": "45555a0059733b89f9ab48bd854718bd65d48496a2a350ee20a037d1000d39a5",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
