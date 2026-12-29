@@ -23,9 +23,11 @@ from now. You need no Business account and no mail set-up. It works the same in 
 2. Name the agent and choose **Look only**, which reads and can change nothing, or
    **Look and work**, which also drafts, publishes and answers. Then choose **Make key**.
    Where Pane can mail you, it may first ask you to confirm by a link that it is you.
-3. Copy what the page shows: one line to run in a terminal for Claude Code, or a few lines
-   for the settings file of Codex. Start a new session of your agent and ask it: *What is
-   on my website in Pane?*
+3. For Claude Code, run the entire **Claude Code** block in interactive Bash or zsh
+   with `stty`. Wait for **Paste key (hidden)**, then copy **Key** separately, paste
+   it there and press Enter. For Codex, use the private settings block instead.
+   Protect the clipboard, settings and backups. Start a new session and ask
+   *What is on my website in Pane?*
 
 An agent that works publishes without asking you, until you choose **Ask first** for it:
 [keep the last word](docs/AGENT.md#keep-the-last-word). The key is shown once. On the same page you see what each key did last, and **Stop** ends

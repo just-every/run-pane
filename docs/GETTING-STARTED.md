@@ -41,8 +41,11 @@ in place of the one line and enter it at the prompt, then `cd run-pane && rer de
 ## Let your agent do it
 
 Claude Code, Codex or another agent on the same computer can write these pages and look after
-the website. Choose **Sites → Let your own agent in**, make a key and copy the line the page shows.
-You need no Business account for it: [Let your own agent in](AGENT.md#let-your-own-agent-in).
+the website. Choose **Sites → Let your own agent in** and make a key. For Claude Code,
+run the whole block in interactive Bash or zsh with `stty`. Wait for **Paste key (hidden)**
+before copying and pasting **Key** separately. Press Enter. For Codex, keep the settings
+block private. See [Let your own agent in](AGENT.md#let-your-own-agent-in) for setup
+and how to stop an agent. You need no Business account.
 
 ## Add the five pages
 

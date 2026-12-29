@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.1.42 — 2026-12-29
+
+If you change pickup from 8 am to 6 am, choose Undo while Pane is saving and open another page, the editor now waits for both saves. Reopen the draft and it says 8 am. A refused save keeps your words on screen. In History you can compare pictures, bylines and labels before restoring a post or collection item. To keep a colleague’s changes, open the current draft and copy just the words you want. Claude Code setup now asks for the key at a hidden prompt.
+
+### Check the draft
+
+Wait for **Draft saved. Not published.** before closing the tab. If a save fails, keep the tab open, copy your words somewhere private and check the latest draft. Correct invalid fields. If another editor saved first, compare both versions and choose **Save merged draft** only when the result is right. A forced close or lost connection can still leave unsaved changes. This update cannot recover words that were never saved.
+
+In **Post history** or **Item history**, choose **Browse saved versions** and **Read version**. Look at both pictures even when size and description match. A stale restore saves nothing. Read the current draft before deciding again. Never resend the old form. **Restore this version** replaces the whole post or item in the draft. Missing values can clear fields. The comparison can leave out originals, crops, other image sizes, formatting, links, galleries, backgrounds and imported HTML. Reopen the draft and inspect it. Submit a restored post for fresh review. Only an explicit publication changes the live site.
+
+### Connect your own agent
+
+Run the entire Claude Code block in interactive Bash or zsh with `stty` and a Claude Code version that reads JSON from standard input. Wait for **Paste key (hidden)**, then copy **Key** separately, paste it there and press Enter. Never paste it at a shell prompt. The Codex block contains the key. Keep the clipboard, settings and backups private.
+
+**Stop any exposed key immediately** in Pane. A new key creates a separate agent even with the same name. Check its grant and rules. Stop the prior key in Pane when switching over. Remove its client entry separately, after verifying the profile, address, scope and actual name. Older or renamed entries can differ from the suggestion. Removing a client entry alone leaves access in place.
+
+The list beneath a newly made key still shows the previous state until you choose **I have saved it** or reload. Save the key privately first.
+
+### Switch from 0.1.41
+
+Rehearse on an isolated copy. Before each switch, preserve unsaved words separately and pause new edits, intake, uploads, tracking, reviews, replies and agent jobs. Drain edits and approved work. Keep both stores and the minute cron available until forms, uploads and deliveries drain. Reconcile any uncertain result before proceeding. Record the current Worker version if hosted. Prove a fresh private backup as described in [Back up and restore](docs/BACKUP-RESTORE.md).
+
+There is no new migration, setting, permission or package requirement from 0.1.41. Leave `0074_erased_before.sql` applied and recorded. Keep the current D1 and Live stores, installation identity, settings, keys, roles, grants, rules, approvals, stops, consent, erasures, files, place and payment records, queues, history, audit and receipts. Switch the Worker and its matching assets together. Locally stop Pane, switch checkout, run `rer install` and `rer dev`. Hosted, use `rer deploy`. From earlier versions follow the intervening notes too.
+
+In either direction, reload every editor tab before editing. Refresh discovery. Compare draft words, revisions, pictures and approvals with your records, check the public site signed out, and verify the inbox, counts, grants, pending decisions, withdrawals, stops and scheduled dates. Hold writes on any discrepancy. Never rewind a store, reimport a backup or replay mail, forms, jobs or approvals to make the switch.
+
+### Return to 0.1.41
+
+Repeat the pause, drain and backup. Use the complete signed 0.1.41 Worker and its matching assets at `e66e356b634371fad604f9ec301c8185f296a70e` on the same current stores. Keep 0074. Locally use the same switch steps. Hosted, follow **Go back** in OPERATIONS.md with `rer deploy --put-back VERSION_ID` for the recorded version. Reload all editors and repeat the checks above.
+
+On 0.1.41, Undo during a pending save can be lost on navigation. Wait for each save before undoing or leaving and reopen to check. Restoring can replace pictures and post details you cannot see in its comparison. Preserve words separately and avoid whole restores there. Leave new connections on hold until 0.1.42 is back. Never run the old inline Claude Code command or remove a client entry based on the suggested name alone. Keep stopped keys stopped.
+
+Checks used fictional data, local Workers and Chromium. No hosted switch, live mail, external provider or other browser was tested.
+
 ## 0.1.41 — 2026-12-27
 
 If a colleague saves the draft while you are restoring a post or a collection item, Pane now opens a page that says “Post not restored” or “Collection item not restored”. Before, the browser showed raw error text. The page keeps the text you chose. If the post or item is already in the draft, you see its current text beside yours, with a link to open it and copy in only the words you need. If it is still in the trash after the same deletion, you can check the text and restore it. Your colleague's changes stay, nothing is saved until you choose again, and your live website changes only when the owner publishes. Restoring deleted pages works as in 0.1.40.

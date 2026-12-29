@@ -19,10 +19,16 @@ Never give an agent a person's sign-in link, session or browser profile.
    `RER_OPEN` link that `rer dev` prints. In a hosted copy without mail, `rer signin` prints a sign-in link.
 2. Choose **Sites → Let your own agent in**. The address ends in `/agents/keys`.
 3. Give the agent a name, choose what it may do and for how long (7, 30 or 90 days), and
-   choose **Make key**. The key is shown only this once, together with one command for
-   Claude Code, a few lines for Codex, and the address and key for any other agent that
-   speaks MCP over HTTP.
-4. Start a new session of the agent and ask it something, such as *What is on my website in Pane?*
+   choose **Make key**. You can see the key only once. Keep this page private.
+4. For Claude Code, run the **whole Claude Code block** in interactive Bash or zsh
+   with `stty`. Wait for **Paste key (hidden)**. Only then copy **Key** separately,
+   paste it into that prompt and press Enter. Nothing should appear as you paste.
+   Never paste it at a shell prompt. If Claude Code cannot read JSON from standard
+   input, update it before trying the block again. Check with `claude mcp list`.
+   For Codex, add the private block to your own `~/.codex/config.toml`. Other HTTP
+   MCP clients use **Address** and **Key**.
+5. Choose **I have saved it** to reload the list. Start a new session of the agent
+   and ask *What is on my website in Pane?*
 
 Where Pane can mail you, step 3 needs a sign-in or a confirmation from the last ten minutes. The page
 then offers **Mail me a link**: open it, confirm, and make the key.
@@ -41,8 +47,18 @@ brings in [who said stop](#people-who-said-stop): make a new key for that, and s
 No key gives consent, changes legal wording, the domain, roles or access, erases anybody,
 or answers what waits for you.
 
-Claude Code and Codex know Pane under the name `pane`, so a second key in the same program
-replaces the first. To use both, give the second another name in the lines you copy, such as `pane-look`.
+**Stop any exposed key immediately** in Pane. The Codex block contains the key.
+Both clients can save it in plain text. Protect the clipboard, settings and backups.
+Keep keys out of chats, command lines and logs.
+
+Each key makes a different agent, even with the same name. Check its permissions
+and rules separately. The new setup suggests a name for this connection under **Keys**.
+Older connections may be called `pane` or have a name you chose. When changing keys,
+**Stop** the previous key in Pane. Remove its client entry separately. Match the profile,
+address, scope and actual name first. For a confirmed Claude Code user entry, run
+`claude mcp remove --scope user NAME` with that name. In Codex remove only the matching
+server section. Leave uncertain entries in place. Deleting client settings alone leaves
+the key active.
 
 Where your Business is connected too, making a key and saying yes need a sign-in that shows
 it is you: a link mailed to you, a password, your company sign-in or **Open** in the
@@ -753,7 +769,27 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.41 follow the [switch checklist](../CHANGELOG.md). It has no migration. Pause and drain before each switch, serve
+For 0.1.42 use the [switch checklist](../CHANGELOG.md). Copy any unsaved words
+somewhere private, pause work and drain edits before switching in either direction.
+Use the matching Worker and assets together. Keep both current stores, approvals and
+`0074`. Reload every editor tab. Compare the saved words and the public site separately.
+After **Undo**, wait for **Draft saved. Not published.** before closing the page.
+If a save fails, keep the tab open. Compare any newer draft before saving a merge.
+
+For a post or item, compare the pictures and details in [History](PUBLISHING.md).
+To keep a correction, open the current draft and copy only the words you want.
+A whole restore also replaces details outside the preview. Read the result as a
+draft before publishing. A 409 saves nothing. Read the current draft before deciding
+again. Never resend the stale form.
+
+For a return use the whole signed 0.1.41 release on the same stores after the same
+pause, drain and backup. Never rewind, import or replay work. That version can lose
+**Undo** during a save. Wait for each save before undoing or leaving and reopen to
+check. Its restore preview omits pictures and post details. Avoid whole restores
+there. Keep new connections on hold until 0.1.42 is back. Never use the older inline
+Claude Code command or follow its instruction to remove a connection by name alone.
+
+**Earlier 0.1.41 switch.** It has no migration. Pause and drain before each switch, serve
 the Worker with its own assets, and reload every open editor tab after it. When a colleague saves first, an editor
 compares the post or item in the browser, as [Publishing](PUBLISHING.md) describes under Recover a post or collection
 item after a newer save. Open the current text first: restoring a whole version can take out the correction. HTTP
