@@ -2,8 +2,9 @@
 // Each editor selects the revision it can compare. Only a new page with no
 // base can accept a null draft. An unreadable revision never enables a merge.
 export function autosave(form, editor) {
- const fields = [...form.querySelectorAll('input[name]:not([type=hidden]), textarea[name], select[name]')]
- const state = () => Object.fromEntries(fields.map(field => [field.name, field.value]))
+ const editable = root => [...root.querySelectorAll('input[name]:not([type=hidden]), textarea[name], select[name]')]
+ const values = fields => Object.fromEntries(fields.map(field => [field.name, field.value]))
+ const fields = editable(form), state = () => values(fields)
  const signature = value => JSON.stringify(value)
  const status = form.querySelector('[data-save-status]'), conflict = form.querySelector('[data-conflict]')
  const undo = form.querySelector('[data-undo]'), redo = form.querySelector('[data-redo]')
@@ -16,7 +17,12 @@ export function autosave(form, editor) {
  merge.before(check)
  let base = form.querySelector('[name=base]')
  if (!base) { base = document.createElement('input'); base.type = 'hidden'; base.name = 'base'; form.append(base) }
- let history = [state()], index = 0, saved = signature(state()), timer, pending, latest, attempted, blocked = false
+ // Someone may type before this script arrives. Start from the draft the server
+ // sent, so those first words count as an edit.
+ const original = form.cloneNode(true)
+ original.reset()
+ let history = [values(editable(original))], index = 0, saved = signature(history[0]), timer, pending, latest, attempted, blocked = false
+ let returning = performance.getEntriesByType('navigation')[0]?.type === 'back_forward'
  const isSaved = () => !pending && !blocked && signature(state()) === saved
  const buttons = () => { undo.disabled = index === 0; redo.disabled = index === history.length - 1 }
  function report(summary, detail) {
@@ -25,6 +31,9 @@ export function autosave(form, editor) {
   editor.report?.(summary)
  }
  function reportChanges(unchanged) {
+  // Leave a note for Back: which draft holds these words, or that none does.
+  const paneDraft = unchanged ? base.value : null
+  if (window.history.state?.paneDraft !== paneDraft) window.history.replaceState({...window.history.state, paneDraft}, '')
   if (unchanged) report('Draft saved.', 'Not published.')
   else report('Unsaved changes.')
  }
@@ -50,6 +59,7 @@ export function autosave(form, editor) {
  function save() {
   clearTimeout(timer)
   if (pending) return pending
+  compareReturned()
   if (blocked) return false
   if (isSaved()) return true
   if (!form.checkValidity()) { report('Complete the required fields to save your draft.'); return false }
@@ -73,6 +83,23 @@ export function autosave(form, editor) {
   comparison.scrollTop = 0
   comparison.hidden = !latest
   conflict.hidden = false
+ }
+ // After Back, the browser puts this tab's words over the draft the server just
+ // sent. If someone has saved since, or the words were never saved, show them
+ // and let the writer compare first.
+ function compareReturned() {
+  if (!returning) return
+  returning = false
+  const words = state()
+  if (signature(words) === saved || window.history.state?.paneDraft === base.value) {
+   history = [words]; saved = signature(words)
+   ready()
+   return
+  }
+  compare()
+  changed()
+  restore(words)
+  report('Your earlier edits are back in this tab.', 'Autosave is paused. Check the latest draft before saving them.')
  }
  check.addEventListener('click', async () => {
   check.disabled = true
@@ -122,6 +149,7 @@ export function autosave(form, editor) {
    if (!unchanged) timer = setTimeout(save, 600)
    return true
   } catch {
+   editor.unconfirmed?.(attempted)
    compare()
    report('Save not confirmed.', 'Autosave is paused. Keep this tab open and check the latest draft or download your copy.')
    return false
@@ -169,4 +197,8 @@ export function autosave(form, editor) {
  window.addEventListener('beforeunload', event => {
   if (!isSaved()) { event.preventDefault(); event.returnValue = '' }
  })
+ function ready() { status.textContent = 'Changes save automatically as a draft.' }
+ if (returning) window.addEventListener('pageshow', compareReturned)
+ else if (isSaved()) ready()
+ else changed()
 }

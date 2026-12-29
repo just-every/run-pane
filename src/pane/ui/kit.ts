@@ -4,6 +4,10 @@ export const escape = (value: unknown): string => String(value ?? '').replace(/[
 export const key = () => `<input type="hidden" name="idempotency" value="${crypto.randomUUID()}">`
 export const hidden = (name: string, value: string) => `<input type="hidden" name="${escape(name)}" value="${escape(value)}">`
 export const form = (action: string, fields: string, label: string, kind = '') => `<form method="post" action="${action}" class="action-form">${key()}${fields}<button type="submit"${kind ? ` class="${kind}"` : ''}>${escape(label)}</button></form>`
+/** The editor scripts replace this when they start. If they never arrive, the form's own button still saves. */
+export const saveStatus = (button: string) => `<span role="status" data-save-status>Autosave is starting. If this message stays, choose “${button}” before you leave.</span>`
+/** Both editors import pane-draft.mjs. Fetching it alongside keeps the wait to one trip. */
+export const autosaveScript = (file: string) => `<link rel="modulepreload" href="/pane-draft.mjs"><script type="module" src="/${file}"></script>`
 export const short = (value: string) => escape(value.slice(0, 8))
 export const initials = (name: string) => escape(name.trim().split(/\s+/).slice(0, 2).map(part => part[0] ?? '').join('').toUpperCase() || '?')
 

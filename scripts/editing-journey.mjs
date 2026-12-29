@@ -343,6 +343,15 @@ async function bodyRecovery(tab,peer,{url,readURL,read,kind},width) {
  await tab.reload()
  assert.equal(await tab.locator('[data-layout-canvas] [data-gallery] img').getAttribute('alt'),description,'A text merge preserves the other writer’s image description')
  assert.deepEqual(saves.splice(0),['disconnected',409,200],'Only an explicit merge against the refreshed version combines the edits')
+
+ // The unwanted description was committed. Undo has to replace it, not skip it as unchanged.
+ await tab.locator('[data-layout-canvas] [data-gallery]').click()
+ const unwanted=await holdSave(()=>tab.locator('[data-gallery-alt]').fill(`Wrong sign, ${kind} ${width}.`),tab,saveURL)
+ await unwanted.disconnect();await check.waitFor()
+ await undo.click();await checkDraft(combined)
+ await merge.click();await saved(tab);await tab.reload()
+ assert.equal(await tab.locator('[data-layout-canvas] [data-gallery] img').getAttribute('alt'),description,'Undo after a lost reply restores the image description')
+ assert.deepEqual(saves.splice(0),['disconnected',200])
  tab.off('response',record)
  tab.off('requestfailed',lost)
 }
@@ -411,6 +420,53 @@ async function bodyEditors() {
    } finally {await context.close()}
   }
  } finally {await owner.close();await fixture.stop()}
+}
+// The fields work before their script arrives, and keep working if it never does.
+async function lateScript(width) {
+ const tab=await a.newPage(),script='**/pane-draft.mjs',arrival=Promise.withResolvers()
+ const status=tab.locator('[data-save-status][role=status]'),original=await draftBody()
+ tab.setDefaultTimeout(20000);await tab.setViewportSize({width,height:1000})
+ try {
+  await tab.route(script,async route=>{await arrival.promise;await route.continue()})
+  await tab.goto(services,{waitUntil:'commit'})
+  const early=original+`\n\nTyped before the script ${width}.`
+  await text(tab).fill(early)
+  const waiting=await status.innerText()
+  arrival.resolve();await saved(tab)
+  assert.equal(await draftBody(),early,'The first words are saved without another edit')
+  await tab.getByRole('button',{name:'Undo',exact:true}).click();await saved(tab)
+  assert.equal(await draftBody(),original)
+
+  await tab.unroute(script);await tab.route(script,route=>route.abort('connectionreset'))
+  await tab.goto(services)
+  const manual=original+`\n\nSaved with the button ${width}.`
+  await text(tab).fill(manual)
+  assert.equal(await status.innerText(),waiting,'A missing script never promises an automatic save')
+  await capture(tab,`script-missing-${width}`)
+  await Promise.all([tab.waitForURL(url=>url.searchParams.has('notice')),tab.getByRole('button',{name:'Prepare draft revision',exact:true}).click()])
+  assert.equal(await draftBody(),manual)
+  await tab.unroute(script);await tab.goto(services)
+  assert.notEqual(await status.innerText(),waiting)
+  await text(tab).fill(original);await saved(tab)
+ } finally {await tab.close()}
+}
+// The browser puts this tab's older words back over someone else's newer draft.
+async function backToNewerDraft(width) {
+ const tab=await a.newPage(),original=await draftBody(),mine=original+`\n\nBefore leaving ${width}.`,newer=original+`\n\nSaved while away ${width}.`
+ tab.setDefaultTimeout(20000);await tab.setViewportSize({width,height:1000})
+ try {
+  await tab.goto(services);await text(tab).fill(mine);await saved(tab)
+  await tab.goto(about)
+  await other.goto(services);await text(other).fill(newer);await saved(other)
+  await tab.goBack()
+  await tab.getByRole('button',{name:'Check latest draft'}).click()
+  await tab.locator('[data-latest]').filter({hasText:`Saved while away ${width}.`}).waitFor()
+  assert.equal(await text(tab).inputValue(),mine,'The older words stay in the tab to compare')
+  await Promise.all([tab.waitForEvent('domcontentloaded'),tab.locator('[data-load]').click()])
+  assert.equal(await text(tab).inputValue(),newer)
+  assert.equal(await draftBody(),newer,'Going back never replaces the newer draft')
+  await text(tab).fill(original);await saved(tab)
+ } finally {await tab.close()}
 }
 async function canvasSelection(width) {
  await page.setViewportSize({width,height:1000})
@@ -496,6 +552,9 @@ try {
   await page.goto(services)
   const initialLive=await liveServices()
   if(fixtureRuntime){
+   await lateScript(width)
+   await backToNewerDraft(width)
+   await page.goto(services)
    await navigationDuringSave(width)
    assert.equal(await liveServices(),initialLive,'Leaving the editor never publishes')
    console.log(`PAGE-006 at ${width}: draft A → committed B → reopened A, later edit saved, refusal retained, competing draft preserved, live Services unchanged.`)

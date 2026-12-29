@@ -7,7 +7,7 @@ for (const form of document.querySelectorAll('form[data-post-editor],form[data-c
  const targetId = fields.namedItem(collection ? 'item' : 'id').value
  // Omit an unchanged library so a text merge keeps newer image descriptions.
  // Posts first need their own copy of any images borrowed from the site.
- let hasLibrary = collection, savedMedia = fields.media.value
+ let hasLibrary = collection, savedMedia = fields.media.defaultValue
  form.addEventListener('formdata', ({formData}) => {
   if (hasLibrary && fields.media.value === savedMedia) formData.delete('media')
  })
@@ -38,7 +38,7 @@ for (const form of document.querySelectorAll('form[data-post-editor],form[data-c
   if (matches(fields.sections.value, fields.title?.value, fields.slug?.value))
    return collection ? 'The description text matches this tab. Check formatting and images too.'
     : 'The title, URL and text match this tab. Check formatting and images too.'
-  if (matches(attempted.sections, attempted.title, attempted.slug))
+  if (attempted && matches(attempted.sections, attempted.title, attempted.slug))
    return 'The saved words match your last save attempt. Your edits in this tab differ.'
   return collection ? 'The saved description differs from this tab.' : 'The saved title, URL or text differs from this tab.'
  }
@@ -52,5 +52,7 @@ for (const form of document.querySelectorAll('form[data-post-editor],form[data-c
   revision, describe, comparison,
   adopt(revision) { hasLibrary = revision.hasLibrary },
   saved(revision, sent) { savedMedia = sent.media },
+  // The draft may now hold these images, so undoing the change must send them again.
+  unconfirmed(sent) { if (sent.media !== savedMedia) savedMedia = null },
  })
 }

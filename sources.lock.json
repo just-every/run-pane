@@ -828,7 +828,7 @@
       "executable": false
     },
     "public/pane-draft.mjs": {
-      "sha256": "ca60c3fb323de81b25c8776a46d3a11271240a31074683e548639490643475f0",
+      "sha256": "224ad5f7eb6e774b0632b16e9fd7cff65e59507e9aa7a9f08466612c79e47343",
       "executable": false
     },
     "public/pane-editor.css": {
@@ -888,7 +888,7 @@
       "executable": false
     },
     "public/pane-post-autosave.js": {
-      "sha256": "1a1120d6fb595e2e37aa02873234011c2ddce3f92c29eaa246fa9f247b0ff119",
+      "sha256": "30979a7427375b7f9f8c36d5da88f938e265811a8171a1431336dfd02467d70e",
       "executable": false
     },
     "public/pane-post-details.mjs": {
@@ -1452,7 +1452,7 @@
       "executable": false
     },
     "scripts/editing-journey.mjs": {
-      "sha256": "ad5059d54c370092712fc72e832f773fa837c76bcf98f85059475d617b3fe0a1",
+      "sha256": "ea54313308a59472b3845640eaa6a39dfc8890410f55a5d6a5370c369b60da59",
       "executable": false
     },
     "scripts/edition-authoring/adopt.mjs": {
@@ -5160,7 +5160,7 @@
       "executable": false
     },
     "src/pane/ui/canvas.ts": {
-      "sha256": "b111aa16d34657b07f436ce5d889f6dd4a229f69468411179ffb7ba0b0cdc3af",
+      "sha256": "8513fb196b27014943ecd0c55bc3080b20d964dc148c8df52428b27eaff8559f",
       "executable": false
     },
     "src/pane/ui/changes.ts": {
@@ -5192,7 +5192,7 @@
       "executable": false
     },
     "src/pane/ui/editor.ts": {
-      "sha256": "c3c143a6c3e13e4e0e297fb8019ddd167f6407ded8039ce41851cb0bc8b28ff5",
+      "sha256": "67e8caab5ae8b5b6d83a3d0859f4b573dbd87a99297dd654f86bac004cde4dcf",
       "executable": false
     },
     "src/pane/ui/form-notices.ts": {
@@ -5224,7 +5224,7 @@
       "executable": false
     },
     "src/pane/ui/kit.ts": {
-      "sha256": "7b44481627a053f84a60700addb9a5625ee78e69c3e41b681a1597742f43efd3",
+      "sha256": "d536d76b02d1a67e053e43c795967dbd9691b4fa252651ec19e0821dcdba6896",
       "executable": false
     },
     "src/pane/ui/lifecycle.ts": {
@@ -5612,7 +5612,7 @@
       "executable": false
     },
     "tests/import-browser-runtime.mjs": {
-      "sha256": "faad1dab95b5d2ae5457f5ea18d2ccdd02ffecf5894006a76f3d5544711f104b",
+      "sha256": "f15e4854df707b4cb18e05f028599d81d015e767d178351d29552880a62361ad",
       "executable": false
     },
     "tests/import-crawl-edge.mjs": {
