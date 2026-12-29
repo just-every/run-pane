@@ -45,6 +45,14 @@ for (const form of document.querySelectorAll('form[data-autosave]')) {
    if (reading && draft === null) return null
    if (typeof draft?.id === 'string' && draft.id && Array.isArray(draft.site?.pages)) return draft
   },
+  // The same page in the newer draft, wherever it lives now.
+  address(latest) {
+   const page = latestPage(latest), url = new URL(location.href)
+   if (id !== undefined && !page) return
+   if (page) url.searchParams.set('page', page.slug)
+   return url
+  },
+  gone: 'This page is deleted in the saved draft. To keep your changes, restore it in Page trash in another tab, then check again.',
   describe, comparison, adopt,
   report(summary) { if (note) cue.data = summary + ' ' },
   saved(revision) { form.dispatchEvent(new CustomEvent('panedraftsaved',{detail:revision})) },

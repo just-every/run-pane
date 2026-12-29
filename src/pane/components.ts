@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Site, Page } from './model'
+import { fieldSlug } from './pages'
 import { normalizeSections, sectionText, type Section } from './sections'
 export type Component = {id:string; name:string; section:Section}
 export function normalizeComponents(value:unknown):Component[]|undefined {
@@ -37,7 +38,7 @@ export function componentsFromForm(site:Site,input:Record<string,unknown>):Site 
  const pages=site.pages.map(page=>{
   let sections=page.sections
   for(const component of components??[]){
-   const choice=input['placement.'+page.slug+'.'+component.id]
+   const choice=input['placement.'+fieldSlug(input,page)+'.'+component.id]
    if(choice===undefined)continue
    const existing=sections?.find(section=>section.component===component.id)
    if(choice==='detach'&&existing)sections=sections!.map(section=>section===existing?({...section,component:undefined}):section)

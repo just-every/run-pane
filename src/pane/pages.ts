@@ -16,6 +16,8 @@ export function starterPage(layout: unknown): Pick<Page,'body'|'layout'> {
  return {layout:layout as StarterLayout,body:starterLayouts[layout as StarterLayout].body}
 }
 export const pageId = (page: Page) => page.id ?? page.slug
+/** An open page editor keeps naming its fields after the address it opened, wherever that page or address is now. */
+export const fieldSlug = (input: Record<string,unknown>, page: Page, slug = page.slug) => input.pageId === undefined || typeof input.slug !== 'string' ? slug : input.pageId === pageId(page) ? input.slug : slug === input.slug ? '' : slug
 export const activePages = (site: Site) => site.pages.filter(page => !page.deleted)
 export const homeSlug = (site: Site) => site.home ?? activePages(site).find(page => page.slug === 'home')?.slug ?? activePages(site)[0]?.slug
 export const pagePath = (site: Site, slug: string) => slug === homeSlug(site) ? '/site' : '/site/' + slug.split('/').map(encodeURIComponent).join('/')

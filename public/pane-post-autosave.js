@@ -49,7 +49,7 @@ for (const form of document.querySelectorAll('form[data-post-editor],form[data-c
  autosave(form, {
   saveURL: form.action, readURL: collection ? '/api/pane/collections' : '/api/pane/posts',
   filename: collection ? 'my-item-description.json' : 'my-post-draft.json',
-  revision, describe, comparison,
+  revision, describe, comparison, address: () => location.href,
   adopt(revision) { hasLibrary = revision.hasLibrary },
   saved(revision, sent) { savedMedia = sent.media },
   // The draft may now hold these images, so undoing the change must send them again.

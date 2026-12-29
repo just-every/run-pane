@@ -468,6 +468,33 @@ async function backToNewerDraft(width) {
   await text(tab).fill(original);await saved(tab)
  } finally {await tab.close()}
 }
+// An older tab still holds what someone else has replaced. A merge adds only this tab's own change.
+async function mergeKeepsNewer(width) {
+ const tab=await a.newPage(),merge=tab.getByRole('button',{name:'Save merged draft',exact:true})
+ const pages=async()=>Object.fromEntries((await (await page.request.get(origin+'/api/pane')).json()).draft.site.pages.map(item=>[item.slug,item]))
+ const before=await pages(),title=other.getByLabel('Page title',{exact:true})
+ const renamed=`Hat care ${width}`,mine=`Two friends opened the workshop ${width}.`,theirs=`The workshop opened in spring ${width}.`
+ tab.setDefaultTimeout(20000);await tab.setViewportSize({width,height:1000})
+ try {
+  await tab.goto(about);await other.goto(services)
+  await title.fill(renamed);await saved(other)
+  await text(tab).fill(mine);await merge.click();await saved(tab)
+  assert.deepEqual([(await pages()).services.title,(await pages()).about.body],[renamed,mine],'A merge keeps the title someone else saved')
+  await tab.getByRole('button',{name:'Undo',exact:true}).click();await saved(tab)
+  assert.deepEqual([(await pages()).services.title,(await pages()).about.body],[renamed,before.about.body],'Undo after a merge keeps it too')
+
+  // Both change the same words. The saved ones are named before they can be replaced.
+  await other.goto(about);await text(other).fill(theirs);await saved(other)
+  await text(tab).fill(mine)
+  await tab.locator('.draft-replaced li').filter({hasText:theirs}).waitFor()
+  await capture(tab,`merge-replaces-${width}`)
+  assert.equal((await pages()).about.body,theirs)
+  await merge.click();await saved(tab)
+  assert.deepEqual([(await pages()).services.title,(await pages()).about.body],[renamed,mine])
+  await text(tab).fill(before.about.body);await saved(tab)
+  await other.goto(services);await title.fill(before.services.title);await saved(other)
+ } finally {await tab.close()}
+}
 async function canvasSelection(width) {
  await page.setViewportSize({width,height:1000})
  await page.goto(origin+'/app/canvas?page=services')
@@ -554,6 +581,7 @@ try {
   if(fixtureRuntime){
    await lateScript(width)
    await backToNewerDraft(width)
+   await mergeKeepsNewer(width)
    await page.goto(services)
    await navigationDuringSave(width)
    assert.equal(await liveServices(),initialLive,'Leaving the editor never publishes')

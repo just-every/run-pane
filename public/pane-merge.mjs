@@ -1,0 +1,169 @@
+// "Save merged draft" starts from the newer saved draft and adds only what this
+// tab changed. `known` holds the values this tab last saw saved, `mine` holds its
+// values now, `saved` those of the newer draft. `attempted` is a write whose
+// reply was lost: it may be in the draft, so undoing it is a change as well.
+const brandImages = {logo: 'Logo', favicon: 'Favicon', social: 'Social image'}
+const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+const blank = value => [undefined, null, false, ''].includes(value)
+const words = value => typeof value === 'string' ? value.replace(/\r\n?/g, '\n').normalize('NFC').trim() : value
+/** Compare as the server stores: trimmed words, and an unset field is an empty one. */
+function same(a, b) {
+ if (blank(a) && blank(b)) return true
+ if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((value, index) => same(value, b[index]))
+ if (plain(a) && plain(b)) return Object.keys({...a, ...b}).every(key => same(a[key], b[key]))
+ return words(a) === words(b)
+}
+const all = (values, test) => values.every(value => value === undefined || test(value))
+const listed = value => Array.isArray(value) && value.every(item => plain(item) && typeof item.id === 'string')
+const names = value => Array.isArray(value) && value.every(item => typeof item === 'string')
+// Pages, sections and brand images merge part by part. A block, an image or any other entry
+// stays whole, so its words, formatting and position always belong together.
+// So does a list that was replaced and shares no entry with the one opened here.
+const parted = value => plain(value) && (!Object.keys(value).length || Array.isArray(value.pages) || Array.isArray(value.blocks) || typeof value.slug === 'string' || Object.hasOwn(brandImages, Object.keys(value)[0]))
+
+const related = (known, saved) => !known?.length || saved.some(item => known.some(other => other.id === item.id))
+
+/** `note(path, saved, both)` hears each change this tab adds, and whether the newer draft changed the same thing. */
+const merge = ({known, attempted = known, mine, saved}, note = () => {}) => combine({known, attempted, mine, saved}, note, [])
+function combine(versions, note, path) {
+ const {known, attempted, mine, saved} = versions, values = Object.values(versions)
+ if (same(mine, saved) || same(mine, known) && same(mine, attempted)) return saved
+ const part = (key, read) => combine(Object.fromEntries(Object.entries(versions).map(([name, value]) => [name, value && read(value)])), note, [...path, key])
+ if (mine && saved && all(values, parted)) {
+  const result = {}
+  for (const key of Object.keys({...saved, ...mine})) {
+   const value = part(key, version => version[key])
+   if (value !== undefined) result[key] = value
+  }
+  return result
+ }
+ if (mine && saved && all(values, listed) && related(known, saved)) {
+  const kept = [...new Set([...saved, ...mine].map(item => item.id))]
+   .map(id => [id, part(id, version => version.find(item => item.id === id))]).filter(([, value]) => value !== undefined)
+  return arrange(new Map(kept), versions, both => note([...path, 'order'], undefined, both))
+ }
+ if (mine && saved && names(mine) && names(saved)) {
+  const before = [...known ?? [], ...attempted ?? []]
+  return [...saved.filter(name => mine.includes(name) || !before.includes(name)), ...mine.filter(name => !saved.includes(name) && !(known ?? []).includes(name))]
+ }
+ note(path, saved, !same(saved, known) && !same(saved, attempted))
+ return mine
+}
+// Keep the newer order unless this tab moved something, then place what only the other list has after its neighbour.
+function arrange(items, {known = [], attempted = [], mine, saved}, moved) {
+ const ids = list => list.map(item => item.id)
+ const differs = (one, other) => !same(ids(one).filter(id => ids(other).includes(id)), ids(other).filter(id => ids(one).includes(id)))
+ const mineMoved = differs(mine, known) || differs(mine, attempted)
+ if (mineMoved && differs(mine, saved)) moved(differs(saved, known) && differs(saved, attempted))
+ const [first, second] = (mineMoved ? [mine, saved] : [saved, mine]).map(ids)
+ const order = first.filter(id => items.has(id))
+ for (const [index, id] of second.entries()) if (items.has(id) && !order.includes(id)) {
+  const before = second.slice(0, index).findLast(other => order.includes(other))
+  order.splice(before === undefined ? 0 : order.indexOf(before) + 1, 0, id)
+ }
+ return order.map(id => items.get(id))
+}
+
+const pageParts = {title: 'Title', slug: 'Address', folder: 'Folder', hidden: 'Hidden from menus', deleted: 'Deleted'}
+const structureParts = {home: 'Home page', notFound: 'Not-found page'}
+const short = value => value.length > 200 ? value.slice(0, 200) + '…' : value
+const read = value => value ? JSON.parse(value) : undefined
+export const editable = root => [...root.querySelectorAll('input[name]:not([type=hidden]), textarea[name], select[name]')]
+
+/** This form beside the same form opened on a newer draft. */
+export function draftFields(form, fields) {
+ const address = form.elements.namedItem('slug')?.value, pageId = form.elements.namedItem('pageId')?.value
+ let known, lost, newer, draft
+ const untouched = (name, mine) => same(mine[name], known[name]) && same(mine[name], (lost ?? known)[name])
+
+ /** Name a change as the editor sees it. An empty name belongs to a change already listed. */
+ function label(field, path, mine) {
+  const [first, id, key] = path
+  if (field.name === 'structure') {
+   if (first !== 'pages') return structureParts[first]
+   if (id === 'order') return 'Page order'
+   const title = [newer.get(field.name)?.value, mine].map(value => read(value)?.pages.find(page => page.id === id)?.title).find(Boolean) ?? id
+   if (!key) return 'Page “' + title + '”'
+   // The page being edited has its own fields for these.
+   return key in pageParts && !(id === pageId && ['title', 'hidden'].includes(key)) ? title + ': ' + pageParts[key] : ''
+  }
+  if (field.name === 'sections') return first === 'order' ? 'Section order' : key === 'order' ? 'Block order' : path.length === 3 ? 'Text block' : 'Section'
+  if (field.name === 'media') return 'Image library'
+  if (field.name === 'brand') return brandImages[first] ?? 'Brand images'
+  const own = field.labels?.[0], group = field.closest('fieldset')?.querySelector('legend')?.textContent.trim()
+  const text = [...own?.childNodes ?? []].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.data).join(' ').trim() || field.getAttribute('aria-label') || field.name
+  return group ? group + ': ' + text : text
+ }
+ function shown(field, path, value) {
+  if (field.tagName === 'SELECT') return newer.get(field.name)?.selectedOptions[0]?.textContent ?? ''
+  if (['home', 'notFound'].includes(path[0])) return read(newer.get(field.name).value).pages.find(page => page.id === value)?.title ?? 'None'
+  if (value === undefined) return path.at(-1) === 'order' ? 'A different order' : ''
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  return typeof value === 'string' ? value || 'Empty' : value?.text ?? ''
+ }
+ function combine(mine, note) {
+  return Object.fromEntries(fields.map(field => {
+   const name = field.name, other = newer.get(name), tell = note && ((path, saved, both) => note(field, path, saved, both))
+   if (untouched(name, mine)) return [name, other ? other.value : mine[name]]
+   // The newer form has no such field, for example because another page is the home page now.
+   if (!other) { tell?.([], undefined, true); return [name, mine[name]] }
+   const versions = {known: known[name], attempted: (lost ?? known)[name], mine: mine[name], saved: other.value}
+   if (!field.hidden) return [name, merge(versions, tell)]
+   const parsed = Object.fromEntries(Object.entries(versions).map(([version, value]) => [version, read(value)])), merged = merge(parsed, tell)
+   return [name, same(merged, parsed.saved) ? other.value : JSON.stringify(merged)]
+  }))
+ }
+ return {
+  combine,
+  get known() { return known },
+  get lost() { return lost },
+  /** The draft holds these values. */
+  confirm(values) { known = values; lost = undefined },
+  /** The draft may hold these values. */
+  doubt(values) { lost = values },
+  /** Read the same editor from the newer draft. */
+  async open(url, revision) {
+   const response = await fetch(url, {cache: 'no-store'})
+   const other = response.ok ? new DOMParser().parseFromString(await response.text(), 'text/html').querySelector('form[data-autosave]') : null
+   if (other?.elements.namedItem('base')?.value !== revision.id) throw Error()
+   draft = revision
+   // Someone may have changed the page's address. This tab keeps the names it opened with.
+   const moved = other.elements.namedItem('slug')?.value
+   const named = name => ['page.', 'placement.'].reduce((name, kind) => name.startsWith(kind + moved + '.') ? kind + address + name.slice(kind.length + moved.length) : name, name)
+   newer = new Map(editable(other).map(field => [named(field.name), field]))
+  },
+  /** List what a merge adds, and the saved values it replaces: those both sides changed, and the text of a page deleted here. */
+  changes(mine) {
+   const added = new Set(), replaced = new Map()
+   combine(mine, (field, path, saved, conflict) => {
+    const name = label(field, path, mine[field.name])
+    if (!name) return
+    added.add(name)
+    const deleting = field.name === 'structure' && path[2] === 'deleted' && !saved
+    if (deleting) replaced.set(name, short(draft.site.pages.find(page => (page.id ?? page.slug) === path[1]).body))
+    else if (conflict) replaced.set(name, short(shown(field, path, saved)))
+   })
+   return {added: [...added], replaced: [...replaced]}
+  },
+  /** From here on, this form posts what a fresh tab would, plus the changes made here. */
+  take(mine) {
+   const group = name => name.startsWith('page.') ? name : name.split('.')[0]
+   const kept = new Set(fields.filter(field => !newer.has(field.name) && !untouched(field.name, mine)).map(field => group(field.name)))
+   for (const old of form.querySelectorAll('[data-newer-field]')) old.remove()
+   for (const field of fields) {
+    const other = newer.get(field.name)
+    // Leaving a field out keeps its saved value.
+    field.disabled = !other && !kept.has(group(field.name))
+    if (field.tagName === 'SELECT' && other) for (const option of other.options) if (![...field.options].some(own => own.value === option.value)) field.append(option.cloneNode(true))
+   }
+   const own = new Set(fields.map(field => field.name))
+   for (const [name, other] of newer) if (!own.has(name)) {
+    const field = document.createElement('input')
+    field.type = 'hidden'; field.name = name; field.value = other.value; field.dataset.newerField = ''
+    form.append(field)
+   }
+   known = Object.fromEntries(fields.map(({name}) => [name, newer.get(name)?.value ?? known[name]]))
+   lost = undefined
+  },
+ }
+}

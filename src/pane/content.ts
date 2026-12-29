@@ -21,7 +21,7 @@ import { importedBody, importedText } from './import-body'
 import { normalizeAutomations } from './schedules'
 import { schedulesFromForm } from './ui/schedule-form'
 import { normalizePageLinks, pageLinksFromText } from './page-extras'
-import { activePages, cleanSlug, folderName, normalizePageOrganization, pageId, pagePath, redirectOffers, structureFromForm, starterPage } from './pages'
+import { activePages, cleanSlug, fieldSlug, folderName, normalizePageOrganization, pageId, pagePath, redirectOffers, structureFromForm, starterPage } from './pages'
 import { normalizeRedirects } from './redirects'
 import { redirectsFromForm } from './ui/redirect-settings'
 import { normalizeNavigation, normalizeSocials } from './navigation'
@@ -202,14 +202,14 @@ export async function siteFromForm(db: D1Database, input: Record<string, unknown
  return normalizeSite(componentsFromForm(normalizeSite({...site, customCode:codeFromForm(input,site.customCode,'code.site.'), name: field('name',site.name), description: field('description',site.description), analyticsCampaigns: typeof input.analyticsCampaigns === 'string' ? input.analyticsCampaigns.split(/\r?\n/).map(label=>label.trim()).filter(Boolean) : site.analyticsCampaigns, goals: typeof input.goals === 'string' ? goalsFromText(input.goals) : site.goals, analytics: analyticsFromForm(input,site.analytics), responseDays: input.responseDays !== undefined ? input.responseDays : site.responseDays, inquiryNotice: input.inquiryNotice !== undefined ? input.inquiryNotice : site.inquiryNotice,
  pages: site.pages.map(page => {
   const original = base?.pages.find(old => pageId(old) === pageId(page))
-  const slug = input.pageId === pageId(page) && typeof input.slug === 'string' ? input.slug : original?.slug ?? page.slug
+  const slug = fieldSlug(input,page,original?.slug)
   const changed = (name:string,previous:unknown) => input[name] !== undefined && input[name] !== previous
   const title = changed(`page.${slug}.title`,original?.title) ? field(`page.${slug}.title`) : page.title
   const visibility = input[`page.${slug}.hidden`]
   const hidden = visibility !== undefined && visibility !== (original?.hidden ? 'yes':'no') ? visibility === 'yes' : page.hidden
   const canvas=input.pageId===pageId(page)&&typeof input.sections==='string'?normalizeSections(JSON.parse(input.sections)):undefined
   if(canvas&&page.sections?.some(section=>section.component))throw Error('Detach reusable components before editing their local layout.')
-  return {...page,customCode:input.slug===page.slug?codeFromForm(input,page.customCode,'code.page.'):page.customCode,title,hidden,formId:input[`page.${slug}.formId`]!==undefined?(String(input[`page.${slug}.formId`])||undefined):page.formId,business:businessFromForm(input,page),body:canvas?sectionText(canvas):field(`page.${slug}.body`,page.body),...(canvas?{sections:canvas,layout:undefined}:{}),
+  return {...page,customCode:input.slug===slug?codeFromForm(input,page.customCode,'code.page.'):page.customCode,title,hidden,formId:input[`page.${slug}.formId`]!==undefined?(String(input[`page.${slug}.formId`])||undefined):page.formId,business:businessFromForm(input,{...page,slug}),body:canvas?sectionText(canvas):field(`page.${slug}.body`,page.body),...(canvas?{sections:canvas,layout:undefined}:{}),
    replySentence: field(`page.${slug}.replySentence`,page.replySentence),
    acknowledgment: input[`page.${slug}.acknowledgment.enabled`] !== undefined ? (input[`page.${slug}.acknowledgment.enabled`] === 'on' ? {subject: field(`page.${slug}.acknowledgment.subject`),text: field(`page.${slug}.acknowledgment.text`),responseTime: field(`page.${slug}.acknowledgment.responseTime`)} : undefined) : page.acknowledgment,
    embed: input[`page.${slug}.embed.url`] !== undefined ? (field(`page.${slug}.embed.url`)?.trim() ? {url:field(`page.${slug}.embed.url`),title:field(`page.${slug}.embed.title`)} : undefined) : page.embed,

@@ -451,13 +451,14 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
    if(input.site)input.site={...input.site,blogPosts:previousAccess?.blogPosts,...(!owner?{blogs:previousAccess?.blogs,libraryFiles:previousAccess?.libraryFiles}:{})}
    if((!owner||scopes)&&input.site?.styles!==undefined&&JSON.stringify(input.site.styles)!==JSON.stringify(previousAccess?.styles))return json({error:'Only the native owner changes site styles.'},403)
    const proposed=normalizeSite(input.site?{...input.site,...(!owner&&actor.role!=='admin'&&previousAccess?.posts?{posts:previousAccess.posts}:{})}:await siteFromForm(env.DB,input))
+   // A valid save from an older draft is compared before roles are. Its editor has not seen what the newer one changed.
+   if(typeof input.base==='string'&&input.base!==(currentAccess?.id??''))throw new DraftConflict(currentAccess?revision(currentAccess):null)
    if((!owner||scopes)&&JSON.stringify(proposed.styles??null)!==JSON.stringify(previousAccess?.styles??null))return json({error:'Only the native owner changes site styles.'},403)
    if((!owner||scopes)&&(JSON.stringify(proposed.customCode??null)!==JSON.stringify(previousAccess?.customCode??null)||proposed.pages.some(page=>JSON.stringify(page.customCode??null)!==JSON.stringify(previousAccess?.pages.find(old=>(old.id??old.slug)===(page.id??page.slug))?.customCode??null))))return json({error:'Only the owner authors custom code.'},403)
    if(scopes&&previousAccess&&(['posts','blogs','libraryFiles'] as const).some(key=>JSON.stringify(proposed[key]??null)!==JSON.stringify(previousAccess[key]??null)))return json({error:'This integration cannot change posts, blog settings or the file library. Leave them out to keep them as they are.'},403)
    if(scopes&&proposed.inquiryNotice!==previousAccess?.inquiryNotice)return json({error:'Only a person decides whether the site owner is emailed about each new inquiry.'},403)
    if((!owner||scopes&&previousAccess)&&(JSON.stringify(proposed.forms??null)!==JSON.stringify(previousAccess?.forms??null)||JSON.stringify(proposed.access??null)!==JSON.stringify(previousAccess?.access??null)||proposed.pages.some(page=>JSON.stringify(page.access??null)!==JSON.stringify(previousAccess?.pages.find(old=>(old.id??old.slug)===(page.id??page.slug))?.access??null))))return json({error:'Only the owner changes forms and access.'},403)
-   // A save from an older draft is compared first: the owner may have closed a page since.
-   if((!owner||scopes)&&previousAccess&&opensAccess(previousAccess,proposed))if(typeof input.base==='string'&&input.base!==currentAccess!.id)throw new DraftConflict(revision(currentAccess!));else return json({error:'Only the owner changes access. This change would open a protected page.'},403)
+   if((!owner||scopes)&&previousAccess&&opensAccess(previousAccess,proposed))return json({error:'Only the owner changes access. This change would open a protected page.'},403)
    if(!caps.includes('settings:write')){
     const latest=await env.DB.prepare('SELECT * FROM pane_revisions ORDER BY created_at DESC,id DESC LIMIT 1').first()
     const current=latest?revision(latest).site:null

@@ -1,8 +1,9 @@
 // Drafts use the same native session, origin checks and immutable revisions as Prepare.
 // Each editor selects the revision it can compare. Only a new page with no
 // base can accept a null draft. An unreadable revision never enables a merge.
+import {draftFields, editable} from './pane-merge.mjs'
+
 export function autosave(form, editor) {
- const editable = root => [...root.querySelectorAll('input[name]:not([type=hidden]), textarea[name], select[name]')]
  const values = fields => Object.fromEntries(fields.map(field => [field.name, field.value]))
  const fields = editable(form), state = () => values(fields)
  const signature = value => JSON.stringify(value)
@@ -11,7 +12,9 @@ export function autosave(form, editor) {
  const comparison = conflict.querySelector('[data-latest]'), merge = conflict.querySelector('[data-merge]'), load = conflict.querySelector('[data-load]')
  const guidance = conflict.querySelector('p') ?? document.createElement('p')
  comparison.tabIndex = 0
- comparison.before(guidance)
+ const replaced = document.createElement('div')
+ replaced.className = 'draft-replaced'
+ comparison.before(guidance, replaced)
  const check = document.createElement('button'), copy = conflict.querySelector('[data-copy]'), mergeLabel = merge.textContent
  check.type = 'button'; check.className = merge.className; check.textContent = 'Check latest draft'
  merge.before(check)
@@ -21,7 +24,9 @@ export function autosave(form, editor) {
  // sent, so those first words count as an edit.
  const original = form.cloneNode(true)
  original.reset()
- let history = [values(editable(original))], index = 0, saved = signature(history[0]), timer, pending, latest, attempted, blocked = false
+ let history = [values(editable(original))], index = 0, saved = signature(history[0]), timer, pending, latest, mergeable, attempted, noted, blocked = false
+ const edits = draftFields(form, fields)
+ edits.confirm(history[0])
  let returning = performance.getEntriesByType('navigation')[0]?.type === 'back_forward'
  const isSaved = () => !pending && !blocked && signature(state()) === saved
  const buttons = () => { undo.disabled = index === 0; redo.disabled = index === history.length - 1 }
@@ -30,10 +35,16 @@ export function autosave(form, editor) {
   if (status.textContent !== message) status.textContent = message
   editor.report?.(summary)
  }
+ // Leave a note for Back: which draft holds these words, or that none does, and
+ // the values last seen saved, which tell an edit from an older saved value.
+ function remember(draft) {
+  const {known, lost} = edits
+  if (noted?.draft === draft && noted.known === known && noted.lost === lost) return
+  noted = {draft, known, lost}
+  window.history.replaceState({...window.history.state, paneDraft: noted}, '')
+ }
  function reportChanges(unchanged) {
-  // Leave a note for Back: which draft holds these words, or that none does.
-  const paneDraft = unchanged ? base.value : null
-  if (window.history.state?.paneDraft !== paneDraft) window.history.replaceState({...window.history.state, paneDraft}, '')
+  remember(unchanged ? base.value : null)
   if (unchanged) report('Draft saved.', 'Not published.')
   else report('Unsaved changes.')
  }
@@ -67,17 +78,36 @@ export function autosave(form, editor) {
   return pending
  }
  function describeComparison() {
-  guidance.textContent = editor.describe(latest, attempted) + ' “Save merged draft” writes your fields over this version. “Use latest draft” discards your local edits.'
+  replaced.replaceChildren()
+  if (!mergeable) { guidance.textContent = editor.gone + ' “Use latest draft” discards your local edits.'; return }
+  const {added, replaced: values} = edits.changes(state())
+  guidance.textContent = editor.describe(latest, attempted) + ' “Save merged draft” keeps this saved version' +
+   (added.length ? ' and adds your changes: ' + added.join(', ') + '.' : '. This tab has no other changes to add.') + ' “Use latest draft” discards your local edits.'
+  if (!values.length) return
+  const lead = document.createElement('strong'), list = document.createElement('ul')
+  lead.textContent = '“Save merged draft” replaces these saved values with yours.'
+  for (const [name, value] of values) {
+   const item = document.createElement('li')
+   item.textContent = name + (value ? '. Saved: ' + value : '')
+   list.append(item)
+  }
+  replaced.append(lead, list)
  }
- function compare(revision) {
+ // The same editor, opened on the newer draft, shows what a merge starts from.
+ async function open(revision) {
+  const address = editor.address(revision)
+  if (address) await edits.open(address, revision)
+  return Boolean(address)
+ }
+ function compare(revision, open = false) {
   // An interrupted write may itself be the latest revision. Never guess who saved it.
-  blocked = true; latest = revision
+  blocked = true; latest = revision; mergeable = open
   conflict.querySelector('h2,h3').textContent = latest ? 'Latest saved draft' : latest === null ? 'No saved draft yet' : 'Check what was saved'
   if (latest) describeComparison()
-  else guidance.textContent = 'Your edits are still in this tab. Download a copy before closing it.'
-  check.hidden = latest !== undefined
+  else { replaced.replaceChildren(); guidance.textContent = 'Your edits are still in this tab. Download a copy before closing it.' }
+  merge.hidden = latest === undefined || Boolean(latest) && !mergeable
+  check.hidden = !merge.hidden
   load.hidden = !latest
-  merge.hidden = latest === undefined
   merge.textContent = latest === null ? 'Save my draft' : mergeLabel
   comparison.textContent = latest ? editor.comparison(latest) : ''
   comparison.scrollTop = 0
@@ -90,14 +120,16 @@ export function autosave(form, editor) {
  function compareReturned() {
   if (!returning) return
   returning = false
-  const words = state()
-  if (signature(words) === saved || window.history.state?.paneDraft === base.value) {
-   history = [words]; saved = signature(words)
+  const words = state(), sent = history[0], note = window.history.state?.paneDraft
+  history = [words]
+  if (signature(words) === saved || note?.draft === base.value) {
+   saved = signature(words); edits.confirm(words)
    ready()
    return
   }
+  edits.confirm(Object.fromEntries(Object.entries(sent).map(([name, value]) => [name, words[name] === value ? value : note?.known?.[name] ?? value])))
+  if (note?.lost) edits.doubt(note.lost)
   compare()
-  changed()
   restore(words)
   report('Your earlier edits are back in this tab.', 'Autosave is paused. Check the latest draft before saving them.')
  }
@@ -109,7 +141,7 @@ export function autosave(form, editor) {
    if (!response.ok) throw Error()
    const draft = editor.revision(await response.json(), true)
    if (!draft && !(draft === null && !base.value)) throw Error()
-   compare(draft)
+   compare(draft, Boolean(draft) && await open(draft))
    if (draft) report('Compare before leaving.', 'The latest draft is shown below. Autosave is paused.')
    else report('No saved draft found.', 'Your edits are still here. Choose Save my draft to try again.')
   } catch {
@@ -130,8 +162,9 @@ export function autosave(form, editor) {
    const response = await fetch(editor.saveURL, {method: 'POST', body, headers: {Accept: 'application/json'}})
    const result = await response.json()
    if (response.status === 409) {
-    const newer = editor.revision(result?.latest)
-    compare(newer)
+    let newer = editor.revision(result?.latest), ready = false
+    try { ready = Boolean(newer) && await open(newer) } catch { newer = undefined }
+    compare(newer, ready)
     if (newer) report('Conflict: your changes have not replaced the newer draft.', 'Compare both versions.')
     else report('Draft not saved.', 'The latest version is unavailable. Check again or download your copy.')
     return false
@@ -143,6 +176,7 @@ export function autosave(form, editor) {
    const revision = response.ok && editor.revision(result)
    if (!revision) throw Error()
    adopt(revision); saved = sent
+   edits.confirm(attempted)
    editor.saved?.(revision, attempted)
    const unchanged = signature(state()) === sent
    reportChanges(unchanged)
@@ -150,6 +184,7 @@ export function autosave(form, editor) {
    return true
   } catch {
    editor.unconfirmed?.(attempted)
+   edits.doubt(attempted); remember(null)
    compare()
    report('Save not confirmed.', 'Autosave is paused. Keep this tab open and check the latest draft or download your copy.')
    return false
@@ -171,8 +206,16 @@ export function autosave(form, editor) {
  })
  merge.addEventListener('click', () => {
   if (!blocked || latest === undefined || !form.reportValidity()) return
-  if (latest) adopt(latest)
-  blocked = false; conflict.hidden = true; save()
+  if (latest) {
+   // Undo and Redo keep what the newer draft changed as well.
+   history = history.map(values => edits.combine(values))
+   edits.take(state())
+   adopt(latest); saved = signature(edits.known)
+   editor.saved?.(latest, edits.known)
+  }
+  blocked = false; conflict.hidden = true
+  if (latest) restore(history[index])
+  save()
  })
  load.addEventListener('click', () => {
   if (!blocked || !latest) return
