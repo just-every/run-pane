@@ -3,6 +3,8 @@ import { homeSlug, pageId } from '../pages'
 // What a draft changes against the live site, page by page and paragraph by
 // paragraph (by position), so the editor marks exactly what publishing changes.
 import type { Page, Site } from '../model'
+import { usDefaults } from '../locale'
+import { normalizeNavigation } from '../navigation'
 import { paragraphs } from '../public-view'
 import { normalizeSearch } from '../search-settings'
 
@@ -17,7 +19,8 @@ export function pageChange(draft: Page, live: Page | undefined, translationChang
   const removed = Math.max(0, before.length - after.length), title = draft.title !== live.title
   const search = JSON.stringify(normalizeSearch(draft.search ?? {})) !== JSON.stringify(normalizeSearch(live.search ?? {}))
   const embed = JSON.stringify(draft.embed) !== JSON.stringify(live.embed)
-  const structure = translationChanged || JSON.stringify([draft.slug,draft.folder,draft.hidden,draft.deleted,draft.searchBox,draft.links,draft.layout,draft.business,draft.access,draft.formId,draft.sections,draft.customCode]) !==JSON.stringify([live.slug,live.folder,live.hidden,live.deleted,live.searchBox,live.links,live.layout,live.business,live.access,live.formId,live.sections,live.customCode])
+  const organization = (page: Page) => JSON.stringify([page.slug,page.folder,page.hidden,page.deleted,page.searchBox,page.links ?? [],page.layout,page.business,page.access,page.formId,page.sections,page.customCode])
+  const structure = translationChanged || organization(draft) !== organization(live)
     // The words of an imported page are counted as paragraphs. Only its headings, links and pictures are something else.
     || draft.body === live.body && draft.importedHtml !== live.importedHtml
   const acknowledgment = JSON.stringify(draft.acknowledgment) !== JSON.stringify(live.acknowledgment)
@@ -25,13 +28,32 @@ export function pageChange(draft: Page, live: Page | undefined, translationChang
   return { structure,search, embed, acknowledgment, replySentence, analytics: false, changed: structure || acknowledgment || replySentence || embed || search || title || removed > 0 || marks.some(mark => mark !== 'same'), title, marks, removed }
 }
 
+// The first edit can spell out defaults that the public page already uses.
+// Compare them here only. Revision identity and review still use the saved data.
+function sharedSettings(site: Site, other: Site, pages = site.pages) {
+  const navigation = site.navigation ?? (other.navigation && {
+    ...normalizeNavigation(undefined, site.pages), details: site.description,
+  })
+  return JSON.stringify([site.name, site.description, site.media, site.brand, site.forms, site.access,
+    site.locale ?? usDefaults, navigation, site.socials ?? {}, homeSlug(site), site.notFound,
+    site.folders, site.redirects ?? [], pages.map(pageId)])
+}
+
 /** Every page's change, keyed by slug; all unchanged when the draft is the live site. */
 export function siteChanges(draft: Site | undefined, live: Site | undefined, same: boolean): Record<string, PageChange> {
   const stylesChanged=!same&&JSON.stringify(draft?.styles??null)!==JSON.stringify(live?.styles??null)
   const campaigns = !same && JSON.stringify(draft?.analyticsCampaigns ?? []) !== JSON.stringify(live?.analyticsCampaigns ?? [])
   const goals = !same && JSON.stringify(draft?.goals ?? []) !== JSON.stringify(live?.goals ?? [])
+  const home = draft && homeSlug(draft)
+  const shared = !same && draft && live && sharedSettings(draft, live,
+    draft.pages.filter(page => live.pages.some(old => pageId(old) === pageId(page)))) !== sharedSettings(live, draft)
   // A page that went to the trash before it was ever public changes nothing for a visitor.
-  return Object.fromEntries((draft?.pages ?? []).filter(page => !page.deleted || live?.pages.some(old => pageId(old) === pageId(page) && !old.deleted)).map(page => [page.slug, {...pageChange(page, same ? page : live?.pages.find(candidate => pageId(candidate) === pageId(page)), !same && translationSource(draft,pageId(page)) !== translationSource(live,pageId(page))), ...(stylesChanged?{styles:true,changed:true}:{}), ...(page.slug === homeSlug(draft!) && !same && JSON.stringify([draft?.media,draft?.brand,draft?.forms,draft?.access,draft?.locale,draft?.navigation,draft?.socials,draft?.home,draft?.notFound,draft?.folders,draft?.redirects,draft?.pages.filter(page=>live?.pages.some(old=>pageId(old)===pageId(page))).map(p=>p.id ?? p.slug)]) !== JSON.stringify([live?.media,live?.brand,live?.forms,live?.access,live?.locale,live?.navigation,live?.socials,live?.home,live?.notFound,live?.folders,live?.redirects,live?.pages.map(p=>p.id ?? p.slug)]) ? {structure:true,changed:true} : {}), ...((campaigns || goals) && page.slug === homeSlug(draft!) ? {analytics: campaigns, goals, changed: true} : {})}]))
+  return Object.fromEntries((draft?.pages ?? []).filter(page => !page.deleted || live?.pages.some(old => pageId(old) === pageId(page) && !old.deleted)).map(page => [page.slug, {
+    ...pageChange(page, same ? page : live?.pages.find(candidate => pageId(candidate) === pageId(page)), !same && translationSource(draft,pageId(page)) !== translationSource(live,pageId(page))),
+    ...(stylesChanged ? {styles:true, changed:true} : {}),
+    ...(page.slug === home && shared ? {structure:true, changed:true} : {}),
+    ...((campaigns || goals) && page.slug === home ? {analytics: campaigns, goals, changed: true} : {}),
+  }]))
 }
 
 /** "the title and 2 paragraphs": what one page's change touches, for a sentence. */

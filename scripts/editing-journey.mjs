@@ -74,10 +74,34 @@ async function reopenServices(expected) {
  await page.waitForURL(services)
  assert.equal(await text(page).inputValue(),expected,'Reopening Services reads the last edit')
 }
+async function unconfirmed(refusal) {
+ const check=page.getByRole('button',{name:'Check latest draft',exact:true})
+ await page.locator('[data-conflict]').waitFor()
+ await checkSaveCue()
+ assert.notEqual(await page.locator('[data-publication-note]').innerText(),refusal,'Losing the reply is not a refusal')
+ assert.equal(await check.isEnabled(),true)
+ assert.equal(await page.locator('[data-copy]').isVisible(),true)
+ assert.equal(await page.locator('[data-merge]').isVisible(),false)
+ assert.equal(await page.locator('[data-load]').isVisible(),false)
+ await cancelClose()
+ await dock('about').click()
+ assert.equal(page.url(),services)
+ return check
+}
+async function checkLatest(check) {
+ const [read]=await Promise.all([page.waitForResponse(origin+'/api/pane'),check.click()])
+ assert.equal(read.request().method(),'GET')
+ assert.equal(read.status(),200)
+ await page.locator('[data-latest]').waitFor()
+ await checkSaveCue()
+ return page.locator('[data-latest]').innerText()
+}
 async function navigationDuringSave(width) {
  const saves=[]
  const record=response=>{if(response.url()===autosave)saves.push(response.status())}
+ const disconnected=request=>{if(request.url()===autosave)saves.push('disconnected')}
  page.on('response',record)
+ page.on('requestfailed',disconnected)
  const first=await undoAndLeave(width)
  await first.release()
  await reopenServices(first.original)
@@ -111,6 +135,7 @@ async function navigationDuringSave(width) {
  await refused.release()
  await page.locator('[data-save-status]').filter({hasText:/^Draft not saved/}).waitFor()
  await checkSaveCue()
+ const refusal=await page.locator('[data-publication-note]').innerText()
  assert.deepEqual(saves.splice(0),[200,400])
  assert.equal(page.url(),services)
  assert.equal(await text(page).inputValue(),refused.original)
@@ -122,17 +147,44 @@ async function navigationDuringSave(width) {
  await reopenServices(refused.original)
  assert.deepEqual(saves.splice(0),[200],'Correcting the title permits an explicit retry')
 
- // B committed, but the tab never heard back. A still needs protection after the error.
+ // The corrective write committed A. Checking can recover it without another write.
+ const corrected=await undoAndLeave(width)
+ const correction=await holdSave(corrected.release)
+ assert.equal(await draftBody(),corrected.original)
+ await correction.disconnect()
+ const check=await unconfirmed(refusal)
+ await capture(page,`unconfirmed-save-${width}`)
+ const local=corrected.original+`\n\nLocal only ${width}.`
+ await text(page).fill(local)
+ const latest=await checkLatest(check)
+ assert.ok(latest.includes(corrected.original) && !latest.includes(corrected.edit))
+ assert.equal(await text(page).inputValue(),local,'Checking keeps edits made after the lost response')
+ const comparison=page.locator('[data-conflict] p'), different=await comparison.innerText()
+ await page.getByRole('button',{name:'Undo',exact:true}).click()
+ assert.equal(await text(page).inputValue(),corrected.original)
+ assert.notEqual(await comparison.innerText(),different,'The text comparison follows Undo')
+ await capture(page,`unconfirmed-undo-${width}`)
+ await Promise.all([page.waitForEvent('domcontentloaded'),page.locator('[data-load]').click()])
+ await dock('about').click()
+ await reopenServices(corrected.original)
+ assert.deepEqual(saves.splice(0),[200,'disconnected'],'No retry or overwrite after the corrective reply was lost')
+
+ // When only B committed, Undo is still local. Checking must not replay it.
  const lost=await undoAndLeave(width)
  await lost.disconnect()
- await page.locator('[data-save-status]').filter({hasText:/^Draft not saved/}).waitFor()
- await checkSaveCue()
- await cancelClose()
- await dock('about').click()
- await page.locator('[data-conflict]').waitFor()
- await checkSaveCue()
+ const compare=await unconfirmed(refusal)
+ assert.ok((await checkLatest(compare)).includes(lost.edit))
  assert.equal(await text(page).inputValue(),lost.original)
  assert.equal(await draftBody(),lost.edit)
+ assert.deepEqual(saves.splice(0),['disconnected'],'Comparison only reads the latest saved draft')
+ // A real intervening write must still refuse a merge based on the old comparison.
+ const intervening=`Change during recovery ${width}.`
+ await other.goto(services)
+ await text(other).fill(lost.edit+'\n\n'+intervening);await saved(other)
+ await page.getByRole('button',{name:'Save merged draft',exact:true}).click()
+ await page.locator('[data-latest]').filter({hasText:intervening}).waitFor()
+ await checkSaveCue()
+ assert.equal(await text(page).inputValue(),lost.original)
  await page.getByRole('button',{name:'Save merged draft',exact:true}).click()
  await saved(page)
  await checkSaveCue()
@@ -165,6 +217,7 @@ async function navigationDuringSave(width) {
  assert.equal(await draftBody(),remote)
  assert.deepEqual(saves,[200,409],'Using the newer draft discards locally without another write')
  page.off('response',record)
+ page.off('requestfailed',disconnected)
 }
 async function canvasSelection(width) {
  await page.setViewportSize({width,height:1000})
@@ -190,6 +243,52 @@ async function canvasSelection(width) {
  assert.equal(body.split('\n')[0],words,'The draft retains the words shown after Undo')
  assert.ok(body.includes(question))
  await capture(page,`canvas-selection-${width}`)
+}
+// Use a fresh local store so the first edit starts from implicit defaults,
+// without changing the published site shared by the other journeys.
+async function firstEdit() {
+ const fresh=await import('../tests/browser-runtime.mjs?first-edit')
+ const context=await browser.newContext()
+ try {
+  await fresh.bootstrap(context)
+  const tab=await context.newPage(), headers={Origin:fresh.origin}
+  const setup=await context.request.post(fresh.origin+'/setup',{headers,form:{confirm:'yes'},maxRedirects:0})
+  assert.equal(setup.status(),303)
+  const site=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
+  const draft=await context.request.post(fresh.origin+'/api/pane/prepare',{headers,data:{site}})
+  assert.equal(draft.status(),200)
+  const published=await context.request.post(fresh.origin+'/api/pane/publish',{headers,data:{revision:(await draft.json()).id}})
+  assert.equal(published.status(),200)
+  const live=async()=> (await context.request.get(fresh.origin+'/site/about')).text()
+  const before=await live()
+  async function changed(...expected) {
+   await saved(tab)
+   await tab.reload()
+   const flags=await tab.locator('.dock .brick:has(.brick-flag)').evaluateAll(links=>links.map(link=>new URL(link.href).searchParams.get('page')))
+   assert.deepEqual(flags,expected)
+   assert.equal(parseInt(await tab.locator('.pagebar .pill-changes').innerText(),10),expected.length)
+  }
+  for(const width of [1440,390]){
+   await tab.setViewportSize({width,height:1000})
+   await tab.goto(fresh.origin+'/app?page=about')
+   const title=tab.getByLabel('Page title',{exact:true}), original=await title.inputValue(), body=await text(tab).inputValue()
+   await title.fill(original+' today');await text(tab).fill(body+' New hours.')
+   await changed('about')
+   await title.fill(original);await text(tab).fill(body)
+   await changed()
+   await tab.locator('.page-links > summary').click()
+   await tab.locator('#page-links').fill('Visit | /site/hours')
+   await tab.locator('.navigation-settings > summary').click()
+   await tab.locator('#navigation-details').fill('Open on Saturdays.')
+   await changed('home','about')
+   assert.equal(await live(),before)
+   await tab.locator('.page-links > summary').click()
+   await tab.locator('#page-links').fill('')
+   await tab.locator('.navigation-settings > summary').click()
+   await tab.locator('#navigation-details').fill(site.description)
+   await changed()
+  }
+ } finally {await context.close();await fresh.stop()}
 }
 try {
  if(fixtureRuntime){
@@ -253,7 +352,8 @@ try {
   const live=await liveServices()
   for(const width of [1440,390])await canvasSelection(width)
   assert.equal(await liveServices(),live,'Canvas edits stay in the draft')
-  console.log('Save cues followed refusal and recovery. Canvas selection followed typing, Undo and FAQ edits at 1440 and 390.')
+  await firstEdit()
+  console.log('At 1440 and 390 both lost replies were compared before recovery, canvas words followed typing and Undo, and restoring the first edits cleared only the expected page flags.')
  }
  console.log('PAGE-006 browser journey passed at 1440 and 390: autosave, tab reopen, five undo/redo steps, comparison, copy download, merge and latest selection without changing the live site.')
 } catch(error) {try{await capture(page,'editing-failure')}catch{};throw error} finally {await browser.close();if(import.meta.main)await fixtureRuntime?.stop()}

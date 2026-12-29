@@ -240,7 +240,8 @@
 .pane .draft-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pane .draft-tools [role=status] { flex-basis: 100%; font-size: 13px; }
 .pane [data-conflict] { min-width: 0; padding: 12px; border: 1px solid var(--pn-action); border-radius: 10px; }
-.pane [data-conflict][hidden] { display: none; }
+.pane [data-conflict][hidden], .pane [data-conflict] [hidden] { display: none; }
+.pane .canvas-tools [data-conflict] > button { margin: 4px 8px 4px 0; }
 .pane [data-latest] { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; max-height: 240px; overflow-y: auto; }
 /* Scoped to the collapsed organizer inside the existing edit card. */
 .pane .page-organization-content { display: grid; gap: 12px; min-width: 0; margin-top: 12px; }

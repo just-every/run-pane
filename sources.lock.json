@@ -776,7 +776,7 @@
       "executable": false
     },
     "public/pane-autosave.js": {
-      "sha256": "cf79f5b9865988a1cbdb18bf7db7969975b328debdf68c6f923e670f7655995c",
+      "sha256": "f90ad2050eb7b834115558cc041ccf630507a1899e82adde65f4842f439e2848",
       "executable": false
     },
     "public/pane-base.css": {
@@ -828,7 +828,7 @@
       "executable": false
     },
     "public/pane-editor.css": {
-      "sha256": "a251d6dee0d3cb2e53f9186e827ef7ddb5ac7e29902373e96bc3762876780ae4",
+      "sha256": "bd1244eeab46604f80b997ead16b8d68b29da4db913d6800161f08ca1fd601ab",
       "executable": false
     },
     "public/pane-embeds.js": {
@@ -1448,7 +1448,7 @@
       "executable": false
     },
     "scripts/editing-journey.mjs": {
-      "sha256": "25dba1f1afcb4671be590be3ffb31cfd3470f04143e732a97945cee5cfaa3002",
+      "sha256": "06c14a61e4fab90a57b02bdec4fb5b707459503a5524ca99eea2e08646aa2abf",
       "executable": false
     },
     "scripts/edition-authoring/adopt.mjs": {
@@ -5160,7 +5160,7 @@
       "executable": false
     },
     "src/pane/ui/changes.ts": {
-      "sha256": "09a959d7db4fabee4159f3a6e65372497acde8be7849b976a20ccf3bf8101251",
+      "sha256": "47c803ad758c832ff96cc539e6c984f737814d302c7d89f9a658548ec662000c",
       "executable": false
     },
     "src/pane/ui/collection-canvas-target.ts": {
