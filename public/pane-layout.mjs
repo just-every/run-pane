@@ -5,6 +5,8 @@ import {richMarkup} from './pane-rich.mjs'
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const height=value=>({auto:'auto',small:'160px',medium:'320px',large:'480px',full:'100vh'}[value??'auto'])
 export const faqText=items=>items.map(({question,answer})=>[question,answer].filter(Boolean).join('\n')).join('\n\n')
+/** Canonical reading order is the stored order, independent of visual overlap. */
+export const sectionText=sections=>sections.flatMap(section=>section.blocks.map(block=>[block.text,block.caption,block.attribution].filter(Boolean).join('\n')).filter(Boolean)).join('\n\n')
 export function layoutRules(sections){return sections.flatMap(section=>{
  const target=`[data-section="${section.id}"]`,phone=section.phone??{}
  const rules=[`${target} [data-image-block],${target} [data-quote-block]{margin:0}`,`${target}{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:${section.gap}px;padding:${section.paddingTop}px 0 ${section.paddingBottom}px;background:${section.background??'transparent'};min-height:${height(section.height)}}`,...section.blocks.map(block=>`${target} [data-block="${block.id}"]{grid-column:${block.column}/span ${block.span};grid-row:${block.row};z-index:${block.order};text-align:${block.align};align-self:${block.vertical};min-width:0}`)]

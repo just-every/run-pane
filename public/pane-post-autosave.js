@@ -1,32 +1,56 @@
-for(const form of document.querySelectorAll('form[data-post-editor],form[data-collection-editor]')){
- const collection=form.hasAttribute('data-collection-editor')
- const revision=value=>collection?value?.id:value?.base
- const latestBody=value=>collection?value?.site?.collections?.find(item=>item.id===form.elements.collection.value)?.items.find(item=>item.id===form.elements.item.value)?.values[form.elements.field.value]:value?.posts?.find(post=>post.id===form.elements.id.value)?.content
- const fields=[...form.querySelectorAll('input[name]:not([type=hidden]),textarea[name]')],base=form.elements.base,status=form.querySelector('[data-save-status]'),conflict=form.querySelector('[data-conflict]'),undo=form.querySelector('[data-undo]'),redo=form.querySelector('[data-redo]')
- const state=()=>Object.fromEntries(fields.map(field=>[field.name,field.value])),signature=()=>JSON.stringify(state())
- let states=[state()],index=0,saved=signature(),timer,pending,blocked=false,failed=false,latest
- const buttons=()=>{undo.disabled=index===0;redo.disabled=index===states.length-1}
- function changed(record=true){if(record&&signature()!==JSON.stringify(states[index])){states=states.slice(0,index+1);states.push(state());index++}buttons();clearTimeout(timer);status.textContent=signature()===saved?'Draft saved. Not published.':'Unsaved changes.';if(!blocked&&signature()!==saved)timer=setTimeout(save,600)}
- function restore(value){for(const field of fields)field.value=value[field.name]??'';form.dispatchEvent(new Event('draftrestore'));changed(false)}
- async function save(){
-  clearTimeout(timer)
-  if(pending){await pending;if(!failed&&!blocked&&signature()!==saved)return save();return}
-  if(blocked||signature()===saved)return
-  if(!form.checkValidity()){status.textContent='Complete the required fields to save your draft.';return}
-  const sent=signature();failed=false;status.textContent='Saving draft…'
-  pending=(async()=>{try{
-   const response=await fetch(form.action,{method:'POST',headers:{Accept:'application/json'},body:new FormData(form)}),result=await response.json()
-   if(response.status===409){blocked=true;latest=result.latest;conflict.hidden=false;form.querySelector('[data-latest]').textContent=JSON.stringify(latestBody(latest)??null,null,2);status.textContent='Compare the latest draft. Your work is retained.';return}
-   if(!response.ok)throw Error(result.error??'The draft could not be saved.')
-   base.value=revision(result);saved=sent;status.textContent=signature()===saved?'Draft saved. Not published.':'Unsaved changes.'
-  }catch(error){failed=true;status.textContent=error.message+' Your work is retained.'}finally{pending=null}})()
-  await pending;if(!failed&&!blocked&&signature()!==saved)timer=setTimeout(save,600)
+import {autosave} from './pane-draft.mjs'
+import {sectionText} from './pane-layout.mjs'
+
+for (const form of document.querySelectorAll('form[data-post-editor],form[data-collection-editor]')) {
+ const collection = form.hasAttribute('data-collection-editor'), fields = form.elements
+ // "item" is also a method on form.elements.
+ const targetId = fields.namedItem(collection ? 'item' : 'id').value
+ // Omit an unchanged library so a text merge keeps newer image descriptions.
+ // Posts first need their own copy of any images borrowed from the site.
+ let hasLibrary = collection, savedMedia = fields.media.value
+ form.addEventListener('formdata', ({formData}) => {
+  if (hasLibrary && fields.media.value === savedMedia) formData.delete('media')
+ })
+ // Native list reads and post saves use {base, posts/collections}. Collection
+ // writes and an owner's post conflict carry a site revision instead.
+ function revision(value) {
+  const id = value?.site ? value.id : value?.base, site = value?.site ?? value
+  if (typeof id !== 'string' || !id) return
+  let content, post
+  if (collection) {
+   const group = site.collections?.find(group => group.id === fields.collection.value)
+   const item = group?.items.find(item => item.id === targetId)
+   const field = group?.fields.find(field => field.id === fields.field.value)
+   if (!item || field?.type !== 'richText') return
+   content = item.values[field.id]
+   if (content === undefined && !field.required) content = {body: ''}
+  } else {
+   post = site.posts?.find(post => post.id === targetId && !post.deleted)
+   content = post?.content
+   if (typeof content?.title !== 'string' || typeof content.slug !== 'string') return
+  }
+  if (typeof content?.body === 'string') return {id, content, hasLibrary: collection || Array.isArray(post.media)}
  }
- form.addEventListener('input',()=>changed());form.addEventListener('change',()=>changed())
- undo.addEventListener('click',()=>{if(index){index--;restore(states[index])}});redo.addEventListener('click',()=>{if(index<states.length-1){index++;restore(states[index])}})
- form.addEventListener('submit',event=>{event.preventDefault();save()})
- form.querySelector('[data-copy]').addEventListener('click',()=>{const link=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(state(),null,2)],{type:'application/json'}));link.href=url;link.download=collection?'my-item-description.json':'my-post-draft.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)})
- form.querySelector('[data-merge]').addEventListener('click',()=>{if(!latest)return;base.value=revision(latest);blocked=false;conflict.hidden=true;save()})
- form.querySelector('[data-load]').addEventListener('click',()=>{if(!latest)return;saved=signature();location.reload()})
- addEventListener('beforeunload',event=>{if(signature()!==saved){event.preventDefault();event.returnValue=''}});buttons()
+ function describe({content}, attempted) {
+  // Matching words alone don't establish authorship, formatting or media.
+  const matches = (sections, title, slug) => sectionText(JSON.parse(sections)).normalize('NFC').trim() === content.body &&
+   (collection || title.normalize('NFC').trim() === content.title && slug === content.slug)
+  if (matches(fields.sections.value, fields.title?.value, fields.slug?.value))
+   return collection ? 'The description text matches this tab. Check formatting and images too.'
+    : 'The title, URL and text match this tab. Check formatting and images too.'
+  if (matches(attempted.sections, attempted.title, attempted.slug))
+   return 'The saved words match your last save attempt. Your edits in this tab differ.'
+  return collection ? 'The saved description differs from this tab.' : 'The saved title, URL or text differs from this tab.'
+ }
+ function comparison({content}) {
+  const words = collection ? content.body || 'Empty description' : content.title + '\nPost URL · ' + content.slug + '\n\n' + content.body
+  return words + '\n\nSaved fields\n' + JSON.stringify(content, null, 2)
+ }
+ autosave(form, {
+  saveURL: form.action, readURL: collection ? '/api/pane/collections' : '/api/pane/posts',
+  filename: collection ? 'my-item-description.json' : 'my-post-draft.json',
+  revision, describe, comparison,
+  adopt(revision) { hasLibrary = revision.hasLibrary },
+  saved(revision, sent) { savedMedia = sent.media },
+ })
 }

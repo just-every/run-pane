@@ -144,5 +144,4 @@ export function normalizeSections(value: unknown): Section[] | undefined {
   return {id,...(section.phone===undefined?{}:{phone:phone(section.phone,false)}),...(section.height===undefined?{}:{height:choice(section.height,['auto','small','medium','large','full'] as const,'auto')}),...(section.component ? {component:String(section.component)} : {}),kind:choice(section.kind,['text','columns'] as const,'text'),ratio:choice(section.ratio,['1:1','1:2','2:1','1:1:1'] as const,'1:1'),gap:number(section.gap,0,160,24),paddingTop:number(section.paddingTop,0,240,32),paddingBottom:number(section.paddingBottom,0,240,32),...(section.background === undefined ? {} : {background:String(section.background).toLowerCase()}),...(section.backgroundImage===undefined?{}:{backgroundImage:normalizeBackground(section.backgroundImage)}),blocks}
  })
 }
-/** Canonical reading order is the stored order, independent of visual overlap. */
-export const sectionText = (sections: Section[]) => sections.flatMap(section => section.blocks.map(block => [block.text,block.caption,block.attribution].filter(Boolean).join('\n')).filter(Boolean)).join('\n\n')
+export {sectionText} from '../../public/pane-layout.mjs'

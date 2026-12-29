@@ -9,7 +9,7 @@ const first = fixtureRuntime?fixtureRuntime.origin:await entry(process.env.PANE_
 if (!first || !second) throw Error('A native local dev entry is required for each isolated browser context.')
 const origin = new URL(first).origin, folder = resolve(process.env.PANE_SCREENSHOTS ?? 'test-results/editing')
 await mkdir(folder,{recursive:true})
-const browser = await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']})
+const browser = await chromium.launch({headless:true,executablePath:process.env.PANE_CHROMIUM_PATH,args:['--use-mock-keychain','--password-store=basic']})
 const a = await browser.newContext(), b = await browser.newContext({acceptDownloads:true})
 let page = await a.newPage()
 const other = await b.newPage()
@@ -41,17 +41,17 @@ async function draftBody() {
  return (await response.json()).draft.site.pages.find(item=>item.slug==='services').body
 }
 // Send the real request to the Worker. Only delivery of its response to the tab waits.
-async function holdSave(start) {
+async function holdSave(start,tab=page,url=autosave) {
  const intercepted=Promise.withResolvers()
- await page.route(autosave,intercepted.resolve,{times:1})
- const [request]=await Promise.all([page.waitForRequest(autosave),start()])
+ await tab.route(url,intercepted.resolve,{times:1})
+ const [request]=await Promise.all([tab.waitForRequest(url),start()])
  assert.equal(request.method(),'POST')
  const route=await intercepted.promise, response=await route.fetch()
  assert.equal(response.status(),200)
  return {release:()=>route.fulfill({response}),disconnect:()=>route.abort('connectionreset')}
 }
-async function cancelClose() {
- const [warning]=await Promise.all([page.waitForEvent('dialog'),page.close({runBeforeUnload:true})])
+async function cancelClose(tab=page) {
+ const [warning]=await Promise.all([tab.waitForEvent('dialog'),tab.close({runBeforeUnload:true})])
  assert.equal(warning.type(),'beforeunload')
  await warning.dismiss()
 }
@@ -219,6 +219,199 @@ async function navigationDuringSave(width) {
  page.off('response',record)
  page.off('requestfailed',disconnected)
 }
+async function bodyRecovery(tab,peer,{url,readURL,read,kind},width) {
+ for(const target of [tab,peer])await target.setViewportSize({width,height:1000})
+ await tab.goto(url)
+ const block=target=>target.getByRole('textbox',{name:'Block text',exact:true}).first()
+ const local=block(tab),original=await local.innerText(),saveURL=await tab.locator('form[data-autosave]').evaluate(form=>form.action)
+ const status=tab.locator('[data-save-status][role=status]'),comparison=tab.locator('[data-latest]')
+ const panel=tab.locator('[data-conflict]'),guidance=panel.locator('p')
+ const check=tab.getByRole('button',{name:'Check latest draft'}),merge=tab.locator('[data-merge]'),load=tab.locator('[data-load]')
+ const back=tab.locator('.canvas-toolbar a'),undo=tab.locator('[data-undo]')
+ const saves=[]
+ const record=response=>{if(response.url()===saveURL)saves.push(response.status())}
+ const lost=request=>{if(request.url()===saveURL)saves.push('disconnected')}
+ tab.on('response',record)
+ tab.on('requestfailed',lost)
+ async function checkDraft(expected) {
+  const [response]=await Promise.all([tab.waitForResponse(readURL),check.click()])
+  assert.equal(response.request().method(),'GET')
+  assert.equal(response.status(),200)
+  await comparison.waitFor()
+  assert.ok((await comparison.innerText()).includes(expected))
+  assert.ok(await comparison.evaluate(node=>node===document.activeElement),'Focus follows the check into the saved text')
+ }
+
+ // The Worker has committed B. Undo to A while its response is still in flight.
+ const sent=`Workshop closes at six, ${kind} ${width}.`
+ const pending=await holdSave(()=>local.fill(sent),tab,saveURL)
+ assert.equal(await read(),sent)
+ await undo.click()
+ assert.equal(await local.innerText(),original)
+ await back.click()
+ assert.equal(tab.url(),url)
+ await pending.disconnect()
+ await check.waitFor()
+ const unconfirmed=await status.innerText()
+ assert.equal(await merge.isVisible(),false)
+ assert.equal(await load.isVisible(),false)
+ await cancelClose(tab)
+ await back.click()
+ assert.equal(tab.url(),url)
+ await tab.locator('form[data-autosave] button[type=submit]').click()
+ const next=`Workshop closes at eight, ${kind} ${width}.`
+ await local.fill(next)
+ const [download]=await Promise.all([tab.waitForEvent('download'),tab.locator('[data-copy]').click()])
+ const copy=JSON.parse(await readFile(await download.path(),'utf8'))
+ assert.equal(JSON.parse(copy.sections)[0].blocks[0].text,next)
+ // Losing the read too must leave the check available and writes paused.
+ await tab.route(readURL,route=>route.abort('connectionreset'),{times:1})
+ await Promise.all([tab.waitForEvent('requestfailed',request=>request.url()===readURL),check.click()])
+ assert.equal(await merge.isVisible(),false)
+ await checkDraft(sent)
+ assert.equal(await local.innerText(),next)
+ assert.equal(await read(),sent)
+ await tab.evaluate(await readFile('node_modules/axe-core/axe.min.js','utf8'))
+ assert.deepEqual(await panel.evaluate(async node=>(await axe.run(node)).violations.map(issue=>issue.id)),[])
+ await capture(tab,`${kind}-lost-reply-${width}`)
+ assert.deepEqual(saves.splice(0),['disconnected'],'Checking and editing the retained copy only read the draft')
+ await merge.click();await saved(tab)
+ assert.equal(await read(),next)
+ assert.deepEqual(saves.splice(0),[200],'The first merge uses the checked base')
+ await tab.reload()
+ assert.equal(await local.innerText(),next)
+
+ // This time the write never reached the Worker. Only the previous merge is saved.
+ const missed=`Saturday opening, ${kind} ${width}.`
+ await tab.route(saveURL,route=>route.abort('internetdisconnected'),{times:1})
+ await local.fill(missed);await check.waitFor()
+ assert.equal(await status.innerText(),unconfirmed)
+ await checkDraft(next)
+ assert.equal(await read(),next)
+ assert.equal(await local.innerText(),missed)
+ const different=await guidance.innerText()
+ await undo.click()
+ assert.equal(await local.innerText(),next)
+ assert.notEqual(await guidance.innerText(),different,'The comparison follows Undo back to the saved words')
+ await tab.locator('[data-redo]').click()
+ await merge.click();await saved(tab)
+ assert.equal(await read(),missed)
+ assert.deepEqual(saves.splice(0),['disconnected',200])
+
+ // An empty text block reaches the section validator and is really refused.
+ const [refusal]=await Promise.all([tab.waitForResponse(saveURL),local.fill('')])
+ assert.equal(refusal.status(),400)
+ await status.filter({hasText:(await refusal.json()).error}).waitFor()
+ assert.equal(await panel.isVisible(),false)
+ assert.equal(await read(),missed)
+ await cancelClose(tab)
+ const fixed=`Open on Saturdays, ${kind} ${width}.`
+ await local.fill(fixed);await saved(tab)
+ assert.equal(await read(),fixed)
+ assert.deepEqual(saves.splice(0),[400,200])
+
+ // A second writer also changes the draft while the comparison is open.
+ const remote=`Closed on Saturdays, ${kind} ${width}.`,newer=remote+' Open Sunday.'
+ await peer.goto(url);await block(peer).fill(remote);await saved(peer)
+ await local.fill(next);await comparison.filter({hasText:remote}).waitFor()
+ assert.equal(await local.innerText(),next)
+ await block(peer).fill(newer);await saved(peer)
+ await merge.click();await comparison.filter({hasText:newer}).waitFor()
+ assert.equal(await local.innerText(),next)
+ assert.equal(await read(),newer)
+ await Promise.all([tab.waitForEvent('domcontentloaded'),load.click()])
+ assert.equal(await local.innerText(),newer)
+ assert.deepEqual(saves.splice(0),[409,409],'A stale merge cannot replace a newer draft, and loading it never writes')
+
+ // Even a matching lost save can become stale before the writer finishes merging.
+ const later=await holdSave(()=>local.fill(sent),tab,saveURL)
+ await later.disconnect()
+ await checkDraft(sent)
+ const matching=await guidance.innerText()
+ await local.fill(next)
+ assert.notEqual(await guidance.innerText(),matching)
+ const description=`Workshop sign, ${kind} ${width}.`
+ await peer.reload();await block(peer).fill(remote)
+ await peer.locator('[data-layout-canvas] [data-gallery]').click()
+ await peer.locator('[data-gallery-alt]').fill(description);await saved(peer)
+ await merge.click();await comparison.filter({hasText:remote}).waitFor()
+ assert.equal(await read(),remote)
+ assert.equal(await local.innerText(),next)
+ const combined=remote+' '+next
+ await local.fill(combined);await merge.click();await saved(tab)
+ assert.equal(await read(),combined)
+ await tab.reload()
+ assert.equal(await tab.locator('[data-layout-canvas] [data-gallery] img').getAttribute('alt'),description,'A text merge preserves the other writer’s image description')
+ assert.deepEqual(saves.splice(0),['disconnected',409,200],'Only an explicit merge against the refreshed version combines the edits')
+ tab.off('response',record)
+ tab.off('requestfailed',lost)
+}
+
+async function bodyEditors() {
+ const fixture=await import('../tests/browser-runtime.mjs?draft-bodies'),{origin}=fixture
+ const owner=await browser.newContext(),ownerTab=await owner.newPage(),headers={Origin:origin}
+ const json=async response=>{assert.equal(response.status(),200);return response.json()}
+ const state=()=>owner.request.get(origin+'/api/pane').then(json)
+ try {
+  await fixture.bootstrap(owner)
+  const setup=await owner.request.post(origin+'/setup',{headers,form:{confirm:'yes'},maxRedirects:0})
+  assert.equal(setup.status(),303)
+  const site=JSON.parse(await readFile('fixtures/static-site.json','utf8'))
+  site.blogs=[{id:'news',title:'News',prefix:'news',pageSize:10,comments:false}]
+  const src='data:image/png;base64,'+(await readFile('public/brand/icon-192.png')).toString('base64')
+  site.media=[{id:'sign',name:'Workshop sign',image:{src,width:192,height:192,decorative:false,alt:'Old sign'}}]
+  site.collections=[{id:'work',title:'Work',prefix:'work',fields:[{id:'details',label:'Details',type:'richText',required:true}],
+   items:[{id:'desk',slug:'desk',title:'Desk',values:{details:{body:'An old oak desk.'}}}]}]
+  const draft=await owner.request.post(origin+'/api/pane/prepare',{headers,data:{site}}).then(json)
+  await owner.request.post(origin+'/api/pane/publish',{headers,data:{revision:draft.id}}).then(json)
+  const live=(await state()).live
+  for(const role of ['author','editor']){
+   const context=await browser.newContext(),member=await context.newPage(),post=role==='author'
+   try {
+    const link=await fixture.invitePerson(owner,{email:role+'@example.test',displayName:'Workshop '+role,roles:[role]})
+    await member.goto(link)
+    await member.getByRole('button',{name:/Confirm/}).click()
+    await member.waitForURL(url=>url.pathname===(post?'/app/posts':'/app'))
+    const created=post&&await context.request.post(origin+'/api/pane/posts/save',{headers,data:{
+     base:draft.id,blog:'news',content:{slug:'repair',title:'Repair notes',body:'A new repair.'},
+    }}).then(json)
+    const id=post&&created.posts[0].id
+    const target=post?{
+     kind:'post',url:origin+'/app/posts/canvas?id='+id,readURL:origin+'/api/pane/posts',
+     read:async()=>(await state()).draft.site.posts.find(post=>post.id===id).content.body,
+    }:{
+     kind:'item',url:origin+'/app/collections/canvas?collection=work&item=desk&field=details',readURL:origin+'/api/pane/collections',
+     read:async()=>(await state()).draft.site.collections[0].items[0].values.details.body,
+    }
+    // The owner starts the gallery from the site library. The author needs a post copy.
+    await ownerTab.goto(target.url)
+    await ownerTab.locator('[data-add-gallery]').click();await saved(ownerTab)
+    // A post author receives just their posts on conflict. The owner gets a revision.
+    await bodyRecovery(member,ownerTab,target,1440)
+    await bodyRecovery(ownerTab,member,target,390)
+    if(post){
+     // Checking a lost title change and accepting it must not reopen a post
+     // the author has since submitted for review.
+     const title=ownerTab.locator('[name=title]'),edited='Saturday repairs'
+     const pending=await holdSave(()=>title.fill(edited),ownerTab,origin+'/app/posts/save')
+     const current=(await state()).draft
+     assert.equal(current.site.posts.find(row=>row.id===id).state,'draft')
+     const review=await context.request.post(origin+'/api/pane/posts/submit',{headers,data:{base:current.id,id}}).then(json)
+     await pending.disconnect()
+     await ownerTab.getByRole('button',{name:'Check latest draft'}).click()
+     await ownerTab.locator('[data-latest]').filter({hasText:edited}).waitFor()
+     await Promise.all([ownerTab.waitForEvent('domcontentloaded'),ownerTab.locator('[data-load]').click()])
+     assert.equal(await title.inputValue(),edited)
+     const retained=(await state()).draft
+     assert.equal(retained.id,review.base)
+     assert.equal(retained.site.posts.find(row=>row.id===id).state,'review')
+    }
+    assert.deepEqual((await state()).live,live)
+    console.log(`${target.kind} at 1440 and 390: lost reply, missed request, refusal and stale merge recovered with the live revision unchanged.`)
+   } finally {await context.close()}
+  }
+ } finally {await owner.close();await fixture.stop()}
+}
 async function canvasSelection(width) {
  await page.setViewportSize({width,height:1000})
  await page.goto(origin+'/app/canvas?page=services')
@@ -295,6 +488,7 @@ try {
   if(import.meta.main)await fixtureRuntime.bootstrap(a)
   else await fixtureRuntime.signIn(page)
   await fixtureRuntime.signIn(other)
+  await bodyEditors()
  }
  else {await page.goto(first);await page.waitForURL(url=>url.pathname==='/app');await other.goto(second);await other.waitForURL(url=>url.pathname==='/app')}
  for (const width of [1440,390]) {
