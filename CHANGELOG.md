@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.1.43 — 2026-12-29
+
+If Pane refuses a save after an earlier one worked, the page bar now says so. Before, it could still say the draft was saved, and an editor could close the tab and lose words. If the reply to a save gets lost, Pane now says the save is not confirmed, stops saving by itself and keeps your words in the tab. You can download a copy, check the latest draft and then decide. It no longer blames another editor for your own save. When you undo back to the published words, no page is marked as changed. The visual canvas now quotes the words as you type, paste or undo.
+
+### Check the draft
+
+Wait for **Draft saved. Not published.** before closing the tab. The page bar and the line beside the fields now give the same result.
+
+If you see **Draft not saved**, read the reason, correct the field and wait for the next save. If you see **Save not confirmed**, the change may or may not be in the draft. Leave the tab open and choose **Download my copy**. Then choose **Check latest draft**. That only reads. Compare the saved version with your fields. **Save merged draft** writes your fields over it. **Use latest draft** discards what is in the tab. If two people edit at once, the second still sees the comparison and nothing is replaced without that choice.
+
+The count of changed pages now ignores settings that Pane fills in by itself on the first edit. A real change to the site name, the menu, the footer or a page is still marked. What gets saved, reviewed and published has not changed.
+
+The editors for the text of a post or collection item do not make the new check yet. If a reply is lost there, copy your words and open the item again in a new tab before you save. Its notice about another editor can mean your own earlier save. This update cannot recover words that were never saved.
+
+### Switch from 0.1.42
+
+Every editor copies unsaved words somewhere private first. Then pause new edits, intake, uploads, tracking, reviews, replies and agent jobs. Let open saves and approved work finish. Keep both stores and the minute cron available until forms, uploads and deliveries drain. Reconcile any uncertain result before proceeding. Record the current Worker version if hosted. Prove a fresh private backup as described in [Back up and restore](docs/BACKUP-RESTORE.md).
+
+There is no new migration, setting, permission or package from 0.1.42. Leave `0074_erased_before.sql` applied and recorded. Keep the current D1 and Live stores and everything in them, the installation identity, settings, keys, grants, rules, approvals and stops. Agent connections stay as they are. Switch the Worker and its matching assets together. Locally stop Pane, switch checkout, run `rer install` and `rer dev`. Hosted, use `rer deploy`. From 0.1.41 or earlier follow the intervening notes too.
+
+After a switch in either direction, everybody reloads every editor tab before editing. Refresh discovery. Compare draft words, revisions and approvals with your records, check the public site signed out, and verify the inbox, grants, stops, pending decisions and scheduled dates. Hold writes on any discrepancy.
+
+### Return to 0.1.42
+
+To undo, repeat the copy, pause, drain and backup. Use the complete signed 0.1.42 Worker and its matching assets at `51a848c2b089d6350510ebcb717dadb89aac02d6` on the same current stores. Keep 0074. Locally use the same switch steps. Hosted, follow **Go back** in OPERATIONS.md with `rer deploy --put-back VERSION_ID` for the recorded version. Never restore an older store or replay mail, forms, jobs or approvals for the return. Reload all editors and repeat the checks above.
+
+0.1.42 brings the misleading signs back. The page bar can say the draft was saved after a later save was refused. A lost reply reads as not saved even when it was, and the next try says another editor saved changes. The canvas can quote earlier words, and pages can stay marked as changed after an undo. There, trust the line beside the fields, keep the tab open after any failure, copy your words and compare the latest draft before you leave.
+
+Checks used fictional data, local Workers and Chromium. No hosted switch, live mail, external provider or other browser was tested.
+
 ## 0.1.42 — 2026-12-29
 
 If you change pickup from 8 am to 6 am, choose Undo while Pane is saving and open another page, the editor now waits for both saves. Reopen the draft and it says 8 am. A refused save keeps your words on screen. In History you can compare pictures, bylines and labels before restoring a post or collection item. To keep a colleague’s changes, open the current draft and copy just the words you want. Claude Code setup now asks for the key at a hidden prompt.

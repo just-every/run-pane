@@ -41,6 +41,25 @@ compare again. None of these draft actions publishes the site.
 After publishing, choose **Open live site** to check the result. The public
 website at `/site` now serves that revision.
 
+## If a save is refused or not confirmed
+
+The page bar and the line beside the fields give the same result.
+
+- **Draft not saved.** Pane refused the change and gives the reason. Your words
+  are still in the tab. Correct the field and wait for **Draft saved. Not
+  published.** before you leave.
+- **Save not confirmed.** The reply was lost, so the change may or may not be in
+  the draft. Pane stops saving by itself and keeps your words. Leave the tab
+  open and choose **Download my copy**. Then choose **Check latest draft**, which
+  only reads. Compare the saved version with your fields. **Save merged draft**
+  writes your fields over it. **Use latest draft** discards what is in the tab.
+- **Conflict.** A newer draft was saved first and yours has not replaced it.
+  Compare both, edit your fields, then make the same choice.
+
+The editors for the text of a post or collection item do not make this check yet.
+If a reply is lost there, copy your words and open the item again in a new tab
+before you save. Its notice about another editor can mean your own earlier save.
+
 ## Restore one deleted draft page
 
 1. Within 30 days, open **Pages → Pages and folders → Page trash**. You can

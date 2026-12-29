@@ -769,7 +769,19 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.42 use the [switch checklist](../CHANGELOG.md). Copy any unsaved words
+For 0.1.43 use the [switch checklist](../CHANGELOG.md). It has no migration. Every editor copies
+unsaved words somewhere private first. Pause work and drain edits before switching in either
+direction, serve the Worker with its own assets on the same current stores, keep `0074`, and
+reload every editor tab. If the editor says **Save not confirmed**, read the
+[draft and compare](PUBLISHING.md#if-a-save-is-refused-or-not-confirmed) before saving again.
+
+For a return use the whole signed 0.1.42 release after the same pause, drain and backup.
+Never rewind, import or replay work. That version brings the misleading signs back. The page
+bar can say the draft was saved after a later save was refused. A lost reply reads as not
+saved, and the next try blames another editor. Trust the line beside the fields, keep the
+tab open and compare the latest draft before leaving.
+
+**Earlier 0.1.42 switch.** Use the [switch checklist](../CHANGELOG.md). Copy any unsaved words
 somewhere private, pause work and drain edits before switching in either direction.
 Use the matching Worker and assets together. Keep both current stores, approvals and
 `0074`. Reload every editor tab. Compare the saved words and the public site separately.
