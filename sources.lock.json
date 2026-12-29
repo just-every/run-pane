@@ -776,7 +776,7 @@
       "executable": false
     },
     "public/pane-autosave.js": {
-      "sha256": "befeccd8b25cb9ab0a5f1afcbc5d2a469a15695286923ed403881a3882ae523d",
+      "sha256": "2d096f5549d5ce6236e0b6edf126a775f5f2dfb20406e510d542979dae439d4a",
       "executable": false
     },
     "public/pane-base.css": {
@@ -1448,7 +1448,7 @@
       "executable": false
     },
     "scripts/editing-journey.mjs": {
-      "sha256": "64a0a458656c6e73b6027011da4d3cb06ddd7b45e91a1c3a57dc7cbb95eb89d9",
+      "sha256": "dfb15b7a08d826e925d79c8cc0901d2ed7f7daaf4322f8c0efa700c33a3fe67f",
       "executable": false
     },
     "scripts/edition-authoring/adopt.mjs": {
@@ -5536,7 +5536,7 @@
       "executable": false
     },
     "tests/browser-runtime.mjs": {
-      "sha256": "a09ba56b2db40e9efda20fe851725cbc091a4a391ed7d63199771852f46e48f9",
+      "sha256": "3943d878c5aae83fbe308df01b273467eaab60671840510374fa1f364ab3986a",
       "executable": false
     },
     "tests/calendar-upgrade.mjs": {
