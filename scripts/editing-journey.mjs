@@ -16,6 +16,12 @@ const other = await b.newPage()
 for (const tab of [page,other]) tab.setDefaultTimeout(20000)
 const text = tab => tab.getByLabel('Text',{exact:true})
 async function saved(tab) {await tab.waitForFunction(()=>document.querySelector('[data-save-status]')?.textContent==='Draft saved. Not published.')}
+async function checkSaveCue() {
+ const detail=await page.locator('[data-save-status][role=status]').innerText()
+ const note=await page.locator('[data-publication-note]').innerText()
+ // The bar gives the same outcome. The field can add the reason or next step.
+ assert.ok(detail && note.startsWith(detail.split('. ')[0]),`Page bar “${note}” disagrees with “${detail}”`)
+}
 async function capture(tab,name) {
  const comparison=tab.locator('[data-conflict]:not([hidden])')
  if(await comparison.count())await comparison.scrollIntoViewIfNeeded()
@@ -104,10 +110,13 @@ async function navigationDuringSave(width) {
  await page.locator('[name="page.services.title"]').fill('   ')
  await refused.release()
  await page.locator('[data-save-status]').filter({hasText:/^Draft not saved/}).waitFor()
+ await checkSaveCue()
  assert.deepEqual(saves.splice(0),[200,400])
  assert.equal(page.url(),services)
  assert.equal(await text(page).inputValue(),refused.original)
  assert.equal(await draftBody(),refused.edit)
+ await capture(page,`refused-save-${width}`)
+ await cancelClose()
  await page.getByRole('button',{name:'Undo',exact:true}).click()
  await dock('about').click()
  await reopenServices(refused.original)
@@ -117,17 +126,31 @@ async function navigationDuringSave(width) {
  const lost=await undoAndLeave(width)
  await lost.disconnect()
  await page.locator('[data-save-status]').filter({hasText:/^Draft not saved/}).waitFor()
+ await checkSaveCue()
  await cancelClose()
  await dock('about').click()
  await page.locator('[data-conflict]').waitFor()
+ await checkSaveCue()
  assert.equal(await text(page).inputValue(),lost.original)
  assert.equal(await draftBody(),lost.edit)
  await page.getByRole('button',{name:'Save merged draft',exact:true}).click()
  await saved(page)
+ await checkSaveCue()
  assert.equal(await draftBody(),lost.original)
  assert.deepEqual(saves.splice(0),[409,200],'Retry compares the committed write before an explicit merge')
 
+ // A required field can also block the next save before a request is sent.
+ await page.locator('[name="page.services.title"]').fill('')
+ await dock('about').click()
+ assert.equal(page.url(),services)
+ await checkSaveCue()
+ await page.getByRole('button',{name:'Undo',exact:true}).click()
+ await saved(page)
+ await checkSaveCue()
+ assert.deepEqual(saves,[],'Undo back to the saved fields needs no write')
+
  const competing=await undoAndLeave(width)
+ await checkSaveCue()
  const marker=`Newer draft from another editor ${width}.`, remote=competing.original+'\n\n'+marker
  await other.goto(services)
  await text(other).fill(remote);await saved(other)
@@ -142,6 +165,31 @@ async function navigationDuringSave(width) {
  assert.equal(await draftBody(),remote)
  assert.deepEqual(saves,[200,409],'Using the newer draft discards locally without another write')
  page.off('response',record)
+}
+async function canvasSelection(width) {
+ await page.setViewportSize({width,height:1000})
+ await page.goto(origin+'/app/canvas?page=services')
+ await page.locator('[data-layout-device]').selectOption(String(width))
+ const block=page.getByRole('textbox',{name:'Block text',exact:true}).first()
+ const hint=page.locator('[data-layout-selection][role=status]')
+ const words=`Workshop ${width}`, question=`When does workshop ${width} open?`
+ await block.fill('W'.repeat(80))
+ assert.ok(await hint.evaluate(node=>node.scrollWidth<=node.clientWidth && node.getBoundingClientRect().right<=innerWidth),'Long selection hints fit the viewport')
+ await block.fill(words)
+ await page.keyboard.insertText(' hours')
+ assert.equal(await block.innerText(),words+' hours','Typing continues at the same caret')
+ assert.ok((await hint.innerText()).includes(words+' hours'),'The selection follows typing without another click')
+ await page.getByRole('button',{name:'Undo',exact:true}).click()
+ const restored=await hint.innerText()
+ assert.ok(restored.includes(words) && !restored.includes(words+' hours'),'Undo restores the selected words')
+ await page.getByRole('button',{name:'Add FAQ block',exact:true}).click()
+ await page.locator('[data-faq-field="question"]').last().fill(question)
+ assert.ok((await hint.innerText()).includes(question),'The selected FAQ follows the question being edited')
+ await saved(page)
+ const body=await draftBody()
+ assert.equal(body.split('\n')[0],words,'The draft retains the words shown after Undo')
+ assert.ok(body.includes(question))
+ await capture(page,`canvas-selection-${width}`)
 }
 try {
  if(fixtureRuntime){
@@ -200,6 +248,12 @@ try {
   await other.getByRole('button',{name:'Use latest draft',exact:true}).click();await other.waitForLoadState('domcontentloaded')
   await other.waitForFunction(expected=>document.querySelector('#page-text')?.value.includes(expected),`Newest change during comparison ${width}.`)
   await capture(other,`latest-selected-${width}`)
+ }
+ if(fixtureRuntime){
+  const live=await liveServices()
+  for(const width of [1440,390])await canvasSelection(width)
+  assert.equal(await liveServices(),live,'Canvas edits stay in the draft')
+  console.log('Save cues followed refusal and recovery. Canvas selection followed typing, Undo and FAQ edits at 1440 and 390.')
  }
  console.log('PAGE-006 browser journey passed at 1440 and 390: autosave, tab reopen, five undo/redo steps, comparison, copy download, merge and latest selection without changing the live site.')
 } catch(error) {try{await capture(page,'editing-failure')}catch{};throw error} finally {await browser.close();if(import.meta.main)await fixtureRuntime?.stop()}

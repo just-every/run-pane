@@ -10,6 +10,17 @@ let sections=JSON.parse(field.value),sectionId=sections[0].id,blockId,dragged,se
 const sectionFields=['kind','ratio','gap','paddingTop','paddingBottom','height','background'],numeric=['gap','paddingTop','paddingBottom','column','span','row','order']
 const current=()=>sections.find(section=>section.id===sectionId)??sections[0]
 const block=()=>current().blocks.find(block=>block.id===blockId)
+const hint=form.querySelector('[data-layout-selection]'),excerpt=document.createElement('span')
+// Announce a new selection, but don't repeat the instructions on every keystroke.
+excerpt.setAttribute('aria-live','off')
+function updateSelection(message){
+ // Delete takes all of what is selected, so its first words say what that is.
+ const selected=block()
+ const all=(selected?.text??current().blocks.map(item=>item.text).join(' ')).replace(/\s+/g,' ').trim()
+ const words=all&&` It says “${all.slice(0,60)}${all.length>60?'…':''}”.`
+ if(excerpt.textContent!==words)excerpt.textContent=words
+ if(message)hint.replaceChildren(((selected??current()).phone?'Phone override · ':'')+message,excerpt)
+}
 const backgroundPicker=form.querySelector('[data-section-background-picker]')
 const backgroundInputs=[...form.querySelectorAll('[data-section-background-value]')]
 const backgroundReset=form.querySelector('[data-section-background-reset]')
@@ -54,9 +65,7 @@ function settings(){
  for(const item of sections){const node=canvas.querySelector(`[data-section="${item.id}"]`);node?.toggleAttribute('data-phone-override',!!item.phone);for(const text of item.blocks)canvas.querySelector(`[data-block="${text.id}"]`)?.toggleAttribute('data-phone-override',!!text.phone)}
  form.querySelector('[data-device-status]').textContent=isPhone()?'Phone settings are independent. Outlined selections keep their phone overrides. Choose Fit or Desktop to edit shared backgrounds.':'Desktop and tablet use desktop settings. Phone overrides are preserved.'
  const message=block()?.kind==='accordion'?'FAQ block selected. Use Edit questions in the canvas.':block()?.format==='div'?'Text block selected. Place the caret in a paragraph to align it independently.':block()?.kind==='button'?'Button selected. Move it or delete it.':'Text block selected. Edit text on the page or change its layout.'
- // Delete takes all of what is selected, so its first words say what that is.
- const all=(block()?.text??current().blocks.map(item=>item.text).join(' ')).replace(/\s+/g,' ').trim(),words=all&&` It says “${all.slice(0,60)}${all.length>60?'…':''}”.`
- form.querySelector('[data-layout-selection]').textContent=((block()??current()).phone?'Phone override · ':'')+(blockId?message:'Section selected. Drag it or use Move earlier and Move later. Select a block in it to change only that.')+words
+ updateSelection(blockId?message:'Section selected. Drag it or use Move earlier and Move later. Select a block in it to change only that.')
 }
 function mountFaqEditor(node,items,open){
  node.draggable=true
@@ -96,7 +105,10 @@ function render(){
  for(const button of content.querySelectorAll('[data-gallery-open]')){button.removeAttribute('data-gallery-open');button.dataset.tip='Select image';button.setAttribute('aria-label','Select '+button.getAttribute('aria-label').replace(/^Enlarge /,''))}
  syncReadingOrder(content);settings()
 }
-function commit(redraw=true){field.value=JSON.stringify(sections);field.dispatchEvent(new Event('input',{bubbles:true}));if(redraw)render()}
+function commit(redraw=true){
+ field.value=JSON.stringify(sections);field.dispatchEvent(new Event('input',{bubbles:true}))
+ if(redraw)render();else updateSelection()
+}
 backgroundPicker.addEventListener('change',()=>{
  const section=current(),asset=backgroundPicker.value
  if(asset)section.backgroundImage={...backgroundDefaults,...section.backgroundImage,asset}
@@ -252,7 +264,7 @@ canvas.addEventListener('paste',event=>{
  }
  else document.execCommand('insertText',false,event.clipboardData.getData('text/plain'))
  record(node)
- form.querySelector('[data-layout-selection]').textContent='Pasted text styles and safe links kept.'
+ updateSelection('Pasted text styles and safe links kept.')
 })
 // Pointer activation must not replace the selected text with a toolbar caret.
 // Keyboard activation restores the same saved range after focusing its block.

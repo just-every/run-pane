@@ -5,6 +5,10 @@ for (const form of document.querySelectorAll('form[data-autosave]')) {
  const signature = value => JSON.stringify(value)
  const status = form.querySelector('[data-save-status]'), conflict = form.querySelector('[data-conflict]')
  const undo = form.querySelector('[data-undo]'), redo = form.querySelector('[data-redo]')
+ const bar = document.querySelector('[data-live]'), note = bar?.querySelector('[data-publication-note]')
+ // Leave the publication context and its preview link intact while editing.
+ const cue = document.createTextNode('')
+ note?.prepend(cue)
  // Keep the original links. Updating pathname makes href absolute, and the
  // publication note can remove a clicked link while navigation is waiting.
  const previews = document.querySelectorAll('a[href^="/preview/"]')
@@ -13,12 +17,21 @@ for (const form of document.querySelectorAll('form[data-autosave]')) {
  let history = [state()], index = 0, saved = signature(state()), timer, pending, latest, blocked = false
  const isSaved = () => !pending && !blocked && signature(state()) === saved
  const buttons = () => { undo.disabled = index === 0; redo.disabled = index === history.length - 1 }
+ function report(summary, detail) {
+  const message = detail ? summary + ' ' + detail : summary
+  if (status.textContent !== message) status.textContent = message
+  if (note) cue.data = summary + ' '
+ }
+ function reportChanges(unchanged) {
+  if (unchanged) report('Draft saved.', 'Not published.')
+  else report('Unsaved changes.')
+ }
  function changed(record = true) {
   if (record && signature(state()) !== signature(history[index])) { history = history.slice(0, index + 1); history.push(state()); index++ }
   buttons(); clearTimeout(timer)
   if (blocked) return
   const unchanged = isSaved()
-  status.textContent = unchanged ? 'Draft saved. Not published.' : 'Unsaved changes.'
+  reportChanges(unchanged)
   if (!pending && !unchanged) timer = setTimeout(save, 600)
  }
  function restore(value) {
@@ -30,14 +43,12 @@ for (const form of document.querySelectorAll('form[data-autosave]')) {
  }
  function adopt(revision) {
   base.value = revision.id
-  const bar = document.querySelector('[data-live]')
   if (bar && bar.dataset.live !== revision.id) {
    const action = bar.querySelector('[data-publication-action]')
    if (action) action.hidden = false
    const badge = document.querySelector('.pagebar .pill-state')
    if (badge) badge.textContent = 'Draft'
-   const note = bar.querySelector('[data-publication-note]')
-   if (note) note.textContent = 'Draft saved. The owner approves publication.'
+   if (note) note.replaceChildren(cue, 'The owner approves publication.')
   }
   for (const field of document.querySelectorAll('form[action="/app/page-request-review"] input[name=base],form[action="/app/component-create"] input[name=base]')) field.value = revision.id
   for (const action of document.querySelectorAll('form[action="/app/page-publish"]')) action.hidden = true
@@ -50,7 +61,7 @@ for (const form of document.querySelectorAll('form[data-autosave]')) {
   if (pending) return pending
   if (blocked) return false
   if (isSaved()) return true
-  if (!form.checkValidity()) { status.textContent = 'Complete the required fields to save your draft.'; return false }
+  if (!form.checkValidity()) { report('Complete the required fields to save your draft.'); return false }
   pending = write().finally(() => { pending = null })
   return pending
  }
@@ -59,7 +70,7 @@ for (const form of document.querySelectorAll('form[data-autosave]')) {
   // Once sent, this write may commit even if we lose the response. Undoing to
   // the old value is no longer evidence that the draft is saved.
   saved = null
-  status.textContent = 'Saving draft…'
+  report('Saving draft…')
   try {
    const response = await fetch('/app/autosave', {method: 'POST', body, headers: {Accept: 'application/json'}})
    const result = await response.json()
@@ -68,18 +79,18 @@ for (const form of document.querySelectorAll('form[data-autosave]')) {
     const slug = form.elements.slug?.value
     const other = latest?.site.pages.find(page => page.slug === slug)
     form.querySelector('[data-latest]').textContent = form.querySelector('[name=structure], [name=sections]') ? JSON.stringify(latest?.site, null, 2) : other ? [latest.site.name, latest.site.description, other.title, other.body].join('\n\n') : JSON.stringify(latest?.site, null, 2)
-    status.textContent = 'Conflict: your changes have not replaced the newer draft. Compare both versions.'
+    report('Conflict: your changes have not replaced the newer draft.', 'Compare both versions.')
     return false
    }
    if (!response.ok) throw Error(result.error ?? 'Draft could not be saved.')
    adopt(result); saved = sent
    form.dispatchEvent(new CustomEvent('panedraftsaved',{detail:result}))
    const unchanged = signature(state()) === sent
-   status.textContent = unchanged ? 'Draft saved. Not published.' : 'Unsaved changes.'
+   reportChanges(unchanged)
    if (!unchanged) timer = setTimeout(save, 600)
    return true
   } catch (error) {
-   status.textContent = 'Draft not saved. ' + (error.message || 'Check your connection, then edit or prepare again.')
+   report('Draft not saved.', error.message || 'Check your connection, then edit or prepare again.')
    return false
   }
  }
