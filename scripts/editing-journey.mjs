@@ -3,7 +3,8 @@ import {readFile, mkdir} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {chromium} from '@playwright/test'
 const entry = async path => (await readFile(path,'utf8')).match(/RER_OPEN\s+(https?:\/\/\S+)/)?.[1]
-const fixtureRuntime=process.env.PANE_BROWSER_FIXTURE?await import('../tests/browser-runtime.mjs'):null
+// A direct run starts with Pane's sample history. browser-proof shares its existing site.
+const fixtureRuntime=process.env.PANE_BROWSER_FIXTURE?await import(import.meta.main?'../tests/browser-runtime.mjs?demo':'../tests/browser-runtime.mjs'):null
 const first = fixtureRuntime?fixtureRuntime.origin:await entry(process.env.PANE_LAUNCH_LOG), second = fixtureRuntime?fixtureRuntime.origin:await entry(process.env.PANE_SECOND_LAUNCH_LOG ?? process.env.PANE_LAUNCH_LOG)
 if (!first || !second) throw Error('A native local dev entry is required for each isolated browser context.')
 const origin = new URL(first).origin, folder = resolve(process.env.PANE_SCREENSHOTS ?? 'test-results/editing')
@@ -21,14 +22,144 @@ async function capture(tab,name) {
  await tab.screenshot({path:resolve(folder,name+'.png'),fullPage:true})
  assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,name+' overflow')
 }
+const services=origin+'/app?page=services', about=origin+'/app?page=about', autosave=origin+'/app/autosave'
+const dock=slug=>page.locator(`.dock a[href="/app?page=${slug}"]`)
+async function liveServices() {
+ const response=await page.request.get(origin+'/site/services')
+ assert.equal(response.status(),200)
+ return response.text()
+}
+async function draftBody() {
+ const response=await page.request.get(origin+'/api/pane')
+ assert.equal(response.status(),200)
+ return (await response.json()).draft.site.pages.find(item=>item.slug==='services').body
+}
+// Send the real request to the Worker. Only delivery of its response to the tab waits.
+async function holdSave(start) {
+ const intercepted=Promise.withResolvers()
+ await page.route(autosave,intercepted.resolve,{times:1})
+ const [request]=await Promise.all([page.waitForRequest(autosave),start()])
+ assert.equal(request.method(),'POST')
+ const route=await intercepted.promise, response=await route.fetch()
+ assert.equal(response.status(),200)
+ return {release:()=>route.fulfill({response}),disconnect:()=>route.abort('connectionreset')}
+}
+async function cancelClose() {
+ const [warning]=await Promise.all([page.waitForEvent('dialog'),page.close({runBeforeUnload:true})])
+ assert.equal(warning.type(),'beforeunload')
+ await warning.dismiss()
+}
+async function undoAndLeave(width,link=dock('about')) {
+ const original=await text(page).inputValue(), edit=original+`\n\nUnintended edit ${width}.`
+ assert.equal(await draftBody(),original)
+ const pending=await holdSave(()=>text(page).fill(edit))
+ assert.equal(await draftBody(),edit,'The write committed before Undo')
+ await page.getByRole('button',{name:'Undo',exact:true}).click()
+ assert.equal(await text(page).inputValue(),original)
+ assert.notEqual(await page.locator('[data-save-status]').innerText(),'Draft saved. Not published.')
+ await link.click()
+ assert.equal(page.url(),services,'The link must wait for the outstanding write')
+ return {original,edit,...pending}
+}
+async function reopenServices(expected) {
+ await page.waitForURL(about)
+ assert.equal(await draftBody(),expected,'The last edit was durable when the dock opened About')
+ await dock('services').click()
+ await page.waitForURL(services)
+ assert.equal(await text(page).inputValue(),expected,'Reopening Services reads the last edit')
+}
+async function navigationDuringSave(width) {
+ const saves=[]
+ const record=response=>{if(response.url()===autosave)saves.push(response.status())}
+ page.on('response',record)
+ const first=await undoAndLeave(width)
+ await first.release()
+ await reopenServices(first.original)
+ assert.deepEqual(saves.splice(0),[200,200],'Only the edit and Undo write, never the clean return link')
+
+ // Hold the corrective save too. A later edit must survive the same link click.
+ const second=await undoAndLeave(width)
+ await cancelClose()
+ const undo=await holdSave(second.release)
+ assert.equal(await draftBody(),second.original)
+ const extra=second.original+`\n\nFinal edit ${width}.`
+ await text(page).fill(extra)
+ await undo.release()
+ await reopenServices(extra)
+ assert.deepEqual(saves.splice(0),[200,200,200])
+
+ // Preview destinations depend on the revision returned by the final write.
+ const preview=await undoAndLeave(width,page.getByRole('link',{name:'Preview this page',exact:true}))
+ const line=`Latest private preview edit ${width}.`
+ await text(page).fill(preview.original+'\n\n'+line)
+ await preview.release()
+ await page.waitForURL('**/preview/*/services')
+ assert.equal(await draftBody(),preview.original+'\n\n'+line)
+ assert.ok((await page.locator('main').innerText()).includes(line),'Preview must follow the last saved revision')
+ assert.deepEqual(saves.splice(0),[200,200])
+ await page.goto(services)
+
+ // A whitespace-only title passes required but the real revision validator refuses it.
+ const refused=await undoAndLeave(width)
+ await page.locator('[name="page.services.title"]').fill('   ')
+ await refused.release()
+ await page.locator('[data-save-status]').filter({hasText:/^Draft not saved/}).waitFor()
+ assert.deepEqual(saves.splice(0),[200,400])
+ assert.equal(page.url(),services)
+ assert.equal(await text(page).inputValue(),refused.original)
+ assert.equal(await draftBody(),refused.edit)
+ await page.getByRole('button',{name:'Undo',exact:true}).click()
+ await dock('about').click()
+ await reopenServices(refused.original)
+ assert.deepEqual(saves.splice(0),[200],'Correcting the title permits an explicit retry')
+
+ // B committed, but the tab never heard back. A still needs protection after the error.
+ const lost=await undoAndLeave(width)
+ await lost.disconnect()
+ await page.locator('[data-save-status]').filter({hasText:/^Draft not saved/}).waitFor()
+ await cancelClose()
+ await dock('about').click()
+ await page.locator('[data-conflict]').waitFor()
+ assert.equal(await text(page).inputValue(),lost.original)
+ assert.equal(await draftBody(),lost.edit)
+ await page.getByRole('button',{name:'Save merged draft',exact:true}).click()
+ await saved(page)
+ assert.equal(await draftBody(),lost.original)
+ assert.deepEqual(saves.splice(0),[409,200],'Retry compares the committed write before an explicit merge')
+
+ const competing=await undoAndLeave(width)
+ const marker=`Newer draft from another editor ${width}.`, remote=competing.original+'\n\n'+marker
+ await other.goto(services)
+ await text(other).fill(remote);await saved(other)
+ await competing.release()
+ await page.locator('[data-conflict]').waitFor()
+ assert.equal(page.url(),services)
+ assert.equal(await text(page).inputValue(),competing.original)
+ assert.ok((await page.locator('[data-latest]').innerText()).includes(marker))
+ assert.equal(await draftBody(),remote,'The stale Undo never overwrites the other draft')
+ await page.getByRole('button',{name:'Use latest draft',exact:true}).click()
+ await page.waitForFunction(expected=>document.querySelector('#page-text')?.value===expected,remote)
+ assert.equal(await draftBody(),remote)
+ assert.deepEqual(saves,[200,409],'Using the newer draft discards locally without another write')
+ page.off('response',record)
+}
 try {
- if(fixtureRuntime){await fixtureRuntime.signIn(page);await fixtureRuntime.signIn(other)}
+ if(fixtureRuntime){
+  if(import.meta.main)await fixtureRuntime.bootstrap(a)
+  else await fixtureRuntime.signIn(page)
+  await fixtureRuntime.signIn(other)
+ }
  else {await page.goto(first);await page.waitForURL(url=>url.pathname==='/app');await other.goto(second);await other.waitForURL(url=>url.pathname==='/app')}
  for (const width of [1440,390]) {
   await page.setViewportSize({width,height:1000});await other.setViewportSize({width,height:1000})
-  await page.goto(origin+'/app?page=services')
+  await page.goto(services)
+  const initialLive=await liveServices()
+  if(fixtureRuntime){
+   await navigationDuringSave(width)
+   assert.equal(await liveServices(),initialLive,'Leaving the editor never publishes')
+   console.log(`PAGE-006 at ${width}: draft A → committed B → reopened A, later edit saved, refusal retained, competing draft preserved, live Services unchanged.`)
+  }
   const original=await text(page).inputValue()
-  const initialLive=await (await page.request.get(origin+'/site/services')).text()
   const edits=Array.from({length:5},(_,i)=>original+`\n\nEditing step ${width}-${i+1}.`)
   for(const edit of edits){await text(page).fill(edit);await saved(page)}
   // The five-step history is visible behavior; it is not an implementation-state assertion.
@@ -37,10 +168,10 @@ try {
   for(const edit of edits){await page.getByRole('button',{name:'Redo',exact:true}).click();await page.waitForFunction(value=>document.querySelector('#page-text').value===value,edit);assert.equal(await text(page).inputValue(),edit);await saved(page)}
   await capture(page,`saved-history-${width}`)
   await page.close();page=await a.newPage();page.setDefaultTimeout(20000);await page.setViewportSize({width,height:1000})
-  await page.goto(origin+'/app?page=services')
+  await page.goto(services)
   assert.equal(await text(page).inputValue(),edits[4],'PAGE-006: closing and reopening keeps the durable draft')
-  assert.equal(await (await page.request.get(origin+'/site/services')).text(),initialLive,'Autosaving never publishes')
-  await other.goto(origin+'/app?page=services')
+  assert.equal(await liveServices(),initialLive,'Autosaving never publishes')
+  await other.goto(services)
   const fromFirst=edits[4]+`\n\nFirst editor ${width}.`, fromSecond=edits[4]+`\n\nSecond editor ${width}.`
   await text(page).fill(fromFirst);await saved(page)
   await text(other).fill(fromSecond)
@@ -55,9 +186,9 @@ try {
   await text(other).fill(merged);await other.getByRole('button',{name:'Save merged draft',exact:true}).click();await saved(other)
   await capture(other,`merged-${width}`)
   await page.reload();assert.equal(await text(page).inputValue(),merged,'Both editors see the approved merge after reopening')
-  assert.equal(await (await page.request.get(origin+'/site/services')).text(),initialLive,'Even a merged draft awaits publication')
+  assert.equal(await liveServices(),initialLive,'Even a merged draft awaits publication')
   // A third change while a conflict is open must cause another conflict, not a blind overwrite.
-  await other.goto(origin+'/app?page=services')
+  await other.goto(services)
   await text(page).fill(merged+`\n\nNewer editor change ${width}.`);await saved(page)
   await text(other).fill(merged+`\n\nOlder editor change ${width}.`)
   await other.waitForFunction(()=>document.querySelector('[data-conflict]')?.hidden===false)
@@ -71,4 +202,4 @@ try {
   await capture(other,`latest-selected-${width}`)
  }
  console.log('PAGE-006 browser journey passed at 1440 and 390: autosave, tab reopen, five undo/redo steps, comparison, copy download, merge and latest selection without changing the live site.')
-} catch(error) {try{await capture(page,'editing-failure')}catch{};throw error} finally {await browser.close()}
+} catch(error) {try{await capture(page,'editing-failure')}catch{};throw error} finally {await browser.close();if(import.meta.main)await fixtureRuntime?.stop()}
