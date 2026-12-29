@@ -83,25 +83,49 @@ If you picked the wrong text, use **History** beside the restored page in
 **Pages and folders**. You can recover another version there while keeping its
 current address and menus.
 
+## Reuse words or restore a whole post or collection item
+
+Open **Post history** or **Item history** in the editor. Choose **Browse
+saved versions**, then **Read version**. Compare **Current draft** with the
+saved version. A picture can change even when its description stays the same.
+Check the pictures, address and text, including the public byline, excerpt,
+categories and tags on a post. On an item, the saved values replace the current
+ones. A missing value clears that field. Field labels and the collection
+template stay current. If a field was renamed, the saved version shows
+both names, for example **Cover photo (now Main picture)**.
+
+- **Keep the latest edits.** Copy the words you want. Choose **Open current
+  post (new tab)** or **Open current item (new tab)**. Paste the words into
+  **Edit post body** and wait for **Draft saved**, or edit the item field and
+  choose **Save item draft**. For a formatted description, use its formatting
+  editor. Opening the current draft saves nothing.
+- **Bring back the whole version.** Check what the comparison leaves out.
+  For example, the cards show prepared pictures. A restore also replaces
+  saved originals, crops and other sizes. Formatting, gallery and background
+  settings, links and imported HTML can change too. Choose **Restore this
+  version** only if you want all those changes.
+
+Reopen the draft to check it. To go back, choose the version you replaced
+in the same history. A restored post needs a fresh **Submit for review**.
+The live website changes only when the owner publishes.
+
 ## Recover a post or collection item after a newer save
 
 **Post not restored** or **Collection item not restored** means your attempt
 saved and published nothing. Leave the old form alone.
 
-- If the post or item is already in the draft, compare **Current draft** with
-  the text you chose. To keep a colleague's correction, open the current post
-  or item in the new tab and copy in just the words you want. Use **Edit post
-  body** and wait for **Draft saved**, or choose **Save item draft**.
-  **Review this version in History** returns to the exact copy you saw.
-  **Restore this version** replaces the whole post or item in the draft.
+- If the post or item is already in the draft, check the latest comparison.
+  You can open the current editor and copy just the words you need.
+  **Review this version in History** returns to the exact copy you chose.
 - If it is still in the trash, check **Text saved at deletion** or **Version
-  you chose in History**. Choose **Restore draft** or **Restore this version**
-  only after checking the text. Another save will ask you to check again.
+  you chose in History**, including pictures and other details. Choose
+  **Restore draft** or **Restore this version** to save a draft. Another
+  save will ask you to check again.
 - If the copy is unavailable, open **Posts → Post trash** or choose the
   collection in **Collections → Item trash** and check the latest deletion.
 
-Reopen the saved draft to check it. Only the owner can publish it. HTTP clients
-still receive a 409 conflict and must read the current draft before deciding.
+HTTP clients still receive a 409 conflict and must read the current draft
+before deciding.
 
 ## Publish a page at a set time
 

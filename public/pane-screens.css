@@ -40,6 +40,18 @@
 .pane .revision-time { margin-left: auto; color: var(--pn-muted); font-size: 13px; }
 .rer-themed .pane .revision-card p { font-size: 13px; }
 .pane .page-recovery { overflow-wrap: anywhere; }
+.pane .restore-preview { display: grid; gap: 16px; min-width: 0; }
+.pane .restore-copies { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
+.pane .restore-copies h3 { margin-top: 8px; }
+.pane .restore-preview .decisions li { background: var(--pn-white); border: 1px solid var(--pn-tint-line); }
+.pane .restore-copies dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 8px 0; }
+.pane .restore-copies dl div { display: grid; grid-template-columns: 7em minmax(0, 1fr); gap: 8px; }
+.pane .restore-copies dt { font-weight: 700; }
+.pane .restore-copies dd { margin: 0; }
+.pane .restore-copies figure { display: grid; gap: 6px; margin: 8px 0 0; }
+.pane .restore-copies img { width: auto; height: auto; max-width: 100%; max-height: 220px; border-radius: 8px; }
+.pane .restore-copies figcaption { font-size: 14px; }
+.pane .restore-preview + .action-form { margin-bottom: 16px; }
 .pane [data-restore-menu] li + li { margin-top: 8px; }
 .pane .decisions { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .pane .decisions li { padding: 3px 10px; border-radius: 999px; background: var(--pn-tint); color: var(--pn-ink); font-size: 13px; font-weight: 600; }

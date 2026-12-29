@@ -256,7 +256,7 @@
       "executable": false
     },
     "docs/PUBLISHING.md": {
-      "sha256": "f3b9119d1ab3891114dcca03da2ab72b64fa691d124d8225362f8ef1524e5e67",
+      "sha256": "cd62b87f3956413a29f494630d3b4363a6c78cb25e691f3d477d79bda4e0ca22",
       "executable": false
     },
     "docs/site.json": {
@@ -920,7 +920,7 @@
       "executable": false
     },
     "public/pane-screens.css": {
-      "sha256": "e515e1b8771410fa48362598114547817b05f3b694e4c5dc92d85430ced26148",
+      "sha256": "4e5229297fba71e5d2df8ad2e54e0993a89395ac7e8b1fb20302eb29e8fa478c",
       "executable": false
     },
     "public/pane-search.css": {
@@ -4588,7 +4588,7 @@
       "executable": false
     },
     "src/pane/handler.ts": {
-      "sha256": "c92bfa3b2459f7f389afb4eb3595b0c43070a7cb6d59c2e2ffd8f848afe6f994",
+      "sha256": "8a1458bf7887713012dfca789362d5ef7f72a33a750196c2b4623a2368ed762a",
       "executable": false
     },
     "src/pane/held-plans.ts": {
@@ -4731,12 +4731,16 @@
       "sha256": "45ca6948988a318345177937910180d19c8d4ddd5f315522d6a66f34be620877",
       "executable": false
     },
+    "src/pane/lifecycle-preview.ts": {
+      "sha256": "1bb85b645ad4f1c2f790f58267be96c2e8ab12b5e29ab217d06ce3efdc4d3652",
+      "executable": false
+    },
     "src/pane/lifecycle-publication.ts": {
       "sha256": "10604897f07b02a556677c174a160f773d89cdec6c459f90a5d91dbda7a5e722",
       "executable": false
     },
     "src/pane/lifecycle-store.ts": {
-      "sha256": "16671bd107df2cbc0982035f8dd7f0901bd626905671ac6de5a0f7899b378ff6",
+      "sha256": "eee1fcc79d9c7d5668aa354cb72b9b80d35ee90cb03dab623a7cbb3643e57a50",
       "executable": false
     },
     "src/pane/lifecycle-types.ts": {
@@ -5220,7 +5224,7 @@
       "executable": false
     },
     "src/pane/ui/lifecycle.ts": {
-      "sha256": "3e54b0b572ae5adb7ab56224fab4574b7c65c7fd7de09683e25c1589e6c956c6",
+      "sha256": "ad61c91078fc3f826c406e937d1682fd42c2e1f8cd261777a1e63f6e54c928d7",
       "executable": false
     },
     "src/pane/ui/locale-settings.ts": {
@@ -5269,6 +5273,10 @@
     },
     "src/pane/ui/redirect-settings.ts": {
       "sha256": "757ac85d564c36b5fe7cd2c81f71cd69bc8fef49ccf0f9d3a37d3651407dfa94",
+      "executable": false
+    },
+    "src/pane/ui/restore-preview.ts": {
+      "sha256": "da501b9699664d084d99fd64595528043f2bea625280f4fb2aa1c33fbafd0bb6",
       "executable": false
     },
     "src/pane/ui/sales-tool.ts": {
@@ -5640,7 +5648,7 @@
       "executable": false
     },
     "tests/pane.test.mjs": {
-      "sha256": "fe5fd519ffedee3ca1489e9a9d1c83da9ccd651acba306a84e224cd5ec6b6924",
+      "sha256": "287311a3903e698ab3494eb0b5851ba52567207cbcf154bac447b475475ac577",
       "executable": false
     },
     "tests/post-client.mjs": {

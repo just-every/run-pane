@@ -983,7 +983,7 @@ function restoreFields(html){
  return new URLSearchParams([...form[1].matchAll(/name="([^"]+)" value="([^"]*)"/g)].map(([,name,value])=>[name,value]))
 }
 
-for(const kind of ['post','item'])test(kind+' restore reviews a stale form without replacing a correction or publishing a draft',async t=>{
+async function postOrItemFixture(t,kind){
  const isPost=kind==='post',app=await runtime({isolatedLive:true})
  t.after(()=>app.mf.dispose())
  let writer='',owner=''
@@ -1011,6 +1011,11 @@ for(const kind of ['post','item'])test(kind+' restore reviews a stale form witho
  await setRoles([isPost?'author':'editor'])
  writer=(await expect(post('/auth/confirm',{token:new URL(invitation.text.match(/http:\/\/[^\s]+/)[0]).searchParams.get('token')}),303)).headers.get('set-cookie').split(';')[0]
 
+ return {isPost,app,writer,owner,get,post,expect,ok,form,read,state,base,person,setRoles}
+}
+
+for(const kind of ['post','item'])test(kind+' restore reviews a stale form without replacing a correction or publishing a draft',async t=>{
+ const {isPost,writer,owner,get,post,expect,ok,form,read,state,base,person,setRoles}=await postOrItemFixture(t,kind)
  const item=body=>({id:'pair',slug:'pair',title:'Wheel offer',values:{details:{body},fee:0}})
  const liveText='Monday lessons.',chosen='Two seats <together> & clay.',corrected='Arrive at four.'
  const site={name:'Fern pottery',description:'An imaginary studio',pages:[{slug:'home',title:'Home',body:'Try the wheel.'}],
@@ -1142,6 +1147,145 @@ for(const kind of ['post','item'])test(kind+' restore reviews a stale form witho
  assert.equal(await publicView(),live)
  await setRoles([])
  await expect(post(path,earlier),403)
+})
+
+for(const kind of ['post','item'])test(kind+' history compares picture-only edits and whole restores before a separate publication',async t=>{
+ const {isPost,app,owner,writer,get,post,expect,ok,read,state,base}=await postOrItemFixture(t,kind)
+ // Different one-pixel PNGs with exactly the same dimensions and description.
+ const red='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM46asHAAMnAUXg4l2cAAAAAElFTkSuQmCC'
+ const blue='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPgSpkHAAGIAQ1UKfHdAAAAAElFTkSuQmCC'
+ const original='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQbo8GAAG+AP4LrS8wAAAAAElFTkSuQmCC'
+ const picture=src=>({src,width:1,height:1,alt:'Glaze <swatch> & clay',decorative:false,original})
+ const title='Saturday offer',slug='pair',body='Two seats and clay.'
+ const fields=[{id:'words',label:'Details',type:'richText'},{id:'fee',label:'Fee',type:'price'},
+  {id:'photo',label:'Glaze & finish',type:'image'},{id:'extra',label:'Detail shot',type:'image'}]
+ const site={name:'Fern pottery',description:'An imaginary studio',pages:[{slug:'home',title:'Home',body:'Try the wheel.'}],
+  blogs:[{id:'news',title:'News',prefix:'news',comments:false,pageSize:10}],
+  collections:['offers','classes'].map(id=>({id,prefix:id,title:id,fields,items:id==='offers'?[]:[
+   {id:slug,slug,title:'Other collection',values:{photo:{...picture(original),alt:'Unrelated picture'}}}]}))}
+ const first=await ok(post('/api/pane/prepare',{site},owner))
+ await ok(post('/api/pane/publish',{revision:first.id},owner))
+ const earlier={excerpt:'Clay <included>',byline:'Lida & Jo',categories:['Wheelwork'],tags:['Winter']}
+ const later={excerpt:'Bring gloves',byline:'Niko',categories:['Couples'],tags:['Spring']}
+ let id=isPost?undefined:slug
+ const save=async(src,meta,who,{inline,upload=original}={})=>{
+  const photo={...picture(src),original:upload}
+  const sections=inline?[{id:'body',kind:'text',blocks:[{id:'copy',kind:'text',text:body},
+   {id:'mark',kind:'image',text:'',image:{...picture(inline),alt:'',decorative:true}}]}]:undefined
+  const common={base:await base(),id}
+  if(isPost){
+   const saved=await ok(post('/api/pane/posts/save',{...common,...meta,blog:'news',authorSlug:'fern',content:{title,slug,body,sections},featuredImage:photo},who))
+   id=saved.posts.find(row=>row.content.slug===slug).id
+  }else await ok(post('/api/pane/collections/items/save',{...common,collection:'offers',slug,title,
+   values:{words:{body,sections},fee:inline?16:0,photo,...(inline?{extra:{...picture(blue),alt:''}}:{})}},who))
+  return base()
+ }
+ const source=await save(red,earlier,writer)
+ const target=isPost?{kind,id}:{kind,id,collection:'offers'},query=new URLSearchParams({...target,revision:source})
+ const history='/app/content/history?'+query,path='/app/content/restore'
+ const stale=restoreFields(await read(history))
+ const correction=await save(blue,earlier,owner)
+ const before=await state()
+ const compare=html=>{
+  assert.ok(html.includes('src="'+blue+'"')&&html.includes('src="'+red+'"'),'The editor shows both same-size pictures with matching descriptions')
+  assert.match(html,/Restoring replaces the whole/)
+  assert.match(html,/Current draft.*Version you chose in History/s)
+  assert.match(html,/Glaze &lt;swatch&gt; &amp; clay/)
+  assert.doesNotMatch(html,/Unrelated picture|Other collection|<swatch>|<included>/)
+  assert.ok(!html.includes(original),'No original upload or sibling picture')
+  const [current,chosen]=html.split('Version you chose in History')
+  assert.ok(current.includes('src="'+blue+'"')&&!current.includes(red))
+  assert.ok(chosen.includes('src="'+red+'"'))
+  assert.match(chosen,/Different picture/)
+  assert.match(html,/This comparison leaves out.*original image files.*Restoring replaces these details too/s)
+ }
+ const unavailable=await read(history.replace(source,'missing'))
+ assert.match(unavailable,/This version is not available/)
+ assert.doesNotMatch(unavailable,/data:image|Restore this version|Current draft/)
+ const view=await read(history)
+ compare(view)
+ assert.match(view,isPost?/<li>Featured image<\/li>/:/<li>Glaze &amp; finish<\/li>/)
+ assert.match(view,isPost?/Open current post \(new tab\)/:/Open current item \(new tab\)/)
+ const open=view.match(/href="([^"]+)" target="_blank" rel="noopener">Open current/)[1].replaceAll('&amp;','&')
+ assert.equal(open,isPost?'/app/posts?id='+id:'/app/collections?collection=offers&item=pair')
+ await read(open)
+ const list=await ok(get('/api/pane/content/history?'+query))
+ assert.deepEqual(list.rows.map(row=>row.revision),[correction,source])
+ assert.doesNotMatch(JSON.stringify(list),/data:image|byline|Glaze|preview|selected/,'The JSON history remains a text list')
+ const conflict=async form=>{
+  const refusal=await expect(post(path,form),409),html=await refusal.text()
+  compare(html)
+  assert.doesNotMatch(html,/<form/)
+  return read(html.match(/href="([^"]+)">Review this version in History/)[1].replaceAll('&amp;','&'))
+ }
+ const review=await conflict(stale)
+ compare(review)
+ assert.equal(restoreFields(review).get('base'),correction)
+ assert.deepEqual(await state(),before,'Reading, keeping the draft and a refused restore save nothing')
+
+ // The just-reviewed form must also refuse a new correction to the same record.
+ const final=await save(blue,later,owner,{inline:blue}),latest=await state()
+ const reviewed=await conflict(restoreFields(review))
+ compare(reviewed)
+ assert.match(reviewed,/Decorative image/)
+ assert.match(reviewed,/layout, text formatting, links/)
+ if(isPost){
+  assert.match(reviewed,/Bring gloves.*Niko.*Couples.*Spring.*Clay &lt;included&gt;.*Lida &amp; Jo.*Wheelwork.*Winter/s)
+  assert.match(reviewed,/Excerpt.*Public byline.*Categories.*Tags.*Featured image/s)
+ }else{
+  assert.match(reviewed,/Fee: 16.*Fee: 0/s)
+  assert.match(reviewed,/Detail shot \(cleared\).*Current draft.*Detail shot.*No alternative text.*Version you chose in History.*Detail shot.*No image/s)
+ }
+ const chosen=restoreFields(reviewed)
+ assert.equal(chosen.get('base'),final)
+ assert.equal(chosen.get('revision'),source)
+ assert.deepEqual(await state(),latest)
+ const url=isPost?'/site/news/pair':'/site/offers/pair'
+ assert.equal((await app.request(url)).status,404)
+ await expect(post(path,chosen),303)
+ const restored=await state()
+ assert.deepEqual(restored.revisions.slice(1),latest.revisions)
+ assert.deepEqual(restored.approvals,latest.approvals)
+ assert.deepEqual(restored.live,latest.live)
+ assert.equal((await app.request(url)).status,404)
+ if(isPost){
+  const current=restored.draft.site.posts.find(row=>row.id===id)
+  assert.equal(current.state,'draft')
+  assert.equal(current.featuredImage.src,red)
+  for(const [field,value] of Object.entries(earlier))assert.deepEqual(current[field],value)
+  const submitted=await ok(post('/api/pane/posts/submit',{base:restored.draft.id,id}))
+  await ok(post('/api/pane/posts/publish',{base:submitted.base,id,review:submitted.posts[0].review},owner))
+ }else{
+  const item=restored.draft.site.collections.find(row=>row.id==='offers').items[0]
+  assert.equal(item.values.photo.src,red)
+  assert.equal(item.values.extra,undefined)
+  assert.equal(item.values.fee,0)
+  await ok(post('/api/pane/collections/items/publish',{base:restored.draft.id,collection:'offers',id},owner))
+ }
+ const live=await (await expect(app.request(url))).text()
+ assert.ok(live.includes(body))
+ if(isPost)assert.match(live,/Lida &amp; Jo.*Wheelwork.*Winter/s)
+ const image=await expect(app.request(url+(isPost?'?featured=1&width=0':'?pane-image=cf2image&width=0')))
+ assert.equal(image.headers.get('content-type'),'image/png')
+ assert.deepEqual(Buffer.from(await image.arrayBuffer()),Buffer.from(red.split(',')[1],'base64'))
+
+ // Same prepared photo, different original. The decorative body image alone changed visibly.
+ await save(blue,later,owner,{inline:red,upload:red})
+ // A colleague can swap the two picture labels without moving either field's values.
+ const renamed=[fields[0],fields[1],{...fields[2],label:fields[3].label},{...fields[3],label:fields[2].label}]
+ if(!isPost)await ok(post('/api/pane/collections/schema',{base:await base(),id:'offers',prefix:'offers',title:'offers',fields:renamed},owner))
+ const images=await read(history.replace(source,final))
+ const saved=images.split('Version you chose in History')[1]
+ assert.ok(/Different picture<\/strong> · Decorative image/.test(saved),'The inline image change is explicit even without alt text')
+ assert.ok(saved.includes('Different original image file'),'The prepared photos match but the original files differ')
+ assert.ok(!images.includes(original))
+ if(!isPost){
+  assert.ok(saved.includes('Glaze &amp; finish (now Detail shot)')&&saved.includes('Detail shot (now Glaze &amp; finish)'),'Show where each saved picture will go')
+  await expect(post(path,restoreFields(images)),303)
+  const restored=(await state()).draft.site.collections.find(row=>row.id==='offers')
+  assert.deepEqual(restored.fields,renamed)
+  assert.deepEqual(restored.items,latest.draft.site.collections.find(row=>row.id==='offers').items)
+ }
 })
 
 async function pageTrashFixture(t){

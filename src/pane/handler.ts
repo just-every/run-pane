@@ -143,12 +143,12 @@ export async function paneResponse(request:Request,original:Bindings,session:Api
   }
   if(request.method==='GET'&&['/app/content/trash','/api/pane/content/trash','/app/content/history','/api/pane/content/history'].includes(path)){
    const query=Object.fromEntries(url.searchParams),kind=query.kind??(caps.includes('pages:write')?'page':'post')
-   const result=path.endsWith('/trash')?await contentTrash(env.DB,actor,kind,query.collection):await contentHistory(env.DB,actor,query)
+   const result=path.endsWith('/trash')?await contentTrash(env.DB,actor,kind,query.collection):await contentHistory(env.DB,actor,query,!api)
    if(api)return json(result)
    const data=await contentDashboard()
    data.notice=query.notice
    if('target' in result){
-    return document('Content history',historyScreen(data,result.base,result.target,result.rows,query.revision,query.before,result.next))
+    return document('Content history',historyScreen(data,result,query.before))
    }
    return document('Trash',trashScreen(data,result.base,result.rows,kind as 'page'|'post'|'item',query.collection))
   }

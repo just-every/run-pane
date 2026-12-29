@@ -1,5 +1,6 @@
 import {capabilities} from './roles'
-import {retainedLifecycleItem,collectionItemHistory,itemHistoryText} from './lifecycle-item-store'
+import {retainedLifecycleItem,collectionItemHistory} from './lifecycle-item-store'
+import {restoreCopy,type PostOrItem} from './lifecycle-preview'
 import {collectionId} from './collection-values'
 import {DraftConflict,revision,revisionForDraft} from './content'
 import {latestContent,PostDenied} from './posts'
@@ -93,26 +94,15 @@ export async function pageRestoreReview(db:D1Database,actor:Actor,draft:Revision
   actor:await person(db,version?.actor??entry.actor),at:version?.created_at??entry.deletedAt}}
 }
 
-export type PostOrItem=Exclude<LifecycleTarget,{kind:'page'}>
-
 /** Authors need no page access. Check the latest grant and ownership before
- * reading an older snapshot, and return only the requested text to the view. */
+ * reading an older snapshot, and return only the requested post or item. */
 export async function postOrItemRestoreReview(db:D1Database,actor:Actor,draft:Revision,target:PostOrItem,input:Record<string,unknown>){
  if(target.kind==='item'){
   await requireCollectionAccess(db,actor)
   if(!draft.site.collections?.some(row=>row.id===target.collection))return
  }else await authorize(db,actor,draft.site,target)
- const author=target.kind==='post'?draft.site.posts?.find(post=>post.id===target.id)?.author:undefined
- function text(site:LifecycleSite){
-  if(target.kind==='post'){
-   const post=site.posts?.find(post=>post.id===target.id&&post.author===author&&!post.deleted)
-   return post&&{title:post.content.title,body:post.content.body}
-  }
-  const collection=site.collections?.find(row=>row.id===target.collection)
-  const item=collection?.items.find(row=>row.id===target.id)
-  return collection&&item&&{title:item.title,body:itemHistoryText(collection,item)}
- }
- const current=text(draft.site),fromHistory=input.revision!==undefined
+ const read=(site:LifecycleSite)=>restoreCopy(draft.site,target,site)
+ const current=read(draft.site),fromHistory=input.revision!==undefined
  let copy
  if(!current||!fromHistory){
   // The old Trash form identifies its text even if a colleague has put it
@@ -126,12 +116,12 @@ export async function postOrItemRestoreReview(db:D1Database,actor:Actor,draft:Re
    const entry=deletion(draft.site)
    if(!entry||!seen||seen.deletion!==entry.deletion||seen.sourceRevision!==entry.sourceRevision)return
   }
-  const source=seen&&await retainedRevision(db,seen.sourceRevision),deleted=source&&text(source.site)
+  const source=seen&&await retainedRevision(db,seen.sourceRevision),deleted=source&&read(source.site)
   if(!current&&!deleted)return
   if(!fromHistory&&seen&&source&&deleted)copy={...deleted,revision:source.id,actor:await person(db,seen.actor),at:seen.deletedAt}
  }
  if(typeof input.revision==='string'&&input.revision){
-  const version=await retainedRevision(db,input.revision),selected=version&&text(version.site)
+  const version=await retainedRevision(db,input.revision),selected=version&&read(version.site)
   if(version&&selected)copy={...selected,revision:version.id,actor:await person(db,version.actor),at:version.created_at}
  }
  if(!current&&!copy)return
@@ -164,12 +154,24 @@ export async function contentTrash(db:D1Database,actor:Actor,kind?:string,collec
  }
  return {base:row.id,rows}
 }
-export async function contentHistory(db:D1Database,actor:Actor,input:Record<string,unknown>){
+export async function contentHistory(db:D1Database,actor:Actor,input:Record<string,unknown>,withPreview=false){
  const target=lifecycleTarget(input),row=await current(db)
  const page=await authorize(db,actor,row.site,target)??await retainedPage(db,row.site,target.id,new Date().toISOString())
  const cursor=typeof input.before==='string'?input.before.split('|'):undefined
  if(cursor&&(cursor.length!==2||!Number.isFinite(Date.parse(cursor[0]))||!cursor[1]))throw Error('Choose a retained history page.')
- if(target.kind==='item')return {base:row.id,target:{...target,title:page.title},...await collectionItemHistory(db,target,cursor,id=>person(db,id))}
+ const list=target.kind==='item'?await collectionItemHistory(db,target,cursor,id=>person(db,id)):await pageOrPostHistory(db,target,row,cursor)
+ // Load pictures only for the displayed version and the exact draft behind
+ // its form. The paged JSON history stays text-only.
+ const selected=withPreview?(input.revision===undefined?list.rows[0]:list.rows.find(item=>item.revision===input.revision)):undefined
+ let preview
+ if(selected&&target.kind!=='page'){
+  const source=selected.revision===row.id?row:await retainedRevision(db,selected.revision)
+  const copy=source&&restoreCopy(row.site,target,source.site)
+  if(copy)preview={current:restoreCopy(row.site,target,row.site),at:row.created_at,copy}
+ }
+ return {base:row.id,target:{...target,title:page.title,...(target.kind==='page'?pageSettings(page):{})},...list,selected,preview}
+}
+async function pageOrPostHistory(db:D1Database,target:Exclude<LifecycleTarget,{kind:'item'}>,row:Revision,cursor?:string[]){
  const field=target.kind==='page'?'pages':'posts',identity=target.kind==='page'?"COALESCE(json_extract(j.value,'$.id'),json_extract(j.value,'$.slug'))":"json_extract(j.value,'$.id')"
  const history=await db.prepare(`SELECT r.id,r.actor,r.created_at,j.value AS item,
   EXISTS(SELECT 1 FROM pane_approvals a WHERE a.revision=r.id) AS published
@@ -187,7 +189,7 @@ export async function contentHistory(db:D1Database,actor:Actor,input:Record<stri
   rows.push({revision:version.id,title:content.title,body:content.body,created_at:version.created_at,actor:await person(db,version.actor),state:(target.kind==='page'?version.published||approvedPages.includes(version.item):approved.includes(item.review))?'published' as const:'draft' as const})
  }
  const last=history.results[19]
- return {base:row.id,target:{...target,title:page.title,...(target.kind==='page'?pageSettings(page):{})},rows,...(history.results.length>20&&last?{next:last.created_at+'|'+last.id}:{})}
+ return {rows,...(history.results.length>20&&last?{next:last.created_at+'|'+last.id}:{})}
 }
 /** The conditional revision and metadata entries succeed together or leave no trace. */
 async function persist(db:D1Database,actor:Actor,base:Revision,transition:LifecycleTransition){

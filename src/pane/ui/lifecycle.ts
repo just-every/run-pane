@@ -1,5 +1,7 @@
 import type { Dashboard,Site } from '../model'
-import type {PostOrItem,postOrItemRestoreReview} from '../lifecycle-store'
+import type {contentHistory,postOrItemRestoreReview} from '../lifecycle-store'
+import type {PostOrItem} from '../lifecycle-preview'
+import {restorePreview} from './restore-preview'
 import {MenuPlacementConflict,pageMenuLocations,trashItems,type TrashEntry} from '../lifecycle'
 import {activePages,cleanSlug,pageId,pagePath} from '../pages'
 import {draftPageLinks,type DraftPageLink} from '../page-link-references'
@@ -10,11 +12,7 @@ import { shell } from './shell'
 export type ContentKind = 'page' | 'post' | 'item'
 export type LifecycleTarget = { kind: ContentKind; id: string; title: string; collection?:string; folder?:string; hidden?:boolean }
 export type TrashRow = LifecycleTarget & { deleted_at: string; actor: string; expires_at: string; body?:string }
-export type HistoryRow = {
- revision: string; title: string; body: string; created_at: string; actor: string; state: 'draft' | 'published'
-}
-
-const collection = (kind: ContentKind, id?:string) => kind === 'item' ? {tab:'pages' as const,href:'/app/collections'+(id?'?collection='+encodeURIComponent(id):''),label:'Collections'} : kind === 'post' ? {tab:'posts' as const, href:'/app/posts', label:'Posts'} : {tab:'pages' as const, href:'/app', label:'Pages'}
+const collection = (kind: ContentKind, id?:string) => kind === 'item' ? {tab:'collections' as const,href:'/app/collections'+(id?'?collection='+encodeURIComponent(id):''),label:'Collections'} : kind === 'post' ? {tab:'posts' as const, href:'/app/posts', label:'Posts'} : {tab:'pages' as const, href:'/app', label:'Pages'}
 const historyUrl = (target: Pick<LifecycleTarget, 'kind' | 'id' | 'collection'>, revision?: string, before?: string) => '/app/content/history?kind=' + encodeURIComponent(target.kind) + '&id=' + encodeURIComponent(target.id) + (target.kind==='item'&&target.collection?'&collection='+encodeURIComponent(target.collection):'') + (revision === undefined ? '' : '&revision=' + encodeURIComponent(revision)) + (before === undefined ? '' : '&before=' + encodeURIComponent(before))
 const actorName = (data: Dashboard, actor: string) => escape(actor)
 const timestamp = (data: Dashboard, value: string) => when(value, 'full', data.timeZone, data.locale)
@@ -140,23 +138,18 @@ export function postOrItemRestoreConflict(data:Dashboard,target:PostOrItem,revie
  const trashUrl=post?'/app/content/trash?kind=post':'/app/content/trash?kind=item&collection='+encodeURIComponent(target.collection)
  const copy=review?.copy,history=historyUrl(target,copy?.revision,review?.before)
  const historyLink=`<a class="text-link" href="${escape(history)}">${copy?.revision?'Review this version in History':'View history'}</a>`
- const card=(heading:string,text:{title:string;body:string},details:string,link:string)=>`<article class="card state-card">
-  <h2>${heading}</h2><p><strong>${escape(text.title)}</strong> · ${details}</p>
-  <p class="plain-text">${escape(text.body)||'This version has no body text.'}</p>${link}</article>`
- const selected=copy?card(review.fromHistory?'Version you chose in History':'Text saved at deletion',copy,
-  `${review.fromHistory?'Saved':'Deleted'} by ${actorName(data,copy.actor)} · ${timestamp(data,copy.at)}`,review.current?historyLink:''):''
+ const comparison=review?restorePreview(target,review,{
+  current:'Saved '+timestamp(data,review.at),
+  heading:review.fromHistory?'Version you chose in History':'Text saved at deletion',
+  selected:copy?`${review.fromHistory?'Saved':'Deleted'} by ${actorName(data,copy.actor)} · ${timestamp(data,copy.at)}`:'',
+ }):''
  let choice=`<p>This copy is no longer available to restore here. Open ${trash} to check the latest deletion.</p>`
  if(review?.current){
-  const edit=post?'/app/posts?id='+encodeURIComponent(target.id):back.href+'&item='+encodeURIComponent(target.id)
-  const current=card('Current draft',review.current,'Saved '+timestamp(data,review.at),
-   `<a class="text-link" href="${escape(edit)}" target="_blank" rel="noopener">Open current ${noun} (new tab)</a>`)
-  const advice=copy?`To keep the latest edits, open the current ${noun} and copy in just the words you need. Restoring a version replaces the whole ${noun}.`
-   :'The version you chose is no longer available. Check the current text before choosing a version in History.'
-  choice=`<p>This ${noun} is already in the draft. ${advice}</p>
-   ${selected?`<div class="sites-top">${current}${selected}</div>`:current+'<p>'+historyLink+'</p>'}`
+  const unavailable=copy?'':' The version you chose is no longer available. Check the current text before choosing a version in History.'
+  choice=`<p>This ${noun} is already in the draft.${unavailable}</p>${comparison}<p>${historyLink}</p>`
  }else if(review?.base&&copy){
-  choice=`<p>This ${noun} is still in ${trash}. Check the text before restoring it as a draft. Other draft edits stay in place. Only the owner can publish it.</p>
-   ${selected}<div class="actions">${restoreForm(data,review.base,{...target,title:copy.title},{version:review.fromHistory?copy.revision:undefined})}${historyLink}</div>`
+  choice=`<p>This ${noun} is still in ${trash}. Other draft edits stay in place. Only the owner can publish it.</p>
+   ${comparison}<div class="actions">${restoreForm(data,review.base,{...target,title:copy.title},{version:review.fromHistory?copy.revision:undefined})}${historyLink}</div>`
  }
  return {title,body:shell(data,post?'posts':'collections',`<section class="screen-sites page-recovery">
   <div class="screen-head"><div><h1>${title}</h1><p role="alert">Another editor saved a newer draft. Nothing was saved or published by this attempt.</p></div></div>
@@ -179,12 +172,23 @@ export function trashScreen(data: Dashboard, base: string, rows: TrashRow[], kin
 }
 
 /** An explicit missing revision never silently previews a different version. */
-export function historyScreen(data: Dashboard, base: string, target: LifecycleTarget, rows: HistoryRow[], selectedRevision?: string, before?: string, next?: string): string {
- const back = collection(target.kind,target.collection)
- const selected = selectedRevision === undefined ? rows[0] : rows.find(row => row.revision === selectedRevision)
+export function historyScreen(data:Dashboard,history:Awaited<ReturnType<typeof contentHistory>>,before?:string):string {
+ const {base,target,rows,selected,next,preview:review}=history
+ const back=collection(target.kind,target.kind==='item'?target.collection:undefined)
  const versions = rows.map(row => `<li class="revision${row.state === 'published' ? ' is-live' : ''}"><span class="revision-dot" aria-hidden="true"></span><article class="revision-card"><div class="revision-head"><strong>${escape(row.title)}</strong><span class="pill ${row.state === 'published' ? 'pill-live-state' : 'pill-state'}">${row.state === 'published' ? 'Published version' : 'Draft version'}</span>${row === selected ? '<span class="pill">Selected</span>' : ''}</div><p>Saved by ${actorName(data,row.actor)} · ${timestamp(data,row.created_at)}</p>${target.kind==='page'&&row!==selected?`<p>Text · ${escape(row.body.slice(0,140))}${row.body.length>140?'…':''}</p>`:''}<a class="text-link" href="${escape(historyUrl(target,row.revision,before))}"${row === selected ? ' aria-current="page"' : ''}>Read version</a></article></li>`).join('')
- const preview = selected ? `<section class="card" aria-labelledby="version-preview-title"><h2 id="version-preview-title">${escape(selected.title)}</h2><p>${selected.state === 'published' ? 'Published version' : 'Draft version'} · Saved by ${actorName(data,selected.actor)} · ${timestamp(data,selected.created_at)}</p>${selected.body ? `<p class="plain-text">${escape(selected.body)}</p>` : '<p>This saved version has no body text.</p>'}${restoreForm(data,base,target,{version:selected.revision})}</section>` : rows.length ? '<p class="notice" role="status">This version is not available. Choose a saved version below.</p>' : ''
+ let preview=rows.length?'<p class="notice" role="status">This version is not available. Choose a saved version below.</p>':''
+ if(selected){
+  const stamp=`${selected.state==='published'?'Published version':'Draft version'} · Saved by ${actorName(data,selected.actor)} · ${timestamp(data,selected.created_at)}`
+  const form=restoreForm(data,base,target,{version:selected.revision})
+  if(target.kind==='page'){
+   preview=`<section class="card" aria-labelledby="version-preview-title"><h2 id="version-preview-title">${escape(selected.title)}</h2><p>${stamp}</p>${selected.body?`<p class="plain-text">${escape(selected.body)}</p>`:'<p>This saved version has no body text.</p>'}${form}</section>`
+  }else if(review){
+   const comparison=restorePreview(target,review,{current:'Saved '+timestamp(data,review.at),heading:'Version you chose in History',selected:stamp})
+   preview=`<section class="edit-form page-recovery" aria-label="Review before restoring">${comparison}${form}</section>`
+  }
+ }
+ const browse=review?'<p><a class="text-link" href="#saved-versions-title">Browse saved versions</a></p>':''
  const older=next?`<p><a class="text-link" href="${escape(historyUrl(target,undefined,next))}">Older versions</a></p>`:''
- const body = `<div class="screen-head"><div><h1>History</h1><p>${escape(target.title)}</p>${draftNotice}</div><a class="text-link" href="${back.href}">Back to ${back.label}</a></div>${rows.length ? `${preview}<section class="history" aria-labelledby="saved-versions-title"><h2 id="saved-versions-title">Saved versions</h2><ol class="ribbon">${versions}</ol></section>` : '<div class="empty"><strong>No saved versions available</strong><p>There are no draft or published versions available for this item.</p></div>'}${older}`
+ const body = `<div class="screen-head"><div><h1>History</h1><p>${escape(target.title)}</p>${draftNotice}${browse}</div><a class="text-link" href="${back.href}">Back to ${back.label}</a></div>${rows.length ? `${preview}<section class="history" aria-labelledby="saved-versions-title"><h2 id="saved-versions-title">Saved versions</h2><ol class="ribbon">${versions}</ol></section>` : '<div class="empty"><strong>No saved versions available</strong><p>There are no draft or published versions available for this item.</p></div>'}${older}`
  return shell(data,back.tab,`<section class="screen-sites">${body}</section>`)
 }
