@@ -70,9 +70,12 @@ choose. It stays in **Page trash**.
 
 The editors for posts and collection items work the same way.
 
-After you change a page's address, wait for **Draft saved. Not published.** and
-reload before you type more. Until then the tab still holds the old menu, and Pane
-refuses the next save with **Choose an existing page**.
+**Start your site** compares and merges the same way while it stays open. If someone
+deleted a page you changed there, or now arranges its text on the canvas, Pane keeps
+your words in the tab and names the ways on. It never saves them to the wrong page.
+
+After a save that also changes something else, such as a new page address in the
+menu, the open tab takes over the saved result. You can go on typing.
 
 ## Restore one deleted draft page
 

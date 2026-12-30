@@ -152,7 +152,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "b1c1919ae8f7d3159518f9097d1dfa16ac67ed68874a8a889425781f09f715df",
+      "sha256": "8d0f6b5f4ab11bf42e01b683054cc7cbac35e4d2798dac48a082106f9e8563e3",
       "executable": false
     },
     "CLAUDE.md": {
@@ -184,7 +184,7 @@
       "executable": false
     },
     "docs/AGENT.md": {
-      "sha256": "777fb74566cf59bfddc39059f30d5ecacf6af1438f7cab24c3916a23d94ff184",
+      "sha256": "45649e805307f51b7e57afcec4674b234a7b5ecf4dc8e3a3cd21759d5c42372e",
       "executable": false
     },
     "docs/AI.md": {
@@ -256,7 +256,7 @@
       "executable": false
     },
     "docs/PUBLISHING.md": {
-      "sha256": "2889dfa9df434dc53099528c1e704d4f9eb792ba1ed63255c95688c3a60ac173",
+      "sha256": "38d9605b87d2e979e6bf957b2b06a370159461aa234a2101ea51fe010554db1e",
       "executable": false
     },
     "docs/site.json": {
@@ -652,7 +652,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "1b95d6cf606de47056c283d085b9a83fa8648a9b7d6540fb50c9de2720192451",
+      "sha256": "76f4475d3cb8d7f25cf526cc7f42bb041c92cd3ec2caa585625ac69603ddc34b",
       "executable": false
     },
     "packaging.json": {
@@ -1260,7 +1260,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "2387a7515f173b66156a2fbfc387272f9e32512d5fb52a29557b7b534427f33f",
+      "sha256": "3fc2ba7eb4bbe37f0e838f0df242a8e5dd4248f3272d5a29e30296b85c3d216c",
       "executable": false
     },
     "rer-project.json": {
@@ -1656,7 +1656,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "94bf34455c390c3ab857d1601f31722d47413841765d5fa92551355b6f7811e0",
+      "sha256": "6b3d4a569cf4fa79c9f40215da7a96056506e17c4c93bb8cf3872be6bd7463ea",
       "executable": false
     },
     "src/auth.server.ts": {
