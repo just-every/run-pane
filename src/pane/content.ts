@@ -11,7 +11,7 @@ import {normalizeLibraryFiles} from './library-files'
 import {normalizeBrand,brandFromForm} from './brand'
 import {requireImageDescriptions} from './accessibility'
 import { normalizeCode, codeFromForm } from './custom-code'
-import { normalizeComponents, resolveComponents, componentsFromForm } from './components'
+import { normalizeComponents, resolveComponents, componentsFromForm, componentTexts, outlineFromForm } from './components'
 import { normalizeSections, sectionMediaReferences, sectionText } from './sections'
 import { normalizeForms } from './forms'
 import { normalizeAccess, normalizeRule } from './access'
@@ -204,10 +204,13 @@ export async function siteFromForm(db: D1Database, input: Record<string, unknown
   const id = name.match(/^page\.(.+)\.(?:title|body)$/)?.[1]
   if (id && !activePages(site).some(page => pageId(page) === id)) throw Error(`The page “${site.pages.find(page => pageId(page) === id)?.title ?? id}” is not in this draft any more. Undo your change to it, or restore it in Page trash and save again.`)
  }
+ const components=componentTexts(site,input)??[],copies=(id:string)=>componentTexts({components},input,`detached.${id}.`)??[]
  return normalizeSite(componentsFromForm(normalizeSite({...site, customCode:codeFromForm(input,site.customCode,'code.site.'), name: field('name',site.name), description: field('description',site.description), analyticsCampaigns: typeof input.analyticsCampaigns === 'string' ? input.analyticsCampaigns.split(/\r?\n/).map(label=>label.trim()).filter(Boolean) : site.analyticsCampaigns, goals: typeof input.goals === 'string' ? goalsFromText(input.goals) : site.goals, analytics: analyticsFromForm(input,site.analytics), responseDays: input.responseDays !== undefined ? input.responseDays : site.responseDays, inquiryNotice: input.inquiryNotice !== undefined ? input.inquiryNotice : site.inquiryNotice,
- pages: site.pages.map(page => {
-  const original = base?.pages.find(old => pageId(old) === pageId(page))
-  const slug = fieldSlug(input,page,original?.slug)
+ pages: site.pages.map(saved => {
+  const original = base?.pages.find(old => pageId(old) === pageId(saved))
+  const slug = fieldSlug(input,saved,original?.slug)
+  // The first section of a page that is plain text now starts from the text in this form.
+  const page = outlineFromForm(saved.sections ? saved : {...saved,body:field(`page.${slug}.body`,saved.body)!},input[`page.${slug}.outline`],components,copies), arranged = page.sections && page.sections !== saved.sections
   const changed = (name:string,previous:unknown) => input[name] !== undefined && input[name] !== previous
   const title = changed(`page.${slug}.title`,original?.title) ? field(`page.${slug}.title`) : page.title
   const visibility = input[`page.${slug}.hidden`]
@@ -217,8 +220,9 @@ export async function siteFromForm(db: D1Database, input: Record<string, unknown
   if(canvas&&linked)throw Error('Detach reusable components before editing their local layout.')
   // The words of a page with a linked section come from its sections. Say so, never drop what was typed.
   const words=(text:string)=>text.replace(/\r\n/g,'\n').normalize('NFC').trim()
-  if(linked&&words(field(`page.${slug}.body`,page.body)!)!==words(page.body))throw Error('This page has a linked section, so its text is not edited here. Undo your change to Text, or detach the section first.')
-  return {...page,customCode:input.slug===slug?codeFromForm(input,page.customCode,'code.page.'):page.customCode,title,hidden,formId:input[`page.${slug}.formId`]!==undefined?(String(input[`page.${slug}.formId`])||undefined):page.formId,business:businessFromForm(input,{...page,slug}),body:canvas?sectionText(canvas):field(`page.${slug}.body`,page.body),...(canvas?{sections:canvas,layout:undefined}:{}),
+  const typed=words(field(`page.${slug}.body`,page.body)!)
+  if((linked||arranged)&&saved.sections&&![saved.body,page.body].some(body=>words(body)===typed))throw Error('This page has a linked section, so its text is not edited here. Undo your change to Text, or detach the section first.')
+  return {...page,customCode:input.slug===slug?codeFromForm(input,page.customCode,'code.page.'):page.customCode,title,hidden,formId:input[`page.${slug}.formId`]!==undefined?(String(input[`page.${slug}.formId`])||undefined):page.formId,business:businessFromForm(input,{...page,slug}),body:canvas?sectionText(canvas):linked||arranged?page.body:field(`page.${slug}.body`,page.body),...(canvas?{sections:canvas,layout:undefined}:{}),
    replySentence: field(`page.${slug}.replySentence`,page.replySentence),
    acknowledgment: input[`page.${slug}.acknowledgment.enabled`] !== undefined ? (input[`page.${slug}.acknowledgment.enabled`] === 'on' ? {subject: field(`page.${slug}.acknowledgment.subject`),text: field(`page.${slug}.acknowledgment.text`),responseTime: field(`page.${slug}.acknowledgment.responseTime`)} : undefined) : page.acknowledgment,
    embed: input[`page.${slug}.embed.url`] !== undefined ? (field(`page.${slug}.embed.url`)?.trim() ? {url:field(`page.${slug}.embed.url`),title:field(`page.${slug}.embed.title`)} : undefined) : page.embed,

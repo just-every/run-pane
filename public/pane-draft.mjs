@@ -111,8 +111,8 @@ export function autosave(form, editor) {
  async function settle(revision) {
   unsettled = revision
   try { if (!await open(revision)) { unsettled = undefined; return } } catch { return }
-  history = history.map(values => edits.combine(values))
-  edits.take(state())
+  history = history.map(values => edits.settle(values))
+  edits.take(state(), edits.settle(state()))
   const next = history[index], rebuilt = fields.some(field => field.hidden && field.value !== next[field.name])
   show(next, rebuilt && new CustomEvent('draftrestore', {detail: 'saved'}))
   saved = signature(edits.known); unsettled = undefined
@@ -177,6 +177,7 @@ export function autosave(form, editor) {
   attempted = state()
   edits.include(attempted)
   const sent = signature(attempted), body = new FormData(form)
+  edits.prepare(body, [...history.slice(0, index), attempted])
   // Once sent, this write may commit even if we lose the response. Undoing to
   // the old value is no longer evidence that the draft is saved.
   saved = null
@@ -233,7 +234,7 @@ export function autosave(form, editor) {
   if (!blocked || latest === undefined || !form.reportValidity()) return
   if (latest) {
    // Undo and Redo keep what the newer draft changed as well.
-   history = history.map(values => edits.combine(values))
+   history = history.map((values, step) => edits.combine(values, undefined, step !== index))
    edits.take(state())
    adopt(latest); saved = signature(edits.known); unsettled = undefined
    editor.saved?.(latest, edits.known)

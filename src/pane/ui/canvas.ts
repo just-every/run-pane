@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto'
+import {startId} from '../components'
 import {collectionCanvasTarget,type CollectionCanvasTarget} from './collection-canvas-target'
 import {canvasLinkWarnings,pageLinkOptions} from './page-links'
 import {bodySettings} from './canvas-body'
@@ -22,7 +22,7 @@ export function canvasEditor(data:Dashboard,slug:string,postId?:string,target?:C
   return {question:question.trim(),answer:lines.join('\n').trim()}
  }):undefined
  // Every tab that opens the same unarranged text names its block alike, so two drafts of it can be compared.
- const start=createHash('sha256').update(JSON.stringify([target?.collection,post?.id,pageId(page)])).digest('hex').slice(0,32)
+ const start=startId(pageId(page),target?.collection,post?.id)
  const sections=page.sections??[{id:'s-'+start,kind:'text',ratio:'1:1',gap:24,paddingTop:32,paddingBottom:32,blocks:[{id:'b-'+start,...(items?{kind:'accordion',items,text:faqText(items)}:{kind:'text',text:page.body}),column:1,span:12,row:1,order:0,align:'left',vertical:'start'}]}]
  const preview={...site,media:post?.media??site.media,...(isolated?{collections:undefined,home:page.slug,description:'',navigation:{main:[],footer:[],details:'',headerSocials:false,footerSocials:false},forms:[],customCode:undefined,socials:undefined}:{}),pages:isolated?[{...page,layout:undefined,sections}]:site.pages.map(item=>item===page?{...page,layout:undefined,sections}:item)} as typeof site
  const select=(name:string,label:string,values:string[])=>`<div><label for="layout-${name}">${label}</label><select id="layout-${name}" data-layout-field="${name}">${values.map(value=>`<option value="${value}">${({p:'Paragraph',h1:'Heading 1',h2:'Heading 2',h3:'Heading 3',h4:'Heading 4',blockquote:'Quote',pre:'Preformatted','p-large':'Large paragraph','p-small':'Small paragraph',div:'Pasted document'} as Record<string,string>)[value]??value}</option>`).join('')}</select></div>`

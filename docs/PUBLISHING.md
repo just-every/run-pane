@@ -61,7 +61,8 @@ Before a merge, Pane lists what this tab will add. If you and someone else chang
 the same thing, it also shows the saved value that yours would replace. A menu, the
 redirect list, the goals, the links of a page, and each block or image count as one
 thing. Read the saved value and add the parts you want to keep to your own field
-first. **Undo** after a merge goes back to the other person's words, not past them.
+first. **Undo** after a merge goes back to the other person's words, not past them,
+however many steps you go back.
 
 If someone deleted the page you are editing, restore it in **Page trash** in another
 tab, then choose **Check latest draft**. If you delete a page and the

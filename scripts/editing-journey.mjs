@@ -491,6 +491,13 @@ async function mergeKeepsNewer(width) {
   assert.equal((await pages()).about.body,theirs)
   await merge.click();await saved(tab)
   assert.deepEqual([(await pages()).services.title,(await pages()).about.body],[renamed,mine])
+  // Undo can go back over several steps after a merge. None of them puts this tab's older words over the newer saved ones.
+  const newest=`The workshop opened in autumn ${width}.`,undo=tab.getByRole('button',{name:'Undo',exact:true})
+  await other.reload();await text(other).fill(newest);await saved(other)
+  await tab.getByLabel('Page title',{exact:true}).fill(`About us ${width}`);await merge.click();await saved(tab)
+  while(await undo.isEnabled())await undo.click()
+  await saved(tab)
+  assert.deepEqual([(await pages()).about.title,(await pages()).about.body],[before.about.title,newest])
   await text(tab).fill(before.about.body);await saved(tab)
   await other.goto(services);await title.fill(before.services.title);await saved(other)
  } finally {await tab.close()}
@@ -527,6 +534,43 @@ async function addressKeepsSaving(width) {
   const after=await site(),places=site=>site.pages.map(item=>[item.slug,item.title,item.body,!!item.deleted])
   assert.deepEqual([places(after),after.navigation],[places(before),before.navigation],'Undo returns to the first addresses, words and menu')
  } finally {await tab.close()}
+}
+// A linked section is placed and detached. Undo and Redo return to exactly those pages, also after someone else has saved.
+async function linkedSection(width) {
+ const tab=await a.newPage(),draft=async()=>(await (await page.request.get(origin+'/api/pane')).json()).draft
+ const prepare=async site=>assert.equal((await page.request.post(origin+'/api/pane/prepare',{headers:{Origin:origin},data:{base:(await draft()).id,site}})).status(),200)
+ const {site:original}=await draft(),components=[{id:'offer',name:'Offer',section:{id:'offer-section',kind:'text',ratio:'1:1',gap:24,paddingTop:32,paddingBottom:32,blocks:[{id:'offer-words',kind:'text',text:`Two hats cleaned for one ${width}.`,column:1,span:12,row:1,order:0,align:'left',vertical:'start'}]}}]
+ const read=async()=>{const {site}=await draft();assert.deepEqual(site.components,components,'The shared section stays as it is');return Object.fromEntries(site.pages.map(item=>[item.slug,item]))}
+ const linked=item=>(item.sections??[]).map(section=>section.component??null)
+ const press=async name=>{await tab.getByRole('button',{name,exact:true}).click();await saved(tab);return (await read()).about}
+ const place=async choice=>{await tab.getByLabel(/^Placement on /).selectOption(choice);await saved(tab);return (await read()).about}
+ tab.setDefaultTimeout(20000);await tab.setViewportSize({width,height:1000})
+ try {
+  await prepare({...original,components})
+  await tab.goto(about);await tab.getByText('Reusable components',{exact:true}).click()
+  // The first save also writes the defaults this form shows.
+  await tab.getByLabel('Page title',{exact:true}).fill(`About us ${width}`);await saved(tab)
+  const plain=(await read()).about,placed=await place('shared')
+  assert.deepEqual([linked(plain),linked(placed)],[[],[null,'offer']])
+  assert.deepEqual(await press('Undo'),plain,'Undo takes the section off the page')
+  assert.equal(await text(tab).inputValue(),plain.body);assert.equal(await text(tab).isEditable(),true)
+  assert.deepEqual(await press('Redo'),placed)
+  const detached=await place('detach')
+  assert.deepEqual(linked(detached),[null,null])
+  assert.deepEqual(await press('Undo'),placed,'Undo links the same section again, once')
+  assert.deepEqual(await press('Redo'),detached)
+  await press('Undo')
+  await other.goto(services);const theirs=`Hat care ${width}`;await other.getByLabel('Page title',{exact:true}).fill(theirs);await saved(other)
+  await tab.getByRole('button',{name:'Undo',exact:true}).click()
+  await tab.getByRole('button',{name:'Save merged draft',exact:true}).click();await saved(tab)
+  let now=await read();assert.deepEqual([now.about,now.services.title],[plain,theirs])
+  assert.deepEqual(linked(await press('Redo')),[null,'offer'])
+  now=await read();assert.deepEqual([now.about.body,now.services.title],[placed.body,theirs])
+  await capture(tab,`linked-section-${width}`)
+ } finally {
+  await tab.close()
+  await prepare({...original,trash:undefined,postDeletions:undefined})
+ }
 }
 async function canvasSelection(width) {
  await page.setViewportSize({width,height:1000})
@@ -616,6 +660,7 @@ try {
    await backToNewerDraft(width)
    await mergeKeepsNewer(width)
    await addressKeepsSaving(width)
+   await linkedSection(width)
    await page.goto(services)
    await navigationDuringSave(width)
    assert.equal(await liveServices(),initialLive,'Leaving the editor never publishes')
