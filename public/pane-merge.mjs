@@ -154,6 +154,12 @@ export function draftFields(form, fields) {
    newer = new Map(editable(other).map(field => [named(field.name), field]))
    newerAddresses = newer.has('structure') ? pageAddresses(newer.get('structure').value) : undefined
   },
+  /** The same for a form that no page repeats: its values, straight from the newer draft. False when a field changed here has no place in it. */
+  read(values, revision) {
+   draft = revision; newer = values; newerAddresses = undefined
+   const mine = Object.fromEntries(fields.map(field => [field.name, field.value]))
+   return fields.every(({name}) => untouched(name, mine) || newer.has(name) && !(newer.get(name).readOnly && !same(mine[name], newer.get(name).value)))
+  },
   /** Whether saving these values may have changed other fields too. */
   reaches: values => fields.some(field => reaching.test(field.name) && !untouched(field.name, values)),
   /** Leaving a field out of a save keeps its stored value. Send it again once it is edited here. */

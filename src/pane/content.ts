@@ -199,6 +199,11 @@ export async function siteFromForm(db: D1Database, input: Record<string, unknown
  const base = row ? revision(row).site : null
  const field = (name: string, fallback?: string) => typeof input[name] === 'string' ? String(input[name]).replace(/\r\n/g,'\n') : fallback
  const site: Site = base ? structureFromForm({...base,...stylesFromForm(input,base), ...localeFromForm(input,base),...brandFromForm(input,base),...(typeof input.media==='string'?{media:normalizeMedia(JSON.parse(input.media))}:{}), ...navigationFromForm(input,base), ...redirectsFromForm(input,base), ...schedulesFromForm(input,base), ...promotionFromForm(input,base)},input.structure) : {name: '',description: '',pages: slugs.map(slug => ({slug,title:'',body:''}))}
+ // Words for a page that somebody took away have nowhere to go. Say so, never drop them or put them in the trash.
+ if (base && input.fieldNames === 'page-id') for (const name of Object.keys(input)) {
+  const id = name.match(/^page\.(.+)\.(?:title|body)$/)?.[1]
+  if (id && !activePages(site).some(page => pageId(page) === id)) throw Error(`The page “${site.pages.find(page => pageId(page) === id)?.title ?? id}” is not in this draft any more. Undo your change to it, or restore it in Page trash and save again.`)
+ }
  return normalizeSite(componentsFromForm(normalizeSite({...site, customCode:codeFromForm(input,site.customCode,'code.site.'), name: field('name',site.name), description: field('description',site.description), analyticsCampaigns: typeof input.analyticsCampaigns === 'string' ? input.analyticsCampaigns.split(/\r?\n/).map(label=>label.trim()).filter(Boolean) : site.analyticsCampaigns, goals: typeof input.goals === 'string' ? goalsFromText(input.goals) : site.goals, analytics: analyticsFromForm(input,site.analytics), responseDays: input.responseDays !== undefined ? input.responseDays : site.responseDays, inquiryNotice: input.inquiryNotice !== undefined ? input.inquiryNotice : site.inquiryNotice,
  pages: site.pages.map(page => {
   const original = base?.pages.find(old => pageId(old) === pageId(page))

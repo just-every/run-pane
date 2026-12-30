@@ -100,6 +100,7 @@ export function autosave(form, editor) {
  }
  // The same editor, opened on the newer draft, shows what a merge starts from.
  async function open(revision) {
+  if (editor.values) return edits.read(editor.values(revision), revision)
   const address = editor.address(revision)
   if (address) await edits.open(address, revision)
   return Boolean(address)

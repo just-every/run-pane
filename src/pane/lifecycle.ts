@@ -320,7 +320,12 @@ export function recordDeletions(before:LifecycleSite,after:LifecycleSite,supplie
   if(!site.redirects?.some(redirect=>redirect.from===path)&&!site.redirectOffers?.some(offer=>offer.from===path)){site.redirectOffers??=[];site.redirectOffers.push({from:path,to,reason:'deleted'})}
   events.push({kind:'item',id:item.id,collection:collection.id,...ctx,action:'content.delete',sourceDeletion:deletion,sourceRevision:supplied.sourceRevision})
  }
- if(site.navigation)for(const entry of site.trash.slice((before.trash??[]).length))for(const menu of ['main','footer'] as const)site.navigation[menu]=removeLinks(site.navigation[menu],entry.kind==='page'?before.pages.find(page=>pageId(page)===entry.id)!.slug:'\u0000',entry.path)
+ // A page in use can have taken this address back in the same save. The links are its own then.
+ if(site.navigation)for(const entry of site.trash.slice((before.trash??[]).length)){
+  const slug=entry.kind==='page'?before.pages.find(page=>pageId(page)===entry.id)!.slug:'\u0000'
+  if(site.pages.some(page=>!page.deleted&&page.slug===slug))continue
+  for(const menu of ['main','footer'] as const)site.navigation[menu]=removeLinks(site.navigation[menu],slug,entry.path)
+ }
  return {site,events}
 }
 

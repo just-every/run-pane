@@ -21,6 +21,30 @@ async function openOrganization(tab=page) {await tab.getByText('Pages and folder
 async function publish() {
  await Promise.all([page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.has('notice')),page.getByRole('button',{name:'Approve & publish',exact:true}).click()])
 }
+// "Start your site" stays open while someone else edits the same draft. Both keep their words through a merge, later saves, Undo and Redo.
+async function startTogether(width) {
+ for(const tab of [page,other])await tab.setViewportSize({width,height:1000})
+ const part=(id,label)=>page.locator('#start-'+id).getByLabel(label,{exact:true}),button=name=>page.getByRole('button',{name,exact:true})
+ const draft=async()=>Object.fromEntries((await data()).draft.site.pages.map(({slug,title,body})=>[slug,[title,body]]))
+ const before=await draft(),text=`Open from seven ${width}.`,theirs=`Say hello ${width}`
+ await other.goto(origin+'/app?page=about');await other.getByLabel('Page title',{exact:true}).fill(`Our story ${width}`);await other.getByLabel('Text',{exact:true}).fill(text);await saved(other)
+ await other.goto(origin+'/app?page=contact');await other.getByLabel('Page title',{exact:true}).fill(theirs);await saved(other)
+ const newer={...before,about:[`Our story ${width}`,text],contact:[theirs,before.contact[1]]}
+ await part('home','Page title').fill(`Welcome ${width}`);await part('contact','Page title').fill(`Reach us ${width}`)
+ const conflict=page.locator('[data-conflict]:not([hidden])');await conflict.waitFor()
+ assert.ok((await conflict.innerText()).includes('Saved: '+theirs),'A saved value is shown before it is replaced')
+ await conflict.scrollIntoViewIfNeeded();await capture('start-together',width)
+ await button('Save merged draft').click();await saved(page)
+ const merged={...newer,home:[`Welcome ${width}`,before.home[1]],contact:[`Reach us ${width}`,before.contact[1]]}
+ assert.deepEqual(await draft(),merged);assert.equal(await part('about','Page title').inputValue(),`Our story ${width}`,'The form shows what the other person saved')
+ const hours=before.hours[1]+` Closed on Monday ${width}.`
+ await part('hours','Text').fill(hours);await saved(page)
+ assert.deepEqual(await draft(),{...merged,hours:[before.hours[0],hours]},'The next save keeps both')
+ for(let step=0;step<3;step++)await button('Undo').click()
+ await saved(page);assert.deepEqual(await draft(),newer,'Undo goes back to the other person\'s words, never past them')
+ for(let step=0;step<3;step++)await button('Redo').click()
+ await saved(page);assert.deepEqual(await draft(),{...merged,hours:[before.hours[0],hours]})
+}
 try {
  await fixture.bootstrap(context)
  await page.goto(origin+'/setup');await page.getByRole('checkbox').check()
@@ -29,7 +53,10 @@ try {
  await page.getByLabel('Site name',{exact:true}).fill(starter.name)
  await page.getByLabel('Description',{exact:true}).fill(starter.description)
  for(const item of starter.pages){const set=page.locator('#start-'+item.slug);await set.getByLabel('Page title',{exact:true}).fill(item.title);await set.getByLabel('Text',{exact:true}).fill(item.body)}
+ await saved(page);await fixture.signIn(other)
+ for(const width of [1440,390])await startTogether(width)
  await Promise.all([page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.has('notice')),page.getByRole('button',{name:'Prepare draft revision',exact:true}).click()])
+ assert.deepEqual((await data()).draft.site.pages.map(item=>item.title),['Welcome 390','Our story 390',starter.pages[2].title,starter.pages[3].title,'Reach us 390'])
  await publish()
  await page.setViewportSize({width:1440,height:1000})
  await openOrganization()
@@ -96,7 +123,6 @@ try {
   await page.goto(origin+'/app/search');await capture('page-search-settings',width)
  }
  // A new structural editor must also preserve both writers on conflict.
- await fixture.signIn(other)
  for(const width of [1440,390]) {
   await page.setViewportSize({width,height:1000});await other.setViewportSize({width,height:1000})
   await page.goto(origin+'/app');await other.goto(origin+'/app');await openOrganization();await openOrganization(other)

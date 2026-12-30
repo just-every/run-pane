@@ -26,10 +26,13 @@ function externalUrl(value: unknown): string {
  return url.href
 }
 
+/** After Undo, a page in the trash can hold the address of a page in use. The page in use answers to it. */
+export const pagesByAddress = <T extends {slug: string; deleted?: boolean}>(pages: readonly T[]) => new Map([...pages.filter(page => page.deleted), ...pages.filter(page => !page.deleted)].map(page => [page.slug, page]))
+
 /** Validate links at the content boundary; hidden pages never enter either menu. */
 export function normalizeNavigation(value: unknown, pages: readonly NavigationPage[], filterHidden = false): Navigation {
  const input = value === undefined ? {} : record(value, 'Provide navigation menus and footer details.')
- const pageMap = new Map(pages.map(page => [page.slug, page]))
+ const pageMap = pagesByAddress(pages)
  const menu = (value: unknown, depth = 0): MenuItem[] => {
   if (!Array.isArray(value) || depth > 8) throw Error('Use a list of menu items with at most eight child levels.')
   return value.flatMap((value): MenuItem[] => {

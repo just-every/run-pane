@@ -10,6 +10,18 @@ for (const form of document.querySelectorAll('form[data-autosave]')) {
  const previews = document.querySelectorAll('a[href^="/preview/"]')
  const slug = form.elements.slug?.value, id = form.elements.pageId?.value ?? slug
  const title = form.elements['page.' + slug + '.title'], text = form.elements['page.' + slug + '.body']
+ // "Start your site" shows every page at once and names its fields by page, whatever address the page has now.
+ const starting = form.elements.fieldNames?.value === 'page-id'
+ function startValues({site}) {
+  const values = new Map([['name', {value: site.name}], ['description', {value: site.description}]])
+  for (const page of site.pages) if (!page.deleted) {
+   const name = 'page.' + (page.id ?? page.slug)
+   values.set(name + '.title', {value: page.title})
+   // Words arranged on the canvas or imported are only shown here, as in the page editor.
+   values.set(name + '.body', {value: page.body, readOnly: Boolean(page.sections || page.importedHtml)})
+  }
+  return values
+ }
  const latestPage = latest => latest.site.pages.find(item => (item.id ?? item.slug) === id && !item.deleted)
  // Links, previews and the other forms on this screen name pages by address.
  const structure = form.elements.structure
@@ -76,7 +88,10 @@ for (const form of document.querySelectorAll('form[data-autosave]')) {
    if (page) url.searchParams.set('page', page.slug)
    return url
   },
-  gone: 'This page is deleted in the saved draft. To keep your changes, restore it in Page trash in another tab, then check again.',
+  ...(starting ? {values: startValues} : {}),
+  gone: starting
+   ? 'Something you changed here has no place in the saved draft: its page was deleted, or its text is now edited on the canvas. Undo that change, or restore the page in Page trash in another tab, then check again.'
+   : 'This page is deleted in the saved draft. To keep your changes, restore it in Page trash in another tab, then check again.',
   describe, comparison, adopt,
   report(summary) { if (note) cue.data = summary + ' ' },
   saved(revision) { form.dispatchEvent(new CustomEvent('panedraftsaved',{detail:revision})) },
