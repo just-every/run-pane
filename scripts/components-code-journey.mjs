@@ -382,9 +382,18 @@ try{
   // Remove editor chrome before the content-only crop so raster origins match.
   // The public page subtree and its layout rules remain unchanged.
   await page.locator('.canvas-toolbar,.canvas-tools').evaluateAll(nodes=>nodes.forEach(node=>node.style.display='none'))
+  // The canvas embeds its photo. The live page fetches it lazily below the fold,
+  // so fonts and block geometry can be ready before the photo has pixels.
+  const readyForCapture=async()=>{
+   await page.evaluate(()=>document.fonts.ready)
+   const photo=page.locator('.public-content [data-image-block] img')
+   await photo.scrollIntoViewIfNeeded()
+   await photo.evaluate(node=>node.decode())
+  }
+  await readyForCapture()
   const canvasBoxes=await boxes(),canvasImage=await page.locator('[data-layout-canvas] .public-content').screenshot({path:resolve(folder,'native-canvas-content-'+width+'.png')})
   draft=(await state()).draft;await call('/api/pane/publish',{revision:draft.id})
-  await page.goto(origin+'/site/services');await page.evaluate(()=>document.fonts.ready)
+  await page.goto(origin+'/site/services');await readyForCapture()
   const liveBoxes=await boxes();const liveImage=await page.locator('.public-content').screenshot({path:resolve(folder,'native-live-content-'+width+'.png')})
   assert.equal(liveBoxes.length,canvasBoxes.length)
   for(let index=0;index<liveBoxes.length;index++)for(const key of ['x','y','width','height'])assert.ok(Math.abs(liveBoxes[index][key]-canvasBoxes[index][key])<=2,`Native block ${key} parity at ${width}`)
