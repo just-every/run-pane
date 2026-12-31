@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.1.46 — 2026-12-31
+
+**Undo** now removes a linked section you placed. After **Detach copy**, **Undo** restores the link without duplicating the section. **Redo** repeats the change. The shared section and its other pages stay as they are. After **Save merged draft**, you can go back several steps with **Undo** and keep a colleague’s newer saved words.
+
+### Check earlier drafts
+
+In 0.1.45, **Undo** left a newly placed linked section on the page. After **Detach copy**, it added the linked section a second time. Check for unwanted or duplicate sections before publishing.
+
+**In 0.1.45, pressing Undo more than once after Save merged draft could replace a colleague’s newer saved words with your older ones, even while the bar said “Draft saved”.** The same code was present in 0.1.44. We reproduced this on 0.1.45. The update cannot repair drafts already saved incorrectly. Compare pages that two people edited with **History**, which lists the latest 50 drafts. Check the words and preview the affected pages before approval. The live site changes only on approval.
+
+### Remaining limits
+
+- If someone has edited a detached copy since, **Undo** keeps their words and leaves the copy independent. If the reply to **Detach copy** was lost, **Undo** does nothing. Check the saved page before continuing.
+- If you type in **Text** just after placing a section, before it saves, Pane refuses the save and keeps your words in the tab. Copy them somewhere private before reloading. Edit the shared section or detach it first. Pane also refuses placement on a page that still uses a starter layout.
+- After the first canvas edit of a page, post or collection description without sections, **Undo** restores the words but leaves one section. A page can lose its starter layout. Undoing the first style change leaves the default styles in the draft. Using **Undo** after the first language change or after placing a form can leave the standard reply sentence or its changed spelling.
+- **Undo** can bring a page back to an address held in **Page trash**. If the editor asks for required fields, choose **Free this address** in **Pages and folders**. To change the address of a page named by a goal, change the goal first. To delete a page shown by the popup, change the popup first.
+
+### Switch from 0.1.45
+
+Copy unsaved words somewhere private. Pause edits, intake, uploads, tracking, reviews, replies and agent jobs. Let open saves and approved work finish. Keep both stores and the minute cron available until forms, uploads and deliveries drain. Reconcile uncertain results. Record the current hosted Worker version and verify a fresh private backup as described in [Back up and restore](docs/BACKUP-RESTORE.md).
+
+There is no new migration, setting, permission or package. Keep `0074_erased_before.sql` applied and recorded. Keep the current D1 and Live stores, installation identity, settings, keys, grants, agent connections, rules, approvals and stops. Switch the Worker and its matching assets together. Locally, stop Pane, switch checkout and run `rer install` and `rer dev`. Hosted, use `rer deploy`. From 0.1.44 or earlier, follow the intervening notes too.
+
+**Reload every editor tab after switching in either direction.** An open 0.1.45 tab can still lose saved work until reloaded. Refresh discovery. Compare draft words, revisions and approvals with your records. Check the public site signed out, then verify the inbox, grants, stops, pending decisions and scheduled dates. Hold writes on any discrepancy.
+
+### Return to 0.1.45
+
+Repeat the copy, pause, drain and backup. Serve the complete signed 0.1.45 Worker and matching assets at `ea1e2847a38f2900f57dd038b0ae2e4f8f0de5ba` on the same current stores with 0074. Locally use the same switch steps. Hosted, follow **Go back** in OPERATIONS.md with `rer deploy --put-back VERSION_ID` for the recorded version. Never restore an older store or replay forms, mail, jobs or approvals for this return. Reload every editor tab and repeat the checks above.
+
+**Both faults return on 0.1.45.** Choose **Linked component** or **Detach copy** only when you intend to keep the change. After **Save merged draft**, press **Undo** at most once.
+
+Checks used fictional data, local Workers and Chromium at desktop and phone widths. They did not cover a hosted switch, live mail, other browsers or a physical phone.
+
 ## 0.1.45 — 2026-12-30
 
 This version fixes several ways an open editor tab could lose saved draft work while the bar said **Draft saved**. In **Start your site**, left open while someone else edited, **Save merged draft** could bring an old page title back at the next save, and put your words on the wrong page or in the trash. In the page editor, the next save after some changes to addresses, redirects, linked sections or deleted pages could undo part of them. Your open tab now stays in step with what was saved. After you change the address of a page in the menu, you can go on typing without a reload. Only the draft was affected. The live site changes only when someone approves it.

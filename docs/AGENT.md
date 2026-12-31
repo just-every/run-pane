@@ -769,7 +769,20 @@ For a content reversal the owner reviews and restores an eligible previous
 live revision in Sites. This restores the whole snapshot. Withdrawal takes
 the site offline. A post grant cannot restore it, approve dates or issue access.
 
-For 0.1.45 use the [switch checklist](../CHANGELOG.md). It has no migration. Every editor copies
+For 0.1.46 follow the [switch checklist](../CHANGELOG.md). Copy unsaved words privately,
+pause edits, drain work and verify a fresh backup before either switch. Keep migration
+`0074` and the same current stores. Switch the Worker and its assets together and reload
+every editor tab. Tabs left open on 0.1.45 can still lose saved work. Before publishing,
+look for duplicate sections and compare pages edited by two people with **History**.
+The update cannot repair a draft already saved incorrectly.
+
+Returning to the signed 0.1.45 Worker and assets brings both faults back. Never restore
+or replay work for this switch. On 0.1.45 choose **Linked component** or **Detach copy**
+only when you intend to keep the change. Undo can leave the section in place or add a
+second copy. After **Save merged draft**, use **Undo** at most once. Another Undo can
+replace a colleague's newer words with older ones even when the bar says **Draft saved**.
+
+**Earlier 0.1.45 switch.** Use the [switch checklist](../CHANGELOG.md). It has no migration. Every editor copies
 unsaved words somewhere private first. Pause work and drain edits before switching in either
 direction, serve the Worker with its own assets on the same current stores, keep `0074`, and
 reload every editor tab. An old tab can still lose saved draft work until it is reloaded.
